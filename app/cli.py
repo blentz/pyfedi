@@ -343,14 +343,26 @@ def register(app):
 
 
     @app.cli.command("reset-pwd")
-    def reset_pwd():
-        new_password = input("New password for user ID 1: ")
+    @click.option('--user', 'user_name', default=None,
+                  help='The local account to reset, by user name. Without it, the account with user ID 1.')
+    def reset_pwd(user_name):
+        """Set a new password for a local account. The password is not echoed and is asked for twice."""
+        if user_name:
+            user = User.query.filter(db.func.lower(User.user_name) == user_name.lower(), User.ap_id.is_(None),
+                                     User.deleted.is_(False)).first()
+            if user is None:
+                click.echo(f'No local account is called {user_name}.', err=True)
+                sys.exit(1)
+        else:
+            user = db.session.get(User, 1)
+        new_password = click.prompt(f'New password for {user.user_name}', hide_input=True, confirmation_prompt=True)
         if len(new_password) < 8:
-            print("Password is too short, it needs to be 8 or more characters.")
-        admin_user = db.session.get(User, 1)
-        admin_user.set_password(new_password)
+            # This used to print the warning and then set the short password anyway
+            click.echo('Password is too short, it needs to be 8 or more characters. Nothing was changed.', err=True)
+            sys.exit(1)
+        user.set_password(new_password)
         db.session.commit()
-        print('Password has been set.')
+        click.echo(f'Password has been set for {user.user_name}.')
 
     @app.cli.command("lemmy-import")
     def lemmy_import():
