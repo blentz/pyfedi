@@ -2289,15 +2289,23 @@ def community_moderate(actor):
         if community.is_moderator() or user_access('administer all communities', current_user.get_id(), on=community):
 
             page = request.args.get('page', 1, type=int)
+            search = request.args.get('search', '').strip()
             local_remote = request.args.get('local_remote', '')
+            if local_remote not in ('local', 'remote'):
+                local_remote = ''
 
             reports = Report.query.filter_by(status=0, in_community_id=community.id)
+            # The page rendered a search box that this query never read, as the admin queue's did (D1384); it
+            # searches the report's own text, as that one does
+            if search:
+                reports = reports.filter(or_(Report.reasons.ilike(f"%{search}%"),
+                                             Report.description.ilike(f"%{search}%")))
             if local_remote == 'local':
                 reports = reports.filter(Report.source_instance_id.in_(hosted_instance_ids()))
             if local_remote == 'remote':
                 reports = reports.filter(Report.source_instance_id.not_in(hosted_instance_ids()))
             reports = reports.filter(Report.status >= 0).order_by(desc(Report.created_at)).paginate(page=page,
-                                                                                                    per_page=1000,
+                                                                                                    per_page=50,
                                                                                                     error_out=False)
 
             # D1030. Both of these omitted `actor`, which this endpoint's rule
@@ -2308,15 +2316,17 @@ def community_moderate(actor):
             # exactly when a community was being flooded with reports and its
             # moderators most needed it. Every sibling on this page passes the
             # actor; these two did not.
+            # The page links keep the filters, or the next page would show the whole queue again
+            filters = {name: value for name, value in (('search', search), ('local_remote', local_remote)) if value}
             next_url = url_for('community.community_moderate', actor=actor,
-                               page=reports.next_num) if reports.has_next else None
+                               page=reports.next_num, **filters) if reports.has_next else None
             prev_url = url_for('community.community_moderate', actor=actor,
-                               page=reports.prev_num) if reports.has_prev and page != 1 else None
+                               page=reports.prev_num, **filters) if reports.has_prev and page != 1 else None
 
             return render_template('community/community_moderate.html',
                                    title=_('Moderation of %(community)s', community=community.display_name()),
                                    community=community, reports=reports, current='reports',
-                                   next_url=next_url, prev_url=prev_url,
+                                   next_url=next_url, prev_url=prev_url, search=search, local_remote=local_remote,
                                    inoculation=inoculation[randint(0, len(inoculation) - 1)] if g.site.show_inoculation_block else None)
         else:
             abort(401)

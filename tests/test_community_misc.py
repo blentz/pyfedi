@@ -19,6 +19,7 @@ measured:
 * `community_moderate_comments` returned None for a non-moderator and for a
   name that does not resolve (D1031), D1012's shape for the third time.
 """
+import re
 from unittest.mock import patch
 
 import pytest
@@ -597,6 +598,105 @@ def test_the_queue_pagination_links_name_the_community(app, env):
     assert response.status_code == 200
     assert community.name in render.call_args.kwargs['next_url']
     assert community.name in render.call_args.kwargs['prev_url']
+
+
+@pytest.mark.parametrize('term, kept', [
+    ('spam wave', ['a spam wave']),
+    ('SPAM', ['a spam wave']),
+    ('rule 3', ['breaks rule 3']),
+])
+def test_the_queue_search_box_searches_the_reports(app, env, term, kept):
+    """The page rendered a search box the query never read, as the admin queue's once did (D1384). It searches the
+    report's own text, case-insensitively, in reasons and description."""
+    client, community, mod, member, outsider = env
+    a_report(community, member, 'a spam wave')
+    other = a_report(community, member, 'nothing to see')
+    other.reasons = 'breaks rule 3'
+    db.session.commit()
+
+    with patch('app.community.routes.render_template', return_value='rendered') as render:
+        client.get(f'/community/{community.name}/moderate?search={term}')
+
+    found = [r.description if 'rule' not in r.reasons else r.reasons for r in render.call_args.kwargs['reports'].items]
+    assert found == kept
+    assert render.call_args.kwargs['search'] == term
+
+
+def test_the_queue_page_links_keep_the_filters(app, env):
+    client, community, mod, member, outsider = env
+
+    class Paginated:
+        items = []
+        total = 0
+        has_next = True
+        has_prev = True
+        next_num = 3
+        prev_num = 1
+
+    with patch('app.community.routes.render_template', return_value='rendered') as render, \
+            patch('flask_sqlalchemy.query.Query.paginate', return_value=Paginated()):
+        client.get(f'/community/{community.name}/moderate?page=2&search=spam&local_remote=remote')
+
+    for link in (render.call_args.kwargs['next_url'], render.call_args.kwargs['prev_url']):
+        assert 'search=spam' in link and 'local_remote=remote' in link
+
+
+def test_an_unknown_origin_filter_means_all(app, env):
+    client, community, mod, member, outsider = env
+    a_report(community, member, 'one')
+
+    with patch('app.community.routes.render_template', return_value='rendered') as render:
+        client.get(f'/community/{community.name}/moderate?local_remote=sideways')
+
+    assert render.call_args.kwargs['local_remote'] == ''
+    assert render.call_args.kwargs['reports'].total == 1
+
+
+def test_the_queue_pages_by_fifty(app, env):
+    client, community, mod, member, outsider = env
+    for n in range(51):
+        db.session.add(Report(reasons='1', description=f'r{n}', type=1, reporter_id=member.id,
+                              in_community_id=community.id, status=0, source_instance_id=1))
+    db.session.commit()
+
+    with patch('app.community.routes.render_template', return_value='rendered') as render:
+        client.get(f'/community/{community.name}/moderate')
+
+    reports = render.call_args.kwargs['reports']
+    assert (len(reports.items), reports.has_next) == (50, True)
+
+
+def test_the_filters_stay_on_screen_when_nothing_matches(app, env):
+    client, community, mod, member, outsider = env
+    a_report(community, member, 'a spam wave')
+
+    body = client.get(f'/community/{community.name}/moderate?search=zzz').get_data(as_text=True)
+
+    assert 'id="report_search" value="zzz"' in body
+    assert '<label for="report_search" class="visually-hidden">Search reports</label>' in body
+    assert 'No open reports match these filters.' in body
+    assert f'href="/community/{community.link()}/moderate">Show all open reports</a>' in body
+    assert re.search(r'id="local_remote_all" checked', body)
+
+
+def test_the_queue_page_renders_its_reports(app, env):
+    client, community, mod, member, outsider = env
+    a_report(community, member, 'a spam wave')
+
+    body = client.get(f'/community/{community.name}/moderate?local_remote=local').get_data(as_text=True)
+
+    assert 'a spam wave' in body
+    assert re.search(r'id="local_remote_local" checked', body)
+    assert 'No reports yet' not in body
+
+
+def test_an_empty_queue_says_so(app, env):
+    client, community, mod, member, outsider = env
+
+    body = client.get(f'/community/{community.name}/moderate').get_data(as_text=True)
+
+    assert 'No reports yet' in body
+    assert 'id="report_search"' not in body
 
 
 def test_a_non_moderator_is_refused_the_report_queue(app, env):
