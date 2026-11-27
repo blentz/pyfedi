@@ -237,6 +237,14 @@ class TestListingShape:
         assert names(get_community_list(None, {'q': 'probe'})) == ['probeland']
         assert names(get_community_list(None, {'q': 'nothing here'})) == []
 
+    def test_a_query_matches_a_local_communitys_own_name(self, env):
+        """A local community has no ap_id, and its title need not say its name: a member who types the name they
+        know it by (`apps_join`, from its /c/ address) must find it."""
+        named = make_community('room_by_name')
+        named.title, named.ap_id = 'Somewhere else entirely', None
+        db.session.commit()
+        assert names(get_community_list(None, {'q': 'room_by_name'})) == ['room_by_name']
+
     def test_a_handle_that_looks_remote_is_searched_for(self, env):
         """The `!name@host` form asks the resolver to fetch the community
         first, then searches for what it found -- and the search is run on the
