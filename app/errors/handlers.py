@@ -1,9 +1,9 @@
 import math
 import time
 
-from flask import current_app, jsonify, render_template, request
+from flask import current_app, g, jsonify, render_template, request
 
-from app import db, limiter
+from app import db, get_locale, limiter
 from app.errors import bp
 from app.cms import members_only_refusal
 from app.models import CmsPage
@@ -61,8 +61,18 @@ def not_found_error(error):
     # 'not found', which meant the branch above -- the one that exists to SKIP
     # the rendered page for static files and asset paths -- was the only one
     # that rendered it, and a person who mistyped a URL got nine bytes of
-    # unstyled text.
-    return render_template('errors/404.html'), 404
+    # unstyled text. A person gets the site's own layout, with ways back; asset
+    # paths above keep the bare page, which costs no queries.
+    #
+    # Only a path that matched NO route gets the layout. A 404 a view or the
+    # hidden routes' gate raises (abort(404) for a name nobody holds, or for an
+    # onion account seen from the clearnet) keeps the bare page: the two must
+    # answer byte for byte alike (app/hidden_routes.py), and the layout carries
+    # per-request nonces and tokens, and needs g.site, which the gate's early
+    # abort arrives without.
+    if request.url_rule is not None or 'site' not in g:
+        return render_template('errors/404.html'), 404
+    return render_template('errors/404_page.html'), 404
 
 
 @bp.app_errorhandler(405)
@@ -92,25 +102,40 @@ def request_too_large_413(error):
     return render_template('errors/413.html'), 413
 
 
+def _retry_after(error) -> int | None:
+    """Seconds until a rate-limited client may try again: the error's own Retry-After header, else the breached
+    limit's window reset, else None. The limiter only adds its own headers when RATELIMIT_HEADERS_ENABLED is set; the
+    window reset says how long a client has to back off either way."""
+    header = dict(error.get_headers()).get('Retry-After')
+    if header:
+        try:
+            return max(1, int(header))
+        except ValueError:   # an HTTP-date Retry-After; nothing here sends one, and the window below still answers
+            pass
+    try:
+        current = limiter.current_limit
+        if current is not None and current.breached:
+            return max(1, math.ceil(current.reset_at - time.time()))
+    except Exception as e:   # reset_at reads the limiter's storage; a 429 is still the answer without it
+        current_app.logger.warning('No Retry-After on a 429: %s', e)
+    return None
+
+
 @bp.app_errorhandler(429)
 def rate_limited_429(error):
+    retry_after = _retry_after(error)
     # The API's clients parse JSON in its own error shape (see shared_error_handler), not a rendered page
     if request.path.startswith('/api/'):
         # flask_smorest's abort() keeps the reason in `data`, as shared_error_handler reads it
         data = getattr(error, 'data', None)
         message = data['message'] if isinstance(data, dict) and 'message' in data else error.description
         response = jsonify({"code": 429, "message": message, "status": "Bad Request"})
-        retry_after = dict(error.get_headers()).get('Retry-After')
-        # The limiter only adds its own headers when RATELIMIT_HEADERS_ENABLED is set; its breached limit's window
-        # reset says how long a client has to back off either way
-        if not retry_after:
-            try:
-                current = limiter.current_limit
-                if current is not None and current.breached:
-                    retry_after = str(max(1, math.ceil(current.reset_at - time.time())))
-            except Exception as e:   # reset_at reads the limiter's storage; a 429 is still the answer without it
-                current_app.logger.warning('No Retry-After on an API 429: %s', e)
         if retry_after:
-            response.headers['Retry-After'] = retry_after
+            response.headers['Retry-After'] = str(retry_after)
         return response, 429
-    return render_template('errors/429.html', error=error), 429
+    # The page says how long to wait in words, and the header says it to the browser
+    response = current_app.make_response(render_template('errors/429.html', error=error, retry_after=retry_after,
+                                                         lang=get_locale()))
+    if retry_after:
+        response.headers['Retry-After'] = str(retry_after)
+    return response, 429

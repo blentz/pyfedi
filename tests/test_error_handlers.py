@@ -206,7 +206,7 @@ def test_a_rate_limited_request_gets_the_429_page(app, db_session, failing_reque
     response = failing_request(TooManyRequests())
 
     assert response.status_code == 429
-    assert b'429 - Too Many Requests' in response.data
+    assert b'Too many requests' in response.data
 
 
 def test_an_unhandled_exception_gets_the_500_page(app, db_session, failing_request):

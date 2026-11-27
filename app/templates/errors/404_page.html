@@ -1,0 +1,22 @@
+{% if theme() != 'piefed' and file_exists('app/templates/themes/' + theme() + '/base.html') -%}
+    {% extends 'themes/' + theme() + '/base.html' -%}
+{% else -%}
+    {% extends "base.html" -%}
+{% endif -%}
+
+{% block app_content %}
+    <div class="row">
+        <div class="col">
+            <div class="card">
+                <div class="card-header">
+                    <h1 class="card-title h3">{{ _('Page not found') }}</h1>
+                </div>
+                <div class="card-body">
+                    <p>{{ _('Oops, something is broken!') }} {{ _('The page your browser tried to load could not be found.') }}</p>
+                    <p>{{ _('Check the address for typing mistakes, or use the search to find what you were looking for.') }}</p>
+                    <p><a href="#" class="go_back">{{ _('Back') }}</a> · <a href="{{ url_for('main.index') }}">{{ _('Home page') }}</a> · <a href="{{ url_for('search.run_search') }}">{{ _('Search') }}</a></p>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
