@@ -21,6 +21,15 @@ function runSetups(setups) {
 }
 
 // fires after DOM is ready for manipulation
+// The "Go to side pane" skip link is in every page's layout, but not every page has a side pane: a skip link
+// with no target strands keyboard users, so it goes where #side_pane is missing.
+function setupSkipLinks() {
+    const link = document.getElementById('skip_to_side_pane');
+    if (link && !document.getElementById('side_pane')) {
+        link.remove();
+    }
+}
+
 document.addEventListener("DOMContentLoaded", function () {
     let low_bandwidth = document.body.classList.contains('low_bandwidth');
 
@@ -29,6 +38,7 @@ document.addEventListener("DOMContentLoaded", function () {
     // watching while the setups above it are still writing to the DOM - otherwise their
     // writes trigger it and the whole lot runs a second time.
     const setups = [
+        setupSkipLinks,
         setupMobileNav,
         setupLightDark,
         setupConfirmFirst,

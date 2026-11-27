@@ -6275,12 +6275,14 @@ class CaptchaField(StringField):
         captcha = create_captcha()
         input_field_html = super(CaptchaField, self).__call__(*args, **kwargs)
         return Markup("""<input type="hidden" name="captcha_uuid" value="{uuid}" id="captcha-uuid">
-                         <img src="{image}" class="border mb-2" id="captcha-image">
-                         <audio src="{audio}" type="audio/wav" controls></audio>
+                         <img src="{image}" class="border mb-2" id="captcha-image" alt="{alt}">
+                         <audio src="{audio}" type="audio/wav" controls aria-label="{audio_label}"></audio>
                          <!--<button type="button" id="captcha-refresh-button">Refresh</button>-->
                          <br />
-                      """).format(uuid=captcha["uuid"], image=captcha["image"],
-                                  audio=captcha["audio"]) + input_field_html
+                      """).format(uuid=captcha["uuid"], image=captcha["image"], audio=captcha["audio"],
+                                  alt=_('Captcha: distorted characters to type in the box below. The audio player '
+                                        'reads them out.'),
+                                  audio_label=_('Captcha, read aloud')) + input_field_html
 
     def post_validate(self, form, validation_stopped):
         if decode_captcha(request.form.get('captcha_uuid', None), self.data):

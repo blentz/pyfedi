@@ -1,0 +1,146 @@
+"""Markup a Lighthouse/axe scan of a public instance flagged, pinned on the rendered pages.
+
+  * Both skip links carried role="navigation", which strips a link's accessible name: axe's link-name, aria-allowed-role.
+  * The home sort <select> had no label: select-name.
+  * The smiley sprite's <g> carried aria-label with no role: aria-prohibited-attr.
+  * The comment tree held an <hr> among its treeitems: aria-required-children.
+  * The registration question's text was not a <label>, and its browser cap (255) was half the server's (512).
+  * The captcha image had no alt.
+  * Each row of the communities list had an unnamed icon link beside the named one: link-name.
+  * The mobile settings menu's options were announced with the sort menu's words ("Trending now" for Settings).
+"""
+import re
+
+import pytest
+from flask_wtf import FlaskForm
+from unittest.mock import patch
+
+from app import db
+from app.models import Site
+from app.utils import CaptchaField
+from tests.factories import make_community, make_instance, make_post, make_post_reply, make_user
+
+pytestmark = pytest.mark.usefixtures('site')
+
+
+@pytest.fixture
+def open_site(app, db_session):
+    site = db.session.get(Site, 1)
+    site.private_instance = False
+    site.registration_mode = 'Open'
+    site.tos_url = None
+    db.session.commit()
+    local = make_instance('test.piefed.local', software='piefed')
+    founder = make_user(local, 'founder', local=True)
+    assert founder.id == 1
+    return local, founder
+
+
+def _logged_in(app, user):
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['_user_id'] = str(user.id)
+        session['_fresh'] = True
+    return client
+
+
+def _tags(html, pattern):
+    return re.findall(pattern, html)
+
+
+def test_the_skip_links_are_plain_links(app, open_site):
+    body = app.test_client().get('/').get_data(as_text=True)
+
+    links = _tags(body, r'<a [^>]*class="skip-link"[^>]*>')
+    assert len(links) == 2
+    for link in links:
+        assert 'role=' not in link
+        assert 'tabindex' not in link
+    assert 'id="skip_to_side_pane"' in links[1]
+
+
+def test_the_home_sort_menu_is_labelled(app, open_site):
+    body = app.test_client().get('/').get_data(as_text=True)
+
+    select = _tags(body, r'<select [^>]*name="sort_by"[^>]*>')
+    assert select and 'aria-label="Sort posts by"' in select[0]
+
+
+def test_the_sprite_group_has_no_label(app, open_site):
+    body = app.test_client().get('/').get_data(as_text=True)
+
+    assert 'id="text113"' in body
+    assert '<g aria-label' not in body
+
+
+def test_the_comment_tree_separator_is_presentational(app, open_site):
+    local, founder = open_site
+    community = make_community('treehouse')
+    post = make_post(community, founder, 'https://test.piefed.local/p/tree')
+    make_post_reply(post, founder, 'first')
+    make_post_reply(post, founder, 'second')
+
+    body = app.test_client().get(f'/post/{post.id}').get_data(as_text=True)
+
+    separators = _tags(body, r'<hr class="visually-hidden"[^>]*>')
+    assert len(separators) == 2
+    assert all('role="none"' in hr for hr in separators)
+
+
+def test_the_registration_question_has_a_label_and_the_servers_limit(app, open_site, monkeypatch):
+    monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)   # the page renders form.csrf_token
+    db.session.get(Site, 1).application_question = 'What brings you here?'
+    db.session.get(Site, 1).registration_mode = 'RequireApplication'
+    db.session.commit()
+
+    with patch('app.auth.forms.captcha_enabled', return_value=False):
+        body = app.test_client().get('/auth/register').get_data(as_text=True)
+
+    assert re.search(r'<div class="form-label" id="question_label"><p>What brings you here\?</p>', body)
+    textarea = _tags(body, r'<textarea [^>]*id="question"[^>]*>')
+    assert textarea
+    assert 'maxlength="512"' in textarea[0]
+    assert 'aria-labelledby="question_label"' in textarea[0]
+
+
+def test_the_captcha_image_and_audio_are_named(app):
+    class Form(FlaskForm):
+        class Meta:
+            csrf = False
+        captcha = CaptchaField('Captcha')
+
+    fake = {'uuid': 'u-1', 'image': 'data:image/png;base64,AAAA', 'audio': 'data:audio/wav;base64,AAAA'}
+    with app.test_request_context('/auth/register'), patch('app.utils.create_captcha', return_value=fake):
+        html = str(Form().captcha())
+
+    image = _tags(html, r'<img [^>]*id="captcha-image"[^>]*>')[0]
+    assert 'alt="Captcha: distorted characters to type in the box below. The audio player reads them out."' in image
+    audio = _tags(html, r'<audio [^>]*>')[0]
+    assert 'aria-label="Captcha, read aloud"' in audio
+
+
+def test_the_communities_list_icon_link_is_out_of_the_tab_order(app, open_site):
+    community = make_community('listed')
+    community.show_all = True
+    db.session.commit()
+
+    body = app.test_client().get('/communities').get_data(as_text=True)
+
+    icon_links = _tags(body, r'<a href="/c/listed"[^>]*>\s*<img [^>]*class="community_icon')
+    assert icon_links, 'the icon link is rendered'
+    for link in icon_links:
+        assert 'tabindex="-1"' in link and 'aria-hidden="true"' in link
+    assert re.search(r'<a href="/c/listed" aria-label="Browse [^"]+">', body), 'the named link stays'
+
+
+def test_the_mobile_settings_menu_announces_its_own_names(app, open_site, monkeypatch):
+    monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)   # the page renders form.csrf_token
+    local, founder = open_site
+
+    body = _logged_in(app, founder).get('/user/settings').get_data(as_text=True)
+
+    menu = body[body.index('id="user_nav"'):]
+    menu = menu[:menu.index('</select>')]
+    for wrong in ('Trending now', 'Latest posts', 'Recently commented on', 'Trending in niche communities'):
+        assert wrong not in menu
+    assert '>Settings</option>' in menu

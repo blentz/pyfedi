@@ -322,7 +322,7 @@
                                 {% endif -%}</td>
                             {% if not low_bandwidth -%}
                                 <td width="46">
-                                    <a href="/c/{{ community_href(community) }}">
+                                    <a href="/c/{{ community_href(community) }}" tabindex="-1" aria-hidden="true">
                                         <img src="{{ community.icon_image('tiny') }}" class="community_icon rounded-circle" loading="lazy" alt="" />
                                     </a>
                                 </td>

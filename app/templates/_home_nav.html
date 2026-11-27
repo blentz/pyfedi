@@ -1,5 +1,5 @@
 <div class="d-xl-none">
-    <select class="form-control form-select navigate_on_change" name="sort_by">
+    <select class="form-control form-select navigate_on_change" name="sort_by" aria-label="{{ _('Sort posts by') }}">
         <option value="/home/hot/{{ view_filter }}" aria-label="{{ _('Trending now') }}" {{ 'selected'  if sort == 'hot' }}>
             {{ _('Hot') }}
         </option>
