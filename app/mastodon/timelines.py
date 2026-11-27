@@ -77,8 +77,15 @@ def _respond(sources: list[Source]):
     return response
 
 
-def _only_media(query):
-    return query.filter(Post.type.in_(_MEDIA)) if _truthy('only_media') else query
+def _media_only() -> bool:
+    """`only_media`, or Pixelfed's `_pe=1` on an account's statuses: Pixelfed's app shows a profile's photos and videos
+    alone, dropping the rest of each page it gets, so a page of text posts showed an empty grid."""
+    return _truthy('only_media') or request.args.get('_pe') == '1'
+
+
+def _only_media(query, media_only: bool | None = None):
+    wanted = _truthy('only_media') if media_only is None else media_only
+    return query.filter(Post.type.in_(_MEDIA)) if wanted else query
 
 
 @bp.route('/api/v1/timelines/public')
@@ -142,8 +149,9 @@ def account_statuses(account_id):
     if _truthy('pinned'):
         return jsonify([])   # a profile pins nothing
     posts = _posts(Listing(sort='', person_id=person.id, ignore_sticky=True)).filter(feed_posts_clause())
-    sources = [Source(_only_media(posts), Post)]
-    if not _truthy('exclude_replies') and not _truthy('only_media'):
+    media_only = _media_only()
+    sources = [Source(_only_media(posts, media_only), Post)]
+    if not _truthy('exclude_replies') and not media_only:
         sources.append(Source(_comments(CommentListing(person_id=person.id)).filter(feed_replies_clause()), PostReply))
     return _respond(sources)
 

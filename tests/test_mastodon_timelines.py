@@ -203,6 +203,19 @@ def test_an_accounts_statuses_are_its_posts_and_comments(world):
     assert _get(world, '/api/v1/accounts/99999999999/statuses').status_code == 404
 
 
+def test_pixelfeds_profile_grid_gets_only_photos_and_videos(world):
+    """Pixelfed's app asks an account's statuses with `_pe=1` and shows those whose pf_type is a photo, an album or a
+    video, dropping the rest after the page arrives. Pixelfed itself has no text statuses to drop; a PieFed member
+    with a page of text posts and comments would show an empty grid, so `_pe=1` asks for media alone."""
+    picture = make_file(source_url='https://cdn.example/grid.png')
+    image = _post(world, author=world['friend'], minutes=1, type=POST_TYPE_IMAGE, image_id=picture.id)
+    texts = [_post(world, author=world['friend'], minutes=2 + n) for n in range(3)]
+    _reply(world, texts[0], world['friend'], minutes=9)
+    path = f"/api/v1/accounts/{world['friend'].id}/statuses"
+    assert _ids(_get(world, path, _pe='1', limit='2')) == _sid(image)
+    assert len(_ids(_get(world, path, limit='2'))) == 2   # without it, a Mastodon app gets every kind
+
+
 def test_a_status_by_its_id(world):
     post = _post(world)
     response = _get(world, f'/api/v1/statuses/{ids.status_id(post)}', token=False)
