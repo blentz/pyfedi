@@ -5993,7 +5993,7 @@ msgstr ""
 
 #: app/templates/admin/approve_registrations.html:25
 #: app/templates/admin/approve_registrations.html:81
-msgid "Email verifed"
+msgid "Email verified"
 msgstr ""
 
 #: app/templates/admin/approve_registrations.html:27

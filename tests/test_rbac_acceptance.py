@@ -197,14 +197,15 @@ def test_the_holders_actions_land_on_x_and_are_refused_on_y(world):
     build_and_grant(world)
     client = as_grantee(world)
     token = csrf(world.app, client)
-    edit = {'csrf_token': token, 'banned': 'y', 'hide_nsfw': '1', 'hide_nsfl': '1', 'admin_note': '', 'submit': 'Save'}
+    # the admin note is the probe: the Banned box is read-only on this form, and banning goes through the ban flow
+    edit = {'csrf_token': token, 'hide_nsfw': '1', 'hide_nsfl': '1', 'admin_note': 'landed', 'submit': 'Save'}
     with patch('app.admin.routes.render_template', return_value='rendered'):
         assert client.post(f'/admin/user/{world.on_x.user.id}/edit', data=edit).status_code == 302
         refused = client.post(f'/admin/user/{world.on_y.user.id}/edit', data=edit)
     assert 'permission_denied' in refused.headers['Location']
     db.session.expire_all()
-    assert db.session.get(User, world.on_x.user.id).banned is True
-    assert db.session.get(User, world.on_y.user.id).banned is not True
+    assert db.session.get(User, world.on_x.user.id).admin_note == 'landed'
+    assert db.session.get(User, world.on_y.user.id).admin_note != 'landed'
 
     client.post(f'/admin/approve_registrations/{world.on_x.user.id}/approve', data={'csrf_token': token})
     client.post(f'/admin/approve_registrations/{world.on_y.user.id}/approve', data={'csrf_token': token})

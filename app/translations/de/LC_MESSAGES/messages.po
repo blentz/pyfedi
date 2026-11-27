@@ -5995,7 +5995,7 @@ msgstr "Bei der Registrierung werden Personen gefragt \"%(question)s\"."
 
 #: app/templates/admin/approve_registrations.html:25
 #: app/templates/admin/approve_registrations.html:81
-msgid "Email verifed"
+msgid "Email verified"
 msgstr "E-Mail-Adresse bestätigt"
 
 #: app/templates/admin/approve_registrations.html:27

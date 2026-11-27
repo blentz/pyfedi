@@ -6017,7 +6017,7 @@ msgstr "Kapag nagrerehistro, ang mga tao ay hinihiling na “%(question)s”."
 
 #: app/templates/admin/approve_registrations.html:25
 #: app/templates/admin/approve_registrations.html:81
-msgid "Email verifed"
+msgid "Email verified"
 msgstr "Na-verify na ang email"
 
 #: app/templates/admin/approve_registrations.html:27

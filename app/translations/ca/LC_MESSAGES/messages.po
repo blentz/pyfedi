@@ -6024,7 +6024,7 @@ msgstr "Quan es registra, es fa la pregunta \"%(question)s\" a la gent."
 
 #: app/templates/admin/approve_registrations.html:25
 #: app/templates/admin/approve_registrations.html:81
-msgid "Email verifed"
+msgid "Email verified"
 msgstr "Correu electrònic verificat"
 
 #: app/templates/admin/approve_registrations.html:27

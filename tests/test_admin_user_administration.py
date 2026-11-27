@@ -22,6 +22,7 @@ Seven defects were found:
   (D950).
 """
 import io
+import re
 from datetime import datetime
 from unittest.mock import patch
 
@@ -29,7 +30,8 @@ import pytest
 from sqlalchemy import text
 
 from app import cache, db
-from app.models import MemberSubscription, Offer, Role, RolePermission, User, role_grant
+from app.models import MemberSubscription, Offer, Role, RolePermission, Site, User, role_grant
+from tests.test_user_moderation import resolvable
 from app.utils import user_access
 from tests.factories import grant_permissions, make_instance, make_user
 
@@ -554,7 +556,7 @@ def test_an_edit_saves_every_field(users_admin):
     target = db.session.get(User, target.id)
     assert (target.bot, target.bot_override, target.suppress_crossposts) == \
         (True, True, True)
-    assert (target.banned, target.ban_posts, target.ban_comments) == (True, True, True)
+    assert (target.banned, target.ban_posts, target.ban_comments) == (False, True, True)   # banned is read-only here
     assert target.can_send_pm is True
     assert (target.hide_nsfw, target.hide_nsfl) == (2, 3)
     assert target.admin_note == 'a note'
@@ -710,10 +712,80 @@ def test_a_banned_user_is_not_counted_as_an_admin(users_admin):
                                                  role_id=roles['Admin'].id))
     db.session.commit()
 
-    _edit(client, token, target.id, banned='y')
+    target.banned = True   # the edit form no longer bans: see test_the_edit_form_no_longer_bans
+    db.session.commit()
     client.get('/')
 
     assert target.id not in get_setting('admin_ids', [])
+
+
+def test_the_edit_form_no_longer_bans(users_admin):
+    """The Banned box on Edit user set `user.banned` with no reason, no modlog entry and no federation, unlike the
+    ban flow. It is read-only now, and a forged value is ignored."""
+    client, token, roles, admin = users_admin
+    target = _target()
+
+    _edit(client, token, target.id, banned='y')
+
+    db.session.expire_all()
+    assert db.session.get(User, target.id).banned is False
+
+
+def test_saving_a_banned_users_edit_form_keeps_the_ban(users_admin):
+    """A disabled box posts nothing; writing form.banned.data would have unbanned the account on every save."""
+    client, token, roles, admin = users_admin
+    target = _target()
+    target.banned = True
+    db.session.commit()
+
+    _edit(client, token, target.id, admin_note='checked')
+
+    db.session.expire_all()
+    edited = db.session.get(User, target.id)
+    assert edited.banned is True
+    assert edited.admin_note == 'checked'
+
+
+def test_the_edit_page_points_to_the_ban_flow(users_admin):
+    client, token, roles, admin = users_admin
+    target = _target()
+
+    body = client.get(f'/admin/user/{target.id}/edit').get_data(as_text=True)
+
+    box = re.search(r'<input [^>]*id="banned"[^>]*>', body).group(0)
+    assert 'disabled' in box
+    assert f'href="/u/{target.link()}/ban?redirect=/admin/user/{target.id}/edit"' in body
+    assert 'Ban this account' in body
+
+
+def test_the_edit_page_of_a_banned_user_points_to_the_profile(users_admin):
+    client, token, roles, admin = users_admin
+    target = _target()
+    target.banned = True
+    db.session.commit()
+
+    body = client.get(f'/admin/user/{target.id}/edit').get_data(as_text=True)
+
+    assert 'To unban this account, use Unban on its profile' in body
+    assert f'<a href="/u/{target.link()}">Open profile</a>' in body
+
+
+def test_the_ban_page_starts_on_the_reason_and_warns_about_purging(users_admin, app, monkeypatch):
+    """Focus used to start on the Ban button, with "Delete all content" ticked by default: one Enter from the page
+    load banned and purged. Focus now starts in the reason field and the purge box says it cannot be undone."""
+    client, token, roles, admin = users_admin
+    target = _target()
+
+    resolvable(target)   # a bare /u/<name> finds the account by its actor URL
+    monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)   # the page renders form.csrf_token
+
+    body = client.get(f'/u/{target.link()}/ban').get_data(as_text=True)
+
+    reason = re.search(r'<input [^>]*id="reason"[^>]*>', body).group(0)
+    assert 'autofocus' in reason
+    submit = re.search(r'<input [^>]*id="submit"[^>]*>', body).group(0)
+    assert 'autofocus' not in submit
+    assert 'Removes every post and comment this account has made. This cannot be undone.' in body
 
 
 def test_editing_a_user_that_does_not_exist_is_a_404(users_admin):
@@ -762,6 +834,43 @@ def test_deleting_a_user_bans_them_immediately_and_queues_the_task(users_admin):
     assert target.banned is True
     assert target.deleted_by == admin.id
     assert task.delay.call_args.args == (target.id, admin.id)
+
+
+def test_deleting_a_user_says_the_deletion_is_still_running(users_admin):
+    """It flashed "User deleted" before the background task had run."""
+    client, token, roles, admin = users_admin
+    target = _target()
+
+    with patch('app.admin.routes.admin_user_delete_task'), patch('app.admin.routes.flash') as flashed:
+        client.post(f'/admin/user/{target.id}/delete', data={'csrf_token': token})
+
+    assert flashed.call_args.args[0] == 'The account is hidden and is being deleted in the background.'
+
+
+def test_the_admin_tabs_have_unique_ids_and_transition_names(users_admin):
+    """Two tabs shared id="users-tab", and several shared a view-transition-name; a name used twice on one page makes
+    the browser skip the transition, and a repeated id breaks label and ARIA references."""
+    client, token, roles, admin = users_admin
+
+    body = client.get('/admin/users').get_data(as_text=True)
+
+    nav = body[body.index('<nav'):]
+    ids = re.findall(r'id="([a-z_-]+-tab)"', nav)
+    names = re.findall(r'view-transition-name: ([a-z_-]+)', nav)
+    assert ids and names
+    assert len(ids) == len(set(ids)), ids
+    assert len(names) == len(set(names)), names
+
+
+def test_the_registrations_queue_spells_verified(users_admin):
+    client, token, roles, admin = users_admin
+    db.session.get(Site, 1).registration_mode = 'RequireApplication'
+    db.session.commit()
+
+    body = client.get('/admin/approve_registrations').get_data(as_text=True)
+
+    assert '<th>Email verified</th>' in body
+    assert 'verifed' not in body
 
 
 def test_deleting_a_user_runs_inline_in_debug(app, users_admin):

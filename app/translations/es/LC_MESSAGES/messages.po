@@ -6113,7 +6113,7 @@ msgstr "Al registrarse, se pregunta a la gente \"%(question)s\"."
 
 #: app/templates/admin/approve_registrations.html:25
 #: app/templates/admin/approve_registrations.html:81
-msgid "Email verifed"
+msgid "Email verified"
 msgstr "Email verificado"
 
 #: app/templates/admin/approve_registrations.html:27

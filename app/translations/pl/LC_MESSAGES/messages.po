@@ -6074,7 +6074,7 @@ msgstr "Podczas rejestracji, ludziom zadaje się pytania \"%(question)s\"."
 
 #: app/templates/admin/approve_registrations.html:25
 #: app/templates/admin/approve_registrations.html:81
-msgid "Email verifed"
+msgid "Email verified"
 msgstr "Weryfikacja email"
 
 #: app/templates/admin/approve_registrations.html:27

@@ -5858,7 +5858,7 @@ msgstr "登録時に、ユーザーは「%(question)s」と尋ねられます。
 
 #: app/templates/admin/approve_registrations.html:25
 #: app/templates/admin/approve_registrations.html:81
-msgid "Email verifed"
+msgid "Email verified"
 msgstr "メールの認証が完了しました"
 
 #: app/templates/admin/approve_registrations.html:27

@@ -5819,7 +5819,7 @@ msgstr "在注册时，人们会被问到 \"%(question)s\"。"
 
 #: app/templates/admin/approve_registrations.html:25
 #: app/templates/admin/approve_registrations.html:81
-msgid "Email verifed"
+msgid "Email verified"
 msgstr "电子邮件已验证"
 
 #: app/templates/admin/approve_registrations.html:27

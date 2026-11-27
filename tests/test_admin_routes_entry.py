@@ -679,6 +679,24 @@ def test_closing_the_instance_pauses_federation_and_shuts_registration(app, db_s
     assert redis_double.get('pause_federation') == '666'  # decode_responses=True on the double
 
 
+def test_closing_the_instance_says_what_it_did(app, db_session, redis_double):
+    """It flashed "Settings saved.", which did not say that registration closed and federation paused."""
+    instance, ordinary = _seed()
+    admin = _settings_admin(instance)
+    client = app.test_client()
+    login(client, admin)
+    token = csrf(app, client)
+
+    with patch('app.admin.routes.render_template', return_value='rendered'), \
+            patch('app.admin.routes.flash') as flashed:
+        client.post('/admin/misc', data={'announcement': 'we are closing',
+                                         'close_submit': 'Close instance',
+                                         'csrf_token': token})
+
+    assert flashed.call_args.args[0] == ('The instance is closed: registration is closed, federation is paused and '
+                                         'the announcement is shown.')
+
+
 def test_closing_the_instance_publishes_the_announcement(app, db_session, redis_double):
     """The announcement is stored twice: raw, and rendered to HTML for the
     banner. Both are asserted -- storing only one leaves the home page either

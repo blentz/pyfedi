@@ -39,7 +39,16 @@
                     </a>
                 </p>
             {% endif -%}
-            {{ render_field(form.banned) }}
+            {{ render_field(form.banned, disabled=True) }}
+            <p class="form-text mt-n2">
+                {% if user.banned -%}
+                    {{ _('To unban this account, use Unban on its profile, so the change is logged and other servers are told.') }}
+                    <a href="/u/{{ user.link() }}">{{ _('Open profile') }}</a>
+                {% else -%}
+                    {{ _('To ban this account, use the ban page, which records a reason and tells other servers.') }}
+                    <a href="/u/{{ user.link() }}/ban?redirect={{ request.path | urlencode }}">{{ _('Ban this account') }}</a>
+                {% endif -%}
+            </p>
             {{ render_field(form.ban_posts) }}
             {{ render_field(form.ban_comments) }}
             {{ render_field(form.can_send_pm) }}

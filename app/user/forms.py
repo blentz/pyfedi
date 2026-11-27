@@ -202,11 +202,13 @@ class UnsubAllForm(FlaskForm):
 
 
 class BanUserForm(FlaskForm):
-    reason = StringField(_l('Reason'), render_kw={'list': 'reasons'})
+    # Focus starts on the reason rather than on the Ban button, so a ban is not one keypress away from a page load
+    reason = StringField(_l('Reason'), render_kw={'list': 'reasons', 'autofocus': True})
     ip_address = BooleanField(_l('Ban IP address'))
-    purge = BooleanField(_l('Delete all content by this account'))
+    purge = BooleanField(_l('Delete all content by this account'),
+                         description=_l('Removes every post and comment this account has made. This cannot be undone.'))
     flush = BooleanField(_l('Flush CDN cache when deleting (slow)'))
-    submit = SubmitField(_l('Ban'), render_kw={'autofocus': True})
+    submit = SubmitField(_l('Ban'))
 
 
 class ReportUserForm(FlaskForm):

@@ -1131,7 +1131,8 @@ def admin_misc():
         set_setting('announcement', close_form.announcement.data)
         set_setting('announcement_html', markdown_to_html(close_form.announcement.data, anchors_new_tab=False, a_target=""))
         db.session.commit()
-        flash(_('Settings saved.'))
+        # "Settings saved." did not say that registration closed and federation paused
+        flash(_('The instance is closed: registration is closed, federation is paused and the announcement is shown.'))
     elif form.validate_on_submit():
         refusal = domain_settings_refusal(row, form, {offer.id for offer in usable},
                                           user_access('manage monetization', user_id)) if joins else None
@@ -2972,7 +2973,7 @@ def admin_user_edit(user_id):
         user.reposter = form.reposter.data
         user.reposter_override = form.reposter_override.data
         user.suppress_crossposts = form.suppress_crossposts.data
-        user.banned = form.banned.data
+        # `banned` is shown read-only: banning here skipped the ban flow's reason, modlog entry and federation
         user.ban_posts = form.ban_posts.data
         user.ban_comments = form.ban_comments.data
         user.hide_nsfw = form.hide_nsfw.data
@@ -3162,7 +3163,8 @@ def admin_user_delete(user_id):
     else:
         admin_user_delete_task.delay(user_id, current_user.id)
 
-    flash(_('User deleted'))
+    # The deletion itself runs in the background; until it finishes the account is hidden by the ban above
+    flash(_('The account is hidden and is being deleted in the background.'))
     return redirect(referrer())
 
 

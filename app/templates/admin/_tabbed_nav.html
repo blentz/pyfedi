@@ -5,16 +5,16 @@
                 <a class="nav-link{% if active_child == 'admin_site' %} active{% endif %}" id="site-profile-tab" type="button" role="tab" href="/admin/site" style="view-transition-name: site">{{ _('Site') }}</a>
             {% endif -%}
             {% if user_access('change instance settings', current_user.id) or user_access('edit domain branding', current_user.id, anywhere=True) %}
-                <a class="nav-link{% if active_child == 'admin_themes' %} active{% endif %}" id="themes-tab" type="button" role="tab" href="/admin/themes" style="view-transition-name: site">{{ _('Themes') }}</a>
+                <a class="nav-link{% if active_child == 'admin_themes' %} active{% endif %}" id="themes-tab" type="button" role="tab" href="/admin/themes" style="view-transition-name: themes">{{ _('Themes') }}</a>
             {% endif -%}
             {% if user_access('change instance settings', current_user.id) or user_access('manage domains', current_user.id) %}
                 <a class="nav-link{% if active_child == 'admin_misc' %} active{% endif %}" id="misc-tab" type="button" role="tab" href="/admin/misc" style="view-transition-name: misc">{{ _('Misc') }}</a>
             {% endif -%}
             {% if (user_access('manage domains', current_user.id) or user_access('edit domain branding', current_user.id, anywhere=True)) %}
-                <a class="nav-link{% if active_child == 'admin_domains' %} active{% endif %}" id="domains-tab" type="button" role="tab" href="/admin/domains" style="view-transition-name: misc">{{ _('Domains') }}</a>
+                <a class="nav-link{% if active_child == 'admin_domains' %} active{% endif %}" id="domains-tab" type="button" role="tab" href="/admin/domains" style="view-transition-name: domains">{{ _('Domains') }}</a>
             {% endif -%}
             {% if user_access('change instance settings', current_user.id) %}
-                <a class="nav-link{% if active_child == 'admin_instance_chooser' %} active{% endif %}" id="instance-chooser-tab" type="button" role="tab" href="/admin/instance_chooser" style="view-transition-name: misc">{{ _('Chooser') }}</a>
+                <a class="nav-link{% if active_child == 'admin_instance_chooser' %} active{% endif %}" id="instance-chooser-tab" type="button" role="tab" href="/admin/instance_chooser" style="view-transition-name: instance-chooser">{{ _('Chooser') }}</a>
             {% endif -%}
             {% if user_access('administer communities pages', current_user.id, anywhere=True) %}
                 <a class="nav-link{% if active_child == 'admin_communities' %} active{% endif %}" id="communities-tab" type="button" role="tab" href="/admin/communities" style="view-transition-name: communities">{{ _('Communities') }}</a>
@@ -26,10 +26,10 @@
                 <a class="nav-link{% if active_child == 'admin_users' %} active{% endif %}" id="users-tab" type="button" role="tab" href="/admin/users" style="view-transition-name: users">{{ _('Users') }}</a>
             {% endif -%}
             {% if user_access('manage media', current_user.id) %}
-                <a class="nav-link{% if active_child == 'admin_media' %} active{% endif %}" id="media-tab" type="button" role="tab" href="/admin/media" style="view-transition-name: users">{{ _('Media') }}</a>
+                <a class="nav-link{% if active_child == 'admin_media' %} active{% endif %}" id="media-tab" type="button" role="tab" href="/admin/media" style="view-transition-name: media">{{ _('Media') }}</a>
             {% endif -%}
             {% if 'RequireApplication' in admin_registration_modes() and user_access('approve registrations', current_user.id, anywhere=True) %}
-                <a class="nav-link{% if active_child == 'admin_approve_registrations' %} active{% endif %}" id="users-tab" type="button" role="tab" href="/admin/approve_registrations" style="view-transition-name: approve">{{ _('Registration') }}</a>
+                <a class="nav-link{% if active_child == 'admin_approve_registrations' %} active{% endif %}" id="registrations-tab" type="button" role="tab" href="/admin/approve_registrations" style="view-transition-name: approve">{{ _('Registration') }}</a>
             {% endif -%}
             {% if 'ReferralCode' in admin_registration_modes() and user_access('administer all users', current_user.id, anywhere=True) %}
                 <a class="nav-link{% if active_child == 'admin_referrals' %} active{% endif %}" id="referrals-tab" type="button" role="tab" href="/admin/referrals" style="view-transition-name: referrals">{{ _('Referrals') }}</a>
@@ -51,7 +51,7 @@
             {% endif %}
             {% if user_access('change instance settings', current_user.id) %}
                 <a class="nav-link{% if active_child == 'admin_connections' %} active{% endif %}" id="connections-tab" type="button" role="tab" href="/admin/connections">{{ _('Connected accounts') }}</a>
-                <a class="nav-link{% if active_child == 'admin_emoji' %} active{% endif %}" id="emoji-tab" type="button" role="tab" href="/admin/emoji" style="view-transition-name: federation">{{ _('Emoji') }}</a>
+                <a class="nav-link{% if active_child == 'admin_emoji' %} active{% endif %}" id="emoji-tab" type="button" role="tab" href="/admin/emoji" style="view-transition-name: emoji">{{ _('Emoji') }}</a>
                 <a class="nav-link{% if active_child == 'admin_federation' %} active{% endif %}" id="federation-tab" type="button" role="tab" href="/admin/federation" style="view-transition-name: federation">{{ _('Federation') }}</a>
                 <a class="nav-link{% if active_child == 'admin_discovery' %} active{% endif %}" id="discovery-tab" type="button" role="tab" href="/admin/federation/discovery" style="view-transition-name: discovery">{{ _('Discovery') }}</a>
                 <a class="nav-link{% if active_child == 'admin_instances' %} active{% endif %}" id="instances-tab" type="button" role="tab" href="/admin/instances" style="view-transition-name: instances">{{ _('Instances') }}</a>

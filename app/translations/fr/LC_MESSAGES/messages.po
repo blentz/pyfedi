@@ -6025,7 +6025,7 @@ msgstr "Lors de l'inscription, on demande aux personnes \"%(question)s\"."
 
 #: app/templates/admin/approve_registrations.html:25
 #: app/templates/admin/approve_registrations.html:81
-msgid "Email verifed"
+msgid "Email verified"
 msgstr "Courriel vérifié"
 
 #: app/templates/admin/approve_registrations.html:27

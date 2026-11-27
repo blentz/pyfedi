@@ -5947,7 +5947,7 @@ msgstr "При реєстрації ставиться питання «%(questi
 
 #: app/templates/admin/approve_registrations.html:25
 #: app/templates/admin/approve_registrations.html:81
-msgid "Email verifed"
+msgid "Email verified"
 msgstr "Електронну пошту підтверджено"
 
 #: app/templates/admin/approve_registrations.html:27
