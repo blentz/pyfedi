@@ -610,3 +610,21 @@ def test_an_instance_wide_monetization_holder_sees_everyones(world):
     with patch('app.admin.routes.render_template', return_value='rendered') as render:
         world.client.get('/admin/users')
     assert set(render.call_args.kwargs['subscriptions']) == {world.on_x[0].id, world.on_y[0].id}
+
+
+@pytest.mark.parametrize('action', ['resolve', 'ignore'])
+def test_a_holder_on_x_acts_on_xs_reports_and_not_ys(world, action):
+    """The admin queue's Resolve and Ignore find the report within the caller's scope, as the queue lists it: a
+    report about Y's account or Y's post is a 404 to a holder scoped to X, and stays open."""
+    holder(world, f'reporter{action}', 'administer all users', domain=world.x)
+    reports = {r.reasons: r.id for r in Report.query.all()}
+
+    for reason in ('yy user report', 'yy post report'):
+        assert post(world, f'/admin/report/{reports[reason]}/{action}').status_code == 404
+    for reason in ('xx user report', 'xx post report'):
+        assert post(world, f'/admin/report/{reports[reason]}/{action}').status_code == 302
+
+    db.session.expire_all()
+    status = {r.reasons: r.status for r in Report.query.all()}
+    assert status['yy user report'] == status['yy post report'] == REPORT_STATE_NEW
+    assert status['xx user report'] != REPORT_STATE_NEW and status['xx post report'] != REPORT_STATE_NEW

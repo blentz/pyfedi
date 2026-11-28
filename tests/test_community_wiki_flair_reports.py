@@ -1529,3 +1529,43 @@ def test_an_outsider_cannot_list_revisions(app, two_communities):
                               actor=mine.name, page_id=page.id))
 
     assert response.status_code == 401
+
+
+def test_resolving_writes_the_note_to_the_modlog(app, two_communities, mod_client):
+    """The resolve form asked for a "Note for mod log" and threw it away, and neither resolving nor ignoring wrote a
+    modlog entry at all."""
+    from app.models import ModLog
+
+    mine, theirs, moderator, outsider = two_communities
+    client, token = mod_client
+    post = _reported_post(mine, outsider)
+    report = _report(mine, outsider)
+    report.suspect_post_id = post.id
+    report.suspect_user_id = outsider.id
+    db.session.commit()
+
+    with patch('app.community.routes.render_template', return_value='rendered'):
+        client.post(url(app, 'community.community_moderate_report_resolve', community_id=mine.id, report_id=report.id),
+                    data={'note': 'spam, removed by hand', 'submit': 'Go', 'csrf_token': token})
+
+    entry = ModLog.query.filter_by(action='resolve_report').one()
+    assert (entry.user_id, entry.community_id, entry.post_id, entry.target_user_id, entry.reason) == \
+        (moderator.id, mine.id, post.id, outsider.id, 'spam, removed by hand')
+    assert entry.public is False
+
+
+def test_ignoring_writes_a_modlog_entry(app, two_communities, mod_client):
+    from app.models import ModLog
+
+    mine, theirs, moderator, outsider = two_communities
+    client, token = mod_client
+    reply = _reported_reply(mine, outsider, _reported_post(mine, outsider))
+    report = _report(mine, outsider)
+    report.suspect_post_reply_id = reply.id
+    db.session.commit()
+
+    client.post(url(app, 'community.community_moderate_report_ignore', community_id=mine.id, report_id=report.id),
+                data={'csrf_token': token})
+
+    entry = ModLog.query.filter_by(action='ignore_report').one()
+    assert (entry.user_id, entry.reply_id, entry.reason) == (moderator.id, reply.id, '')

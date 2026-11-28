@@ -13,14 +13,30 @@
     <div class="row">
         <div class="col">
             <h1>{{ _('Reports') }}</h1>
-            <form method="get" class="mb-3 d-flex gap-3 align-items-center">
-                <input type="search" name="search" placeholder="{{ _('Query') }}" value="{{ search }}">
+            <form method="get" class="mb-3 d-flex flex-wrap gap-3 align-items-center">
+                <label for="report_search" class="visually-hidden">{{ _('Search reports') }}</label>
+                <input type="search" name="search" id="report_search" placeholder="{{ _('Search reasons and descriptions') }}" value="{{ search }}">
+                <label for="report_status" class="visually-hidden">{{ _('Status') }}</label>
+                <select name="status" id="report_status" class="form-select w-auto">
+                    {% for value, label in [('open', _('Open')), ('escalated', _('Escalated')), ('resolved', _('Resolved')), ('ignored', _('Ignored'))] %}
+                        <option value="{{ value }}" {{ 'selected' if status == value }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <label for="report_sort" class="visually-hidden">{{ _('Order') }}</label>
+                <select name="sort" id="report_sort" class="form-select w-auto">
+                    <option value="newest" {{ 'selected' if sort == 'newest' }}>{{ _('Newest first') }}</option>
+                    <option value="oldest" {{ 'selected' if sort == 'oldest' }}>{{ _('Oldest first') }}</option>
+                </select>
+                <label for="local_remote_all">
+                    <input type="radio" name="local_remote" value=""
+                           id="local_remote_all" {{ 'checked' if not local_remote }} /> {{ _('All') }}</label>
                 <label for="local_remote_local">
                     <input type="radio" name="local_remote" value="local"
                            id="local_remote_local" {{ 'checked' if local_remote == 'local' }} /> {{ _('Local') }}</label>
                 <label for="local_remote_remote">
                     <input type="radio" name="local_remote" value="remote"
                            id="local_remote_remote" {{ 'checked' if local_remote == 'remote' }} /> {{ _('Remote') }}</label>
+                <label for="report_types" class="visually-hidden">{{ _('Report type') }}</label>
                 <select name="report_types" id="report_types" class="form-select" style="width: 200px">
                     {% for value, label in report_types_list %}
                         <option value="{{ value }}" {% if value in report_types %}selected{% endif %}>
@@ -35,6 +51,8 @@
                 {% set hosted = hosted_instance_ids() %}{# read once: each report's Local/Remote reads it #}
                 {% for report in reports.items %}
                     {% include "admin/reports/" + str(report.type_text()).lower() + "_report.html" %}
+                {% else %}
+                    <tr><td>{{ _('No reports match these filters.') if search or local_remote or status != 'open' or -1 not in report_types else _('No open reports.') }}</td></tr>
                 {% endfor %}
             </table>
             <nav aria-label="{{ _('Pagination') }}" class="mt-4" role="navigation">

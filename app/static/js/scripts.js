@@ -613,7 +613,8 @@ function setupConfirmFirst() {
     show_first.forEach(element => {
         if (!element.dataset.confirmFirstSetup) {
             element.addEventListener("click", function(event) {
-                if (!confirm(translation.value)) {
+                // data-confirm names what is about to happen; without it, the generic "Are you sure?"
+                if (!confirm(element.dataset.confirm || translation.value)) {
                   event.preventDefault(); // As the user clicked "Cancel" in the dialog, prevent the default action.
                   event.stopImmediatePropagation(); // Stop other event listeners from running
                   event.action_cancelled = true; // Custom flag for setupSendPost handlers

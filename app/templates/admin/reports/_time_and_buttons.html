@@ -6,5 +6,20 @@
         <div class="align-self-end my-2 mr-auto">
             {{ localize_datetime(report.created_at, locale) }}
         </div>
+        {# The queue used to show reports and offer nothing to do with them. Only an open report can be acted on. #}
+        {% if open_states is defined and report.status in open_states -%}
+        <div class="my-2 d-flex flex-column gap-1">
+            <form method="post" action="{{ url_for('admin.admin_report_resolve', report_id=report.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="also_resolve_others" value="1">
+                <button type="submit" class="btn btn-sm btn-primary w-100" title="{{ _('Close this report, and any other report about the same thing, as dealt with') }}">{{ _('Resolve') }}</button>
+            </form>
+            <form method="post" action="{{ url_for('admin.admin_report_ignore', report_id=report.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-secondary w-100 confirm_first"
+                        data-confirm="{{ _('Ignore this report? New reports about the same thing will be ignored too.') }}">{{ _('Ignore') }}</button>
+            </form>
+        </div>
+        {%- endif %}
     </div>
 </td>

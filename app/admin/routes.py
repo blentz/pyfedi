@@ -56,7 +56,8 @@ from app.chat.util import send_message
 from app.community.util import save_icon_file, save_banner_file, search_for_community, is_bad_name
 from app.instance.util import bulk_follow
 from app.community.routes import do_subscribe
-from app.constants import REPORT_STATE_NEW, REPORT_STATE_ESCALATED, POST_STATUS_REVIEWING
+from app.constants import REPORT_STATE_NEW, REPORT_STATE_ESCALATED, REPORT_STATE_RESOLVED, REPORT_STATE_DISCARDED, \
+    POST_STATUS_REVIEWING
 from app.email import send_registration_approved_email
 from app.admin.roles_routes import user_grants_panel
 from app.domain_config import effective, own_config
@@ -77,6 +78,7 @@ from app.storefront import clear_domain_cache, current_storefront, default_domai
 from app.onion_media import DEFAULT_CACHE_BYTES
 from app.onion_guard import POW_DIFFICULTY_SETTING, pow_difficulty
 from app.shared.community import hold_community_text
+from app.shared.report import ignore_report, resolve_report
 from app.shared.tasks import task_selector
 from app.shared.upload import process_file_delete
 from app.translation import LibreTranslateAPI
@@ -3206,6 +3208,16 @@ def admin_user_delete_task(user_id, current_user_id):
             session.close()
 
 
+# The queue's status filter: which states each choice shows. Open, the default, is what the queue always showed.
+REPORT_STATUS_FILTERS = {
+    'open': (REPORT_STATE_NEW, REPORT_STATE_ESCALATED),
+    'escalated': (REPORT_STATE_ESCALATED,),
+    'resolved': (REPORT_STATE_RESOLVED,),
+    'ignored': (REPORT_STATE_DISCARDED,),
+}
+REPORTS_PER_PAGE = 50
+
+
 @bp.route('/reports', methods=['GET'])
 @login_required
 @permission_held_anywhere('administer all users')
@@ -3214,13 +3226,18 @@ def admin_reports():
     page = request.args.get('page', 1, type=int)
     search = request.args.get('search', '')
     local_remote = request.args.get('local_remote', '')
+    if local_remote not in ('local', 'remote'):
+        local_remote = ''
+    status = request.args.get('status', 'open')
+    if status not in REPORT_STATUS_FILTERS:
+        status = 'open'
+    sort = 'oldest' if request.args.get('sort') == 'oldest' else 'newest'
     report_types = request.args.getlist('report_types',  type=int)  # Extract multiple values
     
     if len(report_types) == 0:
         report_types = [-1]
     
-    reports = Report.query.filter(or_(Report.status == REPORT_STATE_NEW, Report.status == REPORT_STATE_ESCALATED),
-                                  scope.report_clause())
+    reports = Report.query.filter(Report.status.in_(REPORT_STATUS_FILTERS[status]), scope.report_clause())
     # D1384. `search` was read from the query string and passed to the template --
     # which renders `<input type="search" name="search" value="{{ search }}">` --
     # and never used in the query. An admin typed a term, the page reloaded with
@@ -3241,15 +3258,60 @@ def admin_reports():
         reports = reports.filter(Report.source_instance_id.not_in(hosted_instance_ids()))
     if len(report_types) > 0 and -1 not in report_types:
         reports = reports.filter(Report.type.in_(report_types))
-    reports = reports.order_by(desc(Report.created_at)).paginate(page=page, per_page=1000, error_out=False)
+    # Oldest first is how a backlog is worked through; the id breaks ties between reports made in the same instant
+    order = (Report.created_at, Report.id) if sort == 'oldest' else (desc(Report.created_at), desc(Report.id))
+    reports = reports.order_by(*order).paginate(page=page, per_page=REPORTS_PER_PAGE, error_out=False)
 
-    next_url = url_for('admin.admin_reports', page=reports.next_num) if reports.has_next else None
-    prev_url = url_for('admin.admin_reports', page=reports.prev_num) if reports.has_prev and page != 1 else None
+    # The page links keep every filter, or the next page would show the whole queue again
+    filters = {name: value for name, value in (('search', search), ('local_remote', local_remote)) if value}
+    if status != 'open':
+        filters['status'] = status
+    if sort != 'newest':
+        filters['sort'] = sort
+    if -1 not in report_types:
+        filters['report_types'] = report_types
+    next_url = url_for('admin.admin_reports', page=reports.next_num, **filters) if reports.has_next else None
+    prev_url = url_for('admin.admin_reports', page=reports.prev_num, **filters) \
+        if reports.has_prev and page != 1 else None
 
     return render_template('admin/reports.html', title=_('Reports'), next_url=next_url, prev_url=prev_url,
                            reports=reports, local_remote=local_remote, search=search, report_types=report_types,
-                           report_types_list=ReportTypes.get_choices(),
+                           report_types_list=ReportTypes.get_choices(), status=status, sort=sort,
+                           open_states=REPORT_STATUS_FILTERS['open'],
                            roles_with=roles_with('administer all users'))
+
+
+def _open_report_in_scope(report_id: int, scope) -> Report:
+    """The open report `report_id`, if it is about something within `scope`; otherwise a 404, which also answers a
+    report another admin has just closed."""
+    report = Report.query.filter(Report.id == report_id, Report.status.in_(REPORT_STATUS_FILTERS['open']),
+                                 scope.report_clause()).first()
+    if report is None:
+        abort(404)
+    return report
+
+
+# The admin queue only listed reports: closing one meant finding its community's moderation page, and a report
+# about an account or a chat has no community at all. These two act from the queue itself, with the same effects as
+# the community queue's (app/shared/report.py). POST only: login_required checks CSRF on a POST.
+@bp.route('/report/<int:report_id>/resolve', methods=['POST'])
+@login_required
+@permission_held_anywhere('administer all users')
+def admin_report_resolve(report_id):
+    report = _open_report_in_scope(report_id, scope_for('administer all users'))
+    resolve_report(report, also_resolve_others=request.form.get('also_resolve_others') == '1', actor=current_user)
+    flash(_('Report resolved.'))
+    return redirect(referrer(url_for('admin.admin_reports')))
+
+
+@bp.route('/report/<int:report_id>/ignore', methods=['POST'])
+@login_required
+@permission_held_anywhere('administer all users')
+def admin_report_ignore(report_id):
+    report = _open_report_in_scope(report_id, scope_for('administer all users'))
+    ignore_report(report, current_user)
+    flash(_('Report ignored. New reports about the same thing will be ignored too.'))
+    return redirect(referrer(url_for('admin.admin_reports')))
 
 
 @bp.route('/instances', methods=['GET', 'POST'])

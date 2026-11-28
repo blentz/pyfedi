@@ -1,0 +1,77 @@
+"""What resolving or ignoring a report does, for every queue that offers it.
+
+The community moderation queue and the admin report queue both act on reports. The effects lived inline in the
+community routes, so the admin queue could only show reports, never close them. They are here now, so the two queues
+cannot drift apart, and both write the modlog entry neither wrote before.
+"""
+from sqlalchemy import text
+
+from app import db
+from app.constants import REPORT_STATE_DISCARDED, REPORT_STATE_RESOLVED
+from app.models import Community, Post, PostReply, Report, User
+from app.utils import add_to_modlog
+
+
+def _suspect(report: Report):
+    """The comment, post or account whose `reports` counter the report raised, or None (a community or chat report)."""
+    if report.suspect_post_reply_id:
+        return db.session.get(PostReply, report.suspect_post_reply_id)
+    if report.suspect_post_id:
+        return db.session.get(Post, report.suspect_post_id)
+    if report.suspect_user_id:
+        return db.session.get(User, report.suspect_user_id)
+    return None
+
+
+def _mark_others(report: Report, status: int):
+    """Every report about the same comment or post as `report` gets `status`. A report about an account, a community
+    or a chat has no such siblings."""
+    if report.suspect_post_reply_id:
+        db.session.execute(text('UPDATE "report" SET status = :new_status '
+                                'WHERE suspect_post_reply_id = :suspect_post_reply_id'),
+                           {'new_status': status, 'suspect_post_reply_id': report.suspect_post_reply_id})
+    elif report.suspect_post_id:
+        db.session.execute(text('UPDATE "report" SET status = :new_status WHERE suspect_post_id = :suspect_post_id'),
+                           {'new_status': status, 'suspect_post_id': report.suspect_post_id})
+
+
+def _log(action: str, report: Report, actor: User, note: str):
+    """The modlog entry for closing `report`: who did it, what the report was about, and their note. Resolving and
+    ignoring were never logged, though the resolve form asked for a "Note for mod log" and threw it away."""
+    add_to_modlog(action, actor=actor,
+                  target_user=db.session.get(User, report.suspect_user_id) if report.suspect_user_id else None,
+                  reason=note or '',
+                  community=db.session.get(Community, report.in_community_id) if report.in_community_id else None,
+                  post=db.session.get(Post, report.suspect_post_id) if report.suspect_post_id else None,
+                  reply=db.session.get(PostReply, report.suspect_post_reply_id) if report.suspect_post_reply_id else None)
+
+
+def resolve_report(report: Report, also_resolve_others: bool, actor: User, note: str = ''):
+    """Close `report` as dealt with and reset the suspect's report counter; with `also_resolve_others`, close every
+    other report about the same comment or post too. `actor` and `note` go to the modlog."""
+    report.status = REPORT_STATE_RESOLVED
+    suspect = _suspect(report)
+    if suspect is not None:
+        suspect.reports = 0
+    _log('resolve_report', report, actor, note)
+    db.session.commit()
+    # todo: remove unread notifications about this report
+    if also_resolve_others:
+        _mark_others(report, REPORT_STATE_RESOLVED)
+        db.session.commit()
+
+
+def ignore_report(report: Report, actor: User):
+    """Discard `report` and every other report about the same comment or post, and set the suspect's counter to -1,
+    which ignores its future reports. `actor` goes to the modlog.
+
+    THIS report is marked first: the sweep only reaches reports that share a comment or post, so a report about an
+    account used to stay in the queue as new forever."""
+    report.status = REPORT_STATE_DISCARDED
+    suspect = _suspect(report)
+    if suspect is not None:
+        suspect.reports = -1
+    _log('ignore_report', report, actor, '')
+    db.session.commit()
+    _mark_others(report, REPORT_STATE_DISCARDED)
+    db.session.commit()

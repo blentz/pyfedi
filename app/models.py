@@ -6146,6 +6146,8 @@ class ModLog(db.Model):
         'remove_theme_template': _l('Removed theme template'),
         'edit_theme_script': _l('Edited theme script'),
         'remove_theme_script': _l('Removed theme script'),
+        'resolve_report': _l('Resolved report'),
+        'ignore_report': _l('Ignored report'),
     }
 
     # Actions recorded for admins only, whatever the public_modlog setting (D942). Role changes are among them: a
@@ -6154,7 +6156,9 @@ class ModLog(db.Model):
                           'revoke_role', 'grant_expired', 'edit_offer_roles', 'create_theme', 'rename_theme',
                           'edit_theme', 'retire_theme', 'unretire_theme', 'delete_theme', 'add_theme_file',
                           'remove_theme_file', 'import_theme', 'edit_theme_template', 'remove_theme_template',
-                          'edit_theme_script', 'remove_theme_script'}
+                          'edit_theme_script', 'remove_theme_script',
+                          # that something was reported is not public, even where the modlog is
+                          'resolve_report', 'ignore_report'}
 
     def action_to_str(self):
         if self.action in self.action_map:

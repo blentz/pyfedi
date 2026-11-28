@@ -38,22 +38,7 @@ from tests.factories import make_instance, make_user
 pytestmark = pytest.mark.usefixtures('site')
 
 
-@pytest.fixture
-def admin_client(app, db_session):
-    site = db.session.get(Site, 1)
-    site.private_instance = False
-    db.session.commit()
-    local = make_instance('test.piefed.local')
-    admin = make_user(local, 'theadmin', local=True)
-    assert admin.id == 1  # fact 347
-    remote = make_instance('peer.example')
-    db.session.commit()
-    g.admin_ids = [admin.id]
-    client = app.test_client()
-    with client.session_transaction() as sess:
-        sess['_user_id'] = str(admin.id)
-        sess['_fresh'] = True
-    return client, local, remote
+# admin_client is in tests/shared_fixtures/admin_reports.py: tests/test_admin_report_actions.py requests it too
 
 
 def a_report(reasons='spam', description='DESCRIPTIONTEXT', status=REPORT_STATE_NEW,
@@ -154,11 +139,12 @@ class TestTheSearchBox:
         # Witnessed structurally, because the report has no text of its own to
         # search for and the table has no marker of its own: the unfiltered queue
         # must contain one more row than a queue filtered to nothing. `<tr` is
-        # emitted by the per-type include, one per listed report.
+        # emitted by the per-type include, one per listed report, as `id="report_<id>"` (an empty queue now shows a
+        # row of its own saying so, which a count of `<tr` would take for a report).
         assert Report.query.count() == 1
 
-        unfiltered = page(client).data.count(b'<tr')
-        filtered = page(client, search='nomatchatall').data.count(b'<tr')
+        unfiltered = page(client).data.count(b'id="report_')
+        filtered = page(client, search='nomatchatall').data.count(b'id="report_')
 
         assert unfiltered == filtered + 1, (unfiltered, filtered)
 

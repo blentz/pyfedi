@@ -82,6 +82,7 @@ import app.shared.post as shared_post
 from app.shared.media import MediaRefused, can_upload_media, episode_form_wanted, media_kind_for, upload_byte_limit, \
     uploaded_size
 from app.connections.dispatch import offered_connections
+from app.shared.report import ignore_report, resolve_report
 from app.shared.tasks import task_selector
 # The module, not the names: app.shared.feed reaches this file through a blueprint
 # package before they are defined (import cycle: app.shared.feed)
@@ -2974,36 +2975,7 @@ def community_moderate_report_resolve(community_id, report_id):
         if report:
             form = ResolveReportForm()
             if form.validate_on_submit():
-                report.status = REPORT_STATE_RESOLVED
-
-                # Reset the 'reports' counter on the comment, post or user
-                if report.suspect_post_reply_id:
-                    post_reply = db.session.get(PostReply, report.suspect_post_reply_id)
-                    post_reply.reports = 0
-                elif report.suspect_post_id:
-                    post = db.session.get(Post, report.suspect_post_id)
-                    post.reports = 0
-                elif report.suspect_user_id:
-                    user = db.session.get(User, report.suspect_user_id)
-                    user.reports = 0
-                db.session.commit()
-
-                # todo: remove unread notifications about this report
-                # todo: append to mod log
-                if form.also_resolve_others.data:
-                    if report.suspect_post_reply_id:
-                        db.session.execute(text(
-                            'UPDATE "report" SET status = :new_status WHERE suspect_post_reply_id = :suspect_post_reply_id'),
-                            {'new_status': REPORT_STATE_RESOLVED,
-                             'suspect_post_reply_id': report.suspect_post_reply_id})
-                        # todo: remove unread notifications about these reports
-                    elif report.suspect_post_id:
-                        db.session.execute(
-                            text('UPDATE "report" SET status = :new_status WHERE suspect_post_id = :suspect_post_id'),
-                            {'new_status': REPORT_STATE_RESOLVED,
-                             'suspect_post_id': report.suspect_post_id})
-                        # todo: remove unread notifications about these reports
-                    db.session.commit()
+                resolve_report(report, form.also_resolve_others.data, current_user, form.note.data)   # app/shared/report.py
                 flash(_('Report resolved.'))
                 return redirect(url_for('community.community_moderate', actor=community.link()))
             else:
@@ -3034,40 +3006,7 @@ def community_moderate_report_ignore(community_id, report_id):
     if community.is_moderator() or user_access('administer all communities', current_user.get_id(), on=community):
         report = Report.query.filter_by(in_community_id=community.id, id=report_id).first()
         if report:
-            # THIS report is marked first. The sweep below only updates reports
-            # that share a suspect_post_id or suspect_post_reply_id, so a report
-            # about a USER was never marked at all -- the moderator pressed
-            # Ignore, the counter went to -1, and the report sat in the queue
-            # as REPORT_STATE_NEW forever.
-            report.status = REPORT_STATE_DISCARDED
-
-            # Set the 'reports' counter on the comment, post or user to -1 to ignore all future reports
-            if report.suspect_post_reply_id:
-                post_reply = db.session.get(PostReply, report.suspect_post_reply_id)
-                post_reply.reports = -1
-            elif report.suspect_post_id:
-                post = db.session.get(Post, report.suspect_post_id)
-                post.reports = -1
-            elif report.suspect_user_id:
-                user = db.session.get(User, report.suspect_user_id)
-                user.reports = -1
-            db.session.commit()
-
-            # todo: append to mod log
-
-            if report.suspect_post_reply_id:
-                db.session.execute(text(
-                    'UPDATE "report" SET status = :new_status WHERE suspect_post_reply_id = :suspect_post_reply_id'),
-                    {'new_status': REPORT_STATE_DISCARDED,
-                     'suspect_post_reply_id': report.suspect_post_reply_id})
-                # todo: remove unread notifications about these reports
-            elif report.suspect_post_id:
-                db.session.execute(
-                    text('UPDATE "report" SET status = :new_status WHERE suspect_post_id = :suspect_post_id'),
-                    {'new_status': REPORT_STATE_DISCARDED,
-                     'suspect_post_id': report.suspect_post_id})
-                # todo: remove unread notifications about these reports
-            db.session.commit()
+            ignore_report(report, current_user)   # app/shared/report.py; it marks this report first, then its siblings
             flash(_('Report ignored.'))
             return redirect(url_for('community.community_moderate', actor=community.link()))
         else:

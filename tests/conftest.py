@@ -127,6 +127,7 @@ importlib.import_module('app')
 # set up above.
 pytest_plugins = [
     'tests.shared_fixtures.admin_domain_branding',
+    'tests.shared_fixtures.admin_reports',
     'tests.shared_fixtures.admin_site_profile',
     'tests.shared_fixtures.ap_new_instance_profile',
     'tests.shared_fixtures.api_post_actions',
