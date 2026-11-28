@@ -18,7 +18,8 @@ when
   updated when PieFed gains an API, an app gains a feature or a driver is written,
 - an expectation is malformed or has no reason.
 
-An app's expectations are `expect`: one per step id, and `default` for the steps not listed. A step with no
+An app's expectations are `expect`: one per step id, and `default` for the steps not listed. Each non-pass carries a
+`reason` (for the harness's readers) and may carry a `note`, the same said for a member, which help pages print. A step with no
 expectation and no default must pass. A step one of whose needs is not expected to pass is expected to be `blocked`, or
 `inapplicable` when that need is (an app with no accounts cannot comment either); writing an expectation for it is an
 error, since the runner never tries it.

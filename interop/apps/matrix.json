@@ -435,7 +435,8 @@
         },
         "poll": {
           "outcome": "unsupported",
-          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll"
+          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll",
+          "note": "You can't create a poll from this app here yet: create it on the website."
         },
         "edit": {
           "outcome": "passed"
@@ -466,15 +467,18 @@
         },
         "report": {
           "outcome": "unsupported",
-          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website"
+          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
+          "note": "Reports from this app don't reach this site yet: report from the website."
         },
         "direct": {
           "outcome": "unsupported",
-          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach"
+          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
+          "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
         },
         "push": {
           "outcome": "untestable",
-          "reason": "a browser's push notifications go through its maker's push service, which the harness cannot reach"
+          "reason": "a browser's push notifications go through its maker's push service, which the harness cannot reach",
+          "note": "Not tested: a browser's push notifications go through its maker's service, which the test can't reach."
         }
       }
     },
@@ -544,7 +548,8 @@
         },
         "push": {
           "outcome": "untestable",
-          "reason": "a browser's push notifications go through its maker's push service, which the harness cannot reach"
+          "reason": "a browser's push notifications go through its maker's push service, which the harness cannot reach",
+          "note": "Not tested: a browser's push notifications go through its maker's service, which the test can't reach."
         },
         "media": {
           "outcome": "passed"
@@ -554,7 +559,8 @@
         },
         "poll": {
           "outcome": "unsupported",
-          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll"
+          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll",
+          "note": "You can't create a poll from this app here yet: create it on the website."
         },
         "edit": {
           "outcome": "passed"
@@ -570,11 +576,13 @@
         },
         "report": {
           "outcome": "unsupported",
-          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website"
+          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
+          "note": "Reports from this app don't reach this site yet: report from the website."
         },
         "direct": {
           "outcome": "unsupported",
-          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach"
+          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
+          "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
         }
       }
     },
@@ -780,7 +788,8 @@
       "expect": {
         "default": {
           "outcome": "untestable",
-          "reason": "Pocket Casts fetches feeds on its own servers, which cannot reach the harness"
+          "reason": "Pocket Casts fetches feeds on its own servers, which cannot reach the harness",
+          "note": "Pocket Casts fetches feeds on its own servers, so the test can't point it at a test site; only the feed is checked."
         },
         "episode": {
           "outcome": "passed"
@@ -794,7 +803,8 @@
       "expect": {
         "default": {
           "outcome": "untestable",
-          "reason": "Podcast Addict is published on Google Play only, which the harness cannot install from"
+          "reason": "Podcast Addict is published on Google Play only, which the harness cannot install from",
+          "note": "Podcast Addict is on Google Play only, which the test can't install from; only the feed is checked."
         },
         "episode": {
           "outcome": "passed"
