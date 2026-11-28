@@ -191,14 +191,14 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Edit your post | yes | untested | yes | yes | yes | untested |
 | Delete your post | yes | untested | yes | yes | yes | untested |
 | Open someone's profile | yes | yes | gap | yes | yes | yes |
-| Edit your profile | untested | untested | untested | untested | untested | untested |
+| Edit your profile | untested | untested | untested | untested | yes | untested |
 | Follow a person | yes | yes | yes | yes | yes | yes |
 | Unfollow a person | yes | yes | yes | yes | yes | yes |
 | See your notifications | yes | untested | yes | yes | yes | yes |
 | Browse a hashtag | yes | yes | yes | yes | yes | yes |
 | Mute a person | yes | untested | yes | yes | yes | yes |
 | Block a person | yes | untested | yes | yes | yes | yes |
-| Add a keyword filter | untested | untested | untested | untested | untested | untested |
+| Add a keyword filter | untested | untested | untested | untested | yes | untested |
 | Report a post | gap | untested | gap | gap | gap | untested |
 | Send a direct message | gap | gap | gap | gap | gap | untested |
 | See a quote post | gap | gap | gap | gap | gap | gap |
@@ -218,12 +218,12 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Search | yes | yes | yes | yes | yes | yes |
 | Images and galleries | yes | untested | untested | untested | yes | untested |
 | Editing and deleting | yes | untested | yes | yes | yes | untested |
-| Profiles | yes* | yes* | no | yes* | yes* | yes* |
+| Profiles | yes* | yes* | no | yes* | yes | yes* |
 | Following people | yes | yes* | yes | yes | yes | yes |
 | Notifications | yes | untested | yes | yes | yes | yes |
 | Private messages | no | no | no | no | no | untested |
 | Blocking and muting | yes | untested | yes | yes | yes | yes |
-| Keyword filters | untested | untested | untested | untested | untested | untested |
+| Keyword filters | untested | untested | untested | untested | yes | untested |
 | Reports | no | untested | no | no | no | untested |
 | Polls | no | no | no | no | no | untested |
 | Events | no | no | no | no | no | no |

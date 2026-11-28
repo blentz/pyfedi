@@ -16,7 +16,7 @@ from playwright.sync_api import Page, TimeoutError as PlaywrightTimeout, expect,
 
 from interop.apps import checks, steps
 from interop.apps.conftest import ALICE, DORA_COMMENT, HASHTAG, PHOTO_TITLE, loose, DORA_REPLY, FLAIR, JOIN_COMMUNITY, JOIN_TITLE, MESSAGE, \
-    MOD_COMMUNITY, MORE, NSFW_TITLE, POLL_TITLE, SEED_TITLE, find_comment, marker, png, status_id
+    FEED, MOD_COMMUNITY, MORE, NSFW_TITLE, POLL_TITLE, SEED_TITLE, find_comment, marker, png, status_id
 from interop.apps.matrix import RESULTS, load_matrix
 from interop.clients import wait_for
 
@@ -390,12 +390,9 @@ class Voyager(WebDriver):
             return 'its first try deleted the post; PieFed has removed it'
         self._own_post_menu()
         self._sheet('Delete')
-        confirm = page.locator('ion-alert:not(.overlay-hidden)').get_by_role('button', name=re.compile('^(Delete|OK)'))
-        try:
-            confirm.last.wait_for(timeout=3_000)
-            confirm.last.click()
-        except PlaywrightTimeout:
-            pass
+        confirm = page.get_by_role('button', name='Delete Post').locator('visible=true')   # its confirming sheet
+        confirm.last.wait_for(timeout=15_000)
+        confirm.last.click()
         checks.post_gone(self.created['id'])
         return 'deleted its post; PieFed has removed it'
 
@@ -644,25 +641,24 @@ class Blorp(WebDriver):
         page = self.page
         page.goto(self.base + '/home', wait_until='networkidle')
         page.get_by_role('button', name=re.compile(r'^All')).first.click()   # its listing: All, Local, Subscribed
-        page.get_by_role('menuitem', name='Subscribed').or_(page.get_by_role('menuitemradio', name='Subscribed')).or_(
-            page.get_by_role('option', name='Subscribed')).first.click()
+        page.get_by_text('Subscribed', exact=True).locator('visible=true').last.click()   # its listing's sheet
         expect(page.get_by_text(SEED_TITLE).first).to_be_visible()
         return 'its home, set to Subscribed, shows the seeded post'
 
     def search(self):
         page = self.page
         page.goto(self.base + '/home/s', wait_until='networkidle')
-        field = page.get_by_role('searchbox').or_(page.get_by_role('textbox')).first
+        field = page.get_by_placeholder('Search...').locator('visible=true').first
         field.fill(SEED_TITLE[:20])
         field.press('Enter')
-        expect(page.get_by_text(SEED_TITLE).first).to_be_visible()
+        expect(page.get_by_text(SEED_TITLE).locator('visible=true').first).to_be_visible()
         return 'its search finds the seeded post'
 
     def find_community(self):
         page = self.page
         page.goto(self.base + '/home/s', wait_until='networkidle')
-        page.get_by_role('radio', name='Communities').check()
-        field = page.get_by_role('searchbox').or_(page.get_by_role('textbox')).first
+        page.get_by_text('Communities', exact=True).locator('visible=true').first.click()   # its kinds' chips
+        field = page.get_by_placeholder('Search...').locator('visible=true').first
         field.fill(JOIN_COMMUNITY)
         field.press('Enter')
         page.get_by_text(re.compile(f'{JOIN_COMMUNITY}')).locator('visible=true').first.click()
@@ -734,22 +730,25 @@ class Blorp(WebDriver):
         page.get_by_text('dora').first.click()
         field = page.get_by_placeholder('Message')
         field.fill(text)
-        field.press('Enter')
+        field.locator('xpath=ancestor::form').get_by_role('button').click()
         checks.message_to(self.world['alice_id'], self.world['dora_id'], text)
         return f'messaged dora {text!r}; she has it'
 
     def feeds(self):
         page = self.page
         page.goto(self.base + '/communities', wait_until='networkidle')
-        page.get_by_text('Interop apps feed').first.click()
+        page.get_by_text('Multi Community Feeds').locator('xpath=../..').get_by_role('link', name='Show more').click()
+        page.get_by_text(FEED).locator('visible=true').first.click()
         expect(page.get_by_text(POLL_TITLE).first).to_be_visible()
         return 'the feed apps-feed shows a post of apps_more'
 
     def edit_profile(self):
         page, text = self.page, marker('blorp-web-bio')
         page.goto(self.base + '/settings/update-profile/0', wait_until='networkidle')
-        page.locator('#bio').fill(text)
-        page.get_by_role('button', name=re.compile('^Save')).click()
+        bio = page.get_by_text('Bio', exact=True).locator('xpath=..').locator('[contenteditable="true"]').first
+        bio.click()
+        bio.press_sequentially(text)
+        page.get_by_role('button', name='Save profile').click()
         checks.bio(self.world['alice_id'], text)
         return f'changed her bio to {text!r}; PieFed has it'
 
@@ -1258,7 +1257,8 @@ class Phanpy(WebDriver):
         text = marker('phanpy-web-media')
         with self.page.expect_request(lambda r: '/api/v2/media' in r.url and r.method == 'POST') as uploaded:
             self._compose(text, media=True)
-        assert f'{text} alt' in (uploaded.value.post_data or ''), 'Phanpy sent the picture without its description'
+        assert f'{text} alt'.encode() in (uploaded.value.post_data_buffer or b''), \
+            'Phanpy sent the picture without its description'   # multipart, with the picture: bytes
         found = checks.post_with(text, self.world['alice_id'])
         wait_for(lambda: checks.rows('SELECT 1 FROM post WHERE id = %s AND type = 3', found[0]), timeout=120)
         assert checks.post_alt_text(found[0]) == f'{text} alt', 'PieFed does not have its alt text'
@@ -1446,6 +1446,29 @@ class Phanpy(WebDriver):
         if not page.get_by_text(SEED_TITLE).locator('visible=true').count():
             raise steps.Unsupported("PieFed's Mastodon statuses carry no quote: the quoted post does not show")
         return 'the quote post shows the post it quotes'
+
+    def edit_profile(self):
+        page, text = self.page, marker('phanpy-web-bio')
+        self._go(f"/piefed.test/a/{self.world['alice_id']}")
+        page.get_by_role('button', name='Edit profile').locator('visible=true').first.click()
+        page.locator('textarea[name="note"]').fill(text)
+        page.locator('form button[type="submit"]').locator('visible=true').last.click()
+        checks.bio(self.world['alice_id'], text)
+        return f'changed her bio to {text!r}; PieFed has it'
+
+    def filter(self):
+        page, keyword = self.page, 'harnessfilterword'
+        self._go('/ft')
+        page.get_by_role('button', name='New filter').or_(page.get_by_role('link', name='New filter')).first.click()
+        page.locator('input[name="title"]').fill('Harness filter')
+        page.get_by_role('button', name=re.compile('Add keyword')).first.click()
+        page.locator('input[name="keyword_attributes[][keyword]"]').last.fill(keyword)
+        with page.expect_response(lambda r: '/filters' in r.url and r.request.method == 'POST', timeout=60_000) as sent:
+            page.get_by_role('button', name='Create').click()
+        if sent.value.status in (404, 405):
+            raise steps.Unsupported(f'a filter: PieFed does not serve POST /api/v2/filters ({sent.value.status})')
+        checks.filter_with(self.world['alice_id'], keyword)
+        return f'added a filter of {keyword!r}; PieFed has it'
 
 
 class Elk(WebDriver):
@@ -1698,7 +1721,10 @@ class Elk(WebDriver):
         self._tap(page.get_by_role('menuitem', name=re.compile('^Edit')).or_(
             page.get_by_role('button', name=re.compile('^Edit'))).locator('visible=true').first)
         # typed, not filled: its editor (TipTap) takes a filled text on screen but sends the old one
-        editor = page.locator('.ProseMirror[contenteditable="true"]').locator('visible=true').last
+        # the edit dialog's own editor: the page's composer (another ProseMirror) stays behind it
+        dialog = page.locator('[role="dialog"], dialog, .modal').locator('visible=true').last
+        editor = dialog.locator('.ProseMirror[contenteditable="true"]').first
+        editor.click()
         editor.press('Control+a')
         editor.press('Delete')
         editor.press_sequentially(text)

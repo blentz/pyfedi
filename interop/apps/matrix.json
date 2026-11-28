@@ -1063,6 +1063,12 @@
           "outcome": "unsupported",
           "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
           "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
+        },
+        "edit-profile": {
+          "outcome": "passed"
+        },
+        "filter": {
+          "outcome": "passed"
         }
       }
     },

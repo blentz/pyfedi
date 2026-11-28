@@ -488,7 +488,7 @@ class VoyagerAndroid(AndroidDriver):
     def _seed(self):
         self.search()
         self.device.tap(SEED_TITLE)
-        self.device.ui(description='Upvote').wait(timeout=30)
+        self.device.ui(text='Upvote').wait(timeout=30)
 
     def _options_of(self, text: str):
         """The "Open comment options" of the comment that says `text`: the last such button above its text (each
@@ -513,9 +513,9 @@ class VoyagerAndroid(AndroidDriver):
 
     def _sheet(self, item: str):
         """An item of the open action sheet (the WebView's buttons, by their label in any case)."""
-        self.device.ui(textMatches=f'(?i){re.escape(item)}').click(timeout=30) if self.device.ui(
-            textMatches=f'(?i){re.escape(item)}').exists else self.device.ui(
-            descriptionMatches=f'(?i){re.escape(item)}').click(timeout=30)
+        found = self.device.ui(textMatches=f'(?i){re.escape(item)}')
+        found.wait(timeout=30)
+        found.click(timeout=10)
 
     def _compose(self, text: str):
         """The open composer: its editor (the WebView's contenteditable), then Post."""
@@ -558,7 +558,7 @@ class VoyagerAndroid(AndroidDriver):
 
     def vote_post(self):
         self._seed()
-        self.device.ui(description='Upvote').click(timeout=30)
+        self.device.ui(text='Upvote').click(timeout=30)
         checks.post_vote(self.world['alice_id'], self.world['seed']['id'])
         return 'upvoted the seeded post; PieFed counts it'
 
@@ -571,7 +571,7 @@ class VoyagerAndroid(AndroidDriver):
 
     def save(self):
         self._seed()
-        self.device.ui(description='Save').click(timeout=30)
+        self.device.ui(text='Save').click(timeout=30)
         checks.saved(self.world['alice_id'], self.world['seed']['id'])
         return 'saved the seeded post; it is in her saved posts'
 
@@ -605,17 +605,16 @@ class VoyagerAndroid(AndroidDriver):
     def inbox(self):
         d = self.device
         d.tap_tab('Inbox')
-        d.tap('Replies', 'Comment Replies', timeout=30) if d.showing('Replies') else None
-        assert d.ui(textMatches=self._loose(DORA_REPLY)).wait(timeout=60), "its inbox has no reply of dora's"
+        d.wait_text("replied to your comment", timeout=60)
+        assert d.ui(textContains='reply to alice').wait(timeout=30), "its inbox has no reply of dora's"
         return "its inbox shows dora's reply"
 
     def read_message(self):
         d = self.device
         d.tap_tab('Inbox')
-        d.tap('Messages', timeout=30)
-        d.tap('dora', exact=True, timeout=30)
-        d.wait_text(MESSAGE, timeout=60)
-        return f'it opens the conversation with dora and shows {MESSAGE!r}'
+        d.wait_text('sent you a private message', timeout=60)   # its inbox lists messages with the replies
+        d.wait_text(MESSAGE[:20], timeout=30)
+        return f"its inbox shows dora's message {MESSAGE!r}"
 
     def report(self):
         d = self.device
@@ -864,9 +863,11 @@ class Thunder(AndroidDriver):
 
     def delete_comment(self):
         comment = checks.comment_with(self.world['seed']['id'], self.commented)
+        d = self.device
         self._own_comment_sheet()
-        self.device.tap('Comment', exact=True, timeout=30)   # its comment entry's own sheet holds Delete Comment
-        self._sheet('Delete Comment')
+        if not (d.showing('Delete Comment', exact=True) or d.showing('Delete', exact=True)):
+            d.tap('Comment', exact=True, timeout=15)   # its comment entry's own sheet holds Delete Comment
+        d.tap('Delete Comment', 'Delete', exact=True, timeout=30)
         checks.comment_gone(comment)
         return 'deleted its comment; PieFed has removed it'
 
@@ -1230,7 +1231,11 @@ class MastodonAppSteps:
     def home(self):
         d = self.device
         d.ui(resourceId=self.id('tab_home')).click(timeout=30)
-        d.wait_text('Harness microblog', timeout=60)
+        for _ in range(3):   # Moshidon's home pages through Home, Local and more: back to Home, its first
+            if d.ui(textContains='Harness microblog').wait(timeout=15):
+                break
+            d.ui.swipe_ext('right', scale=0.8)
+        d.wait_text('Harness microblog', timeout=45)
         return "its home timeline shows finn's microblog post (alice follows finn)"
 
     def notifications(self):
@@ -1813,12 +1818,13 @@ class PeerTubeApp(AndroidDriver):
         return f'it adds {TUBE} as a platform and lists {TUBE_TITLE!r}'
 
     def recover(self, step):
-        """Its onboarding shows once: a failed browse or login starts again from a clean install."""
+        """Its onboarding shows once: a failed browse or login starts again from a clean install. Any other step
+        tries again from the platform's page."""
         if step in ('browse', 'login'):
             self.device.stop(self.package)
             self.device.reset(self.device.session_packages)
             self.device.install(self.apk, self.package)
-        self.device.launch(self.package)
+            self.device.launch(self.package)
 
     def login(self):
         d = self.device
@@ -1841,17 +1847,26 @@ class PeerTubeApp(AndroidDriver):
         return f'logged in to {TUBE} as {TESS[0]} with its username and password'
 
     def start(self, step):
-        """Its steps run in one session: started afresh it selects no platform ("No platform selected"), and keeps
-        none it was given. Each step begins on the platform's page, back from wherever the last one left it."""
+        """Its steps run in one session: restarted, it selects no platform ("No platform selected") and keeps none
+        it was given. So the app is only brought to the front, never restarted, and each step begins on the
+        platform's page, from its Platforms tab."""
         d = self.device
         if step in ('browse', 'login'):
             return
-        for _ in range(4):
-            if d.showing('Online videos') or d.showing(TUBE_TITLE):
-                return
-            d.ui.press('back')
-            time.sleep(1)
+        d.ui.app_start(self.package)   # without stop: to the front, as it was
+        time.sleep(2)
         d.tap_tab('Platforms')
+        if d.ui(description='Back to Explore').wait(timeout=5):   # it lost the platform after all: added again
+            d.ui(description='Back to Explore').click()
+            d.ui(description='Add a platform').click(timeout=30)
+            self._type(d.ui(className='android.widget.EditText', instance=0), TUBE)
+            d.hide_keyboard()
+            d.tap('Connect', exact=True)
+            d.wait_text('Confirm', 'Login to', timeout=60)
+            if d.showing('Confirm', exact=True):
+                d.tap('Confirm', exact=True)
+            if d.ui(description='Cancel').wait(timeout=10):
+                d.ui(description='Cancel').click()
 
     def _video(self):
         """tess's video's page, from the platform's list."""
@@ -2089,12 +2104,12 @@ class Jerboa(AndroidDriver):
 
     def home(self):
         d = self.device
-        d.reveal(SEED_TITLE, swipes=6)
+        d.reveal(SEED_TITLE, swipes=14)
         return 'its home feed, her subscriptions, shows the seeded post'
 
     def _seed(self):
         self.home()
-        self.device.tap(SEED_TITLE)
+        self.device.tap(SEED_TITLE, timeout=30)
         self.device.ui(description='Reply to post').wait(timeout=30)
 
     def _row_of(self, text: str, description: str):
@@ -2400,16 +2415,15 @@ class PixelfedApp(AndroidDriver):
         return "shared dora's photo; PieFed has the boost"
 
     def bookmark(self):
+        """Its bookmark is the action row's last icon, at the row's right end (no label, and not in the dump)."""
         d = self.device
         self.photo()
-        # its post's menu, the glyph at the header's right: Bookmark
-        glyphs = [node for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
+        glyphs = [tuple(map(int, re.findall(r'\d+', node.get('bounds'))))
+                  for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
                   if node.get('clickable') == 'true' and len(node.get('content-desc') or '') == 1]
-        top = [node for node in glyphs if int(re.findall(r'\d+', node.get('bounds'))[1]) < 400]
-        header = max(top, key=lambda node: int(re.findall(r'\d+', node.get('bounds'))[0]))   # right of dora's name
-        left, top, right, bottom = map(int, re.findall(r'\d+', header.get('bounds')))
-        d.ui.click((left + right) // 2, (top + bottom) // 2)
-        d.tap('Bookmark', timeout=30)
+        row = [box for box in glyphs if box[1] > 600]   # below the photo: like, comment, share
+        top, bottom = min(box[1] for box in row), max(box[3] for box in row)
+        d.ui.click(d.ui.info['displayWidth'] - 70, (top + bottom) // 2)
         checks.saved(self.world['alice_id'], self.world['photo']['id'])
         return "bookmarked dora's photo; it is in her saved posts"
 
@@ -2431,8 +2445,20 @@ class PixelfedApp(AndroidDriver):
     def discover(self):
         d = self.device
         d.tap_tab('Trending')
-        assert d.ui(textMatches='(?i).*(dora|finn).*').wait(timeout=60), 'its trending screen shows no photo of the harness'
-        return "its trending screen shows the harness members' photos"
+        d.wait_text('Today', timeout=60)
+        for _ in range(20):   # its grid of today's photos: tiles with no label, below the range chips
+            tiles = [tuple(map(int, re.findall(r'\d+', node.get('bounds'))))
+                     for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
+                     if not (node.get('content-desc') or node.get('text'))]
+            tiles = [box for box in tiles if box[1] > 400 and box[3] < 2100 and box[2] - box[0] > 200]
+            if tiles:
+                break
+            time.sleep(3)
+        assert tiles, 'its trending screen shows no photo'
+        left, top, right, bottom = tiles[0]
+        d.ui.click((left + right) // 2, (top + bottom) // 2)
+        assert d.ui(textMatches='(?i).*(dora|finn).*').wait(timeout=60), 'its trending photo is no harness photo'
+        return "its trending screen shows a harness member's photo, which opens"
 
     def notifications(self):
         d = self.device
@@ -2612,8 +2638,15 @@ class PixelDroid(AndroidDriver):
         d.ui.press('enter')
         d.tap('ACCOUNTS', exact=True, timeout=60)
         d.tap('@dora', exact=True, timeout=60)   # her row (the field says dora too): her profile
-        d.ui(resourceId=self.id('postPreview')).click(timeout=60)   # the grid's first tile: her photo
-        d.wait_text(PHOTO_TITLE, timeout=60)
+        tiles = d.ui(resourceId=self.id('postPreview'))
+        tiles.wait(timeout=60)
+        for index in range(4):   # her grid, newest first: her photo is among its tiles (her quote post is newer)
+            d.ui(resourceId=self.id('postPreview'), instance=index).click(timeout=30)
+            if d.ui(textContains=PHOTO_TITLE).wait(timeout=15):
+                break
+            d.ui.press('back')
+            tiles.wait(timeout=30)
+        d.wait_text(PHOTO_TITLE, timeout=30)
         return f"its search finds dora; her profile's grid shows her photo {PHOTO_TITLE!r}, and it opens"
 
     def _dora_photo(self):

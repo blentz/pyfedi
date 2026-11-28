@@ -186,10 +186,16 @@ class AntennaPod:
         pause = device.ui(descriptionMatches='(?i)pause')
         (pause if pause.exists else device.ui(text='Pause')).click(timeout=30)
         self.open_sync_settings()
-        device.tap('Synchronize now', exact=True, timeout=30)
-        checks.eventually(f'episode {post} read', 'SELECT 1 FROM read_posts WHERE user_id = %s AND read_post_id = %s',
-                          alice, post, timeout=90)
-        return 'it played the episode, paused and synced; PieFed has its post read'
+        read = 'SELECT 1 FROM read_posts WHERE user_id = %s AND read_post_id = %s'
+        for _ in range(3):   # its sync waits for a refresh of its subscriptions before it sends episode actions
+            device.tap('Synchronize now', exact=True, timeout=30)
+            try:
+                checks.eventually(f'episode {post} read', read, alice, post, timeout=60)
+                return 'it played the episode, paused and synced; PieFed has its post read'
+            except AssertionError:
+                pass
+        sent = checks.rows("SELECT action FROM gpodder_episode_action WHERE user_id = %s", alice)
+        raise AssertionError(f'PieFed never had episode {post} read; the episode actions it was sent: {sent}')
 
     def sync_subscriptions(self):
         try:   # it syncs a new subscription by itself; Synchronize now if it has not yet
