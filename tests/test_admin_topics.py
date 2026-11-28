@@ -21,6 +21,8 @@ The cycle is the serious one, because the three of them compound: the form
 offers it, `topic_tree` then hides both topics (it roots on `parent_id is None`)
 so there is nothing left to edit, and `path()` hangs on every visit.
 """
+from unittest.mock import patch
+
 import pytest
 from flask import g
 
@@ -538,7 +540,8 @@ class TestDeletingACommunity:
         db.session.commit()
         community_id = community.id
         response = env.client.post(f'/admin/community/{community_id}/delete',
-                                   data={'csrf_token': env.token})
+                                   data={'csrf_token': env.token, 'confirm_name': 'probeland',
+                              'reason': 'closing it'})
         assert response.status_code == 302
         db.session.expunge_all()
         assert Community.query.filter_by(id=community_id).count() == 0
@@ -551,7 +554,8 @@ class TestDeletingACommunity:
         make_community_member(env.baseline.user2, community)
         community_id = community.id
         env.client.post(f'/admin/community/{community_id}/delete',
-                        data={'csrf_token': env.token})
+                        data={'csrf_token': env.token, 'confirm_name': 'remoteland',
+                              'reason': 'closing it'})
         db.session.expunge_all()
         assert Community.query.filter_by(id=community_id).count() == 0
         assert CommunityMember.query.filter_by(
@@ -567,9 +571,90 @@ class TestDeletingACommunity:
                          ap_id='https://test.piefed.local/p/77')
         post_id = post.id
         env.client.post(f'/admin/community/{community.id}/delete',
-                        data={'csrf_token': env.token})
+                        data={'csrf_token': env.token, 'confirm_name': 'probeland',
+                              'reason': 'closing it'})
         db.session.expunge_all()
         assert Post.query.filter_by(id=post_id).count() == 0
+
+    def test_the_confirm_page_names_the_community_and_what_goes(self, env):
+        """It was one generic "Are you sure?" from the list."""
+        community = make_community('countland')
+        community.post_count, community.post_reply_count, community.subscriptions_count = 12, 345, 6
+        db.session.commit()
+
+        body = env.client.get(f'/admin/community/{community.id}/delete').get_data(as_text=True)
+
+        assert 'This cannot be undone.' in body
+        assert '12 posts and 345 comments are deleted here.' in body
+        assert '6 members here lose it.' in body
+        assert '<code>countland</code>' in body
+        assert Community.query.filter_by(id=community.id).count() == 1, 'opening the page deletes nothing'
+
+    @pytest.mark.parametrize('typed, reason', [('wrongname', 'closing it'), ('typoland', ''), ('', 'closing it')])
+    def test_a_wrong_name_or_no_reason_deletes_nothing(self, env, typed, reason):
+        community = make_community('typoland')
+        db.session.commit()
+
+        with patch('app.admin.routes.unsubscribe_everyone_then_delete') as dispatch:
+            response = env.client.post(f'/admin/community/{community.id}/delete',
+                                       data={'csrf_token': env.token, 'confirm_name': typed, 'reason': reason})
+
+        assert response.status_code == 200
+        assert dispatch.call_count == 0
+        db.session.expire_all()
+        assert db.session.get(Community, community.id).banned is not True
+        if typed == 'wrongname':
+            assert 'That is not the name of this community.' in response.get_data(as_text=True)
+
+    def test_the_name_may_be_typed_in_any_case_and_with_spaces(self, env):
+        community = make_community('caseland')
+        db.session.commit()
+
+        with patch('app.admin.routes.unsubscribe_everyone_then_delete') as dispatch:
+            response = env.client.post(f'/admin/community/{community.id}/delete',
+                                       data={'csrf_token': env.token, 'confirm_name': '  CaseLand ',
+                                             'reason': 'closing it'})
+
+        assert response.status_code == 302
+        assert dispatch.call_args.args == (community.id,)
+
+    def test_the_deletion_is_logged_with_its_reason(self, env):
+        from app.models import ModLog
+        community = make_community('logland')
+        db.session.commit()
+
+        with patch('app.admin.routes.unsubscribe_everyone_then_delete'), \
+                patch('app.admin.routes.flash') as flashed:
+            env.client.post(f'/admin/community/{community.id}/delete',
+                            data={'csrf_token': env.token, 'confirm_name': 'logland', 'reason': 'abandoned spam'})
+
+        entry = ModLog.query.filter_by(action='delete_community').one()
+        assert (entry.reason, entry.community_id, entry.link_text) == ('abandoned spam', community.id,
+                                                                         community.display_name())
+        assert flashed.call_args.args[0] == f'{community.display_name()} is hidden now and is being deleted in the background.'
+
+    def test_the_log_entry_outlives_the_community(self, env):
+        from app.models import ModLog
+        community = make_community('outlived')
+        db.session.commit()
+        community_id = community.id
+
+        env.client.post(f'/admin/community/{community_id}/delete',
+                        data={'csrf_token': env.token, 'confirm_name': 'outlived', 'reason': 'gone'})
+
+        db.session.expunge_all()
+        assert Community.query.filter_by(id=community_id).count() == 0
+        entry = ModLog.query.filter_by(action='delete_community').one()
+        assert (entry.community_id, entry.reason) == (None, 'gone')
+        assert entry.link_text
+
+    def test_the_list_links_to_the_confirm_page(self, env):
+        community = make_community('listedland')
+        db.session.commit()
+
+        body = env.client.get('/admin/communities').get_data(as_text=True)
+
+        assert f'<a href="/admin/community/{community.id}/delete">Delete</a>' in body
 
     def test_a_community_nobody_has(self, env):
         response = env.client.post('/admin/community/999999/delete',

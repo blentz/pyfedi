@@ -198,8 +198,10 @@ def test_the_admin_click_excludes_both_urls_and_unfollows_before_the_task_runs(a
     community = remote_community()
     synced(community)
 
-    with app.test_request_context(), patch('app.admin.routes.unsubscribe_everyone_then_delete') as queued, \
+    with app.test_request_context(method='POST', data={'confirm_name': community.name, 'reason': 'gone'}), \
+            patch('app.admin.routes.unsubscribe_everyone_then_delete') as queued, \
             patch('app.admin.routes.current_user', new=SimpleNamespace(get_id=lambda: 1, id=1)), \
+            patch('app.admin.routes.add_to_modlog'), \
             patch('app.admin.routes.flash'):   # user 1: the route asks about the community itself (RBAC step 8)
         inspect.unwrap(admin_community_delete)(community.id)
 

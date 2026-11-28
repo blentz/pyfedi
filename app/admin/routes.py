@@ -41,7 +41,7 @@ from app.activitypub.util import extract_domain_and_actor, cross_origin_delete_d
 from app.admin.constants import ReportTypes
 from app.payments.offers import offers_on
 from app.payments.status import FILTERS as SUBSCRIPTION_FILTERS, subscription_filter, subscription_statuses
-from app.admin.forms import ADMIN_SCOPE_ROLE_DEFAULT, FederationForm, SiteMiscForm, SiteProfileForm, EditCommunityForm, EditUserForm, \
+from app.admin.forms import ADMIN_SCOPE_ROLE_DEFAULT, DeleteCommunityForm, FederationForm, SiteMiscForm, SiteProfileForm, EditCommunityForm, EditUserForm, \
     EditTopicForm, AddUserForm, PreLoadCommunitiesForm, ImportExportBannedListsForm, \
     EditInstanceForm, RemoteInstanceScanForm, MoveCommunityForm, EditBlockedImageForm, AddBlockedImageForm, \
     CmsPageForm, CreateOfflineInstanceForm, InstanceChooserForm, CloseInstanceForm, EmojiForm, TopicImportForm, \
@@ -2468,7 +2468,7 @@ def admin_community_edit(community_id):
                            roles_with=roles_with('administer communities pages'))
 
 
-@bp.route('/community/<int:community_id>/delete', methods=['POST'])
+@bp.route('/community/<int:community_id>/delete', methods=['GET', 'POST'])
 @login_required
 @permission_held_anywhere('administer communities pages')
 def admin_community_delete(community_id):
@@ -2476,15 +2476,30 @@ def admin_community_delete(community_id):
     if not user_access('administer communities pages', current_user.get_id(), on=community):
         return redirect(url_for('auth.permission_denied'))
 
-    community.banned = True  # Unsubscribing everyone could take a long time so until that is completed hide this community from the UI by banning it.
-    community.last_active = utcnow()
-    db.session.commit()
-    discovery_sync.forget_synced_community(community)   # now, so a reconcile before the task cannot drop the row first
+    # A confirmation page that names the community and what goes with it, the community's name typed back, and a
+    # reason for the modlog. This was one generic "Are you sure?", and a deletion left no record of who or why.
+    form = DeleteCommunityForm()
+    if form.validate_on_submit():
+        if form.confirm_name.data.strip().lower() != community.name.lower():
+            form.confirm_name.errors.append(_('That is not the name of this community.'))
+        else:
+            name = community.display_name()
+            # Logged now, by the admin who asked: the task that deletes the row runs later, and keeps the entry
+            # (Community.delete_dependencies clears the entry's community, so the name is kept in its text)
+            add_to_modlog('delete_community', actor=current_user, reason=form.reason.data, community=community,
+                          link_text=name)
+            community.banned = True  # Unsubscribing everyone could take a long time so until that is completed hide this community from the UI by banning it.
+            community.last_active = utcnow()
+            db.session.commit()
+            discovery_sync.forget_synced_community(community)   # now, so a reconcile before the task cannot drop the row first
 
-    unsubscribe_everyone_then_delete(community.id)
+            unsubscribe_everyone_then_delete(community.id)
 
-    flash(_('Community deleted'))
-    return redirect(url_for('admin.admin_communities'))
+            flash(_('%(name)s is hidden now and is being deleted in the background.', name=name))
+            return redirect(url_for('admin.admin_communities'))
+
+    return render_template('admin/community_delete.html', title=_('Delete %(name)s', name=community.display_name()),
+                           community=community, form=form)
 
 
 def unsubscribe_everyone_then_delete(community_id):

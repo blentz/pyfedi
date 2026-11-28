@@ -1,0 +1,36 @@
+{% if theme() != 'piefed' and file_exists('app/templates/themes/' + theme() + '/base.html') -%}
+    {% extends 'themes/' + theme() + '/base.html' -%}
+{% else -%}
+    {% extends "base.html" -%}
+{% endif -%}
+{% from 'bootstrap5/form.html' import render_field %}
+{% set active_child = 'admin_communities' %}
+
+{% block app_content %}
+    {% include 'admin/_tabbed_nav.html' %}
+    <div class="row mt-3">
+        <div class="col col-lg-8">
+            <h1>{{ _('Delete %(name)s', name=community.display_name()) }}</h1>
+            <div class="alert alert-danger" role="alert">
+                <p class="mb-2"><strong>{{ _('This cannot be undone.') }}</strong></p>
+                <ul class="mb-0">
+                    <li>{{ ngettext('%(num)d post and', '%(num)d posts and', community.post_count or 0) }} {{ ngettext('%(num)d comment are deleted here.', '%(num)d comments are deleted here.', community.post_reply_count or 0) }}</li>
+                    <li>{{ ngettext('%(num)d member here loses it.', '%(num)d members here lose it.', community.subscriptions_count or 0) }}</li>
+                    {% if community.is_local() -%}
+                        <li>{{ _('It is hosted here, so it is gone for its members on other servers too.') }}</li>
+                    {% else -%}
+                        <li>{{ _('It is hosted on another server: only this server\'s copy is deleted, and members here are unsubscribed first.') }}</li>
+                    {% endif -%}
+                </ul>
+            </div>
+            <form method="post">
+                {{ form.hidden_tag() }}
+                <p>{{ _('To confirm, type the community name') }}: <code>{{ community.name }}</code></p>
+                {{ render_field(form.confirm_name) }}
+                {{ render_field(form.reason) }}
+                {{ render_field(form.submit) }}
+                <a class="btn btn-outline-secondary" href="{{ url_for('admin.admin_communities') }}">{{ _('Cancel') }}</a>
+            </form>
+        </div>
+    </div>
+{% endblock %}

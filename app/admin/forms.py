@@ -885,3 +885,13 @@ class PaypalOfferForm(FlaskForm):
     domains = SelectMultipleField(_l('Domains (none means all)'), choices=[], coerce=int, validators=[Optional()])
     save = SubmitField(_l('Save'))
 
+
+
+class DeleteCommunityForm(FlaskForm):
+    """Deleting a community from the admin list cannot be undone, so the admin types its name and gives a reason,
+    which goes to the modlog. It was one generic "Are you sure?" with no record of who did it or why."""
+    confirm_name = StringField(_l('Type the community name to confirm'), validators=[DataRequired()],
+                               render_kw={'autocomplete': 'off', 'spellcheck': 'false'})
+    reason = StringField(_l('Reason'), validators=[DataRequired(), Length(max=400)],
+                         description=_l('Recorded in the modlog.'))
+    submit = SubmitField(_l('Delete community'), render_kw={'class': 'btn btn-danger'})

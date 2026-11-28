@@ -259,7 +259,8 @@ class TestDeletingACommunity:
                    side_effect=observe):
             response = seeded.client.post(
                 f'/admin/community/{seeded.remote.id}/delete',
-                data={'csrf_token': csrf(seeded.app, seeded.client)})
+                data={'csrf_token': csrf(seeded.app, seeded.client), 'confirm_name': seeded.remote.name,
+                      'reason': 'closing it'})
 
         assert response.status_code == 302
         assert banned_when_dispatched == [True]
