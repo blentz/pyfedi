@@ -54,7 +54,7 @@ from app.models import User, Post, Community, File, PostReply, Instance, utcnow,
     more_info_link, is_more_info_link, more_info_url_from, \
     language_from_ap, mark_audio_attachment, adjust_domain_post_count, actor_name_from_ap, PostReplyValidationError, post_file, GALLERY_BLOCKED_WEIGHT
 from app.utils import mimetype_from_url, strip_quote_fallback, FETCH_MAX_BYTES, get_request, get_request_capped, allowlist_html, get_setting, ap_datetime, markdown_to_html, \
-    MEDIA_MAX_BYTES, MEDIA_MAX_SECONDS, PAGE_MAX_BYTES, \
+    MEDIA_MAX_SECONDS, PAGE_MAX_BYTES, REMOTE_IMAGE_MAX_BYTES, \
     sanitise_posting_warning, \
     is_image_url, domain_from_url, gibberish, ensure_directory_exists, shorten_string, fixup_url, \
     microblog_content_to_title, is_video_url, \
@@ -3109,8 +3109,33 @@ def replace_local_upload_task(community_id: int, column: str, file_id: int) -> N
         session.close()   # rolls back anything uncommitted: an exception leaves the upload as it was
 
 
+SKIPPED = 'skipped'   # an image the resizer leaves as it is, on purpose
+
+
 @celery.task
 def make_image_sizes_async(file_id, thumbnail_width, medium_width, directory, toxic_community):
+    """Copy a peer's image at our sizes. When no copy came of it, other than on purpose (a GIF keeps its animation, an
+    SVG needs no resizing), mark the image so feeds stop loading the original (File.local_copy_failed)."""
+    try:
+        outcome = _make_image_sizes(file_id, thumbnail_width, medium_width, directory, toxic_community)
+    except Exception:
+        _note_no_local_copy(file_id)
+        raise
+    if outcome != SKIPPED:
+        _note_no_local_copy(file_id)
+
+
+def _note_no_local_copy(file_id) -> None:
+    session = get_task_session()
+    try:
+        session.execute(text('UPDATE "file" SET local_copy_failed = true WHERE id = :file_id AND source_url IS NOT NULL '
+                             'AND file_path IS NULL AND thumbnail_path IS NULL'), {'file_id': file_id})
+        session.commit()
+    finally:
+        session.close()
+
+
+def _make_image_sizes(file_id, thumbnail_width, medium_width, directory, toxic_community):
     with current_app.app_context():
         original_directory = directory
         session = get_task_session()
@@ -3119,10 +3144,10 @@ def make_image_sizes_async(file_id, thumbnail_width, medium_width, directory, to
                 file: File = session.get(File, file_id)
                 if file and file.source_url:
                     if file.source_url.endswith('.gif'):    # don't resize gifs, it breaks their animation
-                        return
+                        return SKIPPED
                     try:
                         # a Celery task, off the request and inbox paths: a lost thumbnail is permanent, so retry
-                        source_image_response = get_request(file.source_url, max_bytes=MEDIA_MAX_BYTES,
+                        source_image_response = get_request(file.source_url, max_bytes=REMOTE_IMAGE_MAX_BYTES,
                                                             max_seconds=MEDIA_MAX_SECONDS, retry=True)
                     except:
                         pass
@@ -3135,7 +3160,7 @@ def make_image_sizes_async(file_id, thumbnail_width, medium_width, directory, to
                             query_params = parse_qs(parsed_url.query)
                             if 'url' in query_params:
                                 url_value = query_params['url'][0]
-                                source_image_response = get_request(url_value, max_bytes=MEDIA_MAX_BYTES,
+                                source_image_response = get_request(url_value, max_bytes=REMOTE_IMAGE_MAX_BYTES,
                                                                     max_seconds=MEDIA_MAX_SECONDS, retry=True)
                             else:
                                 source_image_response = None
@@ -3172,7 +3197,7 @@ def make_image_sizes_async(file_id, thumbnail_width, medium_width, directory, to
                                     if file_ext == '.jpeg':
                                         file_ext = '.jpg'
                                     elif file_ext == '.svg+xml':
-                                        return  # no need to resize SVG images
+                                        return SKIPPED  # no need to resize SVG images
                                     elif file_ext == '.octet-stream':
                                         file_ext = '.avif'
 

@@ -44,7 +44,7 @@ from app import db
 from app.activitypub.util import make_image_sizes, make_image_sizes_async
 from app.constants import IMAGE_PIXEL_CAP, REMOTE_THUMBNAIL_PIXEL_CAP
 from app.models import File, Post, Site
-from app.utils import MEDIA_MAX_BYTES, MEDIA_MAX_SECONDS
+from app.utils import MEDIA_MAX_SECONDS, REMOTE_IMAGE_MAX_BYTES
 from tests.factories import (make_community, make_community_member, make_file,
                              make_post)
 from tests.image_samples import MALFORMED_EXIF, assert_no_metadata, jpeg_with_gps_exif, jpeg_with_malformed_exif
@@ -383,8 +383,8 @@ class TestAnImageBehindLemmysProxy:
         stored = cleanup(file)
         assert asked[-1] == 'https://i.guim.test/img/photo.jpg'
         assert stored.file_path is not None
-        # A photo passes get_request's default 1 MiB easily: both downloads take the image cap.
-        assert caps == [{'max_bytes': MEDIA_MAX_BYTES, 'max_seconds': MEDIA_MAX_SECONDS, 'retry': True}] * 2
+        # A photo passes get_request's default 1 MiB easily: both downloads take the remote image cap.
+        assert caps == [{'max_bytes': REMOTE_IMAGE_MAX_BYTES, 'max_seconds': MEDIA_MAX_SECONDS, 'retry': True}] * 2
 
     def test_a_500_from_the_proxy_counts_too(self, env):
         file = a_file(env, self.PROXIED)

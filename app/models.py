@@ -1380,6 +1380,10 @@ class File(db.Model):
     thumbnail_width = db.Column(db.Integer)
     thumbnail_height = db.Column(db.Integer)
     hash = db.Column(BIT(256), index=True)
+    # True once our resizer tried a peer's image and could not make a copy of it (too many pixels, an unreachable or
+    # non-image address). Feeds then show no preview rather than load the peer's original, which may be many
+    # megabytes (usability L1). Pages that show the one image, the post page, still load it.
+    local_copy_failed = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
 
     user = db.relationship('User', lazy='dynamic', secondary=user_file)
 
@@ -1415,6 +1419,11 @@ class File(db.Model):
             return f"{self._origin(canonical, base)}{served_path(self.file_path)}"
         else:
             return ''
+
+    def preview_available(self) -> bool:
+        """Whether a feed may show this image as a preview: we have a copy of it, or have not yet given up making one
+        (it is still queued, or the site does not cache remote images). Not when our resizer could not copy it."""
+        return bool(self.file_path or self.thumbnail_path) or not self.local_copy_failed
 
     def medium_url(self, canonical=False, base=None):
         if self.file_path is None:

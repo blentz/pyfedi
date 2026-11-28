@@ -195,6 +195,10 @@ HOSTED_FETCH_STATUS = 421
 PAGE_MAX_BYTES = 5 * 1024 * 1024                # an HTML page; one page of a remote directory or community list
 MEDIA_MAX_BYTES = 10 * 1024 * 1024              # an image (R207's upload cap), an RSS feed, an archived post
 MEDIA_MAX_SECONDS = 30
+# A peer's image our resizer copies: it keeps only the resized copies, and REMOTE_THUMBNAIL_PIXEL_CAP, checked at the
+# header, bounds the decoding. A 16 MP screenshot as PNG is often over MEDIA_MAX_BYTES, and an image we cannot copy
+# is one a feed would load from the peer at full size (usability L1).
+REMOTE_IMAGE_MAX_BYTES = 40 * 1024 * 1024
 # A list of domains: a Lemmy /api/v3/federated_instances (768 KB on lemmy.world), the disposable-email domains.txt
 # (1.5 MB).
 DOMAIN_LIST_MAX_BYTES = 8 * 1024 * 1024

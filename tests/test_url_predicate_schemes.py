@@ -223,7 +223,7 @@ def test_every_extension_sniffing_predicate_checks_the_scheme_first():
         # gif or to accept an avif's octet-stream Content-Type. Every producer of that
         # column now checks the scheme (D1405, D1407, D1408), and by this point the fetch
         # has already happened, so a check here would decide nothing.
-        ('app/activitypub/util.py', 'make_image_sizes_async'),
+        ('app/activitypub/util.py', '_make_image_sizes'),
     }
 
     unguarded = [row for row in _extension_sniffing_functions()
