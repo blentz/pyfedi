@@ -145,3 +145,22 @@ def comment_gone(comment: int):
 def message_to(sender: int, recipient: int, text: str):
     return eventually(f'a message {text!r}', 'SELECT id FROM chat_message WHERE sender_id = %s AND recipient_id = %s '
                       'AND body LIKE %s', sender, recipient, f'%{text}%')
+
+
+def post_with(text: str, user: int | None = None):
+    """The newest live post whose title or body holds `text` (a Mastodon app's status: its words are the body, and
+    the title is made from them), as (id, type, visibility, content_warning, language_id, community_id, nsfw)."""
+    clause = ' AND user_id = %s' if user is not None else ''
+    return eventually(f'a post holding {text!r}', 'SELECT id, type, visibility, content_warning, language_id, '
+                      'community_id, nsfw FROM post WHERE (title LIKE %s OR body LIKE %s) AND deleted = false' + clause +
+                      ' ORDER BY id DESC LIMIT 1', f'%{text}%', f'%{text}%',
+                      *([user] if user is not None else []))[0]
+
+
+def post_alt_text(post: int) -> str | None:
+    found = rows('SELECT f.alt_text FROM post p JOIN file f ON f.id = p.image_id WHERE p.id = %s', post)
+    return found[0][0] if found else None
+
+
+def language_id(code: str) -> int:
+    return rows('SELECT id FROM language WHERE code = %s', code)[0][0]

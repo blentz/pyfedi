@@ -9,7 +9,7 @@ the session began, Chrome's data and the media a driver pushed."""
 import os
 import re
 import xml.etree.ElementTree as ET
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 import ssl
 import struct
 import time
@@ -159,7 +159,7 @@ def _features_world(alice, dora, seed) -> dict:
     if not any(pm['private_message']['content'] == MESSAGE for pm in sent):
         dora.http.post('/private_message', json={'recipient_id': found['alice_id'], 'content': MESSAGE}) \
             .raise_for_status()
-    tomorrow = datetime.utcnow().replace(hour=12, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    tomorrow = datetime.now(UTC).replace(tzinfo=None, hour=12, minute=0, second=0, microsecond=0) + timedelta(days=1)
     stamp = lambda moment: moment.strftime('%Y-%m-%dT%H:%M:%S.000000Z')   # noqa: E731
     posts = {
         'gallery': (GALLERY_TITLE, lambda: {'gallery': [{'url': _upload(finn, 'one.png'), 'alt_text': 'first'},
@@ -262,6 +262,12 @@ def status_id(post: dict) -> str:
     was posted, above the table bit (0: a post) and its row id."""
     published = datetime.fromisoformat(post['published'].rstrip('Z'))
     return str(int((published - datetime(2000, 1, 1)).total_seconds()) << 32 | post['id'])
+
+
+def loose(text: str) -> re.Pattern:
+    """`text` as a pattern that also matches it as PieFed renders it: an apostrophe becomes a typographic one (’) in
+    a post's or comment's HTML, which a Mastodon app shows as it is."""
+    return re.compile(re.escape(text).replace("'", "['’]"))
 
 
 def marker(app: str) -> str:

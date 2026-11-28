@@ -76,6 +76,42 @@
         "event": {
           "outcome": "inapplicable",
           "reason": "Voyager shows an event as an ordinary post, without its date"
+        },
+        "join": {
+          "outcome": "passed"
+        },
+        "leave": {
+          "outcome": "passed"
+        },
+        "block-community": {
+          "outcome": "passed"
+        },
+        "block-user": {
+          "outcome": "passed"
+        },
+        "find-community": {
+          "outcome": "passed"
+        },
+        "create-post": {
+          "outcome": "passed"
+        },
+        "follow-user": {
+          "outcome": "inapplicable",
+          "reason": "Voyager has no way to follow a person"
+        },
+        "feeds": {
+          "outcome": "inapplicable",
+          "reason": "Voyager doesn't show this site's feeds"
+        },
+        "topics": {
+          "outcome": "inapplicable",
+          "reason": "Voyager doesn't show this site's topics"
+        },
+        "create-link": {
+          "outcome": "passed"
+        },
+        "create-image": {
+          "outcome": "passed"
         }
       }
     },
@@ -139,6 +175,26 @@
         },
         "flair": {
           "outcome": "passed"
+        },
+        "profile": {
+          "outcome": "passed"
+        },
+        "nsfw": {
+          "outcome": "passed"
+        },
+        "block-user": {
+          "outcome": "passed"
+        },
+        "block-community": {
+          "outcome": "passed"
+        },
+        "gallery": {
+          "outcome": "inapplicable",
+          "reason": "Blorp shows a gallery as a link to its page on the site, with the first picture"
+        },
+        "event": {
+          "outcome": "inapplicable",
+          "reason": "Blorp shows an event as an ordinary post, without its date"
         }
       }
     },
@@ -340,6 +396,85 @@
         },
         "reply": {
           "outcome": "passed"
+        },
+        "home": {
+          "outcome": "passed"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "thread": {
+          "outcome": "passed"
+        },
+        "favourite": {
+          "outcome": "passed"
+        },
+        "boost": {
+          "outcome": "passed"
+        },
+        "bookmark": {
+          "outcome": "passed"
+        },
+        "compose": {
+          "outcome": "passed"
+        },
+        "compose-community": {
+          "outcome": "passed"
+        },
+        "media": {
+          "outcome": "passed"
+        },
+        "cw": {
+          "outcome": "passed"
+        },
+        "followers-only": {
+          "outcome": "passed"
+        },
+        "language": {
+          "outcome": "passed"
+        },
+        "poll": {
+          "outcome": "unsupported",
+          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll"
+        },
+        "edit": {
+          "outcome": "passed"
+        },
+        "delete": {
+          "outcome": "passed"
+        },
+        "profile": {
+          "outcome": "passed"
+        },
+        "follow": {
+          "outcome": "passed"
+        },
+        "unfollow": {
+          "outcome": "passed"
+        },
+        "notifications": {
+          "outcome": "passed"
+        },
+        "hashtag": {
+          "outcome": "passed"
+        },
+        "mute": {
+          "outcome": "passed"
+        },
+        "block": {
+          "outcome": "passed"
+        },
+        "report": {
+          "outcome": "unsupported",
+          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website"
+        },
+        "direct": {
+          "outcome": "unsupported",
+          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach"
+        },
+        "push": {
+          "outcome": "untestable",
+          "reason": "a browser's push notifications go through its maker's push service, which the harness cannot reach"
         }
       }
     },
@@ -361,6 +496,85 @@
         },
         "reply": {
           "outcome": "passed"
+        },
+        "home": {
+          "outcome": "passed"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "thread": {
+          "outcome": "passed"
+        },
+        "favourite": {
+          "outcome": "passed"
+        },
+        "boost": {
+          "outcome": "passed"
+        },
+        "bookmark": {
+          "outcome": "passed"
+        },
+        "compose": {
+          "outcome": "passed"
+        },
+        "compose-community": {
+          "outcome": "passed"
+        },
+        "cw": {
+          "outcome": "passed"
+        },
+        "followers-only": {
+          "outcome": "passed"
+        },
+        "profile": {
+          "outcome": "passed"
+        },
+        "follow": {
+          "outcome": "passed"
+        },
+        "unfollow": {
+          "outcome": "passed"
+        },
+        "notifications": {
+          "outcome": "passed"
+        },
+        "hashtag": {
+          "outcome": "passed"
+        },
+        "push": {
+          "outcome": "untestable",
+          "reason": "a browser's push notifications go through its maker's push service, which the harness cannot reach"
+        },
+        "media": {
+          "outcome": "passed"
+        },
+        "language": {
+          "outcome": "passed"
+        },
+        "poll": {
+          "outcome": "unsupported",
+          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll"
+        },
+        "edit": {
+          "outcome": "passed"
+        },
+        "delete": {
+          "outcome": "passed"
+        },
+        "mute": {
+          "outcome": "passed"
+        },
+        "block": {
+          "outcome": "passed"
+        },
+        "report": {
+          "outcome": "unsupported",
+          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website"
+        },
+        "direct": {
+          "outcome": "unsupported",
+          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach"
         }
       }
     },
