@@ -23,7 +23,7 @@ import app.feed.routes as feed_routes
 import app.topic.routes as topic_routes
 from app.feed_domains import shown_feed_communities
 from app.local_only import found_here, hidden_here_sql, without_local_only
-from app.models import Community, CommunityMember, Feed, FeedItem, Post, Topic, User, hidden_posts, read_posts, \
+from app.models import Community, CommunityMember, Feed, FeedItem, Post, Tag, Topic, User, hidden_posts, read_posts, \
     utcnow
 from app.reads.viewer import Restrictions
 from app.storefront import BOOST_WINDOW, ON_DOMAIN_PARAM, boosted_top_sql, current_storefront, on_domain, \
@@ -37,7 +37,7 @@ from app.visibility import listable_clause, listable_sql, visible_to_clause, vis
 class Listing:
     """One request for a list of posts. `type` is the scope (All, Local, Popular, Subscribed, Moderating or
     ModeratorView); an All listing narrows to one community (by id or by name), a feed, a topic, an author or a set
-    of authors (`person_ids`: a Mastodon home timeline's, plan W1.2). `nsfw` is '', 'Exclude', 'Only' or 'Include';
+    of authors (`person_ids`: a Mastodon home timeline's, plan W1.2), or a hashtag (`tag`: any community). `nsfw` is '', 'Exclude', 'Only' or 'Include';
     `query` searches the full text, or the url when `search_type` is 'Url'."""
     type: str = 'All'
     sort: str = 'Hot'
@@ -47,6 +47,7 @@ class Listing:
     topic_id: int | None = None
     person_id: int | None = None
     person_ids: tuple[int, ...] | None = None
+    tag: str | None = None   # the posts carrying this hashtag, in any community the viewer may read (lower case)
     liked_only: bool = False
     saved_only: bool = False
     ignore_sticky: bool = False
@@ -261,6 +262,12 @@ def _scope(b: _Builder, user_id, restrictions: Restrictions, listing: Listing, n
     elif listing.topic_id:
         b.narrowed()
         b.posts = in_communities(Community.id.in_(_topic_community_ids(listing.topic_id)))
+        content_filters = user_filters_posts(user_id) if user_id else {}
+    elif listing.tag:
+        # a hashtag's posts wherever they are, as the web's tag page has them: not only the communities shown in
+        # All, which leaves out a microblogs community, where most hashtags are written
+        b.narrowed()
+        b.posts = in_communities(Post.tags.any(and_(Tag.name == listing.tag, Tag.banned == False)))
         content_filters = user_filters_posts(user_id) if user_id else {}
     elif listing.person_id or listing.person_ids is not None:
         b.narrowed()   # an author's posts, or a set of authors', with no block on authors

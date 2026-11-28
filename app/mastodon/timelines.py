@@ -100,8 +100,7 @@ def public_timeline():
 @bp.route('/api/v1/timelines/tag/<tag>')
 @require_oauth('read:statuses', optional=True)
 def tag_timeline(tag):
-    posts = _posts(Listing(sort='', ignore_sticky=True)).filter(
-        Post.tags.any(and_(Tag.name == tag.lower().lstrip('#'), Tag.banned == False)))
+    posts = _posts(Listing(sort='', ignore_sticky=True, tag=tag.lower().lstrip('#')))
     return _respond(_without_muted([Source(_only_media(posts), Post)]))
 
 

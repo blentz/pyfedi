@@ -133,6 +133,17 @@ def test_only_media_local_and_remote(world):
     assert _ids(_get(world, '/api/v1/timelines/public', remote='true'), (image, text)) == []
 
 
+def test_a_tag_timeline_has_a_microblog_post_carrying_it(world):
+    """A microblog post's hashtag (#tag in a member's short post) leads its tag's timeline: Mastodon apps open a tag
+    from such a post, and the home timeline already shows it."""
+    microblogs = make_community('tlmicro', kind=COMMUNITY_KIND_MICROBLOGS)
+    microblogs.show_all = False   # a microblogs community is not in the All listing
+    tagged = _post(world, author=world['friend'], minutes=1, community=microblogs)
+    tagged.tags.append(Tag(name='tlmicrotag', display_as='tlmicrotag'))
+    db.session.commit()
+    assert _ids(_get(world, '/api/v1/timelines/tag/tlmicrotag')) == _sid(tagged)
+
+
 def test_a_tag_timeline_is_the_posts_carrying_it(world):
     tagged, _plain = _post(world, minutes=1), _post(world, minutes=2)
     tagged.tags.append(Tag(name='pie', display_as='Pie'))
