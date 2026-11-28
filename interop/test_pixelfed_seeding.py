@@ -69,7 +69,7 @@ def test_the_instance_actor_seeds_erins_posts_into_microblogs(piefed, pixelfed, 
               "last_seen) values ('person', 'pixelfed', %s, 'erin', 'pixelfed.test', 1, false, 'interop', now(), now()) "
               "on conflict (actor_url) do nothing", ERIN)
 
-    web = PieFedWeb('alice', 'interop-alice-pw')
+    web = PieFedWeb('admin', 'interop-admin-pw')   # the site's admin (seed_piefed.py)
     page = '/admin/federation/discovery'
     form = web._defaults(page)
     form.update(sync_per_host='0', sync_people_per_host='1', sync_save='Save')

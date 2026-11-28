@@ -261,8 +261,8 @@ class Voyager(WebDriver):
 
     def profile(self):
         self._go('/posts/piefed.test/u/dora')
-        expect(self.page.get_by_text(SEED_TITLE).first).to_be_visible()
-        return "dora's profile shows her post"
+        expect(self.page.get_by_text(PHOTO_TITLE).first).to_be_visible()
+        return "dora's profile shows her microblog photo (a profile shows microblog posts alone by default)"
 
     def inbox(self):
         self._go('/inbox/comment-replies')
@@ -566,8 +566,8 @@ class Blorp(WebDriver):
 
     def profile(self):
         self._person('dora')
-        expect(self.page.get_by_text(POLL_TITLE).locator('visible=true').first).to_be_visible()
-        return "dora's profile lists her posts"
+        expect(self.page.get_by_text(PHOTO_TITLE).locator('visible=true').first).to_be_visible()
+        return "dora's profile shows her microblog photo (a profile shows microblog posts alone by default)"
 
     def nsfw(self):
         self._community(MORE)
@@ -830,8 +830,8 @@ class Photon(WebDriver):
     def profile(self):
         self._go('/u/dora@piefed.test')
         expect(self.page.get_by_role('heading', name='dora', level=1).first).to_be_visible()
-        expect(self.page.get_by_text(SEED_TITLE).first).to_be_visible()
-        return "dora's profile shows her post"
+        expect(self.page.get_by_text(PHOTO_TITLE).first).to_be_visible()
+        return "dora's profile shows her microblog photo (a profile shows microblog posts alone by default)"
 
     def edit_profile(self):
         text = marker('photon-web-bio')
@@ -1024,7 +1024,11 @@ class Phanpy(WebDriver):
         if media:
             page.locator('input[type=file]').first.set_input_files(
                 files=[{'name': 'photo.png', 'mimeType': 'image/png', 'buffer': png(320, 240)}])
-            page.get_by_placeholder('Image description').locator('visible=true').first.fill(f'{text} alt')
+            # typed key by key, then left: its attachment keeps what its textarea's input events gave it
+            description = page.get_by_placeholder('Image description').locator('visible=true').first
+            description.click()
+            description.press_sequentially(f'{text} alt')
+            description.press('Tab')
         if poll:
             page.get_by_role('button', name='Add poll').dispatch_event('click')
             choices = page.get_by_role('textbox', name=re.compile('choice', re.I))
@@ -1098,7 +1102,9 @@ class Phanpy(WebDriver):
 
     def media(self):
         text = marker('phanpy-web-media')
-        self._compose(text, media=True)
+        with self.page.expect_request(lambda r: '/api/v2/media' in r.url and r.method == 'POST') as uploaded:
+            self._compose(text, media=True)
+        assert f'{text} alt' in (uploaded.value.post_data or ''), 'Phanpy sent the picture without its description'
         found = checks.post_with(text, self.world['alice_id'])
         wait_for(lambda: checks.rows('SELECT 1 FROM post WHERE id = %s AND type = 3', found[0]), timeout=120)
         assert checks.post_alt_text(found[0]) == f'{text} alt', 'PieFed does not have its alt text'
@@ -1172,7 +1178,7 @@ class Phanpy(WebDriver):
         # the account's own page (its sheet over the search shows no posts): PieFed's account id is the member's id
         self._go(f"/piefed.test/a/{self.world['dora_id']}")
         expect(self.page.get_by_text(PHOTO_TITLE).first).to_be_visible()
-        return "dora's profile shows her post"
+        return "dora's profile shows her microblog photo (a profile shows microblog posts alone by default)"
 
     def follow(self):
         self._profile('dora')
@@ -1227,9 +1233,12 @@ class Phanpy(WebDriver):
         page = self.page
         self._status(self.world['seed'])
         self._action('More')
-        page.get_by_role('menuitem', name=re.compile('^Report')).first.click()
-        # Send Report alone: the form also offers to mute or block dora with it
-        return self.reported(lambda: page.get_by_role('button', name='Send Report', exact=True).click())
+        page.get_by_role('menuitem', name=re.compile('^Report')).first.dispatch_event('click')
+
+        def send():   # a reason (Spam), then Send Report alone: the form also offers to mute or block dora with it
+            page.get_by_role('radio', name=re.compile('^Spam')).check()
+            page.get_by_role('button', name='Send Report', exact=True).click()
+        return self.reported(send)
 
     def direct(self):
         text = marker('phanpy-web-direct')
@@ -1296,6 +1305,29 @@ class Elk(WebDriver):
         self._go(f'/piefed.test/@{author}/{status_id(post)}')
         expect(self.page.get_by_text(post['title']).first).to_be_visible()
 
+    # browser-fs-access, which its composer opens files with, uses Chromium's showOpenFilePicker, which no automation
+    # can answer; without it, the library takes an <input type=file>, as it does in Firefox and Safari
+    NO_FS_ACCESS = 'delete window.showOpenFilePicker;'
+
+    def __init__(self, page, base, world, browser=None, pages=None):
+        super().__init__(page, base, world, browser=browser, pages=pages)
+        page.add_init_script(self.NO_FS_ACCESS)
+
+    def recover(self, step):
+        super().recover(step)
+        self.page.add_init_script(self.NO_FS_ACCESS)
+
+    def start(self, step):
+        """A dialog an earlier step left open (its report wizard stays up when the report is refused) is closed: its
+        pages change inside the app, under whatever dialog is up."""
+        super().start(step)
+        close = self.page.get_by_role('button', name='Close', exact=True).locator('visible=true')
+        for _ in range(3):
+            if not close.count():
+                return
+            self._tap(close.first)
+            self.page.wait_for_timeout(500)
+
     @staticmethod
     def _tap(locator):
         """A click, or the click event itself when the element never holds still for one: its pages keep loading
@@ -1318,7 +1350,7 @@ class Elk(WebDriver):
             page.get_by_role('button', name=re.compile('content warning', re.I)).locator('visible=true').first.click()
             page.get_by_role('textbox', name=re.compile('warning', re.I)).locator('visible=true').first.fill(warning)
         if media:   # its attach button opens the file chooser; it uploads at once (/api/v2/media)
-            with page.expect_response(lambda r: '/api/v2/media' in r.url, timeout=60_000):
+            with page.expect_response(lambda r: re.search(r'/api/v[12]/media', r.url), timeout=60_000):
                 with page.expect_file_chooser() as chooser:
                     self._tap(page.get_by_role('button', name='Add images, a video or an audio file'))
                 chooser.value.set_files(files=[{'name': 'photo.png', 'mimeType': 'image/png', 'buffer': png(320, 240)}])
@@ -1397,7 +1429,7 @@ class Elk(WebDriver):
     def profile(self):
         self._go('/@dora@piefed.test')
         expect(self.page.get_by_text(PHOTO_TITLE).first).to_be_visible()
-        return "dora's profile shows her post"
+        return "dora's profile shows her microblog photo (a profile shows microblog posts alone by default)"
 
     def follow(self):
         self._go('/@dora@piefed.test')
@@ -1503,10 +1535,12 @@ class Elk(WebDriver):
             page.get_by_role('button', name=re.compile('^Edit'))).locator('visible=true').first)
         # typed, not filled: its editor (TipTap) takes a filled text on screen but sends the old one
         editor = page.locator('.ProseMirror[contenteditable="true"]').locator('visible=true').last
-        editor.click()
-        page.keyboard.press('Control+A')
-        page.keyboard.type(text)
-        page.locator('button.publish-button').locator('visible=true').last.click()
+        editor.press('Control+a')
+        editor.press('Delete')
+        editor.press_sequentially(text)
+        with page.expect_request(lambda r: r.method == 'PUT' and '/api/v1/statuses/' in r.url) as sent:
+            self._tap(page.get_by_role('button', name='Save changes').locator('visible=true').last)
+        assert text in (sent.value.post_data or ''), f'Elk sent the edit without the new text: {sent.value.post_data!r:.300}'
         checks.post_body(self.created, text)
         return f'edited its post to {text!r}; PieFed has the new text'
 
@@ -1553,13 +1587,17 @@ class Elk(WebDriver):
         self._tap(page.get_by_role('menuitem', name=re.compile('^Report')).or_(
             page.get_by_role('button', name=re.compile('^Report'))).locator('visible=true').first)
 
-        def send():   # its report dialog: a reason, then Submit (Next on the way, when it asks more)
-            for _ in range(3):
-                button = page.get_by_role('button', name=re.compile('^(Submit|Send|Report|Next)$')).locator('visible=true')
-                button.last.wait_for(timeout=15_000)
-                self._tap(button.last)
-                if not re.match('^Next', button.last.inner_text() or ''):
+        def send():   # its report wizard: what is wrong (It's spam), Next past the posts and the comments, Submit Report
+            page.get_by_text("It's spam").locator('visible=true').first.wait_for(timeout=60_000)
+            self._tap(page.get_by_text("It's spam").locator('visible=true').first)
+            for _ in range(4):
+                submit = page.get_by_role('button', name='Submit Report').locator('visible=true')
+                if submit.count():
+                    self._tap(submit.first)
                     return
+                self._tap(page.get_by_role('button', name='Next').locator('visible=true').first)
+                page.wait_for_timeout(1_000)
+            raise AssertionError('its report wizard never offered Submit Report')
         return self.reported(send)
 
     def direct(self):

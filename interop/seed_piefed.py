@@ -1,19 +1,22 @@
-# Seed the harness PieFed: site setup, users alice, dora (test_loops' first Follow; the client-app harness's other member) and
+# Seed the harness PieFed: site setup, users admin (the site's admin: made first, user 1, and granted the Admin role, so
+# alice is an ordinary member, as most of an instance's are, and apps show her what they show one), alice, dora (test_loops' first Follow; the client-app harness's other member) and
 # finn and gus (the client-app harness's: alice follows finn, and the apps block and mute gus), the local microblogs community, alice's feed conf-feed, alice's video_channel
 # community vc1, and the media upload communities vc_media (video_channel) and pod_media (podcast), which alice
 # moderates, with video and audio uploads open to users. Also the public hosted domain tube.test (piefed.test is private,
 # R219), with tess and her video_channel community tube, for apps that browse with no account (NewPipe). Idempotent.
+from datetime import timedelta
+
 from app import db
 from app.activitypub.signature import RsaKeys
 from app.activitypub.util import find_microblogging_community
 from app.constants import COMMUNITY_KIND_PODCAST, COMMUNITY_KIND_VIDEO_CHANNEL
-from app.models import Community, CommunityMember, Feed, SiteDomain, Topic, User
+from app.models import Community, CommunityMember, Feed, Role, SiteDomain, Topic, User, role_grant
 from app.shared.feed import feed_identity
 from app.storefront import clear_domain_cache, default_domain, domain_for_host, instance_id_of
 from app.utils import gibberish, set_setting, utcnow
 from flask import current_app
 
-for name in ('alice', 'dora', 'finn', 'gus'):
+for name in ('admin', 'alice', 'dora', 'finn', 'gus'):
     if User.query.filter_by(user_name=name, ap_id=None).first() is None:
         private_key, public_key = RsaKeys.generate_keypair()
         user = User(user_name=name, title=name, email=f'{name}@piefed.test', instance_id=1,
@@ -26,6 +29,18 @@ for name in ('alice', 'dora', 'finn', 'gus'):
         user.ap_inbox_url = f'{url}/u/{name}/inbox'
         db.session.add(user)
         db.session.commit()
+# a month old, as members of a running instance are: a minutes-old account may not send private messages
+# (User.created_very_recently), and the harness's members message each other
+for name in ('admin', 'alice', 'dora', 'finn', 'gus'):
+    member = User.query.filter_by(user_name=name, ap_id=None).one()
+    if member.created > utcnow() - timedelta(days=7):
+        member.created = utcnow() - timedelta(days=30)
+db.session.commit()
+admin = User.query.filter_by(user_name='admin', ap_id=None).one()
+admin_role = Role.admin()
+if admin_role is not None and not db.session.query(role_grant).filter_by(user_id=admin.id, role_id=admin_role.id).first():
+    db.session.execute(role_grant.insert().values(user_id=admin.id, role_id=admin_role.id))
+    db.session.commit()
 find_microblogging_community()
 if Community.query.filter_by(name='vc1', ap_id=None).first() is None:
     # kind is set here: no form sets it yet (spec 2026-10-14 §3.2, step 4)

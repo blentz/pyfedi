@@ -18,7 +18,8 @@ See `compose.interop.yaml`; spec 2026-10-14 section 8.1.
     interop/run.sh down                 remove the stack and its volumes
     interop/run_remote.sh <command>     any of the above on the remote podman host (REMOTE_PODMAN, default remote-gpu)
 
-Seeded: PieFed `alice` / `interop-alice-pw`, the local `microblogs` community, the `video_channel` community `vc1`, and
+Seeded: PieFed `admin` / `interop-admin-pw` (the site's admin, user 1), `alice` / `interop-alice-pw` (an ordinary
+member), the local `microblogs` community, the `video_channel` community `vc1`, and
 the media upload communities `vc_media` (`video_channel`) and `pod_media` (`podcast`), which alice moderates, with video
 and audio uploads open to users; Mastodon `bob`; PeerTube admin
 `root` / `interop-root-pw` and user `carol` / `interop-carol-pw`; Castopod superadmin `admin@castopod.test` /
