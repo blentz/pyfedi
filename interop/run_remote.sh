@@ -3,6 +3,7 @@
 #
 #   interop/run_remote.sh apps               the client-app harness (interop/apps/README.md)
 #   interop/run_remote.sh test -k pixelfed   any interop/run.sh command and its arguments
+#   APPS_SURFACE=web interop/run_remote.sh apps -k voyager   the web (or android) half of the apps run alone
 #
 # REMOTE_PODMAN names a connection from `podman system connection list` (default remote-gpu); its host must answer ssh
 # with podman, python3 and tar. The checkout goes to REMOTE_INTEROP_DIR there (default ~/pyfedi-interop): what git
@@ -44,7 +45,7 @@ venv="\$HOME/.local/share/pyfedi-interop/venv"
 remote "set -e; v=$venv; [ -x \"\$v/bin/podman-compose\" ] || python3 -m venv \"\$v\"; \"\$v/bin/pip\" install -q -U --disable-pip-version-check podman-compose"
 
 set +e
-remote "cd \"\$HOME/$REMOTE_INTEROP_DIR\" && PATH=$venv/bin:\$PATH interop/run.sh $(printf '%q ' "$@")"
+remote "cd \"\$HOME/$REMOTE_INTEROP_DIR\" && APPS_SURFACE=${APPS_SURFACE:-all} APPS_EXPLORE=${APPS_EXPLORE:-} PATH=$venv/bin:\$PATH interop/run.sh $(printf '%q ' "$@")"
 status=$?
 set -e
 

@@ -1,0 +1,81 @@
+# App behavior matrix
+
+Date: 2026-11-27. Status: framework in place; drivers being written family by family.
+
+## 1. Goal
+
+The client-app harness (`interop/apps/`, spec 2026-11-07) drove each of 21 third-party apps through three steps:
+log in, view, post. That shows an app can be used against PieFed at all. It does not tell a member which of the app's
+features work here, or which of PieFed's features they can reach through it. The owner asked for:
+
+1. the harness to exercise each app as thoroughly as it can, through the app's own screens (the owner's choice,
+   2026-11-27: every feature UI-driven, not replayed at the API level);
+2. a record of which app features PieFed does or does not support;
+3. a record of which PieFed features each app can or cannot reach;
+4. per-app user guides, which a deployment writes from the same record for its help pages.
+
+## 2. Design
+
+### 2.1 The catalog (`interop/apps/features.json`)
+
+- `piefed`: PieFed's user-facing features (communities, comments, votes, boosts, images, polls, events, microblogs,
+  followers-only posts, content warnings, quotes, languages, hashtags, flair, feeds, topics, stories, video,
+  podcasts, messages, blocks, filters, reports, moderation, push, scheduled posts, wikis, live view, connected
+  accounts, themes). Each has a user-facing title and summary.
+- `families`: one per kind of app (`lemmy`, `mastodon`, `pixelfed`, `peertube`, `castopod`). Each lists the steps every
+  app of that family is driven through, in order: an `id`, a user-facing `title` (what a person does) and `check`
+  (what the harness does and confirms), the PieFed features the step reaches, and the earlier steps it `needs`.
+  `unreachable` names each PieFed feature that no step of the family reaches, with the reason (the Lemmy API has no
+  boosts; stories are Pixelfed's).
+
+Titles, checks and reasons are written for members: a deployment's help pages print them. They name no host.
+
+The gate rejects a catalog in which some PieFed feature is neither reached by a step of a family nor named
+unreachable by it, so adding a PieFed feature forces a decision for every family.
+
+### 2.2 Expectations (`interop/apps/matrix.json`)
+
+Each app names its family (`family`, else `platform`) and `expect`: an outcome per step, and `default` for the rest.
+Outcomes: `passed`, `failed` (a known bug), `unsupported` (PieFed lacks the API the app uses: a gap to close),
+`inapplicable` (the app has no such feature), `untestable` (the harness cannot drive it; the reason says why),
+`untested` (no driver yet), and `blocked`, which is derived: a step whose need is not expected to pass is blocked, or
+inapplicable when the need is. A derived outcome takes no expectation of its own.
+
+`untested` exists so the matrix can be truthful while drivers are written: a member reading the guide sees "not
+tested yet" rather than a claim. It is not a resting state: the owner asked for every step to be driven.
+
+### 2.3 The runner (`interop/apps/steps.py`)
+
+A driver has one method per step, named after the step id. Before every try, `start(step)` puts the app on its first
+screen (an Android app started afresh, signed in still), so a step depends on what its needs did, not on where the
+last step left the screen; a driver can list steps that continue from the last screen (`CONTINUES`) where the app
+offers no other way in. A failed step is tried once more after `recover(step)` (a failed login reinstalls the app),
+and the result records `retried`. A step with no method is recorded `untested`. Every step confirms its effect
+through PieFed's own API (the comment exists, the vote counts, the follow is there).
+
+Where one of an app's flows does two steps on one screen (Pixelfed's chat sends a message and then shows the answer
+and takes a photo), the later step's check runs inside the earlier step's flow and its outcome is kept for it
+(`AndroidDriver._within`, `_from`), so each step still has its own outcome.
+
+### 2.4 The behavior matrix (`interop/apps/BEHAVIOR.md`)
+
+`python3 -m interop.apps.report` writes it from `matrix.json` and `features.json` alone: since the gate passes only
+when the apps did what `matrix.json` says, the matrix is what they do. Per family: the steps × apps table, the PieFed
+features × apps access table, and notes with every non-pass reason. Access is yes (every step that reaches the
+feature passes), yes* (those that ran pass; others are untested), partly (some pass, some cannot), no, or untested.
+A unit test fails when the committed file is stale. `report.app_report` gives the same per app, for help pages.
+
+### 2.5 Help pages
+
+Out of this repo: a deployment writes its per-app guides from `report.app_report` and its own prose. The catalog's
+wording is written to be printed there.
+
+## 3. Work
+
+1. Framework: catalog, gate, runner, report, unit tests, the existing drivers moved onto the steps. Done.
+2. Drivers, family by family, through each app's own screens, each step confirmed on PieFed's side: Lemmy web apps,
+   Lemmy Android apps, Mastodon apps, Pixelfed apps, PeerTube apps, AntennaPod. Each new step's world (a poll, an
+   event, a gallery, an NSFW post, a feed, a topic, flair, a message and a reply waiting for alice, a community alice
+   moderates) is seeded in `conftest.py`'s `world`, before the baseline snapshot.
+3. Where a step shows PieFed lacks an API an app uses, the driver raises `Unsupported` and the gap is listed for a
+   decision (fix in PieFed, or leave documented).

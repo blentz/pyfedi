@@ -1,39 +1,591 @@
 {
-  "_comment": "Third-party apps checked against PieFed by interop/run.sh apps (interop/apps/README.md). Each app runs login, view and post; a step with no expectation must pass. An expectation records a known non-pass and why: unsupported = PieFed lacks the API the app speaks (docs/superpowers/specs/2026-11-07-mastodon-client-api-design.md), blocked = an earlier step did not pass, inapplicable = the app has no such step. Driven apps say how (web: a URL served in the stack; apk: where the newest release comes from); probed apps name the protocol family whose first calls are sent (probes.py).",
+  "_comment": "Third-party apps checked against PieFed by interop/run.sh apps (interop/apps/README.md). Each app runs every step of its family in features.json (`family`, or else `platform`). `expect` gives a step's expected outcome when it is not passed, and `default` the outcome of every step it does not list; a step with neither must pass, and a step whose need is not expected to pass is blocked by it. Outcomes (matrix.py): unsupported = PieFed lacks the API the app uses, inapplicable = the app has no such feature, untestable = the harness cannot drive it, untested = no driver for it yet, failed = a known failure. Driven apps say how (web: a URL served in the stack; apk: where the newest release comes from); `rss` players are checked through the feed alone. BEHAVIOR.md is written from this file (python3 -m interop.apps.report).",
   "apps": {
-    "voyager-web": {"platform": "lemmy", "surface": "web", "web": "https://voyager.test", "image": "ghcr.io/aeharding/voyager:latest"},
-    "blorp-web": {"platform": "lemmy", "surface": "web", "web": "https://blorp.test", "image": "ghcr.io/blorp-labs/blorp:latest"},
-    "photon-web": {"platform": "lemmy", "surface": "web", "web": "https://photon.test", "image": "ghcr.io/xyphyn/photon:latest"},
-    "voyager-android": {"platform": "lemmy", "surface": "android", "package": "app.vger.voyager", "apk": {"fdroid": "app.vger.voyager"}},
-    "thunder-android": {"platform": "lemmy", "surface": "android", "package": "com.hjiangsu.thunder",
-                        "apk": {"github": "thunder-app/thunder", "asset": "x86_64\\.apk$", "prerelease": true}},
-    "summit-android": {"platform": "lemmy", "surface": "android", "package": "com.idunnololz.summit.fdroid", "apk": {"fdroid": "com.idunnololz.summit.fdroid"}},
-    "jerboa-android": {"platform": "lemmy", "surface": "android", "package": "com.jerboa", "apk": {"fdroid": "com.jerboa"}},
-
-    "mastodon-android": {"platform": "mastodon", "surface": "android", "package": "org.joinmastodon.android", "apk": {"fdroid": "org.joinmastodon.android"}},
-    "tusky-android": {"platform": "mastodon", "surface": "android", "package": "com.keylesspalace.tusky", "apk": {"fdroid": "com.keylesspalace.tusky"}},
-    "moshidon-android": {"platform": "mastodon", "surface": "android", "package": "org.joinmastodon.android.moshinda",
-                         "apk": {"github": "LucasGGamerM/moshidon", "asset": "^moshidon\\.apk$"}},
-    "phanpy-web": {"platform": "mastodon", "surface": "web", "web": "https://phanpy.test", "image": "phanpy (newest release, built by run.sh)"},
-    "elk-web": {"platform": "mastodon", "surface": "web", "web": "https://elk.test", "image": "ghcr.io/elk-zone/elk:latest"},
-
-    "pixelfed-android": {"platform": "pixelfed", "surface": "android", "package": "com.pixelfed", "apk": {"github": "pixelfed/pixelfed-rn", "asset": "app-release\\.apk$", "extract_native_libs": true}},
-    "pixeldroid-android": {"platform": "pixelfed", "surface": "android", "package": "org.pixeldroid.app", "apk": {"fdroid": "org.pixeldroid.app"}},
-    "fedilab-android": {"platform": "pixelfed", "surface": "android", "package": "fr.gouv.etalab.mastodon", "apk": {"fdroid": "fr.gouv.etalab.mastodon"}},
-
-    "peertube-android": {"platform": "peertube", "surface": "android", "package": "org.framasoft.peertube", "apk": {"fdroid": "org.framasoft.peertube"}},
-    "newpipe-android": {"platform": "peertube", "surface": "android", "package": "org.schabi.newpipe", "apk": {"github": "TeamNewPipe/NewPipe", "asset": "\\.apk$"}, "expect": {
-      "login": {"outcome": "inapplicable", "reason": "NewPipe has no accounts: it only browses"},
-      "post": {"outcome": "inapplicable", "reason": "NewPipe cannot upload"}}},
-    "p2play-android": {"platform": "peertube", "surface": "android", "package": "org.libre.agosto.p2play",
-                       "apk": {"fdroid": "org.libre.agosto.p2play"}},
-    "antennapod-android": {"platform": "castopod", "surface": "android", "package": "de.danoeh.antennapod", "apk": {"fdroid": "de.danoeh.antennapod"}, "expect": {
-      "post": {"outcome": "inapplicable", "reason": "podcast players do not publish"}}},
-    "pocketcasts-android": {"platform": "castopod", "surface": "android", "rss": true, "expect": {
-      "login": {"outcome": "inapplicable", "reason": "podcast players subscribe to a public feed; there is no account"},
-      "post": {"outcome": "inapplicable", "reason": "podcast players do not publish"}}},
-    "podcastaddict-android": {"platform": "castopod", "surface": "android", "rss": true, "expect": {
-      "login": {"outcome": "inapplicable", "reason": "podcast players subscribe to a public feed; there is no account"},
-      "post": {"outcome": "inapplicable", "reason": "podcast players do not publish"}}}
+    "voyager-web": {
+      "platform": "lemmy",
+      "surface": "web",
+      "web": "https://voyager.test",
+      "image": "ghcr.io/aeharding/voyager:latest",
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "view": {
+          "outcome": "passed"
+        },
+        "comment": {
+          "outcome": "passed"
+        },
+        "home": {
+          "outcome": "passed"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "reply": {
+          "outcome": "passed"
+        },
+        "vote-post": {
+          "outcome": "passed"
+        },
+        "vote-comment": {
+          "outcome": "passed"
+        },
+        "save": {
+          "outcome": "passed"
+        },
+        "edit-comment": {
+          "outcome": "passed"
+        },
+        "delete-comment": {
+          "outcome": "passed"
+        },
+        "profile": {
+          "outcome": "passed"
+        },
+        "inbox": {
+          "outcome": "passed"
+        },
+        "read-message": {
+          "outcome": "passed"
+        },
+        "send-message": {
+          "outcome": "passed"
+        },
+        "report": {
+          "outcome": "passed"
+        },
+        "flair": {
+          "outcome": "passed"
+        },
+        "moderate": {
+          "outcome": "passed"
+        },
+        "poll": {
+          "outcome": "inapplicable",
+          "reason": "Voyager has no poll view: a poll shows as an ordinary post"
+        },
+        "gallery": {
+          "outcome": "inapplicable",
+          "reason": "Voyager shows a gallery as a link to its page on the site, with the first picture"
+        },
+        "event": {
+          "outcome": "inapplicable",
+          "reason": "Voyager shows an event as an ordinary post, without its date"
+        }
+      }
+    },
+    "blorp-web": {
+      "platform": "lemmy",
+      "surface": "web",
+      "web": "https://blorp.test",
+      "image": "ghcr.io/blorp-labs/blorp:latest",
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "view": {
+          "outcome": "passed"
+        },
+        "comment": {
+          "outcome": "passed"
+        },
+        "reply": {
+          "outcome": "passed"
+        },
+        "vote-post": {
+          "outcome": "passed"
+        },
+        "vote-comment": {
+          "outcome": "passed"
+        },
+        "save": {
+          "outcome": "passed"
+        },
+        "create-post": {
+          "outcome": "passed"
+        },
+        "create-link": {
+          "outcome": "passed"
+        },
+        "create-image": {
+          "outcome": "passed"
+        },
+        "edit-comment": {
+          "outcome": "passed"
+        },
+        "delete-comment": {
+          "outcome": "passed"
+        },
+        "join": {
+          "outcome": "passed"
+        },
+        "leave": {
+          "outcome": "passed"
+        },
+        "inbox": {
+          "outcome": "passed"
+        },
+        "poll": {
+          "outcome": "passed"
+        },
+        "flair": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "photon-web": {
+      "platform": "lemmy",
+      "surface": "web",
+      "web": "https://photon.test",
+      "image": "ghcr.io/xyphyn/photon:latest",
+      "expect": {
+        "follow-user": {
+          "outcome": "inapplicable",
+          "reason": "Photon has no way to follow a person"
+        },
+        "gallery": {
+          "outcome": "inapplicable",
+          "reason": "Photon shows a gallery as a link to its page on the site, with the first picture"
+        }
+      }
+    },
+    "voyager-android": {
+      "platform": "lemmy",
+      "surface": "android",
+      "package": "app.vger.voyager",
+      "apk": {
+        "fdroid": "app.vger.voyager"
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "comment": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "thunder-android": {
+      "platform": "lemmy",
+      "surface": "android",
+      "package": "com.hjiangsu.thunder",
+      "apk": {
+        "github": "thunder-app/thunder",
+        "asset": "x86_64\\.apk$",
+        "prerelease": true
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "comment": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "summit-android": {
+      "platform": "lemmy",
+      "surface": "android",
+      "package": "com.idunnololz.summit.fdroid",
+      "apk": {
+        "fdroid": "com.idunnololz.summit.fdroid"
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "comment": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "jerboa-android": {
+      "platform": "lemmy",
+      "surface": "android",
+      "package": "com.jerboa",
+      "apk": {
+        "fdroid": "com.jerboa"
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "home": {
+          "outcome": "passed"
+        },
+        "comment": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "mastodon-android": {
+      "platform": "mastodon",
+      "surface": "android",
+      "package": "org.joinmastodon.android",
+      "apk": {
+        "fdroid": "org.joinmastodon.android"
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "reply": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "tusky-android": {
+      "platform": "mastodon",
+      "surface": "android",
+      "package": "com.keylesspalace.tusky",
+      "apk": {
+        "fdroid": "com.keylesspalace.tusky"
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "reply": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "moshidon-android": {
+      "platform": "mastodon",
+      "surface": "android",
+      "package": "org.joinmastodon.android.moshinda",
+      "apk": {
+        "github": "LucasGGamerM/moshidon",
+        "asset": "^moshidon\\.apk$"
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "reply": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "phanpy-web": {
+      "platform": "mastodon",
+      "surface": "web",
+      "web": "https://phanpy.test",
+      "image": "phanpy (newest release, built by run.sh)",
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "lists": {
+          "outcome": "passed"
+        },
+        "reply": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "elk-web": {
+      "platform": "mastodon",
+      "surface": "web",
+      "web": "https://elk.test",
+      "image": "ghcr.io/elk-zone/elk:latest",
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "lists": {
+          "outcome": "passed"
+        },
+        "reply": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "pixelfed-android": {
+      "platform": "pixelfed",
+      "surface": "android",
+      "package": "com.pixelfed",
+      "apk": {
+        "github": "pixelfed/pixelfed-rn",
+        "asset": "app-release\\.apk$",
+        "extract_native_libs": true
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "photo": {
+          "outcome": "passed"
+        },
+        "post-photo": {
+          "outcome": "passed"
+        },
+        "send-message": {
+          "outcome": "passed"
+        },
+        "read-message": {
+          "outcome": "passed"
+        },
+        "message-photo": {
+          "outcome": "passed"
+        },
+        "story-view": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "pixeldroid-android": {
+      "platform": "pixelfed",
+      "surface": "android",
+      "package": "org.pixeldroid.app",
+      "apk": {
+        "fdroid": "org.pixeldroid.app"
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "photo": {
+          "outcome": "passed"
+        },
+        "post-photo": {
+          "outcome": "passed"
+        },
+        "story-post": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "fedilab-android": {
+      "platform": "pixelfed",
+      "surface": "android",
+      "package": "fr.gouv.etalab.mastodon",
+      "apk": {
+        "fdroid": "fr.gouv.etalab.mastodon"
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "reply": {
+          "outcome": "passed"
+        }
+      },
+      "family": "mastodon"
+    },
+    "peertube-android": {
+      "platform": "peertube",
+      "surface": "android",
+      "package": "org.framasoft.peertube",
+      "apk": {
+        "fdroid": "org.framasoft.peertube"
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "browse": {
+          "outcome": "passed"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "comment": {
+          "outcome": "passed"
+        },
+        "upload": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "newpipe-android": {
+      "platform": "peertube",
+      "surface": "android",
+      "package": "org.schabi.newpipe",
+      "apk": {
+        "github": "TeamNewPipe/NewPipe",
+        "asset": "\\.apk$"
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "browse": {
+          "outcome": "passed"
+        },
+        "play": {
+          "outcome": "passed"
+        },
+        "quality": {
+          "outcome": "passed"
+        },
+        "login": {
+          "outcome": "inapplicable",
+          "reason": "NewPipe has no accounts: it only browses"
+        }
+      }
+    },
+    "p2play-android": {
+      "platform": "peertube",
+      "surface": "android",
+      "package": "org.libre.agosto.p2play",
+      "apk": {
+        "fdroid": "org.libre.agosto.p2play"
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "browse": {
+          "outcome": "passed"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "comment": {
+          "outcome": "passed"
+        },
+        "upload": {
+          "outcome": "inapplicable",
+          "reason": "P2Play cannot upload"
+        },
+        "upload-details": {
+          "outcome": "inapplicable",
+          "reason": "P2Play cannot upload"
+        }
+      }
+    },
+    "antennapod-android": {
+      "platform": "castopod",
+      "surface": "android",
+      "package": "de.danoeh.antennapod",
+      "apk": {
+        "fdroid": "de.danoeh.antennapod"
+      },
+      "expect": {
+        "default": {
+          "outcome": "untested",
+          "reason": "the harness has no driver for this step yet"
+        },
+        "login": {
+          "outcome": "passed"
+        },
+        "subscribe": {
+          "outcome": "passed"
+        },
+        "sync-subscriptions": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "pocketcasts-android": {
+      "platform": "castopod",
+      "surface": "feed",
+      "rss": true,
+      "expect": {
+        "default": {
+          "outcome": "untestable",
+          "reason": "Pocket Casts fetches feeds on its own servers, which cannot reach the harness"
+        },
+        "episode": {
+          "outcome": "passed"
+        }
+      }
+    },
+    "podcastaddict-android": {
+      "platform": "castopod",
+      "surface": "feed",
+      "rss": true,
+      "expect": {
+        "default": {
+          "outcome": "untestable",
+          "reason": "Podcast Addict is published on Google Play only, which the harness cannot install from"
+        },
+        "episode": {
+          "outcome": "passed"
+        }
+      }
+    }
   }
 }

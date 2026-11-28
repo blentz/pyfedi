@@ -1,4 +1,5 @@
-# Seed the harness PieFed: site setup, users alice and dora (dora only for test_loops' first Follow), the local microblogs community, alice's feed conf-feed, alice's video_channel
+# Seed the harness PieFed: site setup, users alice, dora (test_loops' first Follow; the client-app harness's other member) and
+# finn and gus (the client-app harness's: alice follows finn, and the apps block and mute gus), the local microblogs community, alice's feed conf-feed, alice's video_channel
 # community vc1, and the media upload communities vc_media (video_channel) and pod_media (podcast), which alice
 # moderates, with video and audio uploads open to users. Also the public hosted domain tube.test (piefed.test is private,
 # R219), with tess and her video_channel community tube, for apps that browse with no account (NewPipe). Idempotent.
@@ -6,13 +7,13 @@ from app import db
 from app.activitypub.signature import RsaKeys
 from app.activitypub.util import find_microblogging_community
 from app.constants import COMMUNITY_KIND_PODCAST, COMMUNITY_KIND_VIDEO_CHANNEL
-from app.models import Community, CommunityMember, Feed, SiteDomain, User
+from app.models import Community, CommunityMember, Feed, SiteDomain, Topic, User
 from app.shared.feed import feed_identity
 from app.storefront import clear_domain_cache, default_domain, domain_for_host, instance_id_of
 from app.utils import gibberish, set_setting, utcnow
 from flask import current_app
 
-for name in ('alice', 'dora'):
+for name in ('alice', 'dora', 'finn', 'gus'):
     if User.query.filter_by(user_name=name, ap_id=None).first() is None:
         private_key, public_key = RsaKeys.generate_keypair()
         user = User(user_name=name, title=name, email=f'{name}@piefed.test', instance_id=1,
@@ -62,6 +63,17 @@ if Feed.query.filter_by(machine_name='conf-feed', ap_id=None).first() is None:
     db.session.add(Feed(user_id=owner.id, title='conf-feed', name='conf-feed', machine_name='conf-feed',
                         private_key=private_key, public_key=public_key, public=True, nsfw=False, nsfl=False,
                         subscriptions_count=1, **feed_identity(default_domain(), 'conf-feed')))
+    db.session.commit()
+if Feed.query.filter_by(machine_name='apps-feed', ap_id=None).first() is None:
+    # the client-app harness's feed and topic: interop/apps/conftest.py puts its community apps in both
+    owner = User.query.filter_by(user_name='dora', ap_id=None).one()
+    private_key, public_key = RsaKeys.generate_keypair()
+    db.session.add(Feed(user_id=owner.id, title='Interop apps feed', name='apps-feed', machine_name='apps-feed',
+                        private_key=private_key, public_key=public_key, public=True, nsfw=False, nsfl=False,
+                        subscriptions_count=0, **feed_identity(default_domain(), 'apps-feed')))
+    db.session.commit()
+if Topic.query.filter_by(machine_name='apps-topic').first() is None:
+    db.session.add(Topic(machine_name='apps-topic', name='Interop apps topic', num_communities=0))
     db.session.commit()
 if SiteDomain.query.filter_by(domain='tube.test').first() is None:
     # who may join and whether browsing needs a login are DomainConfig's since multitenant domain config phase 3b

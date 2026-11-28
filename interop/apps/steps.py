@@ -1,68 +1,93 @@
-"""Running an app's steps in order and recording each (matrix.record): a step that raises is `failed` with its error,
-and every later step is `blocked` by it. A driver is three callables, login, view and post, each raising
-AssertionError (or a timeout) when the app did not do it."""
+"""Running an app's steps in order and recording each (matrix.record).
+
+A driver is an object with one method per step it can drive, named after the step's id (`vote-post` is
+`vote_post`), each returning an optional detail and raising AssertionError (or a timeout) when the app did not do it.
+Before every try of a step the runner calls the driver's `start(step)`, if it has one, which puts the app back on its
+first screen (an Android app started afresh, a web app's page loaded again), so that no step depends on where the last
+one left the app. A step is
+
+- `blocked` when a step it needs did not pass, and not tried (`inapplicable` when that need is),
+- `inapplicable` or `untestable` as matrix.json expects, and not tried,
+- `untested` when the driver has no method for it,
+- `unsupported` when its method raises Unsupported (an API PieFed does not serve yet),
+- `failed` when its method raises anything else twice: after a first failure the driver's `recover(step)`, if it has
+  one, runs (a reinstall, a fresh browser context) and the step is tried once more. Under a loaded host an app's own
+  screens can miss a wait, which a second go rules out (owner ruling 2026-11-15). The result's `retried` says which
+  steps needed a second go and how they first failed, so the gate shows flakiness without failing on it.
+"""
 import json
 from collections.abc import Callable
 from pathlib import Path
 
-from interop.apps.matrix import RESULTS, STEPS, expectation, inapplicable, record
+from interop.apps.matrix import RESULTS, expectations, load_features, record, steps_of
 
 
 class Unsupported(Exception):
-    """Raised by a driver whose step needs an API PieFed does not serve yet: recorded `unsupported`, with the reason,
-    and blocking no later step."""
+    """Raised by a driver whose step needs an API PieFed does not serve yet: recorded `unsupported`, with the reason."""
 
 
-def run(name: str, app: dict, drivers: dict[str, Callable[[], str | None]], version: str | None = None,
-        on_failure: Callable[[str], None] | None = None, results_dir: Path = RESULTS) -> bool:
-    """`drivers[step]()` returns an optional detail on success. `on_failure(step)` captures evidence (a screenshot).
-    True unless a step failed that the matrix expects to pass."""
-    skipped = inapplicable(app)
-    blocked_by = None
-    for step in STEPS:
-        if step in skipped:
-            record(name, step, 'inapplicable', expectation(app, step)['reason'], version=version, results_dir=results_dir)
-            continue
-        if blocked_by is not None:
-            record(name, step, 'blocked', f'{blocked_by} did not pass', version=version, results_dir=results_dir)
-            continue
-        try:
-            detail = drivers[step]() or ''
-        except Unsupported as missing:
-            record(name, step, 'unsupported', str(missing), version=version, results_dir=results_dir)
-            continue
-        except Exception as error:   # any failure of the app's UI is this step's outcome, not the harness's
-            if on_failure is not None:
+def method_for(driver, step: str) -> Callable[[], str | None] | None:
+    found = getattr(driver, step.replace('-', '_'), None)
+    return found if callable(found) else None
+
+
+def _try(driver, step: str, act: Callable[[], str | None]) -> tuple[str, str]:
+    try:
+        start = getattr(driver, 'start', None)
+        if callable(start):
+            start(step)
+        return 'passed', act() or ''
+    except Unsupported as missing:
+        return 'unsupported', str(missing)
+    except Exception as error:   # any failure of the app's UI is this step's outcome, not the harness's
+        return 'failed', f'{type(error).__name__}: {error}'
+
+
+def run(name: str, app: dict, driver, features: dict | None = None, version: str | None = None,
+        on_failure: Callable[[str], None] | None = None, results_dir: Path = RESULTS) -> dict[str, str]:
+    """Every step of the app's family, in order. `on_failure(label)` captures evidence of a failed try (a screenshot),
+    labelled `<step>-try1` for a first try and `<step>` for the second. Returns each step's outcome."""
+    features = features if features is not None else load_features()
+    expected = expectations(features, app)
+    outcomes, retried = {}, {}
+
+    def evidence(label):
+        if on_failure is not None:
+            try:
+                on_failure(label)
+            except Exception:   # evidence is best effort: the outcome is recorded either way
+                pass
+
+    for step in steps_of(features, app):
+        sid = step['id']
+        unmet = [need for need in step.get('needs', []) if outcomes.get(need) != 'passed']
+        if unmet and expected[sid]['outcome'] == 'inapplicable':   # a need the app has no such thing as
+            outcome, detail = 'inapplicable', expected[sid]['reason']
+        elif unmet:
+            outcome, detail = 'blocked', 'needs ' + ', '.join(f'{need} ({outcomes.get(need)})' for need in unmet)
+        elif expected[sid]['outcome'] in ('inapplicable', 'untestable'):
+            outcome, detail = expected[sid]['outcome'], expected[sid]['reason']
+        elif (act := method_for(driver, sid)) is None:
+            outcome, detail = 'untested', 'the harness has no driver for this step yet'
+        else:
+            outcome, detail = _try(driver, sid, act)
+            if outcome == 'failed':
+                evidence(f'{sid}-try1')
+                retried[sid] = detail
+                recover = getattr(driver, 'recover', None)
                 try:
-                    on_failure(step)
-                except Exception:   # evidence is best effort: the outcome is recorded either way
-                    pass
-            record(name, step, 'failed', f'{type(error).__name__}: {error}', version=version, results_dir=results_dir)
-            blocked_by = step
-            continue
-        record(name, step, 'passed', detail, version=version, results_dir=results_dir)
-    return blocked_by is None or expectation(app, blocked_by)['outcome'] != 'passed'
-
-
-def run_with_retry(name: str, app: dict, attempt: Callable[[bool], tuple[dict, Callable[[str], None] | None]],
-                   version: str | None = None, results_dir: Path = RESULTS) -> None:
-    """`run`, and once more from fresh state if a step failed that should pass: under a loaded host an app's own
-    screens can miss a wait, which a second go from scratch rules out (owner ruling 2026-11-15). `attempt(retry)` sets
-    up the app (fresh, when `retry`) and returns its drivers and evidence capture. The first try's evidence is kept as
-    `<name>-try1-*`, and the result says which steps needed the second go and how they first failed (`retried`), so
-    the gate shows flakiness without failing on it."""
-    drivers, on_failure = attempt(False)
-    if run(name, app, drivers, version=version, on_failure=on_failure, results_dir=results_dir):
-        return
-    path = results_dir / f'{name}.json'
-    first = json.loads(path.read_text())
-    failed = {step: result['detail'] for step, result in first['steps'].items() if result['outcome'] == 'failed'}
-    for evidence in results_dir.glob(f'{name}-*'):
-        if not evidence.name.startswith(f'{name}-try1-'):
-            evidence.rename(results_dir / evidence.name.replace(f'{name}-', f'{name}-try1-', 1))
-    path.unlink()
-    drivers, on_failure = attempt(True)
-    run(name, app, drivers, version=version or first.get('version'), on_failure=on_failure, results_dir=results_dir)
-    result = json.loads(path.read_text())
-    result['retried'] = failed
-    path.write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
+                    if callable(recover):
+                        recover(sid)
+                    outcome, detail = _try(driver, sid, act)
+                except Exception as error:
+                    outcome, detail = 'failed', f'recovering failed: {type(error).__name__}: {error}'
+                if outcome == 'failed':
+                    evidence(sid)
+        outcomes[sid] = outcome
+        record(name, sid, outcome, detail, version=version, results_dir=results_dir)
+    if retried:
+        path = results_dir / f'{name}.json'
+        result = json.loads(path.read_text())
+        result['retried'] = retried
+        path.write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
+    return outcomes

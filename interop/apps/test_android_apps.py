@@ -9,13 +9,15 @@ so the apps reach PieFed exactly as they would a public instance. Controls are f
 them (native apps) and by the text or content description they show otherwise.
 """
 import io
+import os
+import re
 import ssl
 import time
 
 import httpx
 import pytest
 
-from interop.apps import apks, stack_state, steps
+from interop.apps import apks, steps
 from interop.apps.conftest import ALICE, DORA, PHOTO_TITLE, SEED_TITLE, TESS, TUBE, TUBE_TITLE, VIDEO_FIXTURE, find_comment, find_post, \
     marker, png, tube_video
 from interop.apps.matrix import RESULTS, load_matrix
@@ -27,13 +29,51 @@ MATRIX = load_matrix()
 QUERY = SEED_TITLE[:20]
 
 
-class Summit:
+class AndroidDriver:
+    """What every Android driver shares: `start` starts the app afresh before each step (it stays signed in), and
+    `recover` takes a failed login back to a clean install (steps.py)."""
+    # steps that go on from the screen the step before left, rather than from a fresh start
+    CONTINUES: tuple[str, ...] = ()
+
+    def __init__(self, device, package, world, apk=None):
+        self.device, self.package, self.world, self.apk = device, package, world, apk
+        self.id = lambda name: f'{package}:id/{name}'
+        self.done = {}   # outcomes of steps checked within an earlier step's flow (`_within`, `_from`)
+
+    def start(self, step):
+        if step not in self.CONTINUES:
+            self.device.launch(self.package)
+
+    def recover(self, step):
+        if step == 'login' and self.apk is not None:   # from a clean install: no half-made login left behind
+            self.device.stop(self.package)
+            self.device.reset(self.device.session_packages)
+            self.device.install(self.apk, self.package)
+        self.device.launch(self.package)
+
+    def _within(self, step, check) -> bool:
+        """Run `check`, a later step's part of an earlier step's flow through the app's own screens (a conversation's
+        answer read on the screen the message was sent from), and keep its outcome for that step (`_from`)."""
+        try:
+            self.done[step] = (True, check())
+        except Exception as error:
+            self.done[step] = (False, f'{type(error).__name__}: {error}')
+        return self.done[step][0]
+
+    def _from(self, step):
+        """The outcome `_within` kept for `step`: its detail, or its error raised again."""
+        if step not in self.done:
+            raise AssertionError(f'{step} is checked within an earlier step, which did not get so far')
+        passed, detail = self.done[step]
+        if not passed:
+            raise AssertionError(detail)
+        return detail
+
+
+class Summit(AndroidDriver):
     """Summit (idunnololz/summit): native. You > Sign in or sign up > instance, username, password > Login. After the
     login its home feed is All@piefed.test; a post's reply action opens the comment editor."""
 
-    def __init__(self, device, package, world):
-        self.device, self.world = device, world
-        self.id = lambda name: f'{package}:id/{name}'
 
     def login(self):
         d = self.device
@@ -47,7 +87,7 @@ class Summit:
         d.wait_text('alice@piefed.test', timeout=60)
         return 'logged in as alice@piefed.test'
 
-    def view(self):
+    def search(self):
         d = self.device
         d.tap_tab('Search')
         field = d.ui(className='android.widget.EditText', instance=0)
@@ -58,8 +98,9 @@ class Summit:
         d.tap_until(lambda: (field.click(), d.ui.press('enter')), SEED_TITLE, wait=20)   # in the Posts results
         return 'its search finds the seeded post'
 
-    def post(self):
+    def comment(self):
         d, text = self.device, marker('summit-android')
+        self.search()
         d.tap(SEED_TITLE)
         d.tap_until(lambda: d.ui(resourceId=self.id('pa_reply')).click(timeout=30), 'Send comment')   # can be swallowed
         d.type_into(d.ui(resourceId=self.id('comment_edit_text')), text)
@@ -69,13 +110,11 @@ class Summit:
         return f'commented {text!r} on the seeded post; PieFed has it'
 
 
-class VoyagerAndroid:
+class VoyagerAndroid(AndroidDriver):
     """Voyager's Android build (Capacitor: the web app in the system WebView, which needs Blink 140 or newer). The
     WebView's accessibility tree is what uiautomator sees; buttons show their labels in capitals. The account tab is
     named after the default server (lemmy.zip) until a login."""
 
-    def __init__(self, device, package, world):
-        self.device, self.world = device, world
 
     def login(self):
         d = self.device
@@ -104,7 +143,7 @@ class VoyagerAndroid:
         d.tap_until(lambda: d.tap_tab('piefed.test', timeout=60), 'alice@piefed.test', wait=20)
         return 'logged in as alice@piefed.test'
 
-    def view(self):
+    def search(self):
         d = self.device
         d.tap_tab('Search')
         d.type_into(d.ui(className='android.widget.EditText', instance=0), QUERY)
@@ -113,8 +152,9 @@ class VoyagerAndroid:
         d.tap_until(lambda: d.ui.press('enter'), SEED_TITLE, wait=20)
         return 'its search finds the seeded post'
 
-    def post(self):
+    def comment(self):
         d, text = self.device, marker('voyager-android')
+        self.search()
         d.tap(SEED_TITLE)
         d.tap_until(lambda: d.tap('Reply', exact=True), 'New Comment')   # can be swallowed
         editor = d.ui(className='android.widget.EditText', instance=0)
@@ -135,13 +175,11 @@ class VoyagerAndroid:
         return f'commented {text!r} on the seeded post; PieFed has it'
 
 
-class Thunder:
+class Thunder(AndroidDriver):
     """Thunder (thunder-app/thunder): Flutter, whose semantics give uiautomator content descriptions and hint-only
     fields. Offline, its "Unable to load" page's Account Settings > Add Account: instance (it then says "PieFed support is
     currently in beta"), username, password > Log in. Its sheet closes on back, so the keyboard is left up."""
 
-    def __init__(self, device, package, world):
-        self.device, self.world = device, world
 
     def login(self):
         d = self.device
@@ -164,17 +202,22 @@ class Thunder:
         d.wait_text('Subscriptions', timeout=60)   # the logged-in home feed
         return 'logged in as alice; its feed is her subscriptions'
 
-    def view(self):
+    def search(self):
         d = self.device
-        d.tap_tab('Search')
-        d.type_into(d.ui(className='android.widget.EditText', instance=0), QUERY)
+        field = d.ui(className='android.widget.EditText', instance=0)
+        for attempt in range(3):   # a tab tapped while it is still starting is swallowed
+            d.tap_tab('Search')
+            if field.wait(timeout=10):
+                break
+        d.type_into(field, QUERY)
         d.ui.press('enter')
         d.tap('Posts', exact=True)   # it searches communities first
         d.wait_text(SEED_TITLE, timeout=60)
         return 'its search finds the seeded post'
 
-    def post(self):
+    def comment(self):
         d, text = self.device, marker('thunder-android')
+        self.search()
         d.tap(SEED_TITLE)
         d.tap_until(lambda: d.ui(description='Reply').click(timeout=30), 'Create Comment')   # can be swallowed
         editor = d.ui(className='android.widget.EditText', instance=0)
@@ -236,14 +279,11 @@ def chrome_first_run(d):
 SIGNED_IN = ('@alice', 'Notifications', 'Home')
 
 
-class Tusky:
+class Tusky(AndroidDriver):
     """Tusky (tuskyapp/Tusky): native. Its login screen takes the server; its menu's Login with Browser opens PieFed's
     pages in a Chrome custom tab (its default, its own WebView, cannot pass: android/boot.sh), and PieFed sends the code
     back to oauth2redirect://, which Tusky catches."""
 
-    def __init__(self, device, package, world):
-        self.device, self.world, self.package = device, world, package
-        self.id = lambda name: f'{package}:id/{name}'
 
     def login(self):
         d = self.device
@@ -255,7 +295,7 @@ class Tusky:
         piefed_consent(d, self.package)
         return 'logged in as alice through OAuth'
 
-    def view(self):
+    def search(self):
         d = self.device
         d.ui(description='Search').click(timeout=30)
         d.wait_text('Posts', timeout=30)   # the search screen, its field focused (a SearchView: no EditText to find)
@@ -264,9 +304,10 @@ class Tusky:
         d.wait_text(SEED_TITLE, timeout=60)   # in the Posts results
         return 'its search finds the seeded post'
 
-    def post(self):
-        # from the search the view left open: the seeded post's thread, its reply, the marker
+    def reply(self):
+        # from its search: the seeded post's thread, its reply, the marker
         d, text = self.device, marker('tusky-android')
+        self.search()
         d.tap(SEED_TITLE)
         # A thread item is one accessible view, its buttons folded into accessibility actions uiautomator cannot run:
         # the seeded post's reply icon is at its item's bottom left (item_status_detailed's action row)
@@ -280,12 +321,10 @@ class Tusky:
         return f'replied {text!r} to the seeded post; PieFed has it as a comment'
 
 
-class MastodonAndroid:
+class MastodonAndroid(AndroidDriver):
     """Mastodon's own app (mastodon/mastodon-android): Log in > the server, typed into its picker > Next; PieFed's pages
     open in a Chrome custom tab, and PieFed sends the code back to mastodon-android-auth://."""
 
-    def __init__(self, device, package, world):
-        self.device, self.world, self.package = device, world, package
 
     def login(self):
         d = self.device
@@ -300,7 +339,7 @@ class MastodonAndroid:
         piefed_consent(d, self.package)
         return 'logged in as alice through OAuth'
 
-    def view(self):
+    def search(self):
         d = self.device
         d.tap_tab('Explore')
         d.tap('Search Mastodon', exact=True)   # a button until tapped, which opens the search field focused
@@ -309,12 +348,16 @@ class MastodonAndroid:
         d.wait_text(SEED_TITLE, timeout=60)
         return 'its search finds the seeded post'
 
-    def post(self):
+    def reply(self):
         d, text = self.device, marker('mastodon-android')
+        self.search()
         d.tap(SEED_TITLE)
-        d.tap('Reply to', timeout=30)   # the thread's reply bar ("Reply to dora"), which opens the composer
+        # the thread's reply bar ("Reply to dora"), which opens the composer; a tap as the thread loads is swallowed
         field = d.ui(className='android.widget.EditText', instance=0)
-        field.wait(timeout=30)
+        for attempt in range(3):
+            d.tap('Reply to dora', timeout=30)
+            if field.wait(timeout=10):
+                break
         # set, not typed: typing after the @dora it holds lost its keys, and the bare mention it then posted was a
         # duplicate the next time
         d.type_into(field, text)
@@ -325,14 +368,11 @@ class MastodonAndroid:
         return f'replied {text!r} to the seeded post; PieFed has it as a comment'
 
 
-class Moshidon:
+class Moshidon(AndroidDriver):
     """Moshidon (LucasGGamerM/moshidon, a fork of Mastodon's app; package ...moshinda): its welcome screen takes the
     instance, which it looks up and lists under the field > Next; PieFed's pages open in a Chrome custom tab, as for
     Mastodon's app. It searches from its Search tab and replies from a post's Reply button."""
 
-    def __init__(self, device, package, world):
-        self.device, self.world, self.package = device, world, package
-        self.id = lambda name: f'{package}:id/{name}'
 
     def login(self):
         d = self.device
@@ -345,7 +385,7 @@ class Moshidon:
         d.ui(resourceId=self.id('tab_home')).wait(timeout=60)
         return 'logged in as alice through OAuth'
 
-    def view(self):
+    def search(self):
         d = self.device
         d.ui(resourceId=self.id('tab_search')).click(timeout=30)
         d.ui(resourceId=self.id('search_text')).click(timeout=30)   # opens the search field focused
@@ -354,8 +394,9 @@ class Moshidon:
         d.wait_text(SEED_TITLE, timeout=60)
         return 'its search finds the seeded post'
 
-    def post(self):
+    def reply(self):
         d, text = self.device, marker('moshidon-android')
+        self.search()
         d.ui(resourceId=self.id('reply_btn')).click(timeout=30)   # the seeded post's, the one result
         d.type_into(d.ui(resourceId=self.id('toot_text')), text)
         d.hide_keyboard()   # with it up, the composer's bar moves and a tap meant for Publish opens Language
@@ -364,29 +405,33 @@ class Moshidon:
         return f'replied {text!r} to the seeded post; PieFed has it as a comment'
 
 
-class P2Play:
+class P2Play(AndroidDriver):
     """P2Play (agosto182/p2play, F-Droid org.libre.agosto.p2play; harness ruling H2, in place of the abandoned TubeLab):
     a PeerTube client in Compose. Its first screen takes an instance; it browses tube.test, which is public, as NewPipe
     does: it stops on the 401 piefed.test (private, R219) answers its first, signed-out listing. It logs in with
     PeerTube's password grant as tess, and loads that login on its next start only (its main screen reloads a session
     once one was loaded before), so it is started again. Its post is a comment on tess's video: it cannot upload."""
 
-    def __init__(self, device, package, world):
-        self.device, self.world, self.package = device, world, package
-        self.id = lambda name: f'{package}:id/{name}'
 
     def _rightmost_button(self):
         buttons = [self.device.ui(className='android.widget.Button', instance=i)
                    for i in range(self.device.ui(className='android.widget.Button').count)]
         return max(buttons, key=lambda button: button.info['bounds']['right'])
 
-    def login(self):
+    CONTINUES = ('login',)   # its login goes on from the instance the browse chose
+
+    def browse(self):
         d = self.device
         d.ui(className='android.widget.EditText', instance=0).click(timeout=60)
         d.type_focused(TUBE)
         d.hide_keyboard()
         self._rightmost_button().click()   # the arrow at the field's end
         d.wait_text('Videos', timeout=60)
+        d.wait_text(TUBE_TITLE, timeout=60)
+        return f'it browses {TUBE} and lists {TUBE_TITLE!r}'
+
+    def login(self):
+        d = self.device
         d.tap('You', exact=True)
         d.tap('Login', exact=True)
         d.type_into(d.ui(resourceId=self.id('userText')), TESS[0])
@@ -401,15 +446,15 @@ class P2Play:
         d.wait_text(TESS[0], timeout=30, contains=False)
         return f'logged in to {TUBE} as tess with PeerTube\'s password grant'
 
-    def view(self):
+    def _open_video(self):
         d = self.device
         d.tap('Videos', exact=True)
         d.tap(TUBE_TITLE, exact=True, timeout=60)
         d.wait_text('Comments', timeout=60)   # the video's page, its comments under it
-        return f'opens {TUBE_TITLE!r} from its list; its page shows the video and its comments'
 
-    def post(self):
+    def comment(self):
         d, text = self.device, marker('p2play-android')
+        self._open_video()
         d.tap('Comment', exact=True)   # its comments open in a sheet, with the box at its foot
         field = d.ui(className='android.widget.EditText', instance=0)
         field.click(timeout=30)
@@ -431,18 +476,14 @@ class P2Play:
         raise AssertionError('no send beside the comment box')
 
 
-class NewPipe:
+class NewPipe(AndroidDriver):
     """NewPipe (TeamNewPipe/NewPipe): native, with no accounts. Settings > Content > PeerTube instances takes an
     instance's URL (it reads /api/v1/config) and makes it the PeerTube service's; the drawer's service picker lists that
     service under the instance's name, and it opens on its Trending kiosk, /api/v1/videos?sort=-trending. The video's
     page plays its file. It browses tube.test: piefed.test is private (R219), and NewPipe cannot sign in."""
 
-    def __init__(self, device, package, world):
-        self.device, self.world, self.package = device, world, package
-        self.id = lambda name: f'{package}:id/{name}'
 
-    def login(self):
-        raise AssertionError('NewPipe has no login: the matrix marks it inapplicable')
+    CONTINUES = ('play', 'quality')   # it plays from the list the browse showed, and picks a quality as it plays
 
     def _first_run(self):
         """NewPipe opens on a notice dialog ("Keep Android Open"), shown a moment after launch: wait for it, accept it.
@@ -474,37 +515,40 @@ class NewPipe:
         d.ui(resourceId=self.id('drawer_header_action_button')).click(timeout=30)   # the service picker
         d.tap(TUBE, exact=True)   # the PeerTube service, under its instance's name (/api/v1/config)
 
-    def view(self):
-        video = tube_video()
+    def browse(self):
         d = self.device
         self._first_run()
         self._add_instance()
         self._choose_peertube()
         d.wait_text(TUBE_TITLE, timeout=90)
+        return f'its PeerTube service, set to {TUBE}, lists {TUBE_TITLE!r} on its Trending kiosk'
+
+    def play(self):
+        video = tube_video()
+        d = self.device
         d.tap(TUBE_TITLE)
         d.wait_text(video['account']['displayName'], timeout=60)   # the video's page, its uploader under it
         d.ui(resourceId=self.id('surfaceView')).wait(timeout=60)    # the player, playing the file
+        return f'it opens {TUBE_TITLE!r} and its player shows'
+
+    def quality(self):
+        d = self.device
         # its quality menu offers the renditions (W2.1b): the controls show on a tap, the menu on the quality button
         # (NewPipe may start below 720p on mobile data, so the button may show any of them)
         d.tap_until(lambda: d.ui(resourceId=self.id('surfaceView')).click(), '720p', '480p', '360p', wait=10)
         d.ui(resourceId=self.id('qualityTextView')).click(timeout=15)
         for label in ('720p', '480p', '360p'):
             d.wait_text(label, timeout=15)
-        return f"NewPipe lists {TUBE_TITLE!r} from {TUBE}, plays it, and offers its 480p and 360p renditions"
-
-    def post(self):
-        raise AssertionError('NewPipe cannot upload: the matrix marks it inapplicable')
+        return 'its quality menu offers 720p, 480p and 360p'
 
 
-class PeerTubeApp:
+class PeerTubeApp(AndroidDriver):
     """PeerTube's own app (Framasoft, framasoft/peertube/mobile-application; Flutter, so its labels are content
     descriptions). Its onboarding's "I know where to go" opens the platform list with a login offer to follow; the
     unlabelled plus ("Add a platform") takes a host, which it checks against /api/v1/config (serverVersion >= 7.2.0,
     D4); the platform's page offers "Login to <name>" (the password grant, W2.2). It browses tube.test, where tess and
     her video live: piefed.test is private (R219), and an account belongs to its own domain."""
 
-    def __init__(self, device, package, world):
-        self.device, self.world = device, world
 
     def _type(self, field, text: str) -> None:
         """Its fields take no set_text: focus one with a tap and type through the keyboard."""
@@ -528,9 +572,35 @@ class PeerTubeApp:
         if d.showing('Confirm', exact=True):
             d.tap('Confirm', exact=True)
 
+    CONTINUES = ('login',)   # its login is offered on the platform's page the browse opened
+
+    def browse(self):
+        d = self.device
+        tube_video()
+        self._add_platform()
+        # the platform opens under a sheet ("You are currently on the platform", Login to, Search for another
+        # platform), which Dismiss closes on its page of videos
+        d.wait_text('Login to', timeout=60)
+        if d.ui(description='Dismiss').wait(timeout=15):   # the sheet's, a content description
+            d.ui(description='Dismiss').click()
+        d.tap_until(lambda: d.ui.swipe_ext('down', scale=0.6), TUBE_TITLE, wait=15)   # loaded again if seeded late
+        return f'it adds {TUBE} as a platform and lists {TUBE_TITLE!r}'
+
+    def recover(self, step):
+        """Its onboarding shows once: a failed browse or login starts again from a clean install."""
+        if step in ('browse', 'login'):
+            self.device.stop(self.package)
+            self.device.reset(self.device.session_packages)
+            self.device.install(self.apk, self.package)
+        self.device.launch(self.package)
+
     def login(self):
         d = self.device
-        self._add_platform()
+        if d.ui(text='I know where to go').wait(timeout=10):   # a clean install, after a failed try
+            self._add_platform()
+        if not d.ui(textContains='Login to').wait(timeout=15):
+            # the platform's page, its sheet dismissed: the account sheet offers the login
+            d.ui(description='Manage accounts').click(timeout=30)
         d.tap('Login to', timeout=60)   # "Login to <the instance's name>", offered once the platform opens
         d.wait_text('Or e-mail address', timeout=30)   # the login screen: its fields show their helper text alone
         self._type(d.ui(className='android.widget.EditText', instance=0), TESS[0])
@@ -544,7 +614,7 @@ class PeerTubeApp:
         d.ui.press('back')
         return f'logged in to {TUBE} as {TESS[0]} with its username and password'
 
-    def view(self):
+    def comment(self):
         d = self.device
         video = tube_video()
         d.tap_tab('Platforms')   # the platform's page: its videos under "Online videos"
@@ -553,7 +623,7 @@ class PeerTubeApp:
         d.tap(TUBE_TITLE)   # its item ("Video item, <duration>, <channel>, <title>, ...")
         d.wait_text('comment', 'Comments', timeout=60)   # the video's page: its comments tab ("0 comment")
         text = self._comment(video)
-        return f'it lists {TUBE_TITLE!r} on {TUBE}, opens it and comments {text!r}, which PieFed has'
+        return f'it opens {TUBE_TITLE!r} and comments {text!r}, which PieFed has'
 
     def _comment(self, video) -> str:
         d, text = self.device, marker('peertube-android-comment')
@@ -580,7 +650,7 @@ class PeerTubeApp:
         d.wait_text(text, timeout=30)
         return text
 
-    def post(self):
+    def upload(self):
         """Upload a clip to tess's channel through the app's own screens (W2.3, ruling U4): Creator > Publish >
         Upload file opens Android's photo picker on the clip put in Movies; its preview > Next; the channel >
         Start upload; the details (the title, from the file's name, set again) > Next > Publish my video. PieFed
@@ -617,15 +687,13 @@ class PeerTubeApp:
                f"{video['uuid']}"
 
 
-class Jerboa:
+class Jerboa(AndroidDriver):
     """Jerboa (LemmyNet/jerboa; Jetpack Compose). It asks nodeinfo who a server is and refuses one that is not Lemmy;
     PieFed tells it Lemmy 0.19.11 (plan D3, ruling L1) and serves /api/v3 (W3). Its login is in the drawer: Menu, the
     account header ("Anonymous") > Add account > Instance, Email or username, Password > Login, the
     lowest (the screen's title says it too). Its search finds communities only: the seeded post is found in alice's
     home feed, her subscriptions, which hold dora's community."""
 
-    def __init__(self, device, package, world):
-        self.device, self.world = device, world
 
     def _startup_dialogs(self):
         """A fresh install opens on dialogs over its feed, one after another: the F-Droid build's notice about Google's
@@ -659,13 +727,14 @@ class Jerboa:
             d.ui(description='Close navigation menu').click(timeout=15)
         return 'logged in as alice@piefed.test; nodeinfo told it Lemmy'
 
-    def view(self):
+    def home(self):
         d = self.device
         d.reveal(SEED_TITLE, swipes=6)
         return 'its home feed, her subscriptions, shows the seeded post'
 
-    def post(self):
+    def comment(self):
         d, text = self.device, marker('jerboa-android')
+        self.home()
         d.tap(SEED_TITLE)
         d.tap_until(lambda: d.ui(description='Reply to post').click(timeout=30), 'Type your comment')
         editor = d.ui(className='android.widget.EditText', instance=0)
@@ -677,7 +746,7 @@ class Jerboa:
         return f'commented {text!r} on the seeded post with the Lemmy API; PieFed has it'
 
 
-class PixelfedApp:
+class PixelfedApp(AndroidDriver):
     """Pixelfed's own app (pixelfed/pixelfed-rn, React Native; plan W1.4a). Its release reads /api/v2.1/config before
     signing in and goes on only for a Pixelfed of 0.14.4 or later, which PieFed says on Pixelfed's paths alone
     (ruling X1). Its welcome screen's SERVER button > the server > Sign
@@ -685,8 +754,6 @@ class PixelfedApp:
     Home, Trending, Notifications, Search and Profile; the camera is the home screen's top left. A profile shows only
     its photos and videos (pf_type, `_pe=1`)."""
 
-    def __init__(self, device, package, world):
-        self.device, self.world, self.package = device, world, package
 
 
     def login(self):
@@ -715,7 +782,7 @@ class PixelfedApp:
         piefed_consent(d, self.package, signed_in=('Your story', 'Trending'))
         return 'logged in as alice through OAuth; its /api/v2.1/config check was told Pixelfed 0.15.2'
 
-    def view(self):
+    def photo(self):
         d = self.device
         d.tap_tab('Search')
         # its search screen: one field, whose results (/api/v2/search) come as it is typed into
@@ -730,7 +797,7 @@ class PixelfedApp:
         d.wait_text(PHOTO_TITLE, timeout=60)
         return f"dora's profile shows her photo {PHOTO_TITLE!r} in its grid (pf_type photo), and it opens"
 
-    def post(self):
+    def post_photo(self):
         """A photo post through its camera, as its people post: the home screen's camera (top left) > its gallery >
         Android's photo picker on a picture put in Pictures > Add > its Edit screen's Next > a caption > Share. The
         app uploads the photo (/api/v2/media) and posts it (/api/v1/statuses); PieFed has it in alice's microblog as
@@ -738,11 +805,6 @@ class PixelfedApp:
         d, text = self.device, marker('pixelfed-android')
         d.adb.sync.push(io.BytesIO(png(320, 240)), f'/sdcard/Pictures/{text}.png')
         d.scan_media()
-        for _ in range(4):   # view left it on dora's photo, a screen over her profile and the search, with no tabs
-            if d.ui(description='Home').exists:
-                break
-            d.ui.press('back')
-            time.sleep(1)
         d.tap_tab('Home')
         # the home screen's camera, top left of its header, is an unlabelled icon
         width, height = d.ui.info['displayWidth'], d.ui.info['displayHeight']
@@ -773,53 +835,41 @@ class PixelfedApp:
         found = find_post(alice, alice.microblogs_id(), text, timeout=90)['post']
         # a photo, not words alone: an image post once PieFed's media pipeline has the upload (a link until then)
         wait_for(lambda: alice.get_post(found['id'])['post']['post_type'] == 'Image', timeout=120, interval=3)
-        chat = self._message_dora(f'{text}-dm')
-        story = self._dora_story(f'{text}-story')
         return f"posted a photo captioned {text!r} through its camera; PieFed has it as alice's image post " \
-               f"{found['id']}. {chat}. {story}"
+               f"{found['id']}"
 
-    def _dora_story(self, title: str) -> str:
-        """A story (W1.4c): a microblog photo of dora's from the last day, while alice follows her, is in the home
-        screen's carousel under dora's name, and opens. alice follows dora for this alone: the follow is undone, so
-        the apps after this one see the world as before."""
-        d, alice, dora = self.device, self.world['alice'], self.world['dora']
-        uploaded = dora.http.post('/upload/image', files={'file': ('story.png', png(240, 320), 'image/png')})
-        story = dora.post(title, '', dora.microblogs_id(), url=uploaded.raise_for_status().json()['url'])['post']
-        wait_for(lambda: dora.get_post(story['id'])['post']['post_type'] == 'Image', timeout=120, interval=3)
-        dora_id = story['user_id']
-        alice.follow_user(dora_id)
-        try:
-            # the carousel is read when the home screen is built, not on its pull to refresh: the app is started again
-            d.ui.app_start(self.package, wait=True, stop=True)
-            own = d.ui(text='Your story')
-            own.wait(timeout=60)
-            # dora's node: her name in the carousel's row, beside "Your story" (her feed post's header names her too)
-            row = own.info['bounds']
-            node = d.ui(text='dora')
-            assert node.wait(timeout=30), 'the carousel has no story of dora\'s'
-            shown = [found.info['bounds'] for found in node]
-            assert any(abs(bounds['top'] - row['top']) < 40 for bounds in shown), \
-                f'dora is not in the carousel beside Your story ({row}): {shown}'
-            in_row = next(found for found in node if abs(found.info['bounds']['top'] - row['top']) < 40)
-            in_row.click()
-            time.sleep(5)
-            d.ui.screenshot(str(RESULTS / 'pixelfed-android-story.png'))
-            (RESULTS / 'pixelfed-android-story.xml').write_text(d.ui.dump_hierarchy())
-        finally:
-            alice.unfollow_user(dora_id)
-        return f"dora's microblog photo {title!r} is a story in its home carousel, and opens"
+    def story_view(self) -> str:
+        """A story (W1.4c): a microblog photo of finn's from the last day, while alice follows him (as the world has
+        it), is in the home screen's carousel under finn's name, and opens."""
+        d, finn, title = self.device, self.world['finn'], marker('pixelfed-android-story')
+        uploaded = finn.http.post('/upload/image', files={'file': ('story.png', png(240, 320), 'image/png')})
+        story = finn.post(title, '', finn.microblogs_id(), url=uploaded.raise_for_status().json()['url'])['post']
+        wait_for(lambda: finn.get_post(story['id'])['post']['post_type'] == 'Image', timeout=120, interval=3)
+        # alice follows dora (conftest.py's world)
+        # the carousel is read when the home screen is built, not on its pull to refresh: the app is started again
+        d.ui.app_start(self.package, wait=True, stop=True)
+        own = d.ui(text='Your story')
+        own.wait(timeout=60)
+        # finn's node: his name in the carousel's row, beside "Your story" (his feed post's header names him too)
+        row = own.info['bounds']
+        node = d.ui(text='finn')
+        assert node.wait(timeout=30), 'the carousel has no story of finn\'s'
+        shown = [found.info['bounds'] for found in node]
+        assert any(abs(bounds['top'] - row['top']) < 40 for bounds in shown), \
+            f'finn is not in the carousel beside Your story ({row}): {shown}'
+        in_row = next(found for found in node if abs(found.info['bounds']['top'] - row['top']) < 40)
+        in_row.click()
+        time.sleep(5)
+        d.ui.screenshot(str(RESULTS / 'pixelfed-android-story.png'))
+        (RESULTS / 'pixelfed-android-story.xml').write_text(d.ui.dump_hierarchy())
+        return f"finn's microblog photo {title!r} is a story in its home carousel, and opens"
 
-    def _message_dora(self, text: str) -> str:
+    def send_message(self) -> str:
         """A direct message (W1.4b1): Home's paper plane > Messages > New message > dora, found by the search (direct
         lookup) > Chat (a conversation started: a request of dora's, who does not follow alice) > the message > Send.
         dora answers through alpha, which accepts it, and her answer shows in the conversation, polled by min_id. Then a
         photo with a caption (W1.4b2), which dora's web chat shows."""
-        d, dora = self.device, self.world['dora']
-        for _ in range(4):   # the post left the app on its home screen or a screen over it
-            if d.ui(description='Home').exists:
-                break
-            d.ui.press('back')
-            time.sleep(1)
+        d, dora, text = self.device, self.world['dora'], marker('pixelfed-android-dm')
         d.tap_tab('Home')
         width, height = d.ui.info['displayWidth'], d.ui.info['displayHeight']
         # Messages: the unlabelled paper plane at the home header's right; a tap can be swallowed
@@ -834,6 +884,9 @@ class PixelfedApp:
         d.hide_keyboard()
         d.tap_until(lambda: person.click(timeout=15), '1 of 9', wait=10)
         d.tap('Chat', exact=True)
+        # dora's message (the world's) waits as a request: it is accepted, as its screen asks, before alice can write
+        if d.ui(text='Accept message request from dora?').wait(timeout=15):
+            d.tap('Accept', exact=True)
         field = d.ui(className='android.widget.EditText', description='Message')
         field.click(timeout=60)
         time.sleep(1)
@@ -845,10 +898,27 @@ class PixelfedApp:
             return next((pm for pm in listed['private_messages'] if pm['private_message']['content'] == content),
                         None)
         message = wait_for(lambda: received(text), timeout=60, interval=2)
+        sent = f'messaged dora {text!r} from its chat; she has it'
+        # the conversation goes on in the same screens: dora's answer, then a photo, recorded as the steps read-message
+        # and message-photo (AndroidDriver._from)
         answer = f'{text}-answer'
-        dora.http.post('/private_message', json={'recipient_id': message['creator']['id'],
-                                                 'content': answer}).raise_for_status()
-        d.wait_text(answer, timeout=60)
+
+        def read():
+            dora.http.post('/private_message', json={'recipient_id': message['creator']['id'],
+                                                     'content': answer}).raise_for_status()
+            d.wait_text(answer, timeout=60)
+            return f'her answer {answer!r} shows in the conversation, polled by min_id'
+        if self._within('read-message', read):
+            self._within('message-photo', lambda: self._message_photo(d, text, field, received))
+        return sent
+
+    def read_message(self) -> str:
+        return self._from('read-message')
+
+    def message_photo(self) -> str:
+        return self._from('message-photo')
+
+    def _message_photo(self, d, text, field, received):
         # a photo (W1.4b2): the attach button opens Android's photo picker on a picture put in Pictures; the app
         # uploads it at once (/api/v2/media) and shows it above the field; its caption names the message
         d.adb.sync.push(io.BytesIO(png(200, 150)), f'/sdcard/Pictures/{text}-pic.png')
@@ -868,18 +938,15 @@ class PixelfedApp:
         shown = page[page.index(caption):]
         shown = shown.split('id="message_')[0]   # the photo's own message, to the next one
         assert 'message_picture' in shown and '<img' in shown, 'dora\'s web chat does not show the photo'
-        return f"Messaged dora {text!r} from its chat; she has it, and her answer {answer!r} shows there; a photo " \
-               f"captioned {caption!r} reached her, and her web chat shows it"
+        return f'a photo captioned {caption!r} reached her, and her web chat shows it'
 
-class PixelDroid:
+
+class PixelDroid(AndroidDriver):
     """PixelDroid (pixeldroid/PixelDroid, F-Droid org.pixeldroid.app; plan W1.4d): native, Pixelfed's API where it
     differs from Mastodon's. Its login screen takes the domain; it reads the standard nodeinfo, which tells its agent
     Pixelfed (ruling S6), and opens PieFed's pages in the browser, which send the code back to oauth2redirect://. A
     first login asks about a tutorial. Its tabs are Home, Search, Create, Updates and Public."""
 
-    def __init__(self, device, package, world):
-        self.device, self.world, self.package = device, world, package
-        self.id = lambda name: f'{package}:id/{name}'
 
     def login(self):
         d = self.device
@@ -893,7 +960,7 @@ class PixelDroid:
         d.wait_text('Home', timeout=60)
         return 'logged in as alice through OAuth; its nodeinfo check was told Pixelfed (S6), so it did not warn'
 
-    def view(self):
+    def photo(self):
         d = self.device
         d.tap_tab('Search')
         d.ui(resourceId=self.id('search')).click(timeout=30)
@@ -918,9 +985,9 @@ class PixelDroid:
         if d.ui(textStartsWith='Add').wait(timeout=5):   # a picker that takes several confirms the one
             d.ui(textStartsWith='Add').click()
 
-    def post(self):
-        """A photo post (/api/v2/media, then /api/v1/statuses) and a story (stories/add, then stories/publish, S5),
-        each through its Create tab; PieFed has both as alice's image posts in her microblog."""
+    def post_photo(self):
+        """A photo post (/api/v2/media, then /api/v1/statuses) through its Create tab; PieFed has it as alice's image
+        post in her microblog."""
         d, text = self.device, marker('pixeldroid-android')
         alice = self.world['alice']
         self._pick_photo(text)
@@ -930,6 +997,12 @@ class PixelDroid:
         d.ui(resourceId=self.id('post_submission_send_button')).click(timeout=60)
         found = find_post(alice, alice.microblogs_id(), text, timeout=90)['post']
         wait_for(lambda: alice.get_post(found['id'])['post']['post_type'] == 'Image', timeout=120, interval=3)
+        return f"posted a photo captioned {text!r}; PieFed has it as alice's image post {found['id']}"
+
+    def story_post(self):
+        """A story (stories/add, then stories/publish, S5) through its Create tab; PieFed has it as alice's image post
+        in her microblog."""
+        d, text, alice = self.device, marker('pixeldroid-android'), self.world['alice']
         before = {post['post']['id'] for post in alice.http.get('/post/list', params={
             'community_id': alice.microblogs_id(), 'sort': 'New', 'limit': 50}).raise_for_status().json()['posts']}
         self._pick_photo(f'{text}-story')
@@ -943,18 +1016,14 @@ class PixelDroid:
             return next((post['post'] for post in posts if post['post']['id'] not in before
                          and post['creator']['user_name'] == ALICE[0]), None)
         published = wait_for(story, timeout=90, interval=3)
-        return f"posted a photo captioned {text!r} (alice's image post {found['id']}) and published a story, which " \
-               f"PieFed has as her post {published['id']}"
+        return f"published a story, which PieFed has as alice's post {published['id']}"
 
 
-class Fedilab:
+class Fedilab(AndroidDriver):
     """Fedilab (tom79/Fedilab, F-Droid fr.gouv.etalab.mastodon; plan W1.4d): native. It reads nodeinfo, which says
     piefed, and speaks Mastodon's API to any software it does not know. Its login screen takes the instance >
     Continue; PieFed's pages open in a Chrome custom tab, and PieFed sends the code back to fedilab://."""
 
-    def __init__(self, device, package, world):
-        self.device, self.world, self.package = device, world, package
-        self.id = lambda name: f'{package}:id/{name}'
 
     def login(self):
         d = self.device
@@ -980,7 +1049,7 @@ class Fedilab:
             d.tap('Disable' if d.showing('Disable', exact=True) else 'Close', exact=True)
         return 'logged in as alice through OAuth'
 
-    def view(self):
+    def search(self):
         d = self.device
         d.ui(resourceId=self.id('toolbar_search')).click(timeout=30)
         d.type_focused(QUERY)
@@ -988,8 +1057,9 @@ class Fedilab:
         d.wait_text(SEED_TITLE, timeout=60)
         return 'its search finds the seeded post'
 
-    def post(self):
+    def reply(self):
         d, text = self.device, marker('fedilab-android')
+        self.search()
         d.tap(SEED_TITLE)
         d.ui(resourceId=self.id('action_button_reply')).click(timeout=30)
         d.type_into(d.ui(resourceId=self.id('content')), text)
@@ -1008,23 +1078,100 @@ DRIVERS = {'newpipe-android': NewPipe, 'summit-android': Summit, 'voyager-androi
 
 @pytest.mark.parametrize('name', sorted(DRIVERS), ids=sorted(DRIVERS))
 def test_android_app(world, device, baseline, name):
+    """Every step of the app's family, through its own screens: installed clean, then started afresh before each step
+    (AndroidDriver.start), a failed login reinstalled before its second try (AndroidDriver.recover)."""
     app = MATRIX[name]
     with httpx.Client(timeout=300, follow_redirects=True) as http:
         apk, version = apks.fetch(app['apk'], http)
     if app['apk'].get('extract_native_libs'):
         apk = apks.with_native_libs_extracted(apk)
-
-    def attempt(retry):
-        if retry:   # from scratch: PieFed as the test began, and the app uninstalled with its data, then installed again
-            device.stop(app['package'])
-            device.reset(device.session_packages)
-            stack_state.restore(baseline)
-        device.install(apk, app['package'])
-        device.launch(app['package'])
-        driver = DRIVERS[name](device, app['package'], world)
-        return ({'login': driver.login, 'view': driver.view, 'post': driver.post},
-                lambda step: device.screenshot(RESULTS / f'{name}-{step}.png'))
+    device.install(apk, app['package'])
+    driver = DRIVERS[name](device, app['package'], world, apk=apk)
     try:
-        steps.run_with_retry(name, app, attempt, version=version)
+        steps.run(name, app, driver, version=version,
+                  on_failure=lambda label: device.screenshot(RESULTS / f'{name}-{label}.png'))
+    finally:
+        device.stop(app['package'])
+
+
+# --- exploration (APPS_EXPLORE=1): each app's screens around the seeded post, its menus and its tabs, into
+# results/explore (hierarchy, clickable labels, screenshot). A tool for writing drivers: it checks nothing.
+explore = pytest.mark.skipif(not os.environ.get('APPS_EXPLORE'), reason='exploration runs with APPS_EXPLORE=1')
+EXPLORE_ANDROID = ['summit-android', 'thunder-android', 'voyager-android', 'jerboa-android', 'tusky-android',
+                   'mastodon-android', 'moshidon-android', 'fedilab-android', 'pixelfed-android', 'pixeldroid-android',
+                   'peertube-android', 'p2play-android']
+MENU_WORDS = re.compile(r'more|option|menu|action|overflow|⋮', re.I)
+
+
+def _labels(d):
+    """Every clickable element's text or description, with its bounds, on the screen now."""
+    import xml.etree.ElementTree as _ET
+    root = _ET.fromstring(d.ui.dump_hierarchy())
+    found = []
+    for node in root.iter('node'):
+        if node.get('clickable') == 'true' or node.get('long-clickable') == 'true':
+            label = (node.get('content-desc') or node.get('text') or '').strip()
+            found.append((label, node.get('resource-id') or '', node.get('bounds')))
+    return found
+
+
+@explore
+@pytest.mark.parametrize('name', EXPLORE_ANDROID, ids=EXPLORE_ANDROID)
+def test_explore_android(world, device, baseline, name):
+    out = RESULTS / 'explore'
+    out.mkdir(parents=True, exist_ok=True)
+    app = MATRIX[name]
+    with httpx.Client(timeout=300, follow_redirects=True) as http:
+        apk, version = apks.fetch(app['apk'], http)
+    if app['apk'].get('extract_native_libs'):
+        apk = apks.with_native_libs_extracted(apk)
+    device.install(apk, app['package'])
+    driver = DRIVERS[name](device, app['package'], world, apk=apk)
+    d = device
+
+    def snap(label):
+        time.sleep(2)
+        try:
+            (out / f'{name}--{label}.xml').write_text(d.ui.dump_hierarchy())
+            (out / f'{name}--{label}.txt').write_text('\n'.join(f'{text!r} {rid} {box}' for text, rid, box in _labels(d)))
+            d.screenshot(out / f'{name}--{label}.png')
+        except Exception as error:
+            (out / f'{name}--{label}.err').write_text(str(error))
+
+    try:
+        driver.start('login')
+        first = 'browse' if hasattr(driver, 'browse') else 'login'
+        getattr(driver, first)()
+        if first == 'browse':
+            driver.start('login')
+            driver.login()
+        snap('home')
+        opener = next((getattr(driver, m) for m in ('search', 'home', 'lists', 'photo') if hasattr(driver, m)), None)
+        if opener is not None:
+            driver.start('x')
+            opener()
+            snap('opened')
+            if d.showing(SEED_TITLE):
+                d.tap(SEED_TITLE)
+                snap('post')
+                for index, (label, rid, _bounds) in enumerate(_labels(d)):
+                    if MENU_WORDS.search(label) or MENU_WORDS.search(rid):
+                        try:
+                            d.ui(description=label).click(timeout=5) if label else None
+                            snap(f'post-menu-{index}')
+                            d.ui.press('back')
+                        except Exception:
+                            pass
+        driver.start('x')
+        snap('start')
+        for index, (label, rid, _bounds) in enumerate(_labels(d)):
+            if label and ('Tab' in label or rid.endswith(('tab', 'Tab')) or label in (
+                    'Inbox', 'Notifications', 'Profile', 'You', 'Account', 'Settings', 'Search', 'Explore', 'Home',
+                    'Communities', 'Messages', 'Create', 'Updates', 'Public', 'Trending', 'Creator', 'Platforms')):
+                try:
+                    d.ui(description=label).click(timeout=5) if d.ui(description=label).exists else d.tap(label, exact=True)
+                    snap(f'tab-{index}-{re.sub(r"[^A-Za-z]+", "", label)[:20]}')
+                except Exception:
+                    pass
     finally:
         device.stop(app['package'])

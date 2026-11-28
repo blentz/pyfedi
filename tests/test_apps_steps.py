@@ -5,111 +5,139 @@ import pytest
 
 from interop.apps import steps
 
+CATALOG = {
+    'piefed': {'account': {'title': 'Account', 'summary': 's'}},
+    'families': {'fam': {'title': 'Family', 'unreachable': {}, 'steps': [
+        {'id': 'login', 'title': 't', 'check': 'c', 'piefed': ['account']},
+        {'id': 'vote-post', 'title': 't', 'check': 'c', 'piefed': ['account'], 'needs': ['login']},
+        {'id': 'edit', 'title': 't', 'check': 'c', 'piefed': ['account'], 'needs': ['vote-post']},
+        {'id': 'other', 'title': 't', 'check': 'c', 'piefed': ['account']},
+    ]}},
+}
+APP = {'platform': 'fam'}
+
+
+class Driver:
+    """Steps from keyword arguments: a value is returned, an exception (or a list of them, one a try) raised."""
+
+    def __init__(self, **steps):
+        self.calls, self.steps = [], steps
+
+    def __getattr__(self, name):
+        if name not in self.steps:
+            raise AttributeError(name)
+
+        def act():
+            self.calls.append(name)
+            outcome = self.steps[name]
+            if isinstance(outcome, list):
+                outcome = outcome.pop(0)
+            if isinstance(outcome, BaseException):
+                raise outcome
+            return outcome
+        return act
+
 
 @pytest.fixture
-def results(tmp_path):
-    return lambda name: {step: s['outcome'] for step, s in json.loads((tmp_path / f'{name}.json').read_text())['steps'].items()}
+def run(tmp_path):
+    def go(driver, app=APP, **kwargs):
+        steps.run('a', app, driver, features=CATALOG, version='1.2', results_dir=tmp_path, **kwargs)
+        return json.loads((tmp_path / 'a.json').read_text())
+    return go
 
 
-def test_every_step_passes_with_its_detail(results, tmp_path):
-    steps.run('a', {}, {'login': lambda: 'in', 'view': lambda: None, 'post': lambda: 'posted'}, version='1.2', results_dir=tmp_path)
-    data = json.loads((tmp_path / 'a.json').read_text())
-    assert data['version'] == '1.2'
-    assert {s: v['detail'] for s, v in data['steps'].items()} == {'login': 'in', 'view': '', 'post': 'posted'}
-    assert results('a') == {'login': 'passed', 'view': 'passed', 'post': 'passed'}
+def outcomes(data):
+    return {step: s['outcome'] for step, s in data['steps'].items()}
 
 
-def test_a_failure_blocks_the_later_steps_and_captures_evidence(results, tmp_path):
+def test_every_step_passes_with_its_detail(run):
+    data = run(Driver(login='in', vote_post=None, edit='edited', other='o'))
+    assert data['version'] == '1.2' and 'retried' not in data
+    assert {s: v['detail'] for s, v in data['steps'].items()} == {'login': 'in', 'vote-post': '', 'edit': 'edited',
+                                                                  'other': 'o'}
+    assert set(outcomes(data).values()) == {'passed'}
+
+
+def test_a_step_with_no_method_is_untested_and_blocks_what_needs_it(run):
+    data = run(Driver(login='in', other='o'))
+    assert outcomes(data) == {'login': 'passed', 'vote-post': 'untested', 'edit': 'blocked', 'other': 'passed'}
+    assert data['steps']['edit']['detail'] == 'needs vote-post (untested)'
+
+
+def test_a_failure_is_tried_again_after_recovering(run):
+    recovered, captured = [], []
+    driver = Driver(login='in', vote_post=[AssertionError('slow'), 'voted'], edit='e', other='o')
+    driver.steps['recover'] = None
+    driver.recover = recovered.append
+    data = run(driver, on_failure=captured.append)
+    assert outcomes(data)['vote-post'] == 'passed' and data['retried'] == {'vote-post': 'AssertionError: slow'}
+    assert recovered == ['vote-post'] and captured == ['vote-post-try1']
+
+
+def test_a_step_that_fails_twice_fails_and_blocks_only_what_needs_it(run):
     captured = []
-
-    def view():
-        raise AssertionError('no seeded post')
-    steps.run('a', {}, {'login': lambda: None, 'view': view, 'post': lambda: None}, on_failure=captured.append, results_dir=tmp_path)
-    assert results('a') == {'login': 'passed', 'view': 'failed', 'post': 'blocked'}
-    assert captured == ['view']
-    assert json.loads((tmp_path / 'a.json').read_text())['steps']['view']['detail'] == 'AssertionError: no seeded post'
+    data = run(Driver(login='in', vote_post=AssertionError('no vote'), edit='e', other='o'), on_failure=captured.append)
+    assert outcomes(data) == {'login': 'passed', 'vote-post': 'failed', 'edit': 'blocked', 'other': 'passed'}
+    assert data['steps']['vote-post']['detail'] == 'AssertionError: no vote'
+    assert captured == ['vote-post-try1', 'vote-post']
 
 
-def test_evidence_that_fails_does_not_hide_the_outcome(results, tmp_path):
-    def boom(step):
+def test_a_recovery_that_fails_is_the_steps_failure(run):
+    driver = Driver(login=[AssertionError('slow'), 'in'], other='o')
+
+    def recover(step):
+        raise RuntimeError('no reinstall')
+    driver.recover = recover
+    data = run(driver)
+    assert outcomes(data)['login'] == 'failed'
+    assert data['steps']['login']['detail'] == 'recovering failed: RuntimeError: no reinstall'
+
+
+def test_start_runs_before_every_try_and_its_failure_is_the_steps(run):
+    started = []
+    driver = Driver(login='in', other='o')
+
+    def start(step):
+        started.append(step)
+        if step == 'other':
+            raise TimeoutError('no launch')
+    driver.start = start
+    data = run(driver)
+    assert started == ['login', 'other', 'other'] and outcomes(data)['other'] == 'failed'
+
+
+def test_evidence_that_fails_does_not_hide_the_outcome(run):
+    def boom(label):
         raise RuntimeError('no screen')
-
-    def login():
-        raise TimeoutError('slow')
-    steps.run('a', {}, {'login': login}, on_failure=boom, results_dir=tmp_path)
-    assert results('a') == {'login': 'failed', 'view': 'blocked', 'post': 'blocked'}
+    data = run(Driver(login=TimeoutError('slow')), on_failure=boom)
+    assert outcomes(data)['login'] == 'failed'
 
 
-def test_inapplicable_steps_are_not_run(results, tmp_path):
-    app = {'expect': {'login': {'outcome': 'inapplicable', 'reason': 'no accounts'}}}
-    steps.run('a', app, {'view': lambda: None, 'post': lambda: None}, results_dir=tmp_path)
-    assert results('a') == {'login': 'inapplicable', 'view': 'passed', 'post': 'passed'}
+def test_inapplicable_and_untestable_steps_are_not_run(run):
+    app = {**APP, 'expect': {'login': {'outcome': 'inapplicable', 'reason': 'no accounts'},
+                             'other': {'outcome': 'untestable', 'reason': 'Play only'}}}
+    driver = Driver(login='in', vote_post='v', other='o')
+    data = run(driver, app=app)
+    assert outcomes(data) == {'login': 'inapplicable', 'vote-post': 'inapplicable', 'edit': 'inapplicable',
+                              'other': 'untestable'}
+    assert data['steps']['vote-post']['detail'] == 'no accounts' and driver.calls == []
 
 
-def test_an_unsupported_step_is_recorded_so_and_blocks_nothing(results, tmp_path):
-    """A driven app whose step needs an API PieFed lacks yet (the Mastodon apps' timelines, plan W1.2)."""
+def test_an_unsupported_step_is_recorded_so_without_a_retry(run):
     captured = []
-
-    def view():
-        raise steps.Unsupported('no timelines yet')
-    steps.run('a', {}, {'login': lambda: None, 'view': view, 'post': lambda: 'posted'}, on_failure=captured.append,
-              results_dir=tmp_path)
-    assert results('a') == {'login': 'passed', 'view': 'unsupported', 'post': 'passed'}
-    assert captured == []
-    assert json.loads((tmp_path / 'a.json').read_text())['steps']['view']['detail'] == 'no timelines yet'
+    data = run(Driver(login='in', vote_post=steps.Unsupported('no votes yet'), other='o'), on_failure=captured.append)
+    assert outcomes(data) == {'login': 'passed', 'vote-post': 'unsupported', 'edit': 'blocked', 'other': 'passed'}
+    assert data['steps']['vote-post']['detail'] == 'no votes yet' and captured == []
 
 
-def test_a_failure_is_tried_again_from_fresh_and_passes(results, tmp_path):
-    calls = []
-
-    def attempt(retry):
-        calls.append(retry)
-        if not retry:
-            (tmp_path / 'a-view.png').write_bytes(b'png')
-
-            def view():
-                raise AssertionError('slow screen')
-            return {'login': lambda: 'in', 'view': view, 'post': lambda: None}, lambda step: None
-        return {'login': lambda: 'in', 'view': lambda: 'seen', 'post': lambda: 'posted'}, lambda step: None
-    steps.run_with_retry('a', {}, attempt, version='1', results_dir=tmp_path)
-    assert calls == [False, True]
-    assert results('a') == {'login': 'passed', 'view': 'passed', 'post': 'passed'}
-    data = json.loads((tmp_path / 'a.json').read_text())
-    assert data['retried'] == {'view': 'AssertionError: slow screen'} and data['version'] == '1'
-    assert (tmp_path / 'a-try1-view.png').read_bytes() == b'png' and not (tmp_path / 'a-view.png').exists()
+def test_method_for_ignores_attributes_that_are_not_steps():
+    driver = Driver()
+    driver.login = 'not callable'
+    assert steps.method_for(driver, 'login') is None
+    assert steps.method_for(Driver(vote_post=1), 'vote-post') is not None
 
 
-def test_a_second_failure_is_the_result_and_the_first_is_kept(results, tmp_path):
-    def attempt(retry):
-        def view():
-            raise AssertionError('again' if retry else 'first')
-        return {'login': lambda: None, 'view': view, 'post': lambda: None}, None
-    steps.run_with_retry('a', {}, attempt, results_dir=tmp_path)
-    data = json.loads((tmp_path / 'a.json').read_text())
-    assert results('a') == {'login': 'passed', 'view': 'failed', 'post': 'blocked'}
-    assert data['steps']['view']['detail'] == 'AssertionError: again' and data['retried'] == {'view': 'AssertionError: first'}
-
-
-def test_a_clean_run_is_not_tried_again(results, tmp_path):
-    calls = []
-
-    def attempt(retry):
-        calls.append(retry)
-        return {'login': lambda: None, 'view': lambda: None, 'post': lambda: None}, None
-    steps.run_with_retry('a', {}, attempt, results_dir=tmp_path)
-    assert calls == [False] and 'retried' not in json.loads((tmp_path / 'a.json').read_text())
-
-
-def test_an_expected_failure_is_not_tried_again(results, tmp_path):
-    """The matrix knows this step fails in this app: running it again would only take time."""
-    calls = []
-    app = {'expect': {'post': {'outcome': 'failed', 'reason': 'the app cannot'}}}
-
-    def attempt(retry):
-        calls.append(retry)
-
-        def post():
-            raise AssertionError('as known')
-        return {'login': lambda: None, 'view': lambda: None, 'post': post}, None
-    steps.run_with_retry('a', app, attempt, results_dir=tmp_path)
-    assert calls == [False]
+def test_the_catalog_defaults_to_the_committed_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(steps, 'load_features', lambda: CATALOG)
+    steps.run('a', APP, Driver(login='in'), results_dir=tmp_path)
+    assert json.loads((tmp_path / 'a.json').read_text())['steps']['login']['outcome'] == 'passed'

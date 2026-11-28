@@ -15,7 +15,7 @@ import pytest
 
 from interop.apps import apks, steps
 from interop.apps.conftest import ALICE, EPISODE, episode_items as _items
-from interop.apps.matrix import inapplicable, load_matrix, record
+from interop.apps.matrix import load_matrix
 from interop.clients import CA, PieFedWeb, wait_for
 
 MATRIX = load_matrix()
@@ -32,23 +32,34 @@ def episode(baseline, world):
 RSS_ONLY = sorted(name for name, app in MATRIX.items() if app.get('rss'))
 
 
-@pytest.mark.parametrize('name', RSS_ONLY, ids=RSS_ONLY)
-def test_feed_for_a_player_that_cannot_be_driven(episode, name):
-    for step in inapplicable(MATRIX[name]):
-        record(name, step, 'inapplicable', MATRIX[name]['expect'][step]['reason'], version='rss')
+def feed_episode(feed_url: str, label: str) -> str:
+    """What any player needs of the feed: an item EPISODE with an audio enclosure, its length and duration."""
     with httpx.Client(verify=ssl.create_default_context(cafile=CA), timeout=15) as http:
-        items = _items(http, episode + f'&t={name}')
-    if not items:
-        record(name, 'view', 'failed', f'the feed has no item {EPISODE!r} with an enclosure')
-        return
+        items = _items(http, feed_url + f'&t={label}')
+    assert items, f'the feed has no item {EPISODE!r} with an enclosure'
     enclosure = items[0].find('enclosure')
     problems = [f'enclosure {key} missing' for key in ('url', 'length', 'type') if not enclosure.get(key)]
     if not (enclosure.get('type') or '').startswith('audio/'):
         problems.append(f'enclosure type {enclosure.get("type")!r} is not audio')
     if not items[0].findtext('itunes:duration', namespaces=NS):
         problems.append('no itunes:duration')
-    record(name, 'view', 'failed' if problems else 'passed',
-           '; '.join(problems) or f'the feed carries {EPISODE!r} with an audio enclosure and a duration')
+    assert not problems, '; '.join(problems)
+    return f'the feed carries {EPISODE!r} with an audio enclosure, its length and a duration'
+
+
+class FeedOnly:
+    """A player the harness cannot run (the module docstring says why): its steps are untestable but the feed's."""
+
+    def __init__(self, feed_url, name):
+        self.feed_url, self.name = feed_url, name
+
+    def episode(self):
+        return feed_episode(self.feed_url, self.name) + ' (the app itself was not run)'
+
+
+@pytest.mark.parametrize('name', RSS_ONLY, ids=RSS_ONLY)
+def test_feed_for_a_player_that_cannot_be_driven(episode, name):
+    steps.run(name, MATRIX[name], FeedOnly(episode, name), version='feed only')
 
 
 def _synced(password) -> list[str]:
@@ -72,18 +83,37 @@ def test_antennapod_syncs_with_piefed_and_lists_the_episode(episode, device, tmp
     device.launch(package)
     password = PieFedWeb(*ALICE).app_password('AntennaPod')
 
-    def by_id(name):
-        return device.ui(resourceId=f'{package}:id/{name}')
+    driver = AntennaPod(device, package, episode, password)
+    try:
+        steps.run(name, app, driver, version=version,
+                  on_failure=lambda label: device.screenshot(tmp_results / f'{name}-{label}.png'))
+    finally:
+        device.stop(app['package'])
 
-    def open_sync_settings():
-        device.launch(package)
+
+class AntennaPod:
+    """AntennaPod's screens, one method a step; each starts it afresh (`start`)."""
+
+    def __init__(self, device, package, feed_url, password):
+        self.device, self.package, self.feed_url, self.password = device, package, feed_url, password
+
+    def by_id(self, name):
+        return self.device.ui(resourceId=f'{self.package}:id/{name}')
+
+    def start(self, step):
+        self.device.launch(self.package)
+
+    def open_sync_settings(self):
+        device = self.device
+        device.launch(self.package)
         if not device.ui(text='Settings').wait(timeout=10):
             device.tap('More', exact=True, timeout=30)
         device.tap('Settings', exact=True, timeout=30)
         device.tap('Synchronization', exact=True, timeout=30)
 
-    def login():
-        open_sync_settings()
+    def login(self):
+        device, by_id = self.device, self.by_id
+        self.open_sync_settings()
         device.tap('Choose synchronization provider', exact=True, timeout=30)
         device.tap('gpodder.net', timeout=30)
         device.type_into(by_id('serverUrlText'), 'https://piefed.test')
@@ -93,7 +123,7 @@ def test_antennapod_syncs_with_piefed_and_lists_the_episode(episode, device, tmp
             if by_id('etxtUsername').wait(timeout=15):
                 break
         device.type_into(by_id('etxtUsername'), ALICE[0])
-        device.type_into(by_id('etxtPassword'), password)
+        device.type_into(by_id('etxtPassword'), self.password)
         device.hide_keyboard()
         for _ in range(3):   # a tap as the keyboard closes is lost: tap until its device page shows
             by_id('butLogin').click(timeout=30)
@@ -103,27 +133,24 @@ def test_antennapod_syncs_with_piefed_and_lists_the_episode(episode, device, tmp
         by_id('butSyncNow').click(timeout=60)
         return 'logged in to PieFed\'s gpodder sync as alice, with an app password'
 
-    def view():
-        device.launch(package)   # afresh, out of the settings the login left open
+    def subscribe(self):
+        device = self.device
         device.tap_tab('Subscriptions', timeout=60)
         device.ui(description='Add podcast').click(timeout=30)
         device.tap('Add podcast by RSS address')
         field = device.ui(className='android.widget.EditText', instance=0)
         field.wait(timeout=30)
-        device.type_into(field, episode)
+        device.type_into(field, self.feed_url)
         device.tap('Confirm', 'OK', exact=True)
         device.tap('Subscribe', exact=True, timeout=60)
         device.wait_text(EPISODE, timeout=60)
-        try:   # it syncs a new subscription by itself; Synchronize now if it has not yet
-            wait_for(lambda: episode in _synced(password), timeout=60, interval=3)
-        except AssertionError:
-            open_sync_settings()
-            device.tap('Synchronize now', exact=True, timeout=30)
-            wait_for(lambda: episode in _synced(password), timeout=90, interval=3)
-        return f'subscribed by RSS address; it lists {EPISODE!r}, and PieFed holds the feed in alice\'s gpodder list'
+        return f'subscribed by RSS address; it lists {EPISODE!r}'
 
-    try:
-        steps.run(name, app, {'login': login, 'view': view}, version=version,
-                  on_failure=lambda step: device.screenshot(tmp_results / f'{name}-{step}.png'))
-    finally:
-        device.stop(app['package'])
+    def sync_subscriptions(self):
+        try:   # it syncs a new subscription by itself; Synchronize now if it has not yet
+            wait_for(lambda: self.feed_url in _synced(self.password), timeout=60, interval=3)
+        except AssertionError:
+            self.open_sync_settings()
+            self.device.tap('Synchronize now', exact=True, timeout=30)
+            wait_for(lambda: self.feed_url in _synced(self.password), timeout=90, interval=3)
+        return 'PieFed holds the feed in alice\'s gpodder list'

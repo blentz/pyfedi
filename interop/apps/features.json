@@ -1,0 +1,1590 @@
+{
+  "_comment": "The feature catalog of the client-app harness (interop/apps/README.md, spec 2026-11-27-app-behavior-matrix-design). `piefed` lists the instance's user-facing features. Each family lists the steps every app of that family is driven through, in order: `title` says what a person does, `check` what the harness does and how it confirms it on PieFed's side, `piefed` the instance features the step reaches, `needs` the earlier steps it cannot run without. `unreachable` names each instance feature no step of the family reaches, and why an app of that family cannot reach it. Titles and checks are user-facing (they become the help pages' tables): they name no host.",
+  "piefed": {
+    "account": {
+      "title": "Your account",
+      "summary": "Sign in with your username and password, or through the site's own sign-in page."
+    },
+    "communities": {
+      "title": "Communities",
+      "summary": "Browse communities, join them and leave them."
+    },
+    "posts": {
+      "title": "Posts",
+      "summary": "Text and link posts in communities."
+    },
+    "comments": {
+      "title": "Comments",
+      "summary": "Comment on posts and reply to other comments."
+    },
+    "votes": {
+      "title": "Votes and likes",
+      "summary": "Upvote or downvote posts and comments; a like or favourite counts as an upvote."
+    },
+    "boosts": {
+      "title": "Boosts",
+      "summary": "Share someone's post with your followers."
+    },
+    "saved": {
+      "title": "Saved posts and bookmarks",
+      "summary": "Keep posts to read later."
+    },
+    "search": {
+      "title": "Search",
+      "summary": "Find posts, communities and people."
+    },
+    "images": {
+      "title": "Images and galleries",
+      "summary": "Image posts, several images in one gallery, and alt text."
+    },
+    "edit-delete": {
+      "title": "Editing and deleting",
+      "summary": "Change or remove what you posted."
+    },
+    "profiles": {
+      "title": "Profiles",
+      "summary": "Look at someone's profile, and edit your own."
+    },
+    "people": {
+      "title": "Following people",
+      "summary": "Follow people here and on other servers, and see their posts."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "summary": "Replies, mentions and other activity on your posts."
+    },
+    "messages": {
+      "title": "Private messages",
+      "summary": "One-to-one chat with other members and people on other servers."
+    },
+    "blocks": {
+      "title": "Blocking and muting",
+      "summary": "Hide people and communities you don't want to see."
+    },
+    "filters": {
+      "title": "Keyword filters",
+      "summary": "Hide posts that contain words you choose."
+    },
+    "reports": {
+      "title": "Reports",
+      "summary": "Tell the moderators about a post that breaks the rules."
+    },
+    "polls": {
+      "title": "Polls",
+      "summary": "Vote in polls and see the results."
+    },
+    "events": {
+      "title": "Events",
+      "summary": "Posts with a date, a time and a place."
+    },
+    "microblogs": {
+      "title": "Microblogs",
+      "summary": "Short posts on your own profile that people on Mastodon can follow."
+    },
+    "followers-only": {
+      "title": "Followers-only posts",
+      "summary": "Posts only your followers can see."
+    },
+    "content-warnings": {
+      "title": "Content warnings and NSFW",
+      "summary": "Posts behind a warning, and sensitive images blurred until you open them."
+    },
+    "quotes": {
+      "title": "Quote posts",
+      "summary": "Posts that quote another post."
+    },
+    "languages": {
+      "title": "Post languages",
+      "summary": "Mark the language a post is written in."
+    },
+    "hashtags": {
+      "title": "Hashtags",
+      "summary": "Follow a hashtag and browse posts that use it."
+    },
+    "flair": {
+      "title": "Post flair",
+      "summary": "Labels a community puts on its posts."
+    },
+    "feeds": {
+      "title": "Feeds",
+      "summary": "Collections of communities that someone put together, under /f/."
+    },
+    "topics": {
+      "title": "Topics",
+      "summary": "Communities grouped by subject."
+    },
+    "stories": {
+      "title": "Stories",
+      "summary": "Photos from people you follow that last 24 hours."
+    },
+    "video": {
+      "title": "Video channels",
+      "summary": "Video communities, uploads, renditions in several qualities, and PeerTube channels."
+    },
+    "podcasts": {
+      "title": "Podcasts",
+      "summary": "Podcast communities, their RSS feeds, episodes, and sync with podcast players."
+    },
+    "moderation": {
+      "title": "Moderation",
+      "summary": "Tools for the moderators of a community."
+    },
+    "push": {
+      "title": "Push notifications",
+      "summary": "Notifications sent to your phone while the app is closed."
+    },
+    "scheduled": {
+      "title": "Scheduled posts",
+      "summary": "Posts that go out at a time you choose."
+    },
+    "wiki": {
+      "title": "Community wikis",
+      "summary": "Pages a community keeps for reference."
+    },
+    "live": {
+      "title": "Live view",
+      "summary": "New posts appear on the page without reloading."
+    },
+    "connected-accounts": {
+      "title": "Connected accounts",
+      "summary": "Send your posts to your Bluesky account too."
+    },
+    "themes": {
+      "title": "Themes",
+      "summary": "Change how the website looks."
+    }
+  },
+  "families": {
+    "lemmy": {
+      "title": "Forums and communities (Lemmy apps)",
+      "steps": [
+        {
+          "id": "login",
+          "title": "Sign in",
+          "piefed": [
+            "account"
+          ],
+          "check": "Signs in with a username and password."
+        },
+        {
+          "id": "view",
+          "title": "Open a community and see its posts",
+          "piefed": [
+            "communities",
+            "posts"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens a community the account has joined and sees a post in it."
+        },
+        {
+          "id": "home",
+          "title": "See your communities' posts in your home feed",
+          "piefed": [
+            "communities",
+            "posts"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens the home feed of joined communities and sees a post from one of them."
+        },
+        {
+          "id": "search",
+          "title": "Find a post with search",
+          "piefed": [
+            "search"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Searches for a post by its title and sees it in the results."
+        },
+        {
+          "id": "comment",
+          "title": "Comment on a post",
+          "piefed": [
+            "comments"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Comments on a post; the comment arrives on the site."
+        },
+        {
+          "id": "reply",
+          "title": "Reply to a comment",
+          "piefed": [
+            "comments"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Replies to another member's comment; the reply arrives under it."
+        },
+        {
+          "id": "vote-post",
+          "title": "Upvote a post",
+          "piefed": [
+            "votes"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Upvotes a post; the site counts the vote."
+        },
+        {
+          "id": "vote-comment",
+          "title": "Upvote a comment",
+          "piefed": [
+            "votes"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Upvotes a comment; the site counts the vote."
+        },
+        {
+          "id": "save",
+          "title": "Save a post",
+          "piefed": [
+            "saved"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Saves a post; it is in the account's saved posts."
+        },
+        {
+          "id": "create-post",
+          "title": "Write a text post",
+          "piefed": [
+            "posts"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Writes a text post in a community; it arrives there."
+        },
+        {
+          "id": "create-link",
+          "title": "Share a link",
+          "piefed": [
+            "posts"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Posts a link in a community; it arrives as a link post."
+        },
+        {
+          "id": "create-image",
+          "title": "Post an image",
+          "piefed": [
+            "images"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Uploads a picture from the phone and posts it; it arrives as an image post."
+        },
+        {
+          "id": "language",
+          "title": "Choose a post's language",
+          "piefed": [
+            "languages"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Writes a post marked as written in a chosen language; the site has that language."
+        },
+        {
+          "id": "edit-post",
+          "title": "Edit your post",
+          "piefed": [
+            "edit-delete"
+          ],
+          "needs": [
+            "create-post"
+          ],
+          "check": "Changes the text of its own post; the site has the new text."
+        },
+        {
+          "id": "delete-post",
+          "title": "Delete your post",
+          "piefed": [
+            "edit-delete"
+          ],
+          "needs": [
+            "create-post"
+          ],
+          "check": "Deletes its own post; the site has removed it."
+        },
+        {
+          "id": "edit-comment",
+          "title": "Edit your comment",
+          "piefed": [
+            "edit-delete"
+          ],
+          "needs": [
+            "comment"
+          ],
+          "check": "Changes its own comment; the site has the new text."
+        },
+        {
+          "id": "delete-comment",
+          "title": "Delete your comment",
+          "piefed": [
+            "edit-delete"
+          ],
+          "needs": [
+            "comment"
+          ],
+          "check": "Deletes its own comment; the site has removed it."
+        },
+        {
+          "id": "find-community",
+          "title": "Find a community with search",
+          "piefed": [
+            "search",
+            "communities"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Searches for a community by name and opens it."
+        },
+        {
+          "id": "join",
+          "title": "Join a community",
+          "piefed": [
+            "communities"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Joins a community; the account is a member."
+        },
+        {
+          "id": "leave",
+          "title": "Leave a community",
+          "piefed": [
+            "communities"
+          ],
+          "needs": [
+            "join"
+          ],
+          "check": "Leaves the community again; the account is no longer a member."
+        },
+        {
+          "id": "profile",
+          "title": "Open someone's profile",
+          "piefed": [
+            "profiles"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens another member's profile and sees their post."
+        },
+        {
+          "id": "edit-profile",
+          "title": "Edit your profile",
+          "piefed": [
+            "profiles"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Changes the account's bio; the site has the new bio."
+        },
+        {
+          "id": "follow-user",
+          "title": "Follow a person",
+          "piefed": [
+            "people"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Follows another member from their profile; the site has the follow."
+        },
+        {
+          "id": "inbox",
+          "title": "See replies in your inbox",
+          "piefed": [
+            "notifications"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens the inbox and sees another member's reply to the account's comment."
+        },
+        {
+          "id": "read-message",
+          "title": "Read a private message",
+          "piefed": [
+            "messages"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens a private message another member sent and reads it."
+        },
+        {
+          "id": "send-message",
+          "title": "Send a private message",
+          "piefed": [
+            "messages"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Sends a private message to another member; they have it."
+        },
+        {
+          "id": "block-user",
+          "title": "Block a person",
+          "piefed": [
+            "blocks"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Blocks another member; the site has the block."
+        },
+        {
+          "id": "block-community",
+          "title": "Block a community",
+          "piefed": [
+            "blocks"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Blocks a community; the site has the block."
+        },
+        {
+          "id": "report",
+          "title": "Report a post",
+          "piefed": [
+            "reports"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Reports a post with a reason; the moderators have the report."
+        },
+        {
+          "id": "poll",
+          "title": "Vote in a poll",
+          "piefed": [
+            "polls"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens a poll, picks an answer and votes; the site counts the vote."
+        },
+        {
+          "id": "gallery",
+          "title": "View an image gallery",
+          "piefed": [
+            "images"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens a post holding several images and sees more than the first."
+        },
+        {
+          "id": "nsfw",
+          "title": "See a post behind its NSFW warning",
+          "piefed": [
+            "content-warnings"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Finds a post marked NSFW shown as such, and opens it."
+        },
+        {
+          "id": "event",
+          "title": "View an event",
+          "piefed": [
+            "events"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens an event post and sees when it is."
+        },
+        {
+          "id": "flair",
+          "title": "See a post's flair",
+          "piefed": [
+            "flair"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Sees the flair a community gave a post."
+        },
+        {
+          "id": "feeds",
+          "title": "Browse a feed",
+          "piefed": [
+            "feeds"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens a feed and sees a post from one of its communities."
+        },
+        {
+          "id": "topics",
+          "title": "Browse a topic",
+          "piefed": [
+            "topics"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens a topic and sees a post from one of its communities."
+        },
+        {
+          "id": "moderate",
+          "title": "Remove a post as a moderator",
+          "piefed": [
+            "moderation"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "As a moderator, removes a post from the community it moderates; the site has removed it."
+        }
+      ],
+      "unreachable": {
+        "boosts": "the Lemmy API has no boosts: a community's posts reach its members without them",
+        "filters": "the Lemmy API has no keyword filters; apps that filter keywords do it on the phone",
+        "microblogs": "microblog posts show as posts in a community of their own; the Lemmy API cannot write one to a profile",
+        "followers-only": "the Lemmy API has no post visibility, so a followers-only post cannot be written",
+        "quotes": "the Lemmy API has no quote posts",
+        "hashtags": "the Lemmy API has no hashtags",
+        "stories": "stories are a Pixelfed feature",
+        "video": "videos show as ordinary posts; uploads and renditions are reached through PeerTube apps and the website",
+        "podcasts": "episodes show as ordinary posts; subscribing and sync are reached through podcast players",
+        "push": "Lemmy apps check for notifications while they are open, or through their own push services",
+        "scheduled": "the Lemmy API has no scheduled posts",
+        "wiki": "the Lemmy API has no wikis",
+        "live": "a feature of the website's pages",
+        "connected-accounts": "set up on the website",
+        "themes": "a feature of the website"
+      }
+    },
+    "mastodon": {
+      "title": "Microblogging (Mastodon apps)",
+      "steps": [
+        {
+          "id": "login",
+          "title": "Sign in",
+          "piefed": [
+            "account"
+          ],
+          "check": "Signs in through the site's sign-in page and approves the app."
+        },
+        {
+          "id": "home",
+          "title": "See posts from people you follow",
+          "piefed": [
+            "people",
+            "microblogs"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Sees a followed member's microblog post on the home timeline."
+        },
+        {
+          "id": "lists",
+          "title": "Open a community as a list",
+          "piefed": [
+            "communities"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens a joined community, which the app shows as a list, and sees its post."
+        },
+        {
+          "id": "search",
+          "title": "Find a post with search",
+          "piefed": [
+            "search"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Searches for a post by its title and sees it in the results."
+        },
+        {
+          "id": "thread",
+          "title": "Open a post and its replies",
+          "piefed": [
+            "posts",
+            "comments"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens a post and sees a reply under it."
+        },
+        {
+          "id": "reply",
+          "title": "Reply to a post",
+          "piefed": [
+            "comments"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Replies to a post; the reply arrives on the site as a comment."
+        },
+        {
+          "id": "favourite",
+          "title": "Favourite a post",
+          "piefed": [
+            "votes"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Favourites a post; the site counts it as an upvote."
+        },
+        {
+          "id": "boost",
+          "title": "Boost a post",
+          "piefed": [
+            "boosts"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Boosts a post; the site has the boost."
+        },
+        {
+          "id": "bookmark",
+          "title": "Bookmark a post",
+          "piefed": [
+            "saved"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Bookmarks a post; it is in the account's saved posts."
+        },
+        {
+          "id": "compose",
+          "title": "Write a microblog post",
+          "piefed": [
+            "microblogs"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Writes a post; it arrives as the account's microblog post."
+        },
+        {
+          "id": "compose-community",
+          "title": "Post to a community",
+          "piefed": [
+            "communities",
+            "posts"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Writes a post that names a community; it arrives in that community."
+        },
+        {
+          "id": "media",
+          "title": "Post a photo",
+          "piefed": [
+            "images"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Attaches a picture from the phone with alt text and posts it; it arrives as an image post with that alt text."
+        },
+        {
+          "id": "cw",
+          "title": "Post with a content warning",
+          "piefed": [
+            "content-warnings"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Writes a post with a content warning; the site has the warning."
+        },
+        {
+          "id": "followers-only",
+          "title": "Post to followers only",
+          "piefed": [
+            "followers-only"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Writes a post visible to followers only; the site has it as followers-only."
+        },
+        {
+          "id": "language",
+          "title": "Choose a post's language",
+          "piefed": [
+            "languages"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Writes a post in a chosen language; the site has that language."
+        },
+        {
+          "id": "poll",
+          "title": "Create a poll",
+          "piefed": [
+            "polls"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Writes a post with a poll; the site has the poll."
+        },
+        {
+          "id": "edit",
+          "title": "Edit your post",
+          "piefed": [
+            "edit-delete"
+          ],
+          "needs": [
+            "compose"
+          ],
+          "check": "Edits its own post; the site has the new text."
+        },
+        {
+          "id": "delete",
+          "title": "Delete your post",
+          "piefed": [
+            "edit-delete"
+          ],
+          "needs": [
+            "compose"
+          ],
+          "check": "Deletes its own post; the site has removed it."
+        },
+        {
+          "id": "profile",
+          "title": "Open someone's profile",
+          "piefed": [
+            "profiles"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens another member's profile and sees their post."
+        },
+        {
+          "id": "edit-profile",
+          "title": "Edit your profile",
+          "piefed": [
+            "profiles"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Changes the account's bio; the site has the new bio."
+        },
+        {
+          "id": "follow",
+          "title": "Follow a person",
+          "piefed": [
+            "people"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Follows another member from their profile; the site has the follow."
+        },
+        {
+          "id": "unfollow",
+          "title": "Unfollow a person",
+          "piefed": [
+            "people"
+          ],
+          "needs": [
+            "follow"
+          ],
+          "check": "Unfollows them again; the site has no follow."
+        },
+        {
+          "id": "notifications",
+          "title": "See your notifications",
+          "piefed": [
+            "notifications"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens notifications and sees another member's reply to the account's post."
+        },
+        {
+          "id": "hashtag",
+          "title": "Browse a hashtag",
+          "piefed": [
+            "hashtags"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens a hashtag and sees a post that uses it."
+        },
+        {
+          "id": "mute",
+          "title": "Mute a person",
+          "piefed": [
+            "blocks"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Mutes another member; the site has the mute."
+        },
+        {
+          "id": "block",
+          "title": "Block a person",
+          "piefed": [
+            "blocks"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Blocks another member; the site has the block."
+        },
+        {
+          "id": "filter",
+          "title": "Add a keyword filter",
+          "piefed": [
+            "filters"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Adds a keyword filter; the site has the filter."
+        },
+        {
+          "id": "report",
+          "title": "Report a post",
+          "piefed": [
+            "reports"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Reports a post with a reason; the moderators have the report."
+        },
+        {
+          "id": "direct",
+          "title": "Send a direct message",
+          "piefed": [
+            "messages"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Writes a direct post to another member; it arrives as a private message."
+        },
+        {
+          "id": "quote",
+          "title": "See a quote post",
+          "piefed": [
+            "quotes"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens a post that quotes another and sees the quoted post in it."
+        },
+        {
+          "id": "push",
+          "title": "Turn on push notifications",
+          "piefed": [
+            "push"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Turns on push notifications; the site has the app's push subscription."
+        }
+      ],
+      "unreachable": {
+        "events": "the Mastodon API has no events: an event shows as an ordinary post",
+        "flair": "the Mastodon API has no flair",
+        "feeds": "the Mastodon API has nothing like a feed of communities",
+        "topics": "the Mastodon API has no topics",
+        "stories": "stories are a Pixelfed feature",
+        "video": "videos show as posts with a video attached; uploads to a video channel are reached through PeerTube apps and the website",
+        "podcasts": "episodes show as posts with audio attached; subscribing and sync are reached through podcast players",
+        "moderation": "the Mastodon API's moderation screens are for server admins, which this site does not offer to apps",
+        "scheduled": "scheduled posts are made on the website",
+        "wiki": "the Mastodon API has no wikis",
+        "live": "a feature of the website's pages",
+        "connected-accounts": "set up on the website",
+        "themes": "a feature of the website"
+      }
+    },
+    "pixelfed": {
+      "title": "Photos (Pixelfed apps)",
+      "steps": [
+        {
+          "id": "login",
+          "title": "Sign in",
+          "piefed": [
+            "account"
+          ],
+          "check": "Signs in through the site's sign-in page and approves the app."
+        },
+        {
+          "id": "photo",
+          "title": "Open someone's photo",
+          "piefed": [
+            "images",
+            "profiles"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Finds a member, opens their profile's grid and opens their photo."
+        },
+        {
+          "id": "feed",
+          "title": "See photos from people you follow",
+          "piefed": [
+            "people"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Sees a followed member's photo in the home feed."
+        },
+        {
+          "id": "post-photo",
+          "title": "Post a photo",
+          "piefed": [
+            "images",
+            "microblogs"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Picks a picture from the phone, captions it and shares it; it arrives as an image post."
+        },
+        {
+          "id": "album",
+          "title": "Post several photos at once",
+          "piefed": [
+            "images"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Shares two pictures in one post; it arrives as a gallery of both."
+        },
+        {
+          "id": "sensitive",
+          "title": "Post a sensitive photo",
+          "piefed": [
+            "content-warnings"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Shares a picture marked sensitive; the site has it behind a warning."
+        },
+        {
+          "id": "like",
+          "title": "Like a photo",
+          "piefed": [
+            "votes"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Likes a photo; the site counts it as an upvote."
+        },
+        {
+          "id": "comment",
+          "title": "Comment on a photo",
+          "piefed": [
+            "comments"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Comments on a photo; the comment arrives on the site."
+        },
+        {
+          "id": "bookmark",
+          "title": "Bookmark a photo",
+          "piefed": [
+            "saved"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Bookmarks a photo; it is in the account's saved posts."
+        },
+        {
+          "id": "share",
+          "title": "Share a photo",
+          "piefed": [
+            "boosts"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Shares another member's photo with followers; the site has the boost."
+        },
+        {
+          "id": "hashtag",
+          "title": "Browse a hashtag",
+          "piefed": [
+            "hashtags"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens a hashtag and sees a photo that uses it."
+        },
+        {
+          "id": "followers-only",
+          "title": "Post a photo to followers only",
+          "piefed": [
+            "followers-only"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Shares a picture visible to followers only; the site has it as followers-only."
+        },
+        {
+          "id": "delete",
+          "title": "Delete your photo",
+          "piefed": [
+            "edit-delete"
+          ],
+          "needs": [
+            "post-photo"
+          ],
+          "check": "Deletes its own photo post; the site has removed it."
+        },
+        {
+          "id": "block",
+          "title": "Block a person",
+          "piefed": [
+            "blocks"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Blocks another member; the site has the block."
+        },
+        {
+          "id": "report",
+          "title": "Report a photo",
+          "piefed": [
+            "reports"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Reports a photo with a reason; the moderators have the report."
+        },
+        {
+          "id": "follow",
+          "title": "Follow a person",
+          "piefed": [
+            "people"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Follows a member from their profile; the site has the follow."
+        },
+        {
+          "id": "notifications",
+          "title": "See your notifications",
+          "piefed": [
+            "notifications"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Sees another member's comment on the account's photo in notifications."
+        },
+        {
+          "id": "send-message",
+          "title": "Send a direct message",
+          "piefed": [
+            "messages"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Starts a conversation with a member and sends a message; they have it."
+        },
+        {
+          "id": "read-message",
+          "title": "Read a reply",
+          "piefed": [
+            "messages"
+          ],
+          "needs": [
+            "send-message"
+          ],
+          "check": "Sees the member's answer in the conversation."
+        },
+        {
+          "id": "message-photo",
+          "title": "Send a photo in a message",
+          "piefed": [
+            "messages",
+            "images"
+          ],
+          "needs": [
+            "send-message"
+          ],
+          "check": "Sends a picture in the conversation; the member's chat shows it."
+        },
+        {
+          "id": "story-view",
+          "title": "Watch a story",
+          "piefed": [
+            "stories"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Sees a followed member's story in the carousel and opens it."
+        },
+        {
+          "id": "story-post",
+          "title": "Publish a story",
+          "piefed": [
+            "stories"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Publishes a picture as a story; the site has it."
+        },
+        {
+          "id": "discover",
+          "title": "Browse trending photos",
+          "piefed": [
+            "search"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens the trending or discover screen and sees a photo."
+        },
+        {
+          "id": "edit-profile",
+          "title": "Edit your profile",
+          "piefed": [
+            "profiles"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Changes the account's bio; the site has the new bio."
+        }
+      ],
+      "unreachable": {
+        "communities": "Pixelfed apps have no communities: they show people and their photos",
+        "posts": "text and link posts without a picture don't show in Pixelfed apps",
+        "filters": "Pixelfed apps have no keyword filters",
+        "polls": "Pixelfed apps have no polls",
+        "events": "Pixelfed apps have no events",
+        "quotes": "Pixelfed apps have no quote posts",
+        "languages": "Pixelfed apps don't set a post's language",
+        "flair": "Pixelfed apps have no flair",
+        "feeds": "Pixelfed apps have nothing like a feed of communities",
+        "topics": "Pixelfed apps have no topics",
+        "video": "video uploads are reached through PeerTube apps and the website",
+        "podcasts": "podcasts are reached through podcast players",
+        "moderation": "Pixelfed apps have no community moderation",
+        "push": "Pixelfed's app uses Pixelfed's own push service, which this site does not run",
+        "scheduled": "scheduled posts are made on the website",
+        "wiki": "Pixelfed apps have no wikis",
+        "live": "a feature of the website's pages",
+        "connected-accounts": "set up on the website",
+        "themes": "a feature of the website"
+      }
+    },
+    "peertube": {
+      "title": "Video (PeerTube apps)",
+      "steps": [
+        {
+          "id": "browse",
+          "title": "Add this site and see its videos",
+          "piefed": [
+            "video"
+          ],
+          "check": "Adds the site as a PeerTube platform and sees a video listed."
+        },
+        {
+          "id": "login",
+          "title": "Sign in",
+          "piefed": [
+            "account"
+          ],
+          "needs": [
+            "browse"
+          ],
+          "check": "Signs in with a username and password."
+        },
+        {
+          "id": "play",
+          "title": "Play a video",
+          "piefed": [
+            "video"
+          ],
+          "needs": [
+            "browse"
+          ],
+          "check": "Opens a video and plays it."
+        },
+        {
+          "id": "quality",
+          "title": "Choose a video quality",
+          "piefed": [
+            "video"
+          ],
+          "needs": [
+            "play"
+          ],
+          "check": "Opens the quality menu and sees 720p, 480p and 360p."
+        },
+        {
+          "id": "search",
+          "title": "Search for videos",
+          "piefed": [
+            "search"
+          ],
+          "needs": [
+            "browse"
+          ],
+          "check": "Searches for a video by its title and sees it in the results."
+        },
+        {
+          "id": "channel",
+          "title": "Open a channel",
+          "piefed": [
+            "communities",
+            "video"
+          ],
+          "needs": [
+            "browse"
+          ],
+          "check": "Opens a video's channel and sees its videos."
+        },
+        {
+          "id": "account",
+          "title": "Open an uploader's account",
+          "piefed": [
+            "profiles"
+          ],
+          "needs": [
+            "browse"
+          ],
+          "check": "Opens a video's uploader and sees their videos."
+        },
+        {
+          "id": "block-account",
+          "title": "Block an account",
+          "piefed": [
+            "blocks"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Blocks another member's account; the site has the block."
+        },
+        {
+          "id": "comment",
+          "title": "Comment on a video",
+          "piefed": [
+            "comments"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Comments on a video; the comment arrives on the site."
+        },
+        {
+          "id": "rate",
+          "title": "Like a video",
+          "piefed": [
+            "votes"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Likes a video; the site counts it as an upvote."
+        },
+        {
+          "id": "subscribe",
+          "title": "Subscribe to a channel",
+          "piefed": [
+            "communities"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Subscribes to a channel; the account joins its community."
+        },
+        {
+          "id": "unsubscribe",
+          "title": "Unsubscribe from a channel",
+          "piefed": [
+            "communities"
+          ],
+          "needs": [
+            "subscribe"
+          ],
+          "check": "Unsubscribes again; the account leaves the community."
+        },
+        {
+          "id": "upload",
+          "title": "Upload a video",
+          "piefed": [
+            "video"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Uploads a clip from the phone to a channel; the site lists the video."
+        },
+        {
+          "id": "edit-video",
+          "title": "Edit your video",
+          "piefed": [
+            "edit-delete"
+          ],
+          "needs": [
+            "upload"
+          ],
+          "check": "Changes its own video's title; the site has the new title."
+        },
+        {
+          "id": "delete-video",
+          "title": "Delete your video",
+          "piefed": [
+            "edit-delete"
+          ],
+          "needs": [
+            "upload"
+          ],
+          "check": "Deletes its own video; the site has removed it."
+        },
+        {
+          "id": "upload-details",
+          "title": "Set a video's language, tags and NSFW flag",
+          "piefed": [
+            "languages",
+            "hashtags",
+            "content-warnings"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Uploads a clip with a language, a tag and the NSFW flag; the site has all three."
+        },
+        {
+          "id": "playlist",
+          "title": "Add a video to a playlist",
+          "piefed": [
+            "saved"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Adds a video to a playlist; the site has it saved."
+        },
+        {
+          "id": "history",
+          "title": "See your watch history",
+          "piefed": [
+            "video"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens the watch history and sees a video it watched."
+        },
+        {
+          "id": "notifications",
+          "title": "See your notifications",
+          "piefed": [
+            "notifications"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Opens notifications and sees another member's comment on the account's video."
+        },
+        {
+          "id": "report",
+          "title": "Report a video",
+          "piefed": [
+            "reports"
+          ],
+          "needs": [
+            "login"
+          ],
+          "check": "Reports a video with a reason; the moderators have the report."
+        }
+      ],
+      "unreachable": {
+        "posts": "PeerTube apps show only videos",
+        "boosts": "PeerTube apps have no boosts",
+        "images": "PeerTube apps show only videos",
+        "people": "PeerTube apps follow channels, not people",
+        "messages": "PeerTube apps have no private messages",
+        "filters": "PeerTube apps have no keyword filters",
+        "polls": "PeerTube apps have no polls",
+        "events": "PeerTube apps have no events",
+        "microblogs": "PeerTube apps show only videos",
+        "followers-only": "PeerTube apps have no followers-only videos",
+        "quotes": "PeerTube apps have no quote posts",
+        "flair": "PeerTube apps have no flair",
+        "feeds": "PeerTube apps have nothing like a feed of communities",
+        "topics": "PeerTube apps have no topics",
+        "stories": "stories are a Pixelfed feature",
+        "podcasts": "podcasts are reached through podcast players",
+        "moderation": "PeerTube apps' moderation is for a PeerTube server's admins",
+        "push": "PeerTube apps check for notifications while they are open",
+        "scheduled": "scheduled posts are made on the website",
+        "wiki": "PeerTube apps have no wikis",
+        "live": "a feature of the website's pages",
+        "connected-accounts": "set up on the website",
+        "themes": "a feature of the website"
+      }
+    },
+    "castopod": {
+      "title": "Podcasts (podcast players)",
+      "steps": [
+        {
+          "id": "login",
+          "title": "Sign in to sync",
+          "piefed": [
+            "account"
+          ],
+          "check": "Signs in to the site's podcast sync with an app password."
+        },
+        {
+          "id": "subscribe",
+          "title": "Subscribe to a podcast",
+          "piefed": [
+            "podcasts"
+          ],
+          "check": "Adds a podcast community by its RSS address and sees its episode."
+        },
+        {
+          "id": "episode",
+          "title": "See an episode's details",
+          "piefed": [
+            "podcasts"
+          ],
+          "check": "Sees the podcast's episode with its audio file, its size and its length. For a player the harness cannot run, the feed itself is checked for them."
+        },
+        {
+          "id": "play",
+          "title": "Play an episode",
+          "piefed": [
+            "podcasts"
+          ],
+          "needs": [
+            "subscribe"
+          ],
+          "check": "Plays the episode's audio."
+        },
+        {
+          "id": "sync-subscriptions",
+          "title": "Sync your subscriptions",
+          "piefed": [
+            "communities"
+          ],
+          "needs": [
+            "login",
+            "subscribe"
+          ],
+          "check": "The subscription reaches the account: it has joined the podcast's community."
+        },
+        {
+          "id": "sync-played",
+          "title": "Sync what you played",
+          "piefed": [
+            "podcasts"
+          ],
+          "needs": [
+            "login",
+            "play"
+          ],
+          "check": "A played episode is marked read on the site."
+        }
+      ],
+      "unreachable": {
+        "posts": "podcast players show only episodes",
+        "comments": "podcast players don't comment",
+        "votes": "podcast players don't vote",
+        "boosts": "podcast players don't boost",
+        "saved": "podcast players keep their own queue and favourites on the phone",
+        "search": "podcast players search their own directories, not this site",
+        "images": "podcast players show only episodes",
+        "edit-delete": "podcast players don't publish",
+        "profiles": "podcast players have no profiles",
+        "people": "podcast players have no people to follow",
+        "notifications": "podcast players check feeds for new episodes themselves",
+        "messages": "podcast players have no messages",
+        "blocks": "podcast players have no blocks",
+        "filters": "podcast players have no keyword filters",
+        "reports": "podcast players have no reports",
+        "polls": "podcast players have no polls",
+        "events": "podcast players have no events",
+        "microblogs": "podcast players show only episodes",
+        "followers-only": "podcast players show only episodes",
+        "content-warnings": "podcast players show only episodes",
+        "quotes": "podcast players show only episodes",
+        "languages": "podcast players show only episodes",
+        "hashtags": "podcast players show only episodes",
+        "flair": "podcast players show only episodes",
+        "feeds": "podcast players subscribe to one podcast at a time",
+        "topics": "podcast players show only episodes",
+        "stories": "podcast players show only episodes",
+        "video": "video podcasts are not tested here",
+        "moderation": "podcast players have no moderation",
+        "push": "podcast players check feeds for new episodes themselves",
+        "scheduled": "podcast players don't publish",
+        "wiki": "podcast players have no wikis",
+        "live": "a feature of the website's pages",
+        "connected-accounts": "set up on the website",
+        "themes": "a feature of the website"
+      }
+    }
+  }
+}

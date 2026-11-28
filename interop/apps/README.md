@@ -1,9 +1,18 @@
 # Client-app harness
 
-Checks that third-party apps of the five platforms PieFed interoperates with (Mastodon, Lemmy, Pixelfed, PeerTube,
-Castopod) can log in to PieFed, view its content and post to it. It drives the real apps, each the newest release its
-project publishes when the run starts, against the interop stack's PieFed (`piefed.test`, built from this tree).
-It is optional and local, like `interop/run.sh test`: not part of the unit suite, not wired to CI.
+Drives third-party apps of the five platforms PieFed interoperates with (Mastodon, Lemmy, Pixelfed, PeerTube,
+Castopod) through every feature their family has, and records which of the apps' features work against PieFed and
+which of PieFed's features each app can reach. It drives the real apps, each the newest release its project publishes
+when the run starts, through their own screens, against the interop stack's PieFed (`piefed.test`, built from this
+tree). It is optional and local, like `interop/run.sh test`: not part of the unit suite, not wired to CI.
+
+- `features.json`: the catalog. PieFed's user-facing features, and for each family the steps every app of it is
+  driven through (Lemmy apps: sign in, open a community, search, comment, reply, vote, save, post text, links and
+  images, edit and delete, join and leave, profiles, follows, inbox, messages, blocks, reports, polls, galleries,
+  NSFW, events, flair, feeds, topics, moderation; and so on for the others), with the features each step reaches.
+- `matrix.json`: every app, how it is installed or served, and its expected outcome at each step.
+- `BEHAVIOR.md`: the behavior matrix, written from both (`python3 -m interop.apps.report`): what each app does, step
+  by step, and what each app reaches of PieFed.
 
 ## Run
 
@@ -17,33 +26,37 @@ apps and an Android emulator, then runs `interop/apps/` in the `apps-runner` con
 from cold (building the images), two or three on a warm stack. `interop/run_remote.sh` needs the remote host to answer
 ssh with podman, python3 and tar; it installs podman-compose into a venv there.
 
-Results land in `interop/apps/results/` (gitignored): one JSON per app, `summary.md` (the table below, for this run),
-`images.txt` (which build of each web app ran) and a screenshot of any step that failed.
+Results land in `interop/apps/results/` (gitignored): one JSON per app, `summary.md` (each family's steps and apps,
+for this run), `images.txt` (which build of each web app ran) and a screenshot of any step that failed
+(`<app>-<step>-try1.png` for a first try, `<app>-<step>.png` for the second).
 
 ## What runs
 
-| Platform | App | How | Steps |
+`BEHAVIOR.md` lists every step and each app's outcome. How each app is run, and how it gets in:
+
+| Platform | App | How | Getting in |
 |---|---|---|---|
-| Lemmy | Voyager, Blorp, Photon (web) | Chromium (Playwright) on the app's own image | log in as alice, open `c/apps` and see the seeded post, comment on it |
-| Lemmy | Voyager, Thunder, Summit (Android) | the newest APK on the emulator (uiautomator2) | log in, find the seeded post with the app's search, comment on it |
-| Lemmy | Jerboa (Android) | the newest APK on the emulator | log in as alice (nodeinfo tells it Lemmy, ruling D3), find the seeded post in her home feed, comment on it |
-| Mastodon | Mastodon, Tusky, Moshidon (Android) | the newest APK on the emulator | log in as alice through OAuth, find the seeded post with the app's search, reply to it |
-| Mastodon | Phanpy, Elk (web) | Chromium (Playwright) on the app's own image | log in as alice, find the seeded post, reply to it |
-| Pixelfed | Pixelfed (Android) | the newest APK on the emulator (its native libraries extracted) | log in as alice (Pixelfed's config path tells it Pixelfed, ruling X1), open dora's photo from her profile's grid, post a photo through its camera, message dora and read her answer, send her a photo, and see dora's story in its carousel |
-| Pixelfed | PixelDroid (Android) | the newest APK on the emulator | log in as alice (nodeinfo tells its agent Pixelfed, ruling S6), open dora's photo from her profile's grid, post a photo and publish a story through its Create tab (S5) |
-| Pixelfed | Fedilab (Android) | the newest APK on the emulator | log in as alice (it speaks Mastodon's API to PieFed), find the seeded post with its search, reply to it |
-| PeerTube | NewPipe (Android) | the newest APK on the emulator | add `tube.test` as its PeerTube instance, pick it in the service picker, and play the video tess uploaded there |
-| PeerTube | PeerTube (Android) | the newest APK on the emulator | add `tube.test`, log in as tess with her password, open her video from the platform's page and comment on it, upload a clip to her channel through the app's own screens and Android's photo picker |
-| PeerTube | P2Play (Android) | the newest APK on the emulator | add `tube.test`, log in as tess with her password (and start it again: it loads a login on its next start), open her video and comment on it (it cannot upload). In place of TubeLab, abandoned since 2022 (ruling H2) |
-| Castopod | AntennaPod (Android) | the newest APK on the emulator | log in to PieFed's gpodder sync with an app password (plan W4), subscribe to `pod_media`'s feed by RSS address, see its episode, and find the feed in alice's synced list |
-| Castopod | Pocket Casts, Podcast Addict | the feed itself | what a player needs from it: an item with an audio enclosure, its length and duration |
+| Lemmy | Voyager, Blorp, Photon (web) | Chromium (Playwright) on the app's own image | alice's username and password |
+| Lemmy | Voyager, Thunder, Summit (Android) | the newest APK on the emulator (uiautomator2) | alice's username and password |
+| Lemmy | Jerboa (Android) | the newest APK on the emulator | alice's username and password (nodeinfo tells it Lemmy, ruling D3) |
+| Mastodon | Mastodon, Tusky, Moshidon (Android) | the newest APK on the emulator | OAuth, PieFed's pages in a Chrome custom tab |
+| Mastodon | Phanpy, Elk (web) | Chromium (Playwright) on the app's own image | OAuth, PieFed's pages in a popup or the same tab |
+| Pixelfed | Pixelfed (Android) | the newest APK on the emulator (its native libraries extracted) | OAuth (Pixelfed's config path tells it Pixelfed, ruling X1) |
+| Pixelfed | PixelDroid (Android) | the newest APK on the emulator | OAuth (nodeinfo tells its agent Pixelfed, ruling S6) |
+| Pixelfed | Fedilab (Android) | the newest APK on the emulator | OAuth; it speaks Mastodon's API to PieFed, so it runs the Mastodon steps |
+| PeerTube | NewPipe (Android) | the newest APK on the emulator | none: `tube.test` as its PeerTube instance, browsed signed out |
+| PeerTube | PeerTube (Android) | the newest APK on the emulator | `tube.test` added as a platform, tess's password |
+| PeerTube | P2Play (Android) | the newest APK on the emulator | `tube.test`, tess's password (it loads a login on its next start). In place of TubeLab, abandoned since 2022 (ruling H2) |
+| Castopod | AntennaPod (Android) | the newest APK on the emulator | PieFed's gpodder sync with an app password (plan W4); `pod_media`'s feed by RSS address |
+| Castopod | Pocket Casts, Podcast Addict | the feed itself | none: the feed is checked for what a player needs (an audio enclosure, its length and duration); the apps' other steps are untestable |
 
 `tube.test` is a second, public domain of the same PieFed (multi-domain storefronts, seeded by
 `interop/seed_piefed.py` with tess and her video community `tube`). `piefed.test` is private (R219), and an app with
 no account can browse only a public domain.
 
-Every comment an app posts carries a marker unique to the app and the run, and is looked for afterwards through
-PieFed's own API: the app saying it posted is not enough.
+Every step is confirmed on PieFed's side: whatever an app posts carries a marker unique to the app and the run, and is
+looked for afterwards through PieFed's own API, and a vote, follow or block is read back the same way. The app saying it
+did it is not enough.
 
 Every run starts from a PieFed with nothing in it (`run.sh`'s `fresh_piefed`), and every test from the same state
 and leaves nothing behind (owner ruling H1): once the session has made its world (dora's community `apps` with the
@@ -57,23 +70,35 @@ the lowest element with that label (`Device.tap_tab`), never by a substring that
 
 Timing under load (2026-11-15): the web apps run before the emulator boots (`run.sh` stops the last one first), since
 its load slowed their pages past their waits in full runs while they passed every step alone. An app whose step
-fails that should pass runs once more from fresh state (`steps.run_with_retry`: PieFed restored, a new browser
-context or the app reinstalled); its first try's evidence is kept as `<app>-try1-*`, its result records `retried`,
-and the gate prints "passed on retry" without counting a problem. adb reads whose output arrives cut short are asked
+fails is tried once more (`steps.run`): after the driver's `recover` (a failed login reinstalls the Android app, or
+starts a fresh browser context); its first try's evidence is kept as `<app>-<step>-try1.*`, its result records
+`retried`, and the gate prints "passed on retry" without counting a problem. adb reads whose output arrives cut short are asked
 again (`android_device.retrying_reads`); a command that changes something is never run twice.
 
 ## The matrix
 
-`matrix.json` names every app, its platform, how it is checked, and what it is expected to do. A step with no
-expectation must pass. An expectation records a known non-pass and why:
+An app runs every step of its family (`family` in `matrix.json`, else its `platform`: Fedilab is a Pixelfed app that
+speaks Mastodon's API, so it runs the Mastodon steps), in the catalog's order. Before each step the driver's `start`
+puts the app on its first screen (an Android app started afresh, signed in still), so a step depends on no other
+step's screens, only on what its `needs` did. `matrix.json`'s `expect` gives each step's expected outcome, or
+`default` for those it does not list; a step with neither must pass. The outcomes (`matrix.py`):
 
-- `blocked`: not tried, because an earlier step did not pass (posting without a login).
-- `inapplicable`: the app has no such step (a podcast player neither logs in nor posts).
+- `passed`: the app did it, and PieFed has the result.
 - `failed`: a known failure, with its reason, until it is fixed.
+- `unsupported`: the app has the feature, but PieFed does not serve the API it uses (the driver raises
+  `steps.Unsupported`): a gap to close in PieFed.
+- `inapplicable`: the app has no such feature. A step that needs one is inapplicable too.
+- `untestable`: the app has it, but the harness cannot drive it (a Play-only app, a feature that needs Google's push
+  service); the reason says why.
+- `untested`: no driver for the step yet (the runner records it for a step whose method the driver lacks).
+- `blocked`: not tried, because a step it needs did not pass. Derived from the needs, never written in `expect`.
 
-The gate fails when an app did not run, when a step's outcome differs from its expectation (including a non-pass that
-now passes), and when an expectation has no reason. `tests/test_apps_matrix.py` checks the gate and the committed
-matrix in the unit suite.
+The gate fails when the catalog is malformed (a PieFed feature that no step of a family reaches and that it does not
+name as `unreachable`, with a reason), when an app did not run, when a step's outcome differs from its expectation
+(including a non-pass that now passes: update the expectation, and the behavior matrix with it), and when an
+expectation has no reason. `tests/test_apps_matrix.py`, `tests/test_apps_steps.py` and `tests/test_apps_report.py`
+check the gate, the runner, the report and the committed files in the unit suite; the last fails when `BEHAVIOR.md`
+is not what `matrix.json` and `features.json` say.
 
 ## Adding an app
 
@@ -82,8 +107,10 @@ matrix in the unit suite.
    `package`, or `rss`. Every app is driven: a check that stops short of the app's own screens is not one.
 2. For a web app, a service in `compose.interop.yaml` (profile `apps`), its name in Caddy's aliases and
    `interop/Caddyfile`, and its image in `run.sh`'s `WEB_IMAGES` and `WEB_SERVICES`.
-3. For a driven app, a driver class in `test_web_apps.py` or `test_android_apps.py`: `login`, `view` and `post`, each
-   raising on failure. Find controls by accessible name (web) or by resource id, text or content description
+3. For a driven app, a driver class in `test_web_apps.py` or `test_android_apps.py` (`WebDriver`, `AndroidDriver`):
+   one method per step of its family, named after the step (`vote-post` is `vote_post`), each raising on failure and
+   confirming the result through PieFed's API. A step the app has no such thing for is `inapplicable` in
+   `matrix.json`; a step with no method yet is `untested`. Find controls by accessible name (web) or by resource id, text or content description
    (Android); a screenshot of a failing step lands in `results/`.
 
 ## The emulator, and why it is set up as it is
@@ -118,3 +145,19 @@ PieFed bug. The Mastodon, Pixelfed, PeerTube and Jerboa apps stop at their first
 their APIs: `docs/superpowers/specs/2026-11-07-mastodon-client-api-design.md` is the proposal for the Mastodon and
 Pixelfed ones, with the questions for the owner. Its §7 lists two things the harness does not cover: logged-out
 browsing (the harness instance is private, as a fresh site is) and iOS Mlem's reading of the `/api/v3/site` stub.
+
+## Writing a driver: exploration
+
+    APPS_EXPLORE=1 APPS_SURFACE=web interop/run_remote.sh apps -k explore
+
+runs `test_explore` (web) or `test_explore_android`, which sign in with each app's driver and save, into
+`results/explore`, what the screens around the seeded post offer: the accessibility tree (web) or the view hierarchy
+and its clickable labels (Android), and a screenshot, with each menu the screen has opened in turn. A failed step's
+evidence holds the same (`results/<app>-<step>.log` and `.xml`). Exploration checks nothing and records no result.
+
+## Adding a step
+
+Add it to its family in `features.json`: an `id`, a user-facing `title` and `check` (they become a deployment's help
+pages: they name no host), the PieFed features it reaches and the earlier steps it `needs`. Every app of the family
+then runs it: write its method in the drivers, or record `untested` for the apps whose method is still to come. Run
+`python3 -m interop.apps.report` and commit `BEHAVIOR.md` with it.

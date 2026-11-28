@@ -163,9 +163,17 @@ apps() {
         podman image inspect "$image" --format '{{index .RepoTags 0}} {{.Digest}} {{.Created}}'
     done > interop/apps/results/images.txt
     echo "phanpy $phanpy_release (the release's static build)" >> interop/apps/results/images.txt
-    # the tests' own failures are harness errors and show in their output; the matrix decides the run
-    $COMPOSE --profile apps run --rm apps-runner python -m pytest -c interop/apps/pytest.ini \
-        interop/apps/test_web_apps.py "$@" || true
+    # the tests' own failures are harness errors and show in their output; the matrix decides the run.
+    # APPS_SURFACE=web or android runs that half alone, while a driver is written (the gate then names the other
+    # half's apps as not run)
+    if [ "${APPS_SURFACE:-all}" != android ]; then
+        $COMPOSE --profile apps run --rm -e APPS_EXPLORE="${APPS_EXPLORE:-}" apps-runner python -m pytest -c interop/apps/pytest.ini \
+            interop/apps/test_web_apps.py "$@" || true
+    fi
+    if [ "${APPS_SURFACE:-all}" = web ]; then
+        python3 -m interop.apps.matrix
+        return
+    fi
     $COMPOSE --profile apps up -d --force-recreate --no-deps android-emulator
     for _ in $(seq 1 600); do
         if $COMPOSE --profile apps exec -T android-emulator test -e /tmp/ready 2>/dev/null; then break; fi
@@ -173,7 +181,7 @@ apps() {
     done
     $COMPOSE --profile apps exec -T android-emulator test -e /tmp/ready \
         || { $COMPOSE --profile apps logs --tail 50 android-emulator >&2; echo "run.sh: the emulator never got ready" >&2; return 1; }
-    $COMPOSE --profile apps run --rm apps-runner python -m pytest -c interop/apps/pytest.ini \
+    $COMPOSE --profile apps run --rm -e APPS_EXPLORE="${APPS_EXPLORE:-}" apps-runner python -m pytest -c interop/apps/pytest.ini \
         --ignore=interop/apps/test_web_apps.py interop/apps "$@" || true
     # on the host, not in a container: podman-compose's `run` loses the exit status, and the checker is standard library
     python3 -m interop.apps.matrix

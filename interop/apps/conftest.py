@@ -9,7 +9,7 @@ the session began, Chrome's data and the media a driver pushed."""
 import os
 import re
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timedelta
 import ssl
 import struct
 import time
@@ -25,6 +25,8 @@ from interop.clients import CA, PieFed, PieFedWeb, form_errors, wait_for
 
 ALICE = ('alice', 'interop-alice-pw')
 DORA = ('dora', 'interop-dora-pw')
+FINN = ('finn', 'interop-finn-pw')   # whom alice follows: his microblog post, gallery and story (seed_piefed.py)
+GUS = ('gus', 'interop-gus-pw')      # whom the apps block and mute
 COMMUNITY = 'apps'
 SEED_TITLE = 'Interop apps: a post every app must show'
 # A photo post of dora's, for the photo apps (Pixelfed's shows a profile's photos alone, by pf_type: plan W1.4a)
@@ -38,23 +40,46 @@ EPISODE = 'Interop apps episode'
 EPISODE_FIXTURE = '/app/tests/fixtures/media/audio.mp3'
 NS = {'itunes': 'http://www.itunes.com/dtds/podcast-1.0.dtd'}
 RUN = os.environ.get('APPS_RUN_ID') or time.strftime('%Y%m%d%H%M%S')
+# The rest of the world the steps of features.json need. None of it is in apps, and no title shares a word with
+# SEED_TITLE: the first steps find the seeded post by search and on apps' first screen, as before
+MORE = 'apps_more'                                            # dora's community of the posts below; alice has not joined
+DORA_COMMENT = "Harness: dora's comment"                      # reply, vote-comment: on the seeded post
+ALICE_COMMENT = "Harness: alice's comment"                    # inbox: dora has replied to it
+DORA_REPLY = "Harness: dora's reply to alice"
+MESSAGE = 'Harness: a message for alice'                      # read-message, from dora
+GALLERY_TITLE = 'Harness gallery'                             # gallery: two pictures, finn's
+POLL_TITLE = 'Harness poll'                                   # poll: Yes or No
+EVENT_TITLE = 'Harness event'                                 # event: tomorrow, 12:00 to 14:00 UTC
+NSFW_TITLE = 'Harness NSFW'                                   # nsfw
+FLAIR, FLAIR_TITLE = 'Harness flair', 'Harness flaired'       # flair
+JOIN_COMMUNITY, JOIN_TITLE = 'apps_join', 'Harness joinable'  # join, leave, find-community
+MOD_COMMUNITY, MOD_TITLE = 'apps_mod', 'Harness removable'    # moderate: alice moderates apps_mod
+MICRO_TITLE = 'Harness microblog #interopapps'                # finn's microblog post: home, hashtag; alice follows finn
+HASHTAG = 'interopapps'
+FEED, TOPIC = 'apps-feed', 'apps-topic'                        # feeds, topics: both hold apps_more (seed_piefed.py)
 
 
-def _community(piefed):
-    found = piefed.http.get('/community', params={'name': COMMUNITY})
+def _community(piefed, name=COMMUNITY):
+    found = piefed.http.get('/community', params={'name': name})
     return found.json()['community_view']['community'] if found.status_code == 200 else None
 
 
 def _post_titled(piefed, community_id, title):
-    found = piefed.http.get('/post/list', params={'community_id': community_id, 'sort': 'New', 'limit': 50})
-    return next((view['post'] for view in found.raise_for_status().json()['posts'] if view['post']['title'] == title), None)
+    """The live post titled so in the community, as the API shows it to `piefed`'s account. Found by the database: the
+    API's lists leave out what the account hides (an NSFW post, by default), and a second session would seed it again."""
+    import psycopg
+    with psycopg.connect(stack_state.DSN, autocommit=True) as connection, connection.cursor() as cursor:
+        cursor.execute('SELECT id FROM post WHERE community_id = %s AND title = %s AND deleted = false ORDER BY id LIMIT 1',
+                       (community_id, title))
+        row = cursor.fetchone()
+    return piefed.get_post(row[0])['post'] if row else None
 
 
 @pytest.fixture(scope='session')
 def world():
     """Made the first time, found again after: run.sh runs the web apps and the Android apps as two sessions against
     one PieFed (web first, before the emulator boots), and the second must not make a second community or seed."""
-    alice, dora = PieFed(*ALICE), PieFed(*DORA)
+    alice, dora = _signed_in(ALICE), _signed_in(DORA)
     community = _community(dora)
     if community is None:
         dora.http.post('/community', json={'name': COMMUNITY, 'title': 'Interop apps',
@@ -62,12 +87,147 @@ def world():
         community = wait_for(lambda: _community(dora))
     seed = _post_titled(dora, community['id'], SEED_TITLE) \
         or dora.post(SEED_TITLE, 'Seeded by interop/apps/conftest.py.', community['id'])['post']
-    photo = _post_titled(dora, community['id'], PHOTO_TITLE)
+    # dora's photo is a microblog post, as a Pixelfed member's photos are: a profile shows microblog posts alone unless
+    # its owner opts in to the rest (profile privacy), and the photo apps open it from her profile
+    microblogs = dora.microblogs_id()
+    photo = _post_titled(dora, microblogs, PHOTO_TITLE)
     if photo is None:
         uploaded = dora.http.post('/upload/image', files={'file': ('photo.png', png(), 'image/png')})
-        photo = dora.post(PHOTO_TITLE, '', community['id'], url=uploaded.raise_for_status().json()['url'])['post']
+        photo = dora.post(PHOTO_TITLE, '', microblogs, url=uploaded.raise_for_status().json()['url'])['post']
+    # a link to the picture until PieFed's media pipeline makes it an image post: the baseline must hold the image post,
+    # or every restore puts back the link, which no photo app's grid shows
+    wait_for(lambda: dora.get_post(photo['id'])['post']['post_type'] == 'Image', timeout=180, interval=2)
     alice.http.post('/community/follow', json={'community_id': community['id'], 'follow': True}).raise_for_status()
-    return {'alice': alice, 'dora': dora, 'community': community, 'seed': seed, 'photo': photo}
+    world = {'alice': alice, 'dora': dora, 'community': community, 'seed': seed, 'photo': photo}
+    world.update(_features_world(alice, dora, seed))
+    return world
+
+
+def _signed_in(account, timeout: float = 180.0) -> PieFed:
+    """A PieFed client signed in as `account`, once PieFed answers: Caddy says 502 while PieFed's web container is
+    still starting after run.sh's fresh_piefed."""
+    def attempt():
+        try:
+            return PieFed(*account)
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code in (502, 503, 504):
+                return None
+            raise
+        except httpx.TransportError:
+            return None
+    return wait_for(attempt, timeout=timeout, interval=3)
+
+
+def user_id(piefed, name):
+    return piefed.http.get('/user', params={'username': name}).raise_for_status().json()['person_view']['person']['id']
+
+
+def _comment_by(piefed, post_id, text):
+    replies = piefed.http.get('/comment/list', params={'post_id': post_id, 'limit': 50, 'sort': 'New'})
+    return next((c['comment'] for c in replies.raise_for_status().json()['comments'] if c['comment']['body'] == text), None)
+
+
+def _community_named(piefed, name, title):
+    found = _community(piefed, name)
+    if found is None:
+        piefed.http.post('/community', json={'name': name, 'title': title, 'description': 'Interop apps'}) \
+            .raise_for_status()
+        found = wait_for(lambda: _community(piefed, name))
+    return found
+
+
+def _upload(piefed, name, width=64, height=48):
+    uploaded = piefed.http.post('/upload/image', files={'file': (name, png(width, height), 'image/png')})
+    return uploaded.raise_for_status().json()['url']
+
+
+def _features_world(alice, dora, seed) -> dict:
+    """What the steps beyond the first three need (features.json), made once, found again after: comments on the
+    seeded post, a reply and a message waiting for alice, and in apps_more (which alice has not joined) a gallery, a
+    poll, an event, an NSFW post and a post with flair; a community alice has not joined, one she moderates, finn's
+    microblog post with a hashtag (alice follows finn), and apps_more in a feed and a topic. The ids of what a step acts
+    on are in the world it returns."""
+    found = {}
+    found['dora_comment'] = _comment_by(dora, seed['id'], DORA_COMMENT) or dora.reply(seed['id'], DORA_COMMENT)['comment']
+    mine = _comment_by(alice, seed['id'], ALICE_COMMENT) or alice.reply(seed['id'], ALICE_COMMENT)['comment']
+    found['alice_comment'] = mine
+    found['dora_reply'] = _comment_by(dora, seed['id'], DORA_REPLY) \
+        or dora.reply(seed['id'], DORA_REPLY, parent_id=mine['id'])['comment']
+    found['alice_id'], found['dora_id'], found['finn_id'], found['gus_id'] = \
+        (user_id(dora, name) for name in ('alice', 'dora', 'finn', 'gus'))
+    sent = dora.http.get('/private_message/list', params={'limit': 50}).raise_for_status().json()['private_messages']
+    if not any(pm['private_message']['content'] == MESSAGE for pm in sent):
+        dora.http.post('/private_message', json={'recipient_id': found['alice_id'], 'content': MESSAGE}) \
+            .raise_for_status()
+    tomorrow = datetime.utcnow().replace(hour=12, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    stamp = lambda moment: moment.strftime('%Y-%m-%dT%H:%M:%S.000000Z')   # noqa: E731
+    posts = {
+        'gallery': (GALLERY_TITLE, lambda: {'gallery': [{'url': _upload(finn, 'one.png'), 'alt_text': 'first'},
+                                                        {'url': _upload(finn, 'two.png', 48, 64), 'alt_text': 'second'}]}),
+        'poll': (POLL_TITLE, lambda: {'poll': {'mode': 'single', 'subscribe': False, 'end_poll': stamp(tomorrow + timedelta(days=6)),
+                                               'choices': [{'id': 1, 'choice_text': 'Yes', 'sort_order': 0},
+                                                           {'id': 2, 'choice_text': 'No', 'sort_order': 1}]}}),
+        'event': (EVENT_TITLE, lambda: {'event': {'start': stamp(tomorrow), 'end': stamp(tomorrow + timedelta(hours=2)),
+                                                  'timezone': 'UTC', 'join_mode': 'free'}}),
+        'nsfw': (NSFW_TITLE, lambda: {'nsfw': True}),
+        'flair_post': (FLAIR_TITLE, dict),
+    }
+    more = _community_named(dora, MORE, 'Harness more')
+    found['more'], cid = more, more['id']
+    finn = _signed_in(FINN)   # the gallery is finn's: dora's profile grid shows her photo first (the Pixelfed apps)
+    finn.http.post('/community/follow', json={'community_id': cid, 'follow': True}).raise_for_status()
+    found['event_start'] = stamp(tomorrow).replace('Z', '+00:00')
+    for key, (title, extra) in posts.items():
+        author = finn if key == 'gallery' else dora
+        found[key] = _post_titled(author, cid, title) or author.post(title, 'Seeded by interop/apps/conftest.py.', cid,
+                                                                     **extra())['post']
+    flairs = dora.http.get('/community', params={'id': cid}).raise_for_status().json()['community_view']
+    flair = next((f for f in flairs.get('flair_list') or [] if f['flair_title'] == FLAIR), None)
+    if flair is None:
+        flair = dora.http.post('/community/flair', json={'community_id': cid, 'flair_title': FLAIR}).raise_for_status().json()
+    dora.http.post('/post/assign_flair', json={'post_id': found['flair_post']['id'], 'flair_id_list': [flair['id']]}) \
+        .raise_for_status()
+    join = _community_named(dora, JOIN_COMMUNITY, 'Interop apps to join')
+    found['join_community'] = join
+    found['join_post'] = _post_titled(dora, join['id'], JOIN_TITLE) or dora.post(JOIN_TITLE, '', join['id'])['post']
+    moderated = _community_named(alice, MOD_COMMUNITY, 'Interop apps alice moderates')
+    found['mod_community'] = moderated
+    dora.http.post('/community/follow', json={'community_id': moderated['id'], 'follow': True}).raise_for_status()
+    found['mod_post'] = _post_titled(dora, moderated['id'], MOD_TITLE) or dora.post(MOD_TITLE, '', moderated['id'])['post']
+    microblogs = finn.microblogs_id()
+    found['finn'] = finn
+    found['micro'] = _post_titled(finn, microblogs, MICRO_TITLE) \
+        or finn.post(MICRO_TITLE, f'Seeded by interop/apps/conftest.py. #{HASHTAG}', microblogs)['post']
+    alice.follow_user(found['finn_id'])
+    _feed_and_topic(cid)
+    _show_nsfw_blurred(found['alice_id'])
+    return found
+
+
+def _show_nsfw_blurred(user: int) -> None:
+    """alice sees NSFW posts blurred (hide_nsfw 2), as a member who opted in does: a new account hides them
+    completely, and the nsfw step looks for one behind its warning."""
+    import psycopg
+    with psycopg.connect(stack_state.DSN, autocommit=True) as connection:
+        connection.execute('UPDATE "user" SET hide_nsfw = 2 WHERE id = %s', (user,))
+
+
+def _feed_and_topic(community_id: int) -> None:
+    """apps_more in the feed and topic seed_piefed.py made: no API adds a community to either (an admin's form does)."""
+    import psycopg
+    with psycopg.connect(stack_state.DSN, autocommit=True) as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT id FROM feed WHERE machine_name = %s", (FEED,))
+        feed = cursor.fetchone()[0]
+        cursor.execute("INSERT INTO feed_item (feed_id, community_id) SELECT %s, %s WHERE NOT EXISTS "
+                       "(SELECT 1 FROM feed_item WHERE feed_id = %s AND community_id = %s)",
+                       (feed, community_id, feed, community_id))
+        cursor.execute("UPDATE feed SET num_communities = (SELECT count(*) FROM feed_item WHERE feed_id = %s) "
+                       "WHERE id = %s", (feed, feed))
+        cursor.execute("SELECT id FROM topic WHERE machine_name = %s", (TOPIC,))
+        topic = cursor.fetchone()[0]
+        cursor.execute("UPDATE community SET topic_id = %s WHERE id = %s", (topic, community_id))
+        cursor.execute("UPDATE topic SET num_communities = (SELECT count(*) FROM community WHERE topic_id = %s) "
+                       "WHERE id = %s", (topic, topic))
 
 
 @pytest.fixture(scope='session')
