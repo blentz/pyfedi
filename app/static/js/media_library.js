@@ -432,7 +432,13 @@ class MediaLibrary {
         // Don't add trailing newline if at end of empty textarea
         const trailingNewline = (textAfter.trim().length === 0 && textBefore.trim().length === 0) ? '' : '\n';
 
-        const markdown = leadingNewline + '![' + image.name + '](' + image.url + ')' + trailingNewline;
+        // The dialog's description, else the file's name as before; brackets would end the Markdown's alt early
+        const altInput = document.getElementById('imageAltInput');
+        const alt = ((altInput && altInput.value.trim()) || image.name).replace(/[\[\]]/g, '');
+        if (altInput) {
+            altInput.value = '';
+        }
+        const markdown = leadingNewline + '![' + alt + '](' + image.url + ')' + trailingNewline;
 
         activeInstance.targetTextarea.value = textBefore + markdown + textAfter;
 

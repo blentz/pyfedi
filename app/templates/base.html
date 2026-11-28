@@ -161,6 +161,10 @@
     {# The one place a vote is announced (vote_feedback.js); the words are the page's, in its language #}
     <div id="sr_status" class="visually-hidden" role="status" aria-live="polite"
          data-upvoted="{{ _('Upvoted') }}" data-downvoted="{{ _('Downvoted') }}" data-cleared="{{ _('Vote removed') }}"></div>
+    {# alt_text.js asks this before a post or comment goes with an undescribed image #}
+    <template id="alt_text_words"
+              data-one="{{ _('An image has no description, so people who cannot see it will not know what it shows. Send it anyway?') }}"
+              data-many="{{ _('{num} images have no description, so people who cannot see them will not know what they show. Send anyway?') }}"></template>
     {% endif -%}
     <!-- Page content -->
     {% block navbar -%}
@@ -411,6 +415,7 @@
         {# drafts of unsent posts and comments, and the post-type switch's carry-over (compose_drafts.js) #}
         <script type="module" src="{{ url_for('static', filename='js/compose_drafts.js', changed=getmtime('js/compose_drafts.js')) }}" nonce="{{ nonce }}"></script>
         <script type="module" src="{{ url_for('static', filename='js/vote_feedback.js', changed=getmtime('js/vote_feedback.js')) }}" nonce="{{ nonce }}"></script>
+        <script type="module" src="{{ url_for('static', filename='js/alt_text.js', changed=getmtime('js/alt_text.js')) }}" nonce="{{ nonce }}"></script>
     {% endif -%}
     {% if not low_bandwidth -%}
         {% if post_layout == 'masonry' or post_layout == 'masonry_wide' -%}

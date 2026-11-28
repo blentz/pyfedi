@@ -237,3 +237,30 @@ def test_members_get_one_polite_status_region_and_the_vote_script(app, a_feed):
     assert 'data-upvoted="Upvoted"' in region[0] and 'data-cleared="Vote removed"' in region[0]
     assert re.search(r'<script type="module" src="/static/js/vote_feedback\.js\?changed=[^"]+" nonce=', member)
     assert 'sr_status' not in visitor and 'vote_feedback.js' not in visitor
+
+
+def test_members_get_the_alt_text_question_in_the_pages_words(app, a_feed):
+    founder, community, post = a_feed
+
+    member = _logged_in(app, founder).get('/c/voteland').get_data(as_text=True)
+    forget_login()
+    visitor = app.test_client().get('/c/voteland').get_data(as_text=True)
+
+    words = re.search(r'<template id="alt_text_words"\s+data-one="([^"]+)"\s+data-many="([^"]+)"></template>', member)
+    assert words
+    assert words.group(1).startswith('An image has no description')
+    assert words.group(2).startswith('{num} images have no description')
+    assert re.search(r'<script type="module" src="/static/js/alt_text\.js\?changed=[^"]+" nonce=', member)
+    assert 'alt_text_words' not in visitor and 'alt_text.js' not in visitor
+
+
+def test_the_insert_image_dialog_asks_for_a_description(app, a_feed):
+    founder, community, post = a_feed
+
+    body = _logged_in(app, founder).get('/c/voteland').get_data(as_text=True)
+
+    dialog = body[body.index('<dialog id="insertImageDialog">'):]
+    dialog = dialog[:dialog.index('</dialog>')]
+    assert '<label for="imageAltInput" class="form-label">Image description (alt text)</label>' in dialog
+    assert 'id="imageAltInput"' in dialog
+    assert '<label for="imageUploadInput" class="visually-hidden">Image file</label>' in dialog

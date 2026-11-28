@@ -438,7 +438,14 @@
             <h5 class="mb-0">Insert image</h5>
             <button type="button" class="btn-close" aria-label="Close" id="insert_image_dialog_close"></button>
         </div>
+        
         <div class="mb-3">
+            <label for="imageAltInput" class="form-label">Image description (alt text)</label>
+            <input type="text" class="form-control" id="imageAltInput" maxlength="1500" autocomplete="off">
+            <div class="form-text">Say what the image shows, for people who cannot see it.</div>
+        </div>
+        <div class="mb-3">
+            <label for="imageUploadInput" class="visually-hidden">Image file</label>
             <div class="input-group">
                 <input type="file" class="form-control" id="imageUploadInput" accept="image/*">
                 <button class="btn btn-primary" type="button" id="imageUploadButton">Upload</button>
