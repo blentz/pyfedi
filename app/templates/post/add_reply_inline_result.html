@@ -64,7 +64,7 @@
             </div>
             <div class="col-auto">
                 {% if post_reply.has_been_reported() -%}
-                <a href="{{ url_for('community.community_moderate', actor=post_reply.community.link()) }}"><span class="red fe fe-report" title="{{ _('Reported. Check comment for issues.') }}"></span></a>
+                <a aria-label="{{ _('Reported. Check comment for issues.') }}" href="{{ url_for('community.community_moderate', actor=post_reply.community.link()) }}"><span class="red fe fe-report" aria-hidden="true" title="{{ _('Reported. Check comment for issues.') }}"></span></a>
                 {% endif -%}
             </div>
             <div class="col-auto">
@@ -73,7 +73,7 @@
                 {% endif -%}
             </div>
             <div class="col-auto">
-                <a class="unhide" href="#"><span class="fe fe-expand"></span></a>
+                <a aria-label="{{ _('Show comment') }}" class="unhide" href="#"><span class="fe fe-expand" aria-hidden="true"></span></a>
             </div>
         </div>
 
@@ -98,9 +98,9 @@
             </div>
             <div class="hide_button">
                 {% if collapsed -%}
-                    <a href='#' class=""><span class="fe fe-expand"></span></a>
+                    <a aria-label="{{ _('Un-collapse') }}" href='#' class=""><span class="fe fe-expand" aria-hidden="true"></span></a>
                 {% else -%}
-                    <a href='#' class=""><span class="fe fe-collapse"></span></a>
+                    <a aria-label="{{ _('Collapse') }}" href='#' class=""><span class="fe fe-collapse" aria-hidden="true"></span></a>
                 {% endif -%}
             </div>
             <div class="notify_toggle pull-right">

@@ -60,7 +60,7 @@
                 {% endif -%}
             </a></span><span class="visually-hidden"> {{ _('depth: %(comment_depth)d', comment_depth=post_reply.depth + 1) }}</span>
             {% if post_reply.has_been_reported() -%}
-                    <a href="{{ url_for('community.community_moderate', actor=post_reply.community.link()) }}"><span class="red fe fe-report" title="{{ _('Reported. Check comment for issues.') }}"></span></a>
+                    <a aria-label="{{ _('Reported. Check comment for issues.') }}" href="{{ url_for('community.community_moderate', actor=post_reply.community.link()) }}"><span class="red fe fe-report" aria-hidden="true" title="{{ _('Reported. Check comment for issues.') }}"></span></a>
             {% endif -%}
             {% if post_reply.answer -%}
                 <span class="green fe fe-answer" title="{{ _('OP prefers this answer') }}"></span>
@@ -70,7 +70,7 @@
             {% endif -%}
         </div>
         <div class="col-auto">
-            <a class="unhide" href="#"><span class="fe fe-expand"></span></a>
+            <a aria-label="{{ _('Show comment') }}" class="unhide" href="#"><span class="fe fe-expand" aria-hidden="true"></span></a>
         </div>
     </div>
 
@@ -144,9 +144,9 @@
         </div>
         <div class="hide_button">
             {% if collapsed -%}
-                <a href='#' class="" title="{{ _('Un-collapse') }}"><span class="fe fe-expand"></span></a>
+                <a aria-label="{{ _('Un-collapse') }}" href='#' class="" title="{{ _('Un-collapse') }}"><span class="fe fe-expand" aria-hidden="true"></span></a>
             {% else -%}
-                <a href='#' class="" title="{{ _('Collapse') }}"><span class="fe fe-collapse"></span></a>
+                <a aria-label="{{ _('Collapse') }}" href='#' class="" title="{{ _('Collapse') }}"><span class="fe fe-collapse" aria-hidden="true"></span></a>
             {% endif -%}
         </div>
         <div class="notify_toggle pull-right">
@@ -157,21 +157,21 @@
         {% if post_reply.community.question_answer and post_reply.depth < 3 -%}
             <div class="choose_answer_icon">
                 {% if post_reply.answer -%}
-                <a rel="nofollow noindex" title="{{ _('Un-choose answer') }}" href="#"
+                <a aria-label="{{ _('Un-choose answer') }}" rel="nofollow noindex" title="{{ _('Un-choose answer') }}" href="#"
                    hx-post="{{ url_for('post.post_reply_unchoose_answer', post_reply_id=post_reply.id) }}"
-                   hx-trigger="click throttle:1s" hx-target="closest .choose_answer_icon" hx-swap="innerHTML"><span class="fe fe-unanswer"></span></a>
+                   hx-trigger="click throttle:1s" hx-target="closest .choose_answer_icon" hx-swap="innerHTML"><span class="fe fe-unanswer" aria-hidden="true"></span></a>
                 {% else -%}
-                <a rel="nofollow noindex" title="{{ _('Choose answer') }}" href="#"
+                <a aria-label="{{ _('Choose answer') }}" rel="nofollow noindex" title="{{ _('Choose answer') }}" href="#"
                    hx-post="{{ url_for('post.post_reply_choose_answer', post_reply_id=post_reply.id) }}"
-                   hx-trigger="click throttle:1s" hx-target="closest .choose_answer_icon" hx-swap="innerHTML"><span class="fe fe-answer"></span></a>
+                   hx-trigger="click throttle:1s" hx-target="closest .choose_answer_icon" hx-swap="innerHTML"><span class="fe fe-answer" aria-hidden="true"></span></a>
                 {% endif -%}
             </div>
         {% endif -%}
         {% if can_translate and current_user.is_authenticated and current_user.language_id and post_reply.language_id and (current_user.language_id != (v.language_id or post_reply.language_id) or post_reply.community.always_translate) -%}
             <div class="post_translate_icon">
-                <a rel="nofollow noindex" title="{{ _('Translate') }}" href="#"
+                <a aria-label="{{ _('Translate') }}" rel="nofollow noindex" title="{{ _('Translate') }}" href="#"
                    hx-post="{{ url_for('post.post_reply_translate', post_reply_id=post_reply.id) }}{{ '?lang=' ~ v.code if v.others }}"
-                   hx-trigger="click throttle:1s" hx-target="previous .comment_body" hx-swap="innerHTML"><span class="fe fe-translate"></span></a>
+                   hx-trigger="click throttle:1s" hx-target="previous .comment_body" hx-swap="innerHTML"><span class="fe fe-translate" aria-hidden="true"></span></a>
             </div>
         {% endif -%}
         <div class="comment_actions_link">

@@ -32,7 +32,7 @@
                     <td><p>{% for name in entry.scopes | sort %}<span title="{{ scope_labels.get(name, name) }}"><code>{{ name }}</code></span>{{ ' ' if not loop.last }}{% endfor %}</p></td>
                     <td class="nowrap"><p>{{ entry.since.strftime('%e %b %Y') }}</p></td>
                     <td class="nowrap"><p>{{ entry.last_used.strftime('%e %b %Y') if entry.last_used else '' }}</p></td>
-                    <td class="nowrap text-center"><p><a href="#" data-url="{{ url_for('oauth_server.revoke_app', app_id=entry.app.id) }}" class="confirm_first send_post" title="{{ _('Revoke') }}"><span class="fe fe-delete"></span></a></p></td>
+                    <td class="nowrap text-center"><p><a aria-label="{{ _('Revoke') }}" href="#" data-url="{{ url_for('oauth_server.revoke_app', app_id=entry.app.id) }}" class="confirm_first send_post" title="{{ _('Revoke') }}"><span class="fe fe-delete" aria-hidden="true"></span></a></p></td>
                 </tr>
                 {% endfor %}
             </table>

@@ -9,6 +9,12 @@
     <main class="col-12 col-lg-8 position-relative main_pane">
         <h1>{{ _('Keyboard shortcuts') }}</h1>
         <p>{{ _('Most shortcuts are the same as what reddit has.') }}</p>
+        {%- if current_user.is_authenticated %}
+        <p>
+            {%- if current_user.keyboard_shortcuts == false %}{{ _('You have turned off the single-key shortcuts; only those with Ctrl work.') }}{% else %}{{ _('If you use speech input or press keys by accident, you can turn off the single-key shortcuts.') }}{% endif %}
+            <a href="{{ url_for('user.user_settings') }}">{{ _('Change this in Settings') }}</a>
+        </p>
+        {%- endif %}
         <div class="row">
             <div class="col-12 col-md-6">
                 <h3>{{ _('Navigation') }}</h3>

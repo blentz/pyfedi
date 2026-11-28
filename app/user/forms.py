@@ -148,6 +148,7 @@ class SettingsForm(FlaskForm):
              ]
     font = SelectField(_l('Font'), choices=select_choices(fonts), validators=[Optional()], coerce=str,
                        render_kw={'class': 'form-select'})
+    keyboard_shortcuts = BooleanField(_l('Single-key keyboard shortcuts'))
     allow_community_themes = BooleanField(_l('Allow community themes'))
     show_instance_details = BooleanField(_l('Enable FediVerse instance details'))
     code_styles = ['autumn', 'borland', 'bw', 'colorful', 'default', 'emacs', 'friendly', 'fruity', 'manni', 'monokai',

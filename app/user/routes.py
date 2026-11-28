@@ -754,6 +754,7 @@ def user_settings():
         current_user.read_language_ids = form.read_languages.data
         current_user.accept_private_messages = form.accept_private_messages.data
         current_user.font = form.font.data
+        current_user.keyboard_shortcuts = form.keyboard_shortcuts.data
         current_user.code_style = form.code_style.data
         current_user.additional_css = form.additional_css.data
         current_user.page_length = form.page_length.data
@@ -881,6 +882,7 @@ def user_settings():
             form.compaction.data = request.cookies.get('compact_level', '')
         form.accept_private_messages.data = current_user.accept_private_messages
         form.font.data = current_user.font
+        form.keyboard_shortcuts.data = current_user.keyboard_shortcuts
         form.code_style.data = current_user.code_style or 'fruity'
         form.additional_css.data = current_user.additional_css
         form.show_subscribed_communities.data = current_user.show_subscribed_communities

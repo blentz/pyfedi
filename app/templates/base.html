@@ -132,7 +132,7 @@
     {% block schema_org %}
     {% endblock %}
   </head>
-  <body class="d-flex flex-column{{ ' low_bandwidth' if low_bandwidth }} {{ compaction_level() }} {{ display_back_button() }}" hx-headers='{"x-csrftoken": "{{ cs }}"}'>
+  <body class="d-flex flex-column{{ ' low_bandwidth' if low_bandwidth }} {{ compaction_level() }} {{ display_back_button() }}"{{ ' data-shortcuts="off"'|safe if current_user.is_authenticated and current_user.keyboard_shortcuts == false }} hx-headers='{"x-csrftoken": "{{ cs }}"}'>
     {%- include "translation.html" -%}
     {%- include "svg_sprites.html" -%}
     {% if 'fontSize' in request.cookies -%}
@@ -170,7 +170,7 @@
     {% block navbar -%}
     <div class="navbar navbar-expand-lg sticky-lg-top">
         <div class="{{ 'container-lg' if post_layout != 'masonry_wide' else 'container-fluid' }} pl-lg-0" role="banner">
-            <a href="#" id="navbar-back-ios"><span class="fe fe-back"></span></a>
+            <a aria-label="{{ _('Back') }}" href="#" id="navbar-back-ios"><span class="fe fe-back" aria-hidden="true"></span></a>
             <a class="navbar-brand" href="/" aria-label="{{ _('To home page') }}">
                 {% if not low_bandwidth -%}
                     {% if branding.header_logo_dark != branding.header_logo -%}
@@ -312,11 +312,11 @@
                             </li>
                             {% endif -%}
                         {% endif %}
-                        <li class="nav-item {% if current_user.is_anonymous %}right{% endif %} content-center" aria-label="{{ _('Search') }}"><a class="nav-link" id="search" href="/search" tabindex="" title="{{ _('Search') }}"><span class="fe fe-search"></span></a></li>
-                        <li class="nav-item content-center" aria-label="{{ _('Color mode') }}"><a class="nav-link" id="color_mode" data-dark="{{ _('Dark mode') }}" data-light="{{ _('Light mode') }}" href="#" tabindex="" title="{{ _('Color mode') }}"><span id="color_mode_icon" class="fe fe-moon" aria-hidden="true"></span></a></li>
+                        <li class="nav-item {% if current_user.is_anonymous %}right{% endif %} content-center"><a aria-label="{{ _('Search') }}" class="nav-link" id="search" href="/search" tabindex="" title="{{ _('Search') }}"><span class="fe fe-search" aria-hidden="true"></span></a></li>
+                        <li class="nav-item content-center"><a aria-label="{{ _('Color mode') }}" class="nav-link" id="color_mode" data-dark="{{ _('Dark mode') }}" data-light="{{ _('Light mode') }}" href="#" tabindex="" title="{{ _('Color mode') }}"><span id="color_mode_icon" class="fe fe-moon" aria-hidden="true"></span></a></li>
                         {% if current_user.is_anonymous %}<li class="nav-item"><a class="nav-link" href="/auth/login">{{ _('Log in') }}</a></li>
                             <li class="nav-item"><a class="nav-link" href="/auth/instance_chooser">{{ _('Register') }}</a></li>{% endif %}
-                        {% if current_user.is_authenticated %}<li class="nav-item content-center"  aria-label="{{ _('Settings') }}"><a class="nav-link" href="/user/settings" tabindex="" title="{{ _('Settings') }}"><span class="fe fe-settings"></span></a></li>{% endif %}
+                        {% if current_user.is_authenticated %}<li class="nav-item content-center"><a aria-label="{{ _('Settings') }}" class="nav-link" href="/user/settings" tabindex="" title="{{ _('Settings') }}"><span class="fe fe-settings" aria-hidden="true"></span></a></li>{% endif %}
                     </ul>
             </div>
 

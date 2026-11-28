@@ -2455,6 +2455,8 @@ class User(UserMixin, db.Model):
     theme = db.Column(db.String(20), default='')
     font = db.Column(db.String(25), default='')
     allow_community_themes = db.Column(db.Boolean, default=True, server_default="1")
+    # Single-key shortcuts (j, k, a, z, x, l, Enter, ?) can be turned off: WCAG 2.1.4, speech input types letters
+    keyboard_shortcuts = db.Column(db.Boolean, nullable=False, default=True, server_default='true')
     # Plain community names (spec 2026-11-19): off hides instance details from the web view
     show_instance_details = db.Column(db.Boolean, default=False, server_default="0")
     # What Mastodon and other microblog software see of this user (app.microblog_feed, spec 2026-11-21)

@@ -43,7 +43,7 @@
                         <div class="card h-100 person-card">
                             <div class="card-body d-flex flex-column">
                                 <div class="d-flex align-items-center justify-content-center mb-2">
-                                    <a href="/u/{{ person.link() }}" class="text-decoration-none">
+                                    <a href="/u/{{ person.link() }}" class="text-decoration-none" tabindex="-1" aria-hidden="true">
                                     {% if person.avatar_id and not low_bandwidth -%}
                                         <img src="{{ person.avatar_thumbnail() }}" alt="" loading="lazy" class="rounded-circle {% if person.avatar_thumbnail().endswith('.gif') %}gif{% endif %}" decoding="async" referrerpolicy="no-referrer" width="48" height="48" />
                                     {% else -%}

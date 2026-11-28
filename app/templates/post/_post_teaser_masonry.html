@@ -55,9 +55,9 @@
                         </div>
                         <div class="col col-2 reply_col">
                             {% if post.slug %}
-                                <a href="{{ post.slug }}?sort={{ 'new' if sort == 'active' else ''}}#post_replies" aria-label="{{ _('View comments') }}" aria-hidden="true"><span class="fe fe-reply"></span> {{ post.reply_count }}</a>
+                                <a href="{{ post.slug }}?sort={{ 'new' if sort == 'active' else ''}}#post_replies" aria-label="{{ _('View comments') }} ({{ post.reply_count }})"><span class="fe fe-reply" aria-hidden="true"></span> {{ post.reply_count }}</a>
                             {% else -%}
-                                <a href="{{ url_for('activitypub.post_ap', post_id=post.id, sort='new' if sort == 'active' else None, _anchor='post_replies') }}" aria-label="{{ _('View comments') }}" aria-hidden="true"><span class="fe fe-reply"></span> {{ post.reply_count }}</a>
+                                <a href="{{ url_for('activitypub.post_ap', post_id=post.id, sort='new' if sort == 'active' else None, _anchor='post_replies') }}" aria-label="{{ _('View comments') }} ({{ post.reply_count }})"><span class="fe fe-reply" aria-hidden="true"></span> {{ post.reply_count }}</a>
                             {% endif -%}
                         </div>
                     </div>
@@ -90,8 +90,8 @@
                     <p><a href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}" title="{{ post_title }}">{{ post_title }}</a></p>
                 </div>
                 <div class="col col-1 reply_col">
-                    <a href="{{ url_for('activitypub.post_ap', post_id=post.id, sort='new' if sort == 'active' else None, _anchor='post_replies') }}" aria-label="{{ _('View comments') }}" aria-hidden="true"><span class="fe fe-reply"></span></a>
-                    {% if post.reply_count %}<a href="{{ url_for('activitypub.post_ap', post_id=post.id, sort='new' if sort == 'active' else None, _anchor='post_replies') }}" aria-label="{{ _('View comments') }}">{{ post.reply_count }}</a>{% endif %}
+                    <a href="{{ url_for('activitypub.post_ap', post_id=post.id, sort='new' if sort == 'active' else None, _anchor='post_replies') }}" aria-label="{{ _('View comments') }}{% if post.reply_count %} ({{ post.reply_count }}){% endif %}"><span class="fe fe-reply" aria-hidden="true"></span></a>
+                    {% if post.reply_count %}<a href="{{ url_for('activitypub.post_ap', post_id=post.id, sort='new' if sort == 'active' else None, _anchor='post_replies') }}" tabindex="-1" aria-hidden="true">{{ post.reply_count }}</a>{% endif %}
                 </div>
             </div>
         </div>

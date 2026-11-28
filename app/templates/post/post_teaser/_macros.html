@@ -53,7 +53,7 @@
                     <span class="fe fe-video" aria-hidden="true"></span>
             {% endif -%}
             {% if post.type == POST_TYPE_LINK and not embed -%}
-                <span class="domain_link" aria-hidden="true">(<a href="/d/{{ post.domain_id }}">{{ post.domain.name }}</a>)
+                <span class="domain_link">(<a href="/d/{{ post.domain_id }}">{{ post.domain.name }}</a>)
                 {% if post.domain.post_warning -%}
                         <span class="fe {{ post.domain.type_to_class() }}" title="{{ post.domain.post_warning }}"></span>
                 {% endif -%}
@@ -67,7 +67,7 @@
         {% if post.nsfl -%}<span class="warning_badge nsfl" title="{{ _('Potentially emotionally scarring content') }}">{{ _('nsfl') }}</span>{% endif -%}
         {% if post.ai_generated and ((current_user.is_authenticated and current_user.hide_gen_ai == 2) or current_user.is_anonymous) -%}<span class="warning_badge ai_generated" title="{{ _('This post contains AI generated content') }}">{{ _('AI') }}</span>{% endif -%}
         {% if post.id in reported_posts -%}
-        <a href="{{ '/community/' + post.community.link() + '/moderate' }}"><span class="red fe fe-report" title="{{ _('Reported. Check post for issues.') }}"></span></a>
+        <a aria-label="{{ _('Reported. Check post for issues.') }}" href="{{ '/community/' + post.community.link() + '/moderate' }}"><span class="red fe fe-report" aria-hidden="true" title="{{ _('Reported. Check post for issues.') }}"></span></a>
         {% endif -%}
         {% if post.sticky -%}<span class="fe fe-sticky-right"></span>{% endif -%}
         {% if post.deleted -%}<span class="red fe fe-delete" title="{{ _('Post deleted') }}"></span>{% endif -%}
@@ -156,9 +156,9 @@
     {% if post.type == POST_TYPE_IMAGE and low_bandwidth -%}
         <div class="preview_image">
             {% if post.image_id -%}
-                <a href="{{ post.image.view_url() }}" rel="nofollow ugc" aria-label="{{ _('View image') }}" aria-hidden="true"><span class="fe fe-magnify"></span></a>
+                <a href="{{ post.image.view_url() }}" rel="nofollow ugc" aria-label="{{ _('View image') }}"><span class="fe fe-magnify" aria-hidden="true"></span></a>
             {% else -%}
-                <a href="{{ post.url }}" rel="nofollow ugc" target="_blank" aria-label="{{ _('View image') }}" aria-hidden="true"><span class="fe fe-magnify"></span></a>
+                <a href="{{ post.url }}" rel="nofollow ugc" target="_blank" aria-label="{{ _('View image') }}"><span class="fe fe-magnify" aria-hidden="true"></span></a>
             {% endif -%}
         </div>
     {% endif -%}
@@ -207,14 +207,14 @@
             {% endif -%}
             {% if current_user.is_authenticated and current_user.hide_read_posts %}
             <div>
-                <a href="#" data-id="{{ post.id }}" class="hide_read_post"><span class="fe fe-hide"></span></a>
+                <a aria-label="{{ _('Mark as read and hide') }}" href="#" data-id="{{ post.id }}" class="hide_read_post"><span class="fe fe-hide" aria-hidden="true"></span></a>
             </div>
             {% endif -%}
             {% if (moderated_community_ids and post.community_id in moderated_community_ids) or user_access('administer all communities', current_user.get_id(), on=post) -%}
               <div class="dropdown" id="flair_dropdown_{{ post.id }}">
-                <a href='{{ '/post/' + post.id|string + '/set_flair' if low_bandwidth else '#' }}'
+                <a aria-label="{{ _('Set flair') }}" href='{{ '/post/' + post.id|string + '/set_flair' if low_bandwidth else '#' }}'
                   data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" id="flair_link_{{ post.id }}"
-                  rel="nofollow noindex"><span class="fe fe-label" title="{{ _('Set flair') }}"></span></a>
+                  rel="nofollow noindex"><span class="fe fe-label" aria-hidden="true" title="{{ _('Set flair') }}"></span></a>
                 <ul class="dropdown-menu dropdown-menu-end overflow-auto" style="width: 320px;" aria-labelledby="flair_link_{{ post.id }}">
                   <div
                     hx-get="{{ '/post/' + post.id|string + '/get_flair' }}"
@@ -231,9 +231,9 @@
                 </div>
             {% endif -%}
             <div class="dropdown" id="post_options_dropdown_{{ post.id }}">
-                <a href="{{ '/post/' + post.id|string + '/options_menu' if low_bandwidth else '#' }}"
+                <a aria-label="{{ _('Options') }}" href="{{ '/post/' + post.id|string + '/options_menu' if low_bandwidth else '#' }}"
                    data-bs-toggle="dropdown" aria-expanded="false" id="post_options_link_{{ post.id }}"
-                   rel="nofollow noindex"><span class="fe fe-options" title="{{ _('Options') }}"></span></a>
+                   rel="nofollow noindex"><span class="fe fe-options" aria-hidden="true" title="{{ _('Options') }}"></span></a>
                 <ul class="dropdown-menu" style="width: 320px" aria-labelledby="post_options_link_{{ post.id }}">
                     <div
                         hx-get="/post/{{ post.id }}/options_menu"
@@ -254,9 +254,9 @@
     {% if post.image_id -%}
         <div class="col_thumbnail thumbnail{{ ' lbw' if low_bandwidth }}" aria-hidden="true">
             {% if low_bandwidth -%}
-                <a href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}" aria-label="{{ _('Read post') }}"><span class="fe fe-reply"></span></a>
+                <a tabindex="-1" href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}" aria-label="{{ _('Read post') }}"><span class="fe fe-reply"></span></a>
             {% else -%}
-                    <a href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}" aria-label="{{ _('Read post') }}"><img src="{{ post.image.thumbnail_url() }}" decoding="async" referrerpolicy="no-referrer"
+                    <a tabindex="-1" href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}" aria-label="{{ _('Read post') }}"><img src="{{ post.image.thumbnail_url() }}" decoding="async" referrerpolicy="no-referrer"
                         alt="{{ post.image.alt_text if post.image.alt_text else '' }}" loading="lazy" class="{{ 'blur' if blur_content }}" width="{{ post.image.thumb_width() }}" height="{{ post.image.thumb_height() }}" /></a>
             {% endif -%}
         </div>
@@ -280,9 +280,9 @@
     {% if post.image_id -%}
         <div class="col_thumbnail thumbnail{{ ' lbw' if low_bandwidth }}" aria-hidden="true">
             {% if low_bandwidth -%}
-                <a href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}" aria-label="{{ _('Read post') }}"><span class="fe fe-reply"></span></a>
+                <a tabindex="-1" href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}" aria-label="{{ _('Read post') }}"><span class="fe fe-reply"></span></a>
             {% else -%}
-                    <a href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}" aria-label="{{ _('Read post') }}"><img src="{{ post.image.thumbnail_url() }}" decoding="async" referrerpolicy="no-referrer"
+                    <a tabindex="-1" href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}" aria-label="{{ _('Read post') }}"><img src="{{ post.image.thumbnail_url() }}" decoding="async" referrerpolicy="no-referrer"
                          width="{{ post.image.thumb_width() }}" height="{{ post.image.thumb_height() }}" alt="{{ post.image.alt_text if post.image.alt_text else '' }}" loading="lazy" class="{{ 'blur' if blur_content }}" /></a>
             {% endif -%}
         </div>
@@ -305,17 +305,17 @@
 {% set v = shown(post) %}
 <div class="col post_teaser_body">
     {% if post.image_id -%}
-        <div class="col_thumbnail thumbnail{{ ' lbw' if low_bandwidth }}" aria-hidden="true">
+        <div class="col_thumbnail thumbnail{{ ' lbw' if low_bandwidth }}">
             {% if low_bandwidth -%}
-                <a href="{{ post.url }}" rel="nofollow ugc" class="post_link" target="_blank" aria-label="{{ _('Follow link') }}"><span class="fe fe-external"></span></a>
+                <a href="{{ post.url }}" rel="nofollow ugc" class="post_link" target="_blank" aria-label="{{ _('Follow link') }}"><span class="fe fe-external" aria-hidden="true"></span></a>
             {% else -%}
-                <a href="{{ post.url }}" rel="nofollow ugc" class="post_link" target="_blank" aria-label="{{ _('Read article') }}"><span class="fe fe-external"></span><img src="{{ post.image.thumbnail_url() }}" decoding="async" referrerpolicy="no-referrer"
+                <a href="{{ post.url }}" rel="nofollow ugc" class="post_link" target="_blank" aria-label="{{ _('Read article') }}"><span class="fe fe-external" aria-hidden="true"></span><img src="{{ post.image.thumbnail_url() }}" decoding="async" referrerpolicy="no-referrer"
                          width="{{ post.image.thumb_width() }}" height="{{ post.image.thumb_height() }}" alt="{{ post.image.alt_text if post.image.alt_text else '' }}" loading="lazy" class="{{ 'blur' if blur_content }}" /></a>
             {% endif -%}
         </div>
     {% else %}
-        <div class="col_thumbnail" aria-hidden="true">
-            <a href="{{ post.url }}" rel="nofollow ugc" class="post_link" target="_blank" aria-label="{{ _('Follow link') }}"><span class="fe fe-external fe-external-noimg"></span></a>
+        <div class="col_thumbnail">
+            <a href="{{ post.url }}" rel="nofollow ugc" class="post_link" target="_blank" aria-label="{{ _('Follow link') }}"><span class="fe fe-external fe-external-noimg" aria-hidden="true"></span></a>
         </div>
     {% endif -%}
     {{ render_title(post, embed=embed, user_pronouns=user_pronouns, sort=sort, current_user=current_user, request=request, locale=locale, show_post_community=show_post_community, low_bandwidth=low_bandwidth, reported_posts=reported_posts, user_flair=user_flair, admin_ids=admin_ids, user_notes=user_notes) }}
@@ -339,15 +339,15 @@
     {% if post.image_id -%}
         <div class="col_thumbnail thumbnail{{ ' lbw' if low_bandwidth }}" aria-hidden="true">
             {% if low_bandwidth -%}
-                <a href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}" aria-label="{{ _('Read post') }}"><span class="fe fe-reply"></span></a>
+                <a tabindex="-1" href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}" aria-label="{{ _('Read post') }}"><span class="fe fe-reply"></span></a>
             {% else -%}
-                <a href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}" aria-label="{{ _('Read post') }}"><img src="{{ post.image.thumbnail_url() }}" decoding="async" referrerpolicy="no-referrer"
+                <a tabindex="-1" href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}" aria-label="{{ _('Read post') }}"><img src="{{ post.image.thumbnail_url() }}" decoding="async" referrerpolicy="no-referrer"
                         width="{{ post.image.thumb_width() }}" height="{{ post.image.thumb_height() }}" alt="{{ post.image.alt_text if post.image.alt_text else '' }}" loading="lazy" class="{{ 'blur' if blur_content }}" /></a>
             {% endif -%}
         </div>
     {% else -%}
         <div class="col_thumbnail thumbnail{{ ' lbw' if low_bandwidth }}" aria-hidden="true">
-            <a href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id, sort='new' if sort == 'active' else None) }}"><span class="fe fe-poll"></span></a>
+            <a tabindex="-1" href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id, sort='new' if sort == 'active' else None) }}" aria-label="{{ _('Read post') }}"><span class="fe fe-poll"></span></a>
         </div>
     {% endif -%}
     {{ render_title(post, embed=embed, user_pronouns=user_pronouns, sort=sort, current_user=current_user, request=request, locale=locale, show_post_community=show_post_community, low_bandwidth=low_bandwidth, reported_posts=reported_posts, user_flair=user_flair, admin_ids=admin_ids, user_notes=user_notes) }}

@@ -261,38 +261,47 @@ other bootstrap classes in use from Reboot Bootstrap class and other bootstrap f
 
 .fe-link-diagonal::before {
   content: "\e982";
+  content: "\e982" / "";
 }
 
 .fe-subscription::before {
   content: "\e9b9";
+  content: "\e9b9" / "";
 }
 
 .fe-join::before {
   content: "\e988";
+  content: "\e988" / "";
 }
 
 .fe-leave::before {
   content: "\e989";
+  content: "\e989" / "";
 }
 
 .fe-fb::before {
   content: "\e95e";
+  content: "\e95e" / "";
 }
 
 .fe-close::before {
   content: "\ea03";
+  content: "\ea03" / "";
 }
 
 .fe-embed::before {
   content: "\e940";
+  content: "\e940" / "";
 }
 
 .fe-source::before {
   content: "\e964";
+  content: "\e964" / "";
 }
 
 .fe-external::before {
   content: "\e95b";
+  content: "\e95b" / "";
 }
 
 .fe-external-noimg::before {
@@ -305,130 +314,162 @@ other bootstrap classes in use from Reboot Bootstrap class and other bootstrap f
 
 .fe-circle::before {
   content: "\e937";
+  content: "\e937" / "";
 }
 
 .fe-sticky::before {
   content: "\e9fc";
+  content: "\e9fc" / "";
 }
 
 .fe-unsticky::before {
   content: "\e9fd";
+  content: "\e9fd" / "";
 }
 
 .fe-lock::before {
   content: "\e987";
+  content: "\e987" / "";
 }
 
 .fe-unlock::before {
   content: "\e9ee";
+  content: "\e9ee" / "";
 }
 
 .fe-home::before {
   content: "\e979";
+  content: "\e979" / "";
 }
 
 .fe-communities::before {
   content: "\e9f6";
+  content: "\e9f6" / "";
 }
 
 .fe-explore::before {
   content: "\e943";
+  content: "\e943" / "";
 }
 
 .fe-popular::before {
   content: "\e9e6";
+  content: "\e9e6" / "";
 }
 
 .fe-all::before {
   content: "\e986";
+  content: "\e986" / "";
 }
 
 .fe-reminder::before {
   content: "\e939";
+  content: "\e939" / "";
 }
 
 .fe-activity::before {
   content: "\e900";
+  content: "\e900" / "";
 }
 
 .fe-copy::before {
   content: "\e944";
+  content: "\e944" / "";
 }
 
 .fe-edit::before {
   content: "\e958";
+  content: "\e958" / "";
 }
 
 .fe-plus::before {
   content: "\e9b1";
+  content: "\e9b1" / "";
 }
 
 .fe-wind::before {
   content: "\ea01";
+  content: "\ea01" / "";
 }
 
 .fe-refresh-cw::before {
   content: "\e9b9";
+  content: "\e9b9" / "";
 }
 
 .fe-x-circle::before {
   content: "\ea03";
+  content: "\ea03" / "";
 }
 
 .fe-printer::before {
   content: "\e9b6";
+  content: "\e9b6" / "";
 }
 
 .fe-search::before {
   content: "\e9c1";
+  content: "\e9c1" / "";
 }
 
 .fe-check::before {
   content: "\e92b";
+  content: "\e92b" / "";
 }
 
 .fe-read::before {
   content: "\e92c";
+  content: "\e92c" / "";
 }
 
 .fe-user::before {
   content: "\e9f1";
+  content: "\e9f1" / "";
 }
 
 .fe-heart::before {
   content: "\e977";
+  content: "\e977" / "";
 }
 
 .fe-message-circle::before {
   content: "\e990";
+  content: "\e990" / "";
 }
 
 .fe-settings::before {
   content: "\e9c4";
+  content: "\e9c4" / "";
 }
 
 .fe-calendar::before {
   content: "\e927";
+  content: "\e927" / "";
 }
 
 .fe-facebook::before {
   content: "\e95e";
+  content: "\e95e" / "";
 }
 
 .fe-share::before {
   content: "\e9c2";
+  content: "\e9c2" / "";
 }
 
 .fe-chevron-up::before {
   content: "\e931";
+  content: "\e931" / "";
 }
 
 .fe-chevron-down::before {
   content: "\e92e";
+  content: "\e92e" / "";
 }
 
 .fe-chevron-right::before {
   content: "\e930";
+  content: "\e930" / "";
 }
 
 .fe-star {
@@ -443,53 +484,65 @@ other bootstrap classes in use from Reboot Bootstrap class and other bootstrap f
 
 .fe-star::before {
   content: "\e9d5";
+  content: "\e9d5" / "";
 }
 
 .fe-feather::before {
   content: "\e960";
+  content: "\e960" / "";
 }
 
 .fe-mobile::before {
   content: "\e9d2";
+  content: "\e9d2" / "";
 }
 
 .fe-loader::before {
   content: "\e986";
+  content: "\e986" / "";
 }
 
 .fe-sun::before {
   content: "\e9d7";
+  content: "\e9d7" / "";
 }
 
 .fe-warning::before {
   content: "\e904";
+  content: "\e904" / "";
 }
 
 .fe-context::before {
   content: "\e97c";
+  content: "\e97c" / "";
 }
 
 .fe-recommended::before {
   content: "\e977";
+  content: "\e977" / "";
 }
 
 .fe-arrow-up::before {
   content: "\e914";
+  content: "\e914" / "";
   font-weight: normal;
 }
 
 .fe-arrow-up-circle::before {
   content: "\e915";
+  content: "\e915" / "";
   font-weight: normal;
 }
 
 .fe-arrow-down::before {
   content: "\e90c";
+  content: "\e90c" / "";
   font-weight: normal;
 }
 
 .fe-arrow-down-circle::before {
   content: "\e90d";
+  content: "\e90d" / "";
   font-weight: normal;
 }
 
@@ -499,18 +552,22 @@ other bootstrap classes in use from Reboot Bootstrap class and other bootstrap f
 
 .fe-reply::before {
   content: "\e990";
+  content: "\e990" / "";
 }
 
 .fe-discussion::before {
   content: "\e991";
+  content: "\e991" / "";
 }
 
 .fe-label::before {
   content: "\e9db";
+  content: "\e9db" / "";
 }
 
 .fe-link::before {
   content: "\e991";
+  content: "\e991" / "";
 }
 
 .fe-layers {
@@ -519,42 +576,52 @@ other bootstrap classes in use from Reboot Bootstrap class and other bootstrap f
 
 .fe-layers::before {
   content: "\e97f";
+  content: "\e97f" / "";
 }
 
 .fe-report::before {
   content: "\e967";
+  content: "\e967" / "";
 }
 
 .fe-angles-down::before {
   content: "\e932";
+  content: "\e932" / "";
 }
 
 .fe-angles-up::before {
   content: "\e935";
+  content: "\e935" / "";
 }
 
 .fe-options::before {
   content: "\e99b";
+  content: "\e99b" / "";
 }
 
 .fe-edit::before {
   content: "\e95a";
+  content: "\e95a" / "";
 }
 
 .fe-delete::before {
   content: "\ea03";
+  content: "\ea03" / "";
 }
 
 .fe-mea-culpa::before {
   content: "\e997";
+  content: "\e997" / "";
 }
 
 .fe-block::before {
   content: "\ea04";
+  content: "\ea04" / "";
 }
 
 .fe-report::before {
   content: "\e967";
+  content: "\e967" / "";
 }
 
 .fe-bell, .fe-no-bell {
@@ -564,30 +631,37 @@ other bootstrap classes in use from Reboot Bootstrap class and other bootstrap f
 
 .fe-bell::before {
   content: "\e91e";
+  content: "\e91e" / "";
 }
 
 .fe-no-bell::before {
   content: "\e91f";
+  content: "\e91f" / "";
 }
 
 .fe-sun::before {
   content: "\e9d7";
+  content: "\e9d7" / "";
 }
 
 .fe-moon::before {
   content: "\e99a";
+  content: "\e99a" / "";
 }
 
 .fe-collapse::before {
   content: "\e995";
+  content: "\e995" / "";
 }
 
 .fe-bookmark::before {
   content: "\e924";
+  content: "\e924" / "";
 }
 
 .fe-expand::before {
   content: "\e98e";
+  content: "\e98e" / "";
 }
 
 h1 .fe-bell, h1 .fe-no-bell {
@@ -604,38 +678,47 @@ h1 .fe-bell, h1 .fe-no-bell {
 
 .fe-magnify::before {
   content: "\ea08";
+  content: "\ea08" / "";
 }
 
 .fe-distinguished::before {
   content: "\e9c7";
+  content: "\e9c7" / "";
 }
 
 .imageVisible .fe-magnify::before {
   content: "\ea09";
+  content: "\ea09" / "";
 }
 
 .fe-rss::before {
   content: "\e9be";
+  content: "\e9be" / "";
 }
 
 .fe-rules::before {
   content: "\e907";
+  content: "\e907" / "";
 }
 
 .fe-back::before {
   content: "\e92f";
+  content: "\e92f" / "";
 }
 
 .fe-add-person::before {
   content: "\e9f2";
+  content: "\e9f2" / "";
 }
 
 .fe-remove-person::before {
   content: "\e9f3";
+  content: "\e9f3" / "";
 }
 
 .fe-cross-post::before {
   content: "\e9ba";
+  content: "\e9ba" / "";
 }
 
 .fe-image {
@@ -644,6 +727,7 @@ h1 .fe-bell, h1 .fe-no-bell {
 }
 .fe-image:before {
   content: "\e97a";
+  content: "\e97a" / "";
 }
 
 .fe-new-account {
@@ -652,6 +736,7 @@ h1 .fe-bell, h1 .fe-no-bell {
 }
 .fe-new-account:before {
   content: "\e986";
+  content: "\e986" / "";
 }
 
 .fe-bot-account {
@@ -660,6 +745,7 @@ h1 .fe-bell, h1 .fe-no-bell {
 }
 .fe-bot-account:before {
   content: "\e94d";
+  content: "\e94d" / "";
 }
 
 .fe-reposter-account {
@@ -668,15 +754,18 @@ h1 .fe-bell, h1 .fe-no-bell {
 }
 .fe-reposter-account:before {
   content: "\e94d";
+  content: "\e94d" / "";
   opacity: var(--opacity-05);
 }
 
 .fe-translate:before {
   content: "\e972";
+  content: "\e972" / "";
 }
 
 .fe-move:before {
   content: "\e95f";
+  content: "\e95f" / "";
 }
 
 .fe-video {
@@ -685,6 +774,7 @@ h1 .fe-bell, h1 .fe-no-bell {
 }
 .fe-video:before {
   content: "\ea05";
+  content: "\ea05" / "";
 }
 
 .fe-audio {
@@ -693,6 +783,7 @@ h1 .fe-bell, h1 .fe-no-bell {
 }
 .fe-audio:before {
   content: "\e9fc";
+  content: "\e9fc" / "";
 }
 
 .fe-poll {
@@ -701,6 +792,7 @@ h1 .fe-bell, h1 .fe-no-bell {
 }
 .fe-poll:before {
   content: "\e91b"; /* possibly e985 */
+  content: "\e91b" / "";
 }
 
 .fe-event {
@@ -709,26 +801,31 @@ h1 .fe-bell, h1 .fe-no-bell {
 }
 .fe-event:before {
   content: "\e927";
+  content: "\e927" / "";
 }
 
 .fe-sticky-left::before {
   position: relative;
   top: 2px;
   content: "\e934";
+  content: "\e934" / "";
 }
 
 .fe-sticky-right::before {
   position: relative;
   top: 2px;
   content: "\e933";
+  content: "\e933" / "";
 }
 
 .fe-hide::before {
   content: "\e9d0";
+  content: "\e9d0" / "";
 }
 
 .fe-answer::before {
   content: "\e92b";
+  content: "\e92b" / "";
   color: var(--bs-form-valid-border-color);
   font-size: 20px;
   font-size: var(--font-size-20);
@@ -738,6 +835,7 @@ h1 .fe-bell, h1 .fe-no-bell {
 
 .fe-unanswer::before {
   content: "\ea02";
+  content: "\ea02" / "";
   color: var(--bs-danger);
   font-size: 20px;
   font-size: var(--font-size-20);
@@ -1613,6 +1711,7 @@ ul.form-multicheck-columns li {
 .post_list .instance_sticky .post_teaser_title_a::before {
   font-family: "Feather" !important;
   content: "\e9d5";
+  content: "\e9d5" / "";
   color: var(--bs-success);
   margin-right: var(--spacing-4);
 }

@@ -28,7 +28,7 @@
         {% if post.is_microblog() -%}
             <div class="microblog_header mb-2">
                 {% if post.has_been_reported() -%}
-                    <a href="{{ url_for('community.community_moderate', actor=post.community.link()) }}"><span class="red fe fe-report" title="{{ _('Reported. Check post for issues.') }}"></span></a>
+                    <a aria-label="{{ _('Reported. Check post for issues.') }}" href="{{ url_for('community.community_moderate', actor=post.community.link()) }}"><span class="red fe fe-report" aria-hidden="true" title="{{ _('Reported. Check post for issues.') }}"></span></a>
                 {% endif -%}
                 {% if post.edited_at -%}
                     <div class="time text-muted small">edited <time datetime="{{ pendulum.instance(post.edited_at).format('YYYY-MM-DD HH:mm:ss ZZ') }}" title="{{ pendulum.instance(post.edited_at).format('YYYY-MM-DD HH:mm:ss ZZ') }}">{{ localize_datetime(post.edited_at, locale) }}</time></div>
@@ -71,7 +71,7 @@
 
             <div class="mb-2">
                 {% if post.has_been_reported() -%}
-                <a href="{{ url_for('community.community_moderate', actor=post.community.link()) }}"><span class="red fe fe-report" title="{{ _('Reported. Check post for issues.') }}"></span></a>
+                <a aria-label="{{ _('Reported. Check post for issues.') }}" href="{{ url_for('community.community_moderate', actor=post.community.link()) }}"><span class="red fe fe-report" aria-hidden="true" title="{{ _('Reported. Check post for issues.') }}"></span></a>
                 {% endif -%}
                 {% if post.type != POST_TYPE_EVENT -%}
                     <small>{{ _('submitted') }} <time datetime="{{ pendulum.instance(post.posted_at).format('YYYY-MM-DD HH:mm:ss ZZ') }}" title="{{ pendulum.instance(post.posted_at).format('YYYY-MM-DD HH:mm:ss ZZ') }}">{{ localize_datetime(post.posted_at, locale) }}</time> {{ _('by') }}
@@ -554,7 +554,7 @@
         </div>
         <div class="d-none share_desktop d-lg-flex">
             <div class="dropdown">
-                <a href="#" title="{{ _('Share') }}" data-bs-toggle="dropdown" aria-expanded="false" id="post_share_link_{{ post.id }}" rel="nofollow"><span class="fe fe-share"></span></a>
+                <a aria-label="{{ _('Share') }}" href="#" title="{{ _('Share') }}" data-bs-toggle="dropdown" aria-expanded="false" id="post_share_link_{{ post.id }}" rel="nofollow"><span class="fe fe-share" aria-hidden="true"></span></a>
                 <ul class="dropdown-menu" style="width: 320px" aria-labelledby="post_share_link_{{ post.id }}">
                     <li><a href="/post/290/share_mastodon" style="white-space: normal" class="dropdown-item no-underline" rel="nofollow noindex">
                             <img src="/static/images/mastodon_ico.png"> {{ _('Share on Mastodon') }}</a></li>
@@ -571,19 +571,19 @@
         </div>
         {% if can_translate and current_user.is_authenticated and current_user.language_id and post.language_id and (current_user.language_id != (v.language_id or post.language_id) or post.community.always_translate) -%}
             <div class="post_translate_icon">
-                <a rel="nofollow noindex" title="{{ _('Translate') }}" href="#"
+                <a aria-label="{{ _('Translate') }}" rel="nofollow noindex" title="{{ _('Translate') }}" href="#"
                         hx-post="{{ url_for('post.post_translate', post_id=post.id) }}{{ '?lang=' ~ v.code if v.others }}"
                         hx-trigger="click throttle:1s" hx-target="previous .post_body" hx-swap="outerHTML">
-                    <span class="fe fe-translate"></span>
+                    <span class="fe fe-translate" aria-hidden="true"></span>
                 </a>
             </div>
         {% endif -%}
         {% if post.community.is_moderator() or post.community.is_owner() or user_access('administer all communities', current_user.get_id(), on=post) -%}
             <div class="dropdown flair_dropdown" id="flair_dropdown_{{ post.id }}">
-                <a href="{{ url_for("post.post_set_flair", post_id=post.id) if low_bandwidth else '#' }}"
+                <a aria-label="{{ _('Set flair') }}" href="{{ url_for("post.post_set_flair", post_id=post.id) if low_bandwidth else '#' }}"
                         data-bs-toggle="dropdown"
                         rel="nofollow noindex">
-                    <span class="fe fe-label" title="{{ _('Set flair') }}"></span>
+                    <span class="fe fe-label" aria-hidden="true" title="{{ _('Set flair') }}"></span>
                 </a>
                 <ul class="dropdown-menu" style="width: 320px">
                     <div
@@ -597,10 +597,10 @@
         {% endif -%}
         <div class="post_options_link">
             <div class="dropdown">
-                <a href="{{ url_for('post.post_options', post_id=post.id, post_body_class='post_body') if low_bandwidth else '#' }}"
+                <a aria-label="{{ _('Options') }}" href="{{ url_for('post.post_options', post_id=post.id, post_body_class='post_body') if low_bandwidth else '#' }}"
                         data-bs-toggle="dropdown" aria-expanded="false" id="post_options_link_{{ post.id }}"
                         rel="nofollow">
-                    <span class="fe fe-options" title="Options"></span>
+                    <span class="fe fe-options" aria-hidden="true" title="{{ _('Options') }}"></span>
                 </a>
                 <ul class="dropdown-menu" style="width: 320px" aria-labelledby="post_options_link_{{ post.id }}">
                     <div 

@@ -44,6 +44,8 @@
             {{ render_field(form.theme) }}
             {{ render_field(form.compaction) }}
             {{ render_field(form.font) }}
+            {{ render_field(form.keyboard_shortcuts) }}
+            <small class="field_hint">{{ _('Keys like J, K, A and Z move between posts and vote. Turn them off if you use speech input or often press keys by accident. Ctrl + Enter still sends what you are writing.') }} <a href="/keyboard_shortcuts">{{ _('The shortcuts') }}</a></small>
             {{ render_field(form.allow_community_themes) }}
              <small class="field_hint">{{ _('This can override your user theme in communities, that have enabled this feature') }}</small>
             {{ render_field(form.show_instance_details) }}

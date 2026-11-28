@@ -961,9 +961,19 @@ function setupTimeTracking() {
 var currentPost;                        // keep track of which is the current post. Set by mouse movements (see const votableElements) and by J and K key presses
 var showCurrentPost = false;    // when true, the currently selected post will be visibly different from the others. Set to true by J and K key presses
 
+// Single-key shortcuts act only when the member has not turned them off (Settings, WCAG 2.1.4) and nothing that
+// takes typing has focus: a field, a list box or rich-text editing.
+function singleKeyShortcutsAllowed() {
+    var active = document.activeElement;
+    if (document.body.dataset.shortcuts === 'off' || !active) {
+        return false;
+    }
+    return ['INPUT', 'TEXTAREA', 'SELECT'].indexOf(active.tagName) === -1 && !active.isContentEditable;
+}
+
 function setupKeyboardShortcuts() {
     document.addEventListener('keydown', function(event) {
-        if (document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+        if (singleKeyShortcutsAllowed()) {
             if(document.activeElement.classList.contains('skip-link')) {
                 return;
             }
