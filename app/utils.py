@@ -576,6 +576,23 @@ def captcha_enabled() -> bool:
     return bool(get_setting('captcha_enabled', True))
 
 
+CAPTCHA_KINDS = ('image', 'proof')
+
+
+def registration_check() -> str | None:
+    """Which check the registration form asks for while `captcha_enabled` is on (usability A11): 'image', the
+    transcription captcha with its audio, or 'proof', the proof-of-work the onion forms ask for (app/onion_guard.py),
+    with its no-JavaScript wait. None while it is off. An unknown value is the image, what was asked before. The
+    app API's registration asks for the image either way: an app cannot solve a form's puzzle."""
+    return captcha_kind() if captcha_enabled() else None
+
+
+def captcha_kind() -> str:
+    """The admin's `captcha_kind`, 'image' or 'proof', asked or not; anything else is the image."""
+    kind = get_setting('captcha_kind', 'image')
+    return kind if kind in CAPTCHA_KINDS else 'image'
+
+
 def set_setting(name: str, value):
     """Store a setting: one of `SETTING_COLUMNS` as the first domain's, any other as the instance's."""
     if name in SETTING_NAMES:

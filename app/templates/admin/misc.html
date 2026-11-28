@@ -72,6 +72,8 @@
             <script type="module" src="{{ url_for('static', filename='js/admin_misc_referral.js', changed=getmtime('js/admin_misc_referral.js')) }}" nonce="{{ nonce }}"></script>
             {{ f(form.email_verification) }}
             {{ f(form.captcha_enabled) }}
+            {{ f(form.captcha_kind) }}
+            <p class="small field_hint">{{ _('The image fails people who can neither read nor hear it. The proof-of-work asks nothing of them, though a bot that waits gets past it too. Apps registering through the API are always given the image.') }}</p>
             {{ f(form.choose_topics) }}
             {{ f(form.filter_selection) }}
             {{ f(form.auto_decline_countries) }}

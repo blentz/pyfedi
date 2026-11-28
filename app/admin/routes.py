@@ -1028,7 +1028,7 @@ MISC_SETTINGS = [Setting(name) for name in (
     'allow_local_image_posts', 'enable_nsfw', 'enable_nsfl', 'community_creation_admin_only', 'reports_email_admins',
     'application_question', 'auto_decline_referrers', 'show_inoculation_block', 'additional_js', 'default_filter',
     'language_id', 'allow_default_user_add_remote_community', 'meme_comms_low_quality', 'public_modlog',
-    'email_verification', 'captcha_enabled', 'referral_generators', 'referral_max_per_code', 'referral_max_per_user',
+    'email_verification', 'captcha_enabled', 'captcha_kind', 'referral_generators', 'referral_max_per_code', 'referral_max_per_user',
     'choose_topics', 'filter_selection', 'registration_approved_email', 'allow_video_file_uploads',
     'allow_audio_file_uploads', 'redirect_policy', 'enable_report_em_dash_replies', 'limit_one_em_report_per_user',
     'ban_posts', 'max_album_images')] + [

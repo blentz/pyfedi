@@ -256,7 +256,7 @@ def register_on_paid_domain(form):
             form.tier.data = asked if any(tier.id == asked for tier in tiers) else offer.id
             # a referral link (RC9) or a gift or discount code's link fills the code in
             form.question.data = normalise(request.args.get('ref') or request.args.get('code'))
-        if request.method == 'POST' and not onion_proof_refused(form) and form.validate_on_submit():
+        if request.method == 'POST' and not onion_proof_refused(form, 'register') and form.validate_on_submit():
             if (form.question.data or '').strip():
                 with checking_codes():
                     gift = find_gift_code(form.question.data)

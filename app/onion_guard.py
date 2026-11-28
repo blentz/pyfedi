@@ -21,6 +21,9 @@ account on the alpha API (`app.onion.onion_rate_key`). This module adds the part
   once. Both are bound to the session's onion sid and count only when that sid came back from the browser, and a
   session has one wait token outstanding at a time. A refused proof is a form error and costs the account nothing. API logins are not asked: an app cannot solve
   a form's puzzle, so they rely on the login delay and the per-account buckets alone.
+  The registration form asks for the same proof on clearnet too when the admin picks it over the image captcha
+  (`registration_check`, usability A11). There it is bound to a `proof_sid` in the session, minted on the page that
+  issues it (clearnet has no session-first step), and kept in the main Redis, as the captcha's code is.
 """
 from __future__ import annotations
 
@@ -42,7 +45,7 @@ import app as app_pkg
 from app import limiter
 from app.onion import API_RATE_KEY, arrived_onion_sid, is_api_path, is_onion_request, mint_onion_sid
 from app.onion_store import onion_store_needed
-from app.utils import authorise_api_user, get_setting
+from app.utils import authorise_api_user, captcha_store, get_setting, registration_check
 
 # Every endpoint with a `@limiter.limit` decorator is in exactly one of these two sets
 # (tests/test_onion_guard_limits.py finds the decorators by parsing app/ and fails on one in neither).
@@ -108,6 +111,8 @@ MAX_POW_DIFFICULTY = 24       # about 16 million hashes on average: minutes in a
 NONCE_PATTERN = re.compile(r'[0-9A-Za-z]{1,32}')
 MAX_TOKEN_LENGTH = 512
 WAIT_TARGETS = {'login': 'auth.login', 'register': 'auth.register'}
+PROOF_SID = 'proof_sid'                   # clearnet's session key for the sid a proof is bound to
+ARRIVED_PROOF_SID = 'pyfedi.arrived_proof_sid'
 
 
 # --------------------------------------------------------------------------
@@ -333,23 +338,50 @@ def _load(salt: str, token, max_age: int):
     return body, _now() - issued.timestamp()
 
 
+def proof_asked(target: str) -> bool:
+    """Whether the `target` form ('login' or 'register') asks for the proof: always on the onion, and on clearnet the
+    registration form when the admin picked the proof-of-work over the image captcha (usability A11)."""
+    return is_onion_request() or (target == 'register' and registration_check() == 'proof')
+
+
+def _store():
+    """Where used proofs and the current wait token are kept: where the captcha's code is, the RAM-only onion store
+    for an onion request and the main Redis otherwise."""
+    return captcha_store()
+
+
 @onion_store_needed()
 def _spend(key: str, salt: str, ttl: int) -> bool:
     """Mark a proof used. SET NX is the decision, so two requests racing with one proof cannot both have it."""
-    return bool(app_pkg.onion_redis_client.set(key.format(salt), '1', nx=True, ex=ttl))
+    return bool(_store().set(key.format(salt), '1', nx=True, ex=ttl))
+
+
+def _arrived_sid() -> str | None:
+    """The sid this request's session cookie brought back: the onion sid on the onion, the proof sid on clearnet.
+    Read once, before any mint, so a sid minted during this request is never taken for one that came back."""
+    if is_onion_request():
+        return arrived_onion_sid()
+    if ARRIVED_PROOF_SID not in request.environ:
+        request.environ[ARRIVED_PROOF_SID] = session.get(PROOF_SID)
+    return request.environ[ARRIVED_PROOF_SID]
 
 
 def _issuing_sid() -> str | None:
-    """The sid a proof issued now is bound to: the session's, which the browser sends back with the form. The pages
-    that issue proofs are session first, so it is there (minted during this request at worst, for a session cookie
-    that had none)."""
-    return session.get('onion_sid')
+    """The sid a proof issued now is bound to: the session's, which the browser sends back with the form. The onion
+    pages that issue proofs are session first, so it is there (minted during this request at worst, for a session
+    cookie that had none). Clearnet has no such step, so the page mints one here."""
+    if is_onion_request():
+        return session.get('onion_sid')
+    _arrived_sid()
+    if not session.get(PROOF_SID):
+        session[PROOF_SID] = token_hex(16)
+    return session[PROOF_SID]
 
 
 def _from_this_session(body: dict) -> bool:
     """Whether a proof's body names the sid this request's cookie brought back. A sid minted during this request has
     not been round-tripped, so it proves nothing about a session and matches nothing."""
-    sid = arrived_onion_sid()
+    sid = _arrived_sid()
     return sid is not None and body.get('sid') == sid
 
 
@@ -397,7 +429,7 @@ def issue_wait_token() -> str:
     in the onion store, by sid, not in the session: the session is a cookie, and an old cookie could be sent again."""
     salt, sid = token_hex(16), _issuing_sid()
     if sid is not None:
-        app_pkg.onion_redis_client.set(WAIT_CURRENT_KEY.format(sid), salt, ex=WAIT_MAX_AGE)
+        _store().set(WAIT_CURRENT_KEY.format(sid), salt, ex=WAIT_MAX_AGE)
     return _serializer(WAIT_SALT).dumps({'salt': salt, 'sid': sid})
 
 
@@ -412,16 +444,16 @@ def wait_token_ready(token) -> bool:
     if not (isinstance(body, dict) and isinstance(body.get('salt'), str) and _from_this_session(body)) \
             or age < WAIT_MIN_AGE:
         return False
-    if app_pkg.onion_redis_client.get(WAIT_CURRENT_KEY.format(body['sid'])) != body['salt']:
+    if _store().get(WAIT_CURRENT_KEY.format(body['sid'])) != body['salt']:
         return False
     return _spend(WAIT_USED_KEY, body['salt'], WAIT_MAX_AGE + USED_KEY_SLACK)
 
 
-def onion_proof_refused(form) -> bool:
-    """For an onion POST of the login or registration form: True, with the form error flashed, unless it carries a
-    wait token that is ready or a solved challenge (either will do, and the one accepted is used up). Always False
-    on clearnet, where nothing is asked or read."""
-    if not is_onion_request():
+def onion_proof_refused(form, target: str = 'login') -> bool:
+    """For a POST of the login or registration (`target` 'register') form that asks for the proof (`proof_asked`):
+    True, with the form error flashed, unless it carries a wait token that is ready or a solved challenge (either will
+    do, and the one accepted is used up). Always False where nothing is asked, when nothing is read."""
+    if not proof_asked(target):
         return False
     if wait_token_ready(form.wait_token.data) or verify_pow(form.pow_token.data, form.pow_nonce.data):
         return False
@@ -434,9 +466,9 @@ def onion_proof_refused(form) -> bool:
 def prepare_onion_proof(form, target: str):
     """For the onion login (`target` 'login') or registration ('register') page: a fresh challenge on the form's
     hidden fields, the wait token the wait step sent here (if any), and what the template needs to offer the wait
-    step (shown openly, `refused`, after onion_proof_refused turned this request's form down). None on clearnet, where the
-    template renders none of it."""
-    if not is_onion_request():
+    step (shown openly, `refused`, after onion_proof_refused turned this request's form down). None where the form asks
+    for no proof (`proof_asked`), when the template renders none of it."""
+    if not proof_asked(target):
         return None
     token, salt, bits = _new_challenge()
     form.pow_token.data = token
@@ -446,8 +478,13 @@ def prepare_onion_proof(form, target: str):
             'wait_url': url_for('auth.onion_wait', form=target, next=request.args.get('next'))}
 
 
+def onion_wait_form() -> str:
+    """The form the wait step was asked for: 'register', or 'login' for anything else."""
+    return 'register' if request.args.get('form') == 'register' else 'login'
+
+
 def onion_wait_target() -> str:
     """Where the wait step sends the browser once its token is ready: the form it came from, as a relative URL (never
     built from Host), carrying the token and the login's `next`."""
-    endpoint = WAIT_TARGETS.get(request.args.get('form'), 'auth.login')
+    endpoint = WAIT_TARGETS[onion_wait_form()]
     return url_for(endpoint, wait_token=issue_wait_token(), next=request.args.get('next'))

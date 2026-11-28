@@ -126,6 +126,10 @@ class SiteMiscForm(FlaskForm):
     reports_email_admins = BooleanField(_l('Notify admins about reports, not just moderators'))
     email_verification = BooleanField(_l('Require new accounts to verify their email address'))
     captcha_enabled = BooleanField(_l('Require CAPTCHA for new account registration'))
+    captcha_kinds = [('image', _l('Image: type the characters shown, or listen to them')),
+                     ('proof', _l('Proof-of-work: the browser solves a puzzle, or waits 15 seconds without JavaScript'))]
+    captcha_kind = SelectField(_l('Registration check'), choices=select_choices(captcha_kinds),
+                               validators=[DataRequired()], render_kw={'class': 'form-select'})
     types = [('Open', _l('Open')), ('RequireApplication', _l('Require application')), ('Closed', _l('Closed')),
              (REFERRAL_MODE, _l('Referral code'))]
     registration_mode = SelectField(_l('Registration mode'), choices=select_choices(types), default=1, coerce=str, render_kw={'class': 'form-select'})
@@ -175,9 +179,9 @@ class SiteMiscForm(FlaskForm):
     show_inoculation_block = BooleanField(_l('Show Rational Discourse Toolkit in sidebar'))
     allow_default_user_add_remote_community = BooleanField(_l('Allow non-admins to add remote communities'))
     honeypot = BooleanField(_l('Honeypot to block bad crawlers'))
-    # Onion login and registration (app/onion_guard.py): leading zero bits of the proof-of-work. 0 asks no work, though
+    # Onion login and registration, and registration anywhere the admin picked it (app/onion_guard.py): leading zero bits of the proof-of-work. 0 asks no work, though
     # a challenge or the no-JavaScript wait is still required. Optional: a save that leaves it out keeps the setting.
-    onion_pow_difficulty = IntegerField(_l('Onion login proof-of-work difficulty (bits; each one doubles the work)'),
+    onion_pow_difficulty = IntegerField(_l('Proof-of-work difficulty (bits; each one doubles the work)'),
                                         validators=[Optional(), NumberRange(min=0, max=MAX_POW_DIFFICULTY)])
     # Onion remote-media cache (app/onion_media.py), in MiB here and bytes in the settings. Optional like the above.
     remote_image_cache_days = IntegerField(_l("Keep local copies of remote posts' images for this many days (0 = forever)"),

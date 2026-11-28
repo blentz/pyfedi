@@ -65,11 +65,14 @@ def easy(onion_pow_onion):
 
 
 def in_session(app, sid='sid-a', **data):
-    """A request whose session cookie brought back onion sid `sid` (None: a cookie with no sid), as a browser's does
-    once session first has run. Proofs are bound to that round-tripped sid."""
+    """An onion request whose session cookie brought back onion sid `sid` (None: a cookie with no sid), as a browser's
+    does once session first has run. Proofs are bound to that round-tripped sid. (A clearnet request binds them to
+    its proof sid instead: tests/test_registration_proof.py.)"""
     body = {**data, **({'onion_sid': sid} if sid else {})} or {'other': 1}
     cookie = app.session_interface.get_signing_serializer(app).dumps(body)
-    return app.test_request_context('/', headers={'Cookie': f'{app.config["SESSION_COOKIE_NAME"]}={cookie}'})
+    return app.test_request_context('/', headers={**MARKER, 'Host': 'abc.onion',
+                                                  'Cookie': f'{app.config["SESSION_COOKIE_NAME"]}={cookie}'},
+                                    environ_base={'REMOTE_ADDR': TOR_CONTAINER, 'werkzeug.proxy_fix.orig': FROM_CADDY})
 
 
 def base36(number):
@@ -416,6 +419,17 @@ def test_a_challenge_without_its_sid_is_refused(app, onion_pow_onion, body):
     with in_session(app, 'sid-a'):
         token = URLSafeTimedSerializer(app.config['SECRET_KEY'], salt='onion-pow').dumps(body)
         assert not verify_pow(token, '0')
+
+
+def test_a_wait_token_issued_without_a_sid_is_never_ready(app, onion_pow_onion, clock):
+    """An onion request whose cookie brought no sid (session first not yet run): the token names none, no session's
+    current token is recorded, and it is refused even once it is old enough."""
+    with in_session(app, sid=None):
+        token = issue_wait_token()
+        assert onion_pow_onion.keys('onion_wait_current:*') == []
+    clock.t = T0 + 20
+    with in_session(app, sid=None):
+        assert not wait_token_ready(token)
 
 
 def test_a_new_wait_token_replaces_the_last(app, onion_pow_onion, clock):

@@ -8,7 +8,7 @@ from wtforms.validators import ValidationError, DataRequired, Email, EqualTo, Le
 from app.local_names import local_named
 from app.models import User, Community, Feed
 from app.storefront import current_storefront
-from app.utils import MultiCheckboxField, CaptchaField, captcha_enabled, validate_user_name_charset
+from app.utils import MultiCheckboxField, CaptchaField, captcha_enabled, captcha_kind, validate_user_name_charset
 from app.form_choices import select_choices
 
 
@@ -44,7 +44,7 @@ class RegistrationForm(FlaskForm):
     tier = RadioField(_l('Tier'), coerce=int, choices=[], validate_choice=False, validators=[Optional()])
     captcha = CaptchaField(_l('Enter captcha code below'), validators=[DataRequired()])
     timezone = HiddenField(render_kw={'id': 'timezone'})
-    # Onion only, as on LoginForm
+    # On the onion, as on LoginForm, and wherever the admin picked the proof-of-work for registration (usability A11)
     pow_token = HiddenField()
     pow_nonce = HiddenField()
     wait_token = HiddenField()
@@ -53,7 +53,7 @@ class RegistrationForm(FlaskForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if not captcha_enabled():
+        if not captcha_enabled() or captcha_kind() == 'proof':   # off, or the proof-of-work in its place
             delattr(self, 'captcha')
 
     def validate_real_email(self, email):

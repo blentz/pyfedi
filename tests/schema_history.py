@@ -15,14 +15,19 @@ def load_revision(pattern: str):
 class DomainConfigMigrations:
     """Migrations b9e4d2a7c1f6, c3f7a1e9d5b8 and f5b1d8e3a7c9 as one step (spec 2026-11-20-multitenant-domain-config):
     what they moved into domain_config goes back to site, site_domain, domain_branding and settings, and returns. An older
-    migration's test undoes it first and redoes it last; call both inside an alembic Operations context."""
+    migration's test undoes it first and redoes it last; call both inside an alembic Operations context. Every later
+    migration that adds a domain_config column is in the step too (`self.later`, in revision order), or the redo
+    leaves the table without it for the rest of the suite."""
 
     def __init__(self):
         self.table = load_revision('b9e4d2a7c1f6_domain_config.py')
         self.settings = load_revision('c3f7a1e9d5b8_domain_config_settings.py')
         self.registration = load_revision('f5b1d8e3a7c9_domain_config_one_registration.py')
+        self.later = [load_revision('d5e8b3f1a7c4_domain_config_captcha_kind.py')]
 
     def downgrade(self):
+        for migration in reversed(self.later):
+            migration.downgrade()
         self.registration.downgrade()
         self.settings.downgrade()
         self.table.downgrade()
@@ -31,3 +36,5 @@ class DomainConfigMigrations:
         self.table.upgrade()
         self.settings.upgrade()
         self.registration.upgrade()
+        for migration in self.later:
+            migration.upgrade()

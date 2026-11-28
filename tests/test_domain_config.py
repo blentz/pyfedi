@@ -435,8 +435,13 @@ def values_migration(app, db_session):
     return migration
 
 
+SETTINGS_ADDED_LATER = ('captcha_kind',)
+
+
 def test_the_values_migration_fills_the_first_domains_nulls_with_the_readers_defaults(site, values_migration):
-    assert values_migration.DEFAULTS == SETTING_DEFAULTS
+    # captcha_kind came later, with its own migration (tests/test_registration_proof.py)
+    assert values_migration.DEFAULTS == {name: value for name, value in SETTING_DEFAULTS.items()
+                                         if name not in SETTINGS_ADDED_LATER}
     first_config()
     db.session.add(SiteDomain(domain=ONION, scheme='http', federates=False))
     db.session.commit()
@@ -449,8 +454,8 @@ def test_the_values_migration_fills_the_first_domains_nulls_with_the_readers_def
     with Operations.context(MigrationContext.configure(connection)):
         values_migration.upgrade()
         first = connection.execute(text('SELECT * FROM domain_config WHERE site_domain_id IS NULL')).mappings().one()
-        assert {name: first[name] for name in SETTING_COLUMNS} == {**SETTING_DEFAULTS, 'announcement': 'Kept',
-                                                                   'ban_posts': True}
+        assert {name: first[name] for name in values_migration.DEFAULTS} == {
+            **values_migration.DEFAULTS, 'announcement': 'Kept', 'ban_posts': True}
         own = connection.execute(text('SELECT * FROM domain_config WHERE id = :id'), {'id': sister.id}).mappings().one()
         assert all(own[name] is None for name in SETTING_COLUMNS)   # a sister's NULL is the first domain's
         values_migration.downgrade()   # nothing to undo: each value is what its reader took for the NULL

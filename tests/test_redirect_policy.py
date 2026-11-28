@@ -471,6 +471,7 @@ class TestAdminFormRoundTrip:
         post = client.post('/admin/misc', data={
             'csrf_token': token,
             'redirect_policy': REDIRECT_POLICY_TRUSTED_SERVERS,
+            'captcha_kind': 'image',
             'allow_video_file_uploads': 'no',
             'allow_audio_file_uploads': 'no',
             'default_filter': 'popular',

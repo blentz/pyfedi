@@ -38,7 +38,7 @@ from app.auth.util import (
 from app.email import send_password_reset_email, send_registration_approved_email
 from app.models import User, UserRegistration
 from app.onion import clearnet_only, is_onion_request
-from app.onion_guard import WAIT_MIN_AGE, onion_proof_refused, onion_wait_target
+from app.onion_guard import WAIT_MIN_AGE, onion_proof_refused, onion_wait_form, onion_wait_target, proof_asked
 from app.shared.tasks import task_selector
 from app.utils import (
     finalize_user_setup,
@@ -113,8 +113,8 @@ def register():
         del form.terms
     if g.site.registration_mode == 'Open':
         del form.question
-    # Onion only: the proof first, before the form's validators look the name and email up
-    if request.method == "POST" and not onion_proof_refused(form) and form.validate_on_submit():
+    # The proof (onion, or where the admin picked it) first, before the form's validators look the name and email up
+    if request.method == "POST" and not onion_proof_refused(form, 'register') and form.validate_on_submit():
         return process_registration_form(form)
 
     return render_registration_form(form)
@@ -123,8 +123,9 @@ def register():
 @bp.route('/onion_wait', methods=['GET'])
 @limiter.limit("300 per day;10 per 5 minutes", methods=["GET"])
 def onion_wait():
-    """The no-JavaScript wait step for the onion login and registration forms (spec 3.7a A)."""
-    if not is_onion_request():
+    """The no-JavaScript wait step for the onion login and registration forms (spec 3.7a A), and for the clearnet
+    registration form where the admin picked the proof-of-work (usability A11)."""
+    if not proof_asked(onion_wait_form()):
         abort(404)
     return render_template('auth/onion_wait.html', title=_('One moment'), target=onion_wait_target(),
                            seconds=WAIT_MIN_AGE)

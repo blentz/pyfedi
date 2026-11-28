@@ -6455,6 +6455,7 @@ class DomainConfig(db.Model):
     registration_approved_email = db.Column(db.Text)
     email_verification = db.Column(db.Boolean)
     captcha_enabled = db.Column(db.Boolean)
+    captcha_kind = db.Column(db.String(20))   # 'image' or 'proof' (usability A11)
     choose_topics = db.Column(db.Boolean)
     filter_selection = db.Column(db.Boolean)
     auto_decline_countries = db.Column(db.Text)
@@ -6503,7 +6504,8 @@ FIRST_DEFAULTS = {
 # being the caller's default as a missing key was. logo_192 and logo_512 were the first domain's PWA icons.
 SETTING_COLUMNS = (
     'logo_192', 'logo_512', 'announcement', 'announcement_html', 'registration_approved_email', 'email_verification',
-    'captcha_enabled', 'choose_topics', 'filter_selection', 'auto_decline_countries', 'nsfw_country_restriction',
+    'captcha_enabled', 'captcha_kind', 'choose_topics', 'filter_selection', 'auto_decline_countries',
+    'nsfw_country_restriction',
     'referral_generators', 'referral_max_per_code', 'referral_max_per_user', 'meme_comms_low_quality',
     'public_modlog', 'enable_report_em_dash_replies', 'limit_one_em_report_per_user', 'ban_posts',
     'allow_default_user_add_remote_community', 'allow_video_file_uploads', 'allow_audio_file_uploads',
@@ -6513,7 +6515,7 @@ SETTING_COLUMNS = (
 # domain's row holds a value for each (MT3), so no reader's default is ever the one that decides.
 SETTING_DEFAULTS = {
     'logo_192': '', 'logo_512': '', 'announcement': '', 'announcement_html': '', 'registration_approved_email': '',
-    'email_verification': True, 'captcha_enabled': True, 'choose_topics': True, 'filter_selection': True,
+    'email_verification': True, 'captcha_enabled': True, 'captcha_kind': 'image', 'choose_topics': True, 'filter_selection': True,
     'auto_decline_countries': '', 'nsfw_country_restriction': '', 'referral_generators': 'admins',
     'referral_max_per_code': 0, 'referral_max_per_user': 0, 'meme_comms_low_quality': False, 'public_modlog': False,
     'enable_report_em_dash_replies': True, 'limit_one_em_report_per_user': False, 'ban_posts': False,
