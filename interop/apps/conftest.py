@@ -56,6 +56,8 @@ JOIN_COMMUNITY, JOIN_TITLE = 'apps_join', 'Harness joinable'  # join, leave, fin
 MOD_COMMUNITY, MOD_TITLE = 'apps_mod', 'Harness removable'    # moderate: alice moderates apps_mod
 MICRO_TITLE = 'Harness microblog #interopapps'                # finn's microblog post: home, hashtag; alice follows finn
 HASHTAG = 'interopapps'
+FINN_PHOTO = 'Harness finn photo'                           # feed (photo apps): finn's microblog photo
+GUS_TITLE = 'Harness gus'                                     # block-user: gus's post, whose menu blocks him
 FEED, TOPIC = 'apps-feed', 'apps-topic'                        # feeds, topics: both hold apps_more (seed_piefed.py)
 
 
@@ -187,6 +189,10 @@ def _features_world(alice, dora, seed) -> dict:
         flair = dora.http.post('/community/flair', json={'community_id': cid, 'flair_title': FLAIR}).raise_for_status().json()
     dora.http.post('/post/assign_flair', json={'post_id': found['flair_post']['id'], 'flair_id_list': [flair['id']]}) \
         .raise_for_status()
+    gus = _signed_in(GUS)
+    gus.http.post('/community/follow', json={'community_id': cid, 'follow': True}).raise_for_status()
+    found['gus_post'] = _post_titled(gus, cid, GUS_TITLE) or gus.post(GUS_TITLE, 'Seeded by interop/apps/conftest.py.',
+                                                                       cid)['post']
     join = _community_named(dora, JOIN_COMMUNITY, 'Interop apps to join')
     found['join_community'] = join
     found['join_post'] = _post_titled(dora, join['id'], JOIN_TITLE) or dora.post(JOIN_TITLE, '', join['id'])['post']
@@ -196,6 +202,10 @@ def _features_world(alice, dora, seed) -> dict:
     found['mod_post'] = _post_titled(dora, moderated['id'], MOD_TITLE) or dora.post(MOD_TITLE, '', moderated['id'])['post']
     microblogs = finn.microblogs_id()
     found['finn'] = finn
+    # his photo first, his text post after it: the Mastodon apps' home timelines lead with the text post
+    found['finn_photo'] = _post_titled(finn, microblogs, FINN_PHOTO) \
+        or finn.post(FINN_PHOTO, '', microblogs, url=_upload(finn, 'finn.png', 96, 96))['post']
+    wait_for(lambda: finn.get_post(found['finn_photo']['id'])['post']['post_type'] == 'Image', timeout=180, interval=2)
     found['micro'] = _post_titled(finn, microblogs, MICRO_TITLE) \
         or finn.post(MICRO_TITLE, f'Seeded by interop/apps/conftest.py. #{HASHTAG}', microblogs)['post']
     alice.follow_user(found['finn_id'])

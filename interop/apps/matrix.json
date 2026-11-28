@@ -259,6 +259,51 @@
         },
         "comment": {
           "outcome": "passed"
+        },
+        "view": {
+          "outcome": "passed"
+        },
+        "reply": {
+          "outcome": "passed"
+        },
+        "vote-post": {
+          "outcome": "passed"
+        },
+        "vote-comment": {
+          "outcome": "passed"
+        },
+        "save": {
+          "outcome": "passed"
+        },
+        "edit-comment": {
+          "outcome": "passed"
+        },
+        "delete-comment": {
+          "outcome": "passed"
+        },
+        "find-community": {
+          "outcome": "passed"
+        },
+        "inbox": {
+          "outcome": "passed"
+        },
+        "read-message": {
+          "outcome": "passed"
+        },
+        "report": {
+          "outcome": "passed"
+        },
+        "create-post": {
+          "outcome": "passed"
+        },
+        "create-link": {
+          "outcome": "passed"
+        },
+        "edit-post": {
+          "outcome": "passed"
+        },
+        "delete-post": {
+          "outcome": "passed"
         }
       }
     },
@@ -282,6 +327,82 @@
         },
         "comment": {
           "outcome": "passed"
+        },
+        "view": {
+          "outcome": "passed"
+        },
+        "reply": {
+          "outcome": "passed"
+        },
+        "vote-post": {
+          "outcome": "passed"
+        },
+        "vote-comment": {
+          "outcome": "passed"
+        },
+        "save": {
+          "outcome": "passed"
+        },
+        "create-post": {
+          "outcome": "passed"
+        },
+        "create-link": {
+          "outcome": "passed"
+        },
+        "edit-post": {
+          "outcome": "passed"
+        },
+        "delete-post": {
+          "outcome": "passed"
+        },
+        "edit-comment": {
+          "outcome": "passed"
+        },
+        "delete-comment": {
+          "outcome": "passed"
+        },
+        "find-community": {
+          "outcome": "passed"
+        },
+        "join": {
+          "outcome": "passed"
+        },
+        "leave": {
+          "outcome": "failed",
+          "reason": "Summit takes a community's subscription from its account's cached list, which a community joined in Summit does not reach: its page keeps offering Subscribe, so it cannot leave (Summit's CommunityFragment, accountInfoManager.subscribedCommunities)",
+          "note": "Summit may not let you leave a community you joined in it: leave it on the website."
+        },
+        "report": {
+          "outcome": "passed"
+        },
+        "block-user": {
+          "outcome": "passed"
+        },
+        "home": {
+          "outcome": "passed"
+        },
+        "inbox": {
+          "outcome": "passed"
+        },
+        "read-message": {
+          "outcome": "passed"
+        },
+        "profile": {
+          "outcome": "passed"
+        },
+        "block-community": {
+          "outcome": "passed"
+        },
+        "nsfw": {
+          "outcome": "passed"
+        },
+        "flair": {
+          "outcome": "passed"
+        },
+        "poll": {
+          "outcome": "inapplicable",
+          "reason": "Summit shows a poll as an ordinary post, with no way to vote",
+          "note": "Summit shows a poll as an ordinary post: vote on the website."
         }
       }
     },
@@ -304,6 +425,60 @@
           "outcome": "passed"
         },
         "comment": {
+          "outcome": "passed"
+        },
+        "view": {
+          "outcome": "passed"
+        },
+        "reply": {
+          "outcome": "passed"
+        },
+        "vote-post": {
+          "outcome": "passed"
+        },
+        "vote-comment": {
+          "outcome": "passed"
+        },
+        "save": {
+          "outcome": "passed"
+        },
+        "edit-comment": {
+          "outcome": "passed"
+        },
+        "delete-comment": {
+          "outcome": "passed"
+        },
+        "find-community": {
+          "outcome": "passed"
+        },
+        "join": {
+          "outcome": "passed"
+        },
+        "leave": {
+          "outcome": "passed"
+        },
+        "inbox": {
+          "outcome": "passed"
+        },
+        "read-message": {
+          "outcome": "passed"
+        },
+        "report": {
+          "outcome": "passed"
+        },
+        "block-user": {
+          "outcome": "passed"
+        },
+        "create-post": {
+          "outcome": "passed"
+        },
+        "create-link": {
+          "outcome": "passed"
+        },
+        "edit-post": {
+          "outcome": "passed"
+        },
+        "delete-post": {
           "outcome": "passed"
         }
       }
@@ -328,6 +503,56 @@
         },
         "reply": {
           "outcome": "passed"
+        },
+        "thread": {
+          "outcome": "passed"
+        },
+        "favourite": {
+          "outcome": "passed"
+        },
+        "boost": {
+          "outcome": "passed"
+        },
+        "bookmark": {
+          "outcome": "passed"
+        },
+        "home": {
+          "outcome": "passed"
+        },
+        "notifications": {
+          "outcome": "passed"
+        },
+        "compose": {
+          "outcome": "passed"
+        },
+        "compose-community": {
+          "outcome": "passed"
+        },
+        "cw": {
+          "outcome": "passed"
+        },
+        "followers-only": {
+          "outcome": "passed"
+        },
+        "profile": {
+          "outcome": "unsupported",
+          "reason": "its profile shows \"It could've been deleted\" where it lists the account's posts: PieFed answers 404 to its GET /api/v1/accounts/:id/featured_tags (Moshidon, its fork, shows the posts)",
+          "note": "Mastodon's app can't show a profile's posts from this site yet: open the profile on the website."
+        },
+        "follow": {
+          "outcome": "passed"
+        },
+        "unfollow": {
+          "outcome": "passed"
+        },
+        "mute": {
+          "outcome": "passed"
+        },
+        "block": {
+          "outcome": "passed"
+        },
+        "hashtag": {
+          "outcome": "passed"
         }
       }
     },
@@ -350,6 +575,54 @@
           "outcome": "passed"
         },
         "reply": {
+          "outcome": "passed"
+        },
+        "thread": {
+          "outcome": "passed"
+        },
+        "favourite": {
+          "outcome": "passed"
+        },
+        "boost": {
+          "outcome": "passed"
+        },
+        "bookmark": {
+          "outcome": "passed"
+        },
+        "home": {
+          "outcome": "passed"
+        },
+        "notifications": {
+          "outcome": "passed"
+        },
+        "compose": {
+          "outcome": "passed"
+        },
+        "compose-community": {
+          "outcome": "passed"
+        },
+        "cw": {
+          "outcome": "passed"
+        },
+        "followers-only": {
+          "outcome": "passed"
+        },
+        "profile": {
+          "outcome": "passed"
+        },
+        "follow": {
+          "outcome": "passed"
+        },
+        "unfollow": {
+          "outcome": "passed"
+        },
+        "mute": {
+          "outcome": "passed"
+        },
+        "block": {
+          "outcome": "passed"
+        },
+        "hashtag": {
           "outcome": "passed"
         }
       }
@@ -374,6 +647,54 @@
           "outcome": "passed"
         },
         "reply": {
+          "outcome": "passed"
+        },
+        "thread": {
+          "outcome": "passed"
+        },
+        "favourite": {
+          "outcome": "passed"
+        },
+        "boost": {
+          "outcome": "passed"
+        },
+        "bookmark": {
+          "outcome": "passed"
+        },
+        "home": {
+          "outcome": "passed"
+        },
+        "notifications": {
+          "outcome": "passed"
+        },
+        "compose": {
+          "outcome": "passed"
+        },
+        "compose-community": {
+          "outcome": "passed"
+        },
+        "cw": {
+          "outcome": "passed"
+        },
+        "followers-only": {
+          "outcome": "passed"
+        },
+        "profile": {
+          "outcome": "passed"
+        },
+        "follow": {
+          "outcome": "passed"
+        },
+        "unfollow": {
+          "outcome": "passed"
+        },
+        "mute": {
+          "outcome": "passed"
+        },
+        "block": {
+          "outcome": "passed"
+        },
+        "hashtag": {
           "outcome": "passed"
         }
       }
@@ -646,6 +967,30 @@
         },
         "story-post": {
           "outcome": "passed"
+        },
+        "like": {
+          "outcome": "passed"
+        },
+        "share": {
+          "outcome": "passed"
+        },
+        "comment": {
+          "outcome": "passed"
+        },
+        "bookmark": {
+          "outcome": "passed"
+        },
+        "report": {
+          "outcome": "passed"
+        },
+        "feed": {
+          "outcome": "passed"
+        },
+        "discover": {
+          "outcome": "passed"
+        },
+        "notifications": {
+          "outcome": "passed"
         }
       }
     },
@@ -669,6 +1014,52 @@
         },
         "reply": {
           "outcome": "passed"
+        },
+        "thread": {
+          "outcome": "passed"
+        },
+        "favourite": {
+          "outcome": "passed"
+        },
+        "boost": {
+          "outcome": "passed"
+        },
+        "bookmark": {
+          "outcome": "passed"
+        },
+        "compose": {
+          "outcome": "passed"
+        },
+        "compose-community": {
+          "outcome": "passed"
+        },
+        "cw": {
+          "outcome": "passed"
+        },
+        "followers-only": {
+          "outcome": "passed"
+        },
+        "profile": {
+          "outcome": "passed"
+        },
+        "follow": {
+          "outcome": "passed"
+        },
+        "unfollow": {
+          "outcome": "passed"
+        },
+        "hashtag": {
+          "outcome": "passed"
+        },
+        "poll": {
+          "outcome": "unsupported",
+          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll",
+          "note": "You can't create a poll from this app here yet: create it on the website."
+        },
+        "direct": {
+          "outcome": "unsupported",
+          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
+          "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
         }
       },
       "family": "mastodon"

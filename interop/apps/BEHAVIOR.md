@@ -21,39 +21,39 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Step | blorp-web | jerboa-android | photon-web | summit-android | thunder-android | voyager-android | voyager-web |
 |---|---|---|---|---|---|---|---|
 | Sign in | yes | yes | yes | yes | yes | yes | yes |
-| Open a community and see its posts | yes | untested | yes | untested | untested | untested | yes |
-| See your communities' posts in your home feed | untested | yes | yes | untested | untested | untested | yes |
+| Open a community and see its posts | yes | yes | yes | yes | yes | untested | yes |
+| See your communities' posts in your home feed | untested | yes | yes | yes | untested | untested | yes |
 | Find a post with search | untested | untested | yes | yes | yes | yes | yes |
 | Comment on a post | yes | yes | yes | yes | yes | yes | yes |
-| Reply to a comment | yes | untested | yes | untested | untested | untested | yes |
-| Upvote a post | yes | untested | yes | untested | untested | untested | yes |
-| Upvote a comment | yes | untested | yes | untested | untested | untested | yes |
-| Save a post | yes | untested | yes | untested | untested | untested | yes |
-| Write a text post | yes | untested | yes | untested | untested | untested | yes |
-| Share a link | yes | untested | yes | untested | untested | untested | yes |
+| Reply to a comment | yes | yes | yes | yes | yes | untested | yes |
+| Upvote a post | yes | yes | yes | yes | yes | untested | yes |
+| Upvote a comment | yes | yes | yes | yes | yes | untested | yes |
+| Save a post | yes | yes | yes | yes | yes | untested | yes |
+| Write a text post | yes | yes | yes | yes | yes | untested | yes |
+| Share a link | yes | yes | yes | yes | yes | untested | yes |
 | Post an image | yes | untested | yes | untested | untested | untested | yes |
 | Choose a post's language | untested | untested | yes | untested | untested | untested | untested |
-| Edit your post | untested | blocked | yes | blocked | blocked | blocked | untested |
-| Delete your post | untested | blocked | yes | blocked | blocked | blocked | untested |
-| Edit your comment | yes | untested | yes | untested | untested | untested | yes |
-| Delete your comment | yes | untested | yes | untested | untested | untested | yes |
-| Find a community with search | untested | untested | yes | untested | untested | untested | yes |
-| Join a community | yes | untested | yes | untested | untested | untested | yes |
-| Leave a community | yes | blocked | yes | blocked | blocked | blocked | yes |
-| Open someone's profile | yes | untested | yes | untested | untested | untested | yes |
+| Edit your post | untested | yes | yes | yes | yes | blocked | untested |
+| Delete your post | untested | yes | yes | yes | yes | blocked | untested |
+| Edit your comment | yes | yes | yes | yes | yes | untested | yes |
+| Delete your comment | yes | yes | yes | yes | yes | untested | yes |
+| Find a community with search | untested | yes | yes | yes | yes | untested | yes |
+| Join a community | yes | yes | yes | yes | untested | untested | yes |
+| Leave a community | yes | yes | yes | FAILS | blocked | blocked | yes |
+| Open someone's profile | yes | untested | yes | yes | untested | untested | yes |
 | Edit your profile | untested | untested | yes | untested | untested | untested | untested |
 | Follow a person | untested | untested | n/a | untested | untested | untested | n/a |
-| See replies in your inbox | yes | untested | yes | untested | untested | untested | yes |
-| Read a private message | untested | untested | yes | untested | untested | untested | yes |
+| See replies in your inbox | yes | yes | yes | yes | yes | untested | yes |
+| Read a private message | untested | yes | yes | yes | yes | untested | yes |
 | Send a private message | untested | untested | yes | untested | untested | untested | yes |
-| Block a person | yes | untested | yes | untested | untested | untested | yes |
-| Block a community | yes | untested | yes | untested | untested | untested | yes |
-| Report a post | untested | untested | yes | untested | untested | untested | yes |
-| Vote in a poll | yes | untested | yes | untested | untested | untested | n/a |
+| Block a person | yes | yes | yes | yes | untested | untested | yes |
+| Block a community | yes | untested | yes | yes | untested | untested | yes |
+| Report a post | untested | yes | yes | yes | yes | untested | yes |
+| Vote in a poll | yes | untested | yes | n/a | untested | untested | n/a |
 | View an image gallery | n/a | untested | n/a | untested | untested | untested | n/a |
-| See a post behind its NSFW warning | yes | untested | yes | untested | untested | untested | untested |
+| See a post behind its NSFW warning | yes | untested | yes | yes | untested | untested | untested |
 | View an event | n/a | untested | yes | untested | untested | untested | n/a |
-| See a post's flair | yes | untested | yes | untested | untested | untested | yes |
+| See a post's flair | yes | untested | yes | yes | untested | untested | yes |
 | Browse a feed | untested | untested | yes | untested | untested | untested | n/a |
 | Browse a topic | untested | untested | yes | untested | untested | untested | n/a |
 | Remove a post as a moderator | untested | untested | yes | untested | untested | untested | yes |
@@ -63,31 +63,31 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Feature | blorp-web | jerboa-android | photon-web | summit-android | thunder-android | voyager-android | voyager-web |
 |---|---|---|---|---|---|---|---|
 | Your account | yes | yes | yes | yes | yes | yes | yes |
-| Communities | yes* | yes* | yes | untested | untested | untested | yes |
-| Posts | yes* | yes* | yes | untested | untested | untested | yes |
-| Comments | yes | yes* | yes | yes* | yes* | yes* | yes |
-| Votes and likes | yes | untested | yes | untested | untested | untested | yes |
+| Communities | yes* | yes | yes | partly | yes* | untested | yes |
+| Posts | yes* | yes | yes | yes | yes* | untested | yes |
+| Comments | yes | yes | yes | yes | yes | yes* | yes |
+| Votes and likes | yes | yes | yes | yes | yes | untested | yes |
 | Boosts | no | no | no | no | no | no | no |
-| Saved posts and bookmarks | yes | untested | yes | untested | untested | untested | yes |
-| Search | untested | untested | yes | yes* | yes* | yes* | yes |
+| Saved posts and bookmarks | yes | yes | yes | yes | yes | untested | yes |
+| Search | untested | yes* | yes | yes | yes | yes* | yes |
 | Images and galleries | partly | untested | partly | untested | untested | untested | partly |
-| Editing and deleting | yes* | untested | yes | untested | untested | untested | yes* |
-| Profiles | yes* | untested | yes | untested | untested | untested | yes* |
+| Editing and deleting | yes* | yes | yes | yes | yes | untested | yes* |
+| Profiles | yes* | untested | yes | yes* | untested | untested | yes* |
 | Following people | untested | untested | no | untested | untested | untested | no |
-| Notifications | yes | untested | yes | untested | untested | untested | yes |
-| Private messages | untested | untested | yes | untested | untested | untested | yes |
-| Blocking and muting | yes | untested | yes | untested | untested | untested | yes |
+| Notifications | yes | yes | yes | yes | yes | untested | yes |
+| Private messages | untested | yes* | yes | yes* | yes* | untested | yes |
+| Blocking and muting | yes | yes* | yes | yes | untested | untested | yes |
 | Keyword filters | no | no | no | no | no | no | no |
-| Reports | untested | untested | yes | untested | untested | untested | yes |
-| Polls | yes | untested | yes | untested | untested | untested | no |
+| Reports | untested | yes | yes | yes | yes | untested | yes |
+| Polls | yes | untested | yes | no | untested | untested | no |
 | Events | no | untested | yes | untested | untested | untested | no |
 | Microblogs | no | no | no | no | no | no | no |
 | Followers-only posts | no | no | no | no | no | no | no |
-| Content warnings and NSFW | yes | untested | yes | untested | untested | untested | untested |
+| Content warnings and NSFW | yes | untested | yes | yes | untested | untested | untested |
 | Quote posts | no | no | no | no | no | no | no |
 | Post languages | untested | untested | yes | untested | untested | untested | untested |
 | Hashtags | no | no | no | no | no | no | no |
-| Post flair | yes | untested | yes | untested | untested | untested | yes |
+| Post flair | yes | untested | yes | yes | untested | untested | yes |
 | Feeds | untested | untested | yes | untested | untested | untested | no |
 | Topics | untested | untested | yes | untested | untested | untested | no |
 | Stories | no | no | no | no | no | no | no |
@@ -124,6 +124,9 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - **photon-web**:
   - Follow a person: n/a, Photon has no way to follow a person
   - View an image gallery: n/a, Photon shows a gallery as a link to its page on the site, with the first picture
+- **summit-android**:
+  - Leave a community: FAILS, Summit takes a community's subscription from its account's cached list, which a community joined in Summit does not reach: its page keeps offering Subscribe, so it cannot leave (Summit's CommunityFragment, accountInfoManager.subscribedCommunities)
+  - Vote in a poll: n/a, Summit shows a poll as an ordinary post, with no way to vote
 - **voyager-web**:
   - Follow a person: n/a, Voyager has no way to follow a person
   - Vote in a poll: n/a, Voyager has no poll view: a poll shows as an ordinary post
@@ -139,34 +142,34 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Step | elk-web | fedilab-android | mastodon-android | moshidon-android | phanpy-web | tusky-android |
 |---|---|---|---|---|---|---|
 | Sign in | yes | yes | yes | yes | yes | yes |
-| See posts from people you follow | yes | untested | untested | untested | yes | untested |
+| See posts from people you follow | yes | untested | yes | yes | yes | yes |
 | Open a community as a list | yes | untested | untested | untested | yes | untested |
 | Find a post with search | yes | yes | yes | yes | yes | yes |
-| Open a post and its replies | yes | untested | untested | untested | yes | untested |
+| Open a post and its replies | yes | yes | yes | yes | yes | yes |
 | Reply to a post | yes | yes | yes | yes | yes | yes |
-| Favourite a post | yes | untested | untested | untested | yes | untested |
-| Boost a post | yes | untested | untested | untested | yes | untested |
-| Bookmark a post | yes | untested | untested | untested | yes | untested |
-| Write a microblog post | yes | untested | untested | untested | yes | untested |
-| Post to a community | yes | untested | untested | untested | yes | untested |
+| Favourite a post | yes | yes | yes | yes | yes | yes |
+| Boost a post | yes | yes | yes | yes | yes | yes |
+| Bookmark a post | yes | yes | yes | yes | yes | yes |
+| Write a microblog post | yes | yes | yes | yes | yes | yes |
+| Post to a community | yes | yes | yes | yes | yes | yes |
 | Post a photo | yes | untested | untested | untested | yes | untested |
-| Post with a content warning | yes | untested | untested | untested | yes | untested |
-| Post to followers only | yes | untested | untested | untested | yes | untested |
+| Post with a content warning | yes | yes | yes | yes | yes | yes |
+| Post to followers only | yes | yes | yes | yes | yes | yes |
 | Choose a post's language | yes | untested | untested | untested | yes | untested |
-| Create a poll | gap | untested | untested | untested | gap | untested |
-| Edit your post | yes | blocked | blocked | blocked | yes | blocked |
-| Delete your post | yes | blocked | blocked | blocked | yes | blocked |
-| Open someone's profile | yes | untested | untested | untested | yes | untested |
+| Create a poll | gap | gap | untested | untested | gap | untested |
+| Edit your post | yes | untested | untested | untested | yes | untested |
+| Delete your post | yes | untested | untested | untested | yes | untested |
+| Open someone's profile | yes | yes | gap | yes | yes | yes |
 | Edit your profile | untested | untested | untested | untested | untested | untested |
-| Follow a person | yes | untested | untested | untested | yes | untested |
-| Unfollow a person | yes | blocked | blocked | blocked | yes | blocked |
-| See your notifications | yes | untested | untested | untested | yes | untested |
-| Browse a hashtag | yes | untested | untested | untested | yes | untested |
-| Mute a person | yes | untested | untested | untested | yes | untested |
-| Block a person | yes | untested | untested | untested | yes | untested |
+| Follow a person | yes | yes | yes | yes | yes | yes |
+| Unfollow a person | yes | yes | yes | yes | yes | yes |
+| See your notifications | yes | untested | yes | yes | yes | yes |
+| Browse a hashtag | yes | yes | yes | yes | yes | yes |
+| Mute a person | yes | untested | yes | yes | yes | yes |
+| Block a person | yes | untested | yes | yes | yes | yes |
 | Add a keyword filter | untested | untested | untested | untested | untested | untested |
 | Report a post | gap | untested | untested | untested | gap | untested |
-| Send a direct message | gap | untested | untested | untested | gap | untested |
+| Send a direct message | gap | gap | untested | untested | gap | untested |
 | See a quote post | untested | untested | untested | untested | untested | untested |
 | Turn on push notifications | can't test | untested | untested | untested | can't test | untested |
 
@@ -175,30 +178,30 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Feature | elk-web | fedilab-android | mastodon-android | moshidon-android | phanpy-web | tusky-android |
 |---|---|---|---|---|---|---|
 | Your account | yes | yes | yes | yes | yes | yes |
-| Communities | yes | untested | untested | untested | yes | untested |
-| Posts | yes | untested | untested | untested | yes | untested |
-| Comments | yes | yes* | yes* | yes* | yes | yes* |
-| Votes and likes | yes | untested | untested | untested | yes | untested |
-| Boosts | yes | untested | untested | untested | yes | untested |
-| Saved posts and bookmarks | yes | untested | untested | untested | yes | untested |
+| Communities | yes | yes* | yes* | yes* | yes | yes* |
+| Posts | yes | yes | yes | yes | yes | yes |
+| Comments | yes | yes | yes | yes | yes | yes |
+| Votes and likes | yes | yes | yes | yes | yes | yes |
+| Boosts | yes | yes | yes | yes | yes | yes |
+| Saved posts and bookmarks | yes | yes | yes | yes | yes | yes |
 | Search | yes | yes | yes | yes | yes | yes |
 | Images and galleries | yes | untested | untested | untested | yes | untested |
 | Editing and deleting | yes | untested | untested | untested | yes | untested |
-| Profiles | yes* | untested | untested | untested | yes* | untested |
-| Following people | yes | untested | untested | untested | yes | untested |
-| Notifications | yes | untested | untested | untested | yes | untested |
-| Private messages | no | untested | untested | untested | no | untested |
-| Blocking and muting | yes | untested | untested | untested | yes | untested |
+| Profiles | yes* | yes* | no | yes* | yes* | yes* |
+| Following people | yes | yes* | yes | yes | yes | yes |
+| Notifications | yes | untested | yes | yes | yes | yes |
+| Private messages | no | no | untested | untested | no | untested |
+| Blocking and muting | yes | untested | yes | yes | yes | yes |
 | Keyword filters | untested | untested | untested | untested | untested | untested |
 | Reports | no | untested | untested | untested | no | untested |
-| Polls | no | untested | untested | untested | no | untested |
+| Polls | no | no | untested | untested | no | untested |
 | Events | no | no | no | no | no | no |
-| Microblogs | yes | untested | untested | untested | yes | untested |
-| Followers-only posts | yes | untested | untested | untested | yes | untested |
-| Content warnings and NSFW | yes | untested | untested | untested | yes | untested |
+| Microblogs | yes | yes* | yes | yes | yes | yes |
+| Followers-only posts | yes | yes | yes | yes | yes | yes |
+| Content warnings and NSFW | yes | yes | yes | yes | yes | yes |
 | Quote posts | untested | untested | untested | untested | untested | untested |
 | Post languages | yes | untested | untested | untested | yes | untested |
-| Hashtags | yes | untested | untested | untested | yes | untested |
+| Hashtags | yes | yes | yes | yes | yes | yes |
 | Post flair | no | no | no | no | no | no |
 | Feeds | no | no | no | no | no | no |
 | Topics | no | no | no | no | no | no |
@@ -233,6 +236,11 @@ Each family has two tables. **What each app does** lists the steps the harness d
   - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - Turn on push notifications: can't test, a browser's push notifications go through its maker's push service, which the harness cannot reach
+- **fedilab-android**:
+  - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
+  - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
+- **mastodon-android**:
+  - Open someone's profile: gap, its profile shows "It could've been deleted" where it lists the account's posts: PieFed answers 404 to its GET /api/v1/accounts/:id/featured_tags (Moshidon, its fork, shows the posts)
 - **phanpy-web**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
   - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
@@ -247,27 +255,27 @@ Each family has two tables. **What each app does** lists the steps the harness d
 |---|---|---|
 | Sign in | yes | yes |
 | Open someone's photo | yes | yes |
-| See photos from people you follow | untested | untested |
+| See photos from people you follow | yes | untested |
 | Post a photo | yes | yes |
 | Post several photos at once | untested | untested |
 | Post a sensitive photo | untested | untested |
-| Like a photo | untested | untested |
-| Comment on a photo | untested | untested |
-| Bookmark a photo | untested | untested |
-| Share a photo | untested | untested |
+| Like a photo | yes | untested |
+| Comment on a photo | yes | untested |
+| Bookmark a photo | yes | untested |
+| Share a photo | yes | untested |
 | Browse a hashtag | untested | untested |
 | Post a photo to followers only | untested | untested |
 | Delete your photo | untested | untested |
 | Block a person | untested | untested |
-| Report a photo | untested | untested |
+| Report a photo | yes | untested |
 | Follow a person | untested | untested |
-| See your notifications | untested | untested |
+| See your notifications | yes | untested |
 | Send a direct message | untested | yes |
 | Read a reply | blocked | yes |
 | Send a photo in a message | blocked | yes |
 | Watch a story | untested | yes |
 | Publish a story | yes | untested |
-| Browse trending photos | untested | untested |
+| Browse trending photos | yes | untested |
 | Edit your profile | untested | untested |
 
 ### What each app reaches of PieFed
@@ -277,20 +285,20 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Your account | yes | yes |
 | Communities | no | no |
 | Posts | no | no |
-| Comments | untested | untested |
-| Votes and likes | untested | untested |
-| Boosts | untested | untested |
-| Saved posts and bookmarks | untested | untested |
-| Search | untested | untested |
+| Comments | yes | untested |
+| Votes and likes | yes | untested |
+| Boosts | yes | untested |
+| Saved posts and bookmarks | yes | untested |
+| Search | yes | untested |
 | Images and galleries | yes* | yes* |
 | Editing and deleting | untested | untested |
 | Profiles | yes* | yes* |
-| Following people | untested | untested |
-| Notifications | untested | untested |
+| Following people | yes* | untested |
+| Notifications | yes | untested |
 | Private messages | untested | yes |
 | Blocking and muting | untested | untested |
 | Keyword filters | no | no |
-| Reports | untested | untested |
+| Reports | yes | untested |
 | Polls | no | no |
 | Events | no | no |
 | Microblogs | yes | yes |
