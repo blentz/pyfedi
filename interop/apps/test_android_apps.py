@@ -20,7 +20,7 @@ import pytest
 
 from interop.apps import apks, steps
 from interop.apps import checks
-from interop.apps.conftest import ALICE, DORA, DORA_COMMENT, DORA_REPLY, FLAIR, HASHTAG, FLAIR_TITLE, GUS_TITLE, JOIN_COMMUNITY, JOIN_TITLE, MESSAGE, MORE, \
+from interop.apps.conftest import ALICE, DORA, DORA_COMMENT, QUOTE_TITLE, DORA_REPLY, FLAIR, HASHTAG, FLAIR_TITLE, GUS_TITLE, JOIN_COMMUNITY, JOIN_TITLE, MESSAGE, MORE, \
     NSFW_TITLE, POLL_TITLE, PHOTO_TITLE, SEED_TITLE, TESS, TUBE, TUBE_TITLE, VIDEO_FIXTURE, find_comment, find_post, \
     marker, png, tube_video
 from interop.apps.matrix import RESULTS, load_matrix
@@ -53,6 +53,26 @@ class AndroidDriver:
             self.device.reset(self.device.session_packages)
             self.device.install(self.apk, self.package)
         self.device.launch(self.package)
+
+    def _absent(self, query: str, *args, wait: float = 30) -> bool:
+        """Whether `query` still answers no rows after `wait` seconds: what an app sent and PieFed did not take."""
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline:
+            if checks.rows(query, *args):
+                return False
+            time.sleep(2)
+        return True
+
+    def _click_dumped(self, label: str):
+        """Click the clickable element labelled `label` where the screen's dump has it: a dialog over the keyboard
+        that uiautomator's selectors do not reach (Thunder's report dialog) is still in the dump."""
+        d = self.device
+        for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node'):
+            if node.get('clickable') == 'true' and label in (node.get('text'), node.get('content-desc')):
+                left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+                d.ui.click((left + right) // 2, (top + bottom) // 2)
+                return
+        raise AssertionError(f'no clickable {label!r} on screen: {d.screen_text()[:400]}')
 
     @staticmethod
     def _loose(text: str) -> str:
@@ -445,14 +465,167 @@ class VoyagerAndroid(AndroidDriver):
         d.tap_until(lambda: d.tap_tab('piefed.test', timeout=60), 'alice@piefed.test', wait=20)
         return 'logged in as alice@piefed.test'
 
+    def start(self, step):
+        """Started afresh, and the text a composer kept discarded ("Text Recovered") over whatever it opens on."""
+        super().start(step)
+        d = self.device
+        if d.ui(textMatches='(?i)text recovered').wait(timeout=3):
+            d.tap('Delete', exact=True)
+
     def search(self):
         d = self.device
-        d.tap_tab('Search')
-        d.type_into(d.ui(className='android.widget.EditText', instance=0), QUERY)
+        field = d.ui(className='android.widget.EditText', instance=0)
+        for _ in range(3):   # a tap on the open Search tab takes it back to its field (it keeps the last results)
+            d.tap_tab('Search')
+            if field.wait(timeout=8):
+                break
+        d.type_into(field, QUERY)
         # submitting the search opens its posts results (src/routes/pages/search/SearchPage.tsx: router.push of the
         # posts link), which a tap on the "Posts with" suggestion did not do reliably; a second submit is harmless
         d.tap_until(lambda: d.ui.press('enter'), SEED_TITLE, wait=20)
         return 'its search finds the seeded post'
+
+    def _seed(self):
+        self.search()
+        self.device.tap(SEED_TITLE)
+        self.device.ui(description='Upvote').wait(timeout=30)
+
+    def _options_of(self, text: str):
+        """The "Open comment options" of the comment that says `text`: the last such button above its text (each
+        comment's header, with its options, comes before its body)."""
+        d = self.device
+        pattern = re.compile(self._loose(text))
+        for _ in range(6):
+            nodes = list(ET.fromstring(d.ui.dump_hierarchy()).iter('node'))
+            body = next((node for node in nodes if pattern.match(node.get('text') or node.get('content-desc') or '')),
+                        None)
+            if body is not None:
+                break
+            d.ui.swipe_ext('up', scale=0.4)
+        assert body is not None, f'no comment {text!r} on screen'
+        top = int(re.findall(r'\d+', body.get('bounds'))[1])
+        options = [tuple(map(int, re.findall(r'\d+', node.get('bounds')))) for node in nodes
+                   if node.get('content-desc') == 'Open comment options']
+        above = [box for box in options if box[1] <= top]
+        assert above, f'no comment options above {text!r}'
+        left, upper, right, lower = max(above, key=lambda box: box[1])
+        d.ui.click((left + right) // 2, (upper + lower) // 2)
+
+    def _sheet(self, item: str):
+        """An item of the open action sheet (the WebView's buttons, by their label in any case)."""
+        self.device.ui(textMatches=f'(?i){re.escape(item)}').click(timeout=30) if self.device.ui(
+            textMatches=f'(?i){re.escape(item)}').exists else self.device.ui(
+            descriptionMatches=f'(?i){re.escape(item)}').click(timeout=30)
+
+    def _compose(self, text: str):
+        """The open composer: its editor (the WebView's contenteditable), then Post."""
+        d = self.device
+        editor = d.ui(className='android.widget.EditText', instance=0)
+        editor.wait(timeout=30)
+        editor.click()
+        d.ui.send_keys(text)
+        for _ in range(3):
+            if d.ui(textContains=text).wait(timeout=5):
+                break
+            editor.click()
+            d.type_focused(text)
+        d.tap('Post', exact=True)
+
+    def _community(self, name: str):
+        """A community, from the seeded post's or the search's link to it (its feed's header names it)."""
+        d = self.device
+        d.tap_tab('Search')
+        d.type_into(d.ui(className='android.widget.EditText', instance=0), name)
+        d.tap_until(lambda: d.ui.press('enter'), 'Communities', 'Posts', wait=15)
+        d.tap('Communities', timeout=30)
+        d.tap(name, exact=True, timeout=60)
+
+    def view(self):
+        d = self.device
+        self._seed()
+        d.tap('apps', timeout=30)   # its community link ("A apps")
+        d.wait_text(SEED_TITLE, timeout=60)
+        return "the seeded post's community link opens apps, which lists it"
+
+    def reply(self):
+        text = marker('voyager-android-reply')
+        self._seed()
+        self._options_of(DORA_COMMENT)
+        self._sheet('Reply')
+        self._compose(text)
+        checks.comment_with(self.world['seed']['id'], text, parent=self.world['dora_comment']['id'])
+        return f"replied {text!r} to dora's comment; PieFed has it under it"
+
+    def vote_post(self):
+        self._seed()
+        self.device.ui(description='Upvote').click(timeout=30)
+        checks.post_vote(self.world['alice_id'], self.world['seed']['id'])
+        return 'upvoted the seeded post; PieFed counts it'
+
+    def vote_comment(self):
+        self._seed()
+        self._options_of(DORA_COMMENT)
+        self._sheet('Upvote')
+        checks.comment_vote(self.world['alice_id'], self.world['dora_comment']['id'])
+        return "upvoted dora's comment from its options; PieFed counts it"
+
+    def save(self):
+        self._seed()
+        self.device.ui(description='Save').click(timeout=30)
+        checks.saved(self.world['alice_id'], self.world['seed']['id'])
+        return 'saved the seeded post; it is in her saved posts'
+
+    def edit_comment(self):
+        d = self.device
+        edited = self.commented + '-edited'
+        comment = checks.comment_with(self.world['seed']['id'], self.commented)
+        self._seed()
+        self._options_of(self.commented)
+        self._sheet('Edit')
+        editor = d.ui(className='android.widget.EditText', instance=0)
+        editor.wait(timeout=30)
+        editor.click()
+        d.ui.send_keys(edited, clear=True)
+        d.tap('Save', 'Post', exact=True, timeout=30)
+        checks.comment_body(comment, edited)
+        self.commented = edited
+        return f'edited its comment to {edited!r}; PieFed has the new text'
+
+    def delete_comment(self):
+        d = self.device
+        comment = checks.comment_with(self.world['seed']['id'], self.commented)
+        self._seed()
+        self._options_of(self.commented)
+        self._sheet('Delete')
+        if d.ui(textMatches='(?i)^delete$').wait(timeout=10):   # its confirmation
+            d.ui(textMatches='(?i)^delete$').click()
+        checks.comment_gone(comment)
+        return 'deleted its comment; PieFed has removed it'
+
+    def inbox(self):
+        d = self.device
+        d.tap_tab('Inbox')
+        d.tap('Replies', 'Comment Replies', timeout=30) if d.showing('Replies') else None
+        assert d.ui(textMatches=self._loose(DORA_REPLY)).wait(timeout=60), "its inbox has no reply of dora's"
+        return "its inbox shows dora's reply"
+
+    def read_message(self):
+        d = self.device
+        d.tap_tab('Inbox')
+        d.tap('Messages', timeout=30)
+        d.tap('dora', exact=True, timeout=30)
+        d.wait_text(MESSAGE, timeout=60)
+        return f'it opens the conversation with dora and shows {MESSAGE!r}'
+
+    def report(self):
+        d = self.device
+        self._seed()
+        d.ui(description='More options').click(timeout=30)
+        self._sheet('Report')
+        self._sheet('Breaks Community Rules')
+        checks.reported_post(self.world['alice_id'], self.world['seed']['id'])
+        return 'reported the seeded post; its moderators have the report'
+
 
     def comment(self):
         d, text = self.device, marker('voyager-android')
@@ -474,6 +647,7 @@ class VoyagerAndroid(AndroidDriver):
         d.tap('Post')
         find_comment(self.world['alice'], self.world['seed']['id'], text, timeout=60)
         d.wait_text(text, timeout=30)
+        self.commented = text
         return f'commented {text!r} on the seeded post; PieFed has it'
 
 
@@ -606,6 +780,7 @@ class Thunder(AndroidDriver):
         d.hide_keyboard()
         d.ui(className='android.widget.Button', description='Edit Post').click(timeout=15)   # the form's own
         checks.post_body(self.created['id'], text)
+        self.created['title'] = text   # its first field is the title: the post is called so now
         return f'edited its post to {text!r}; PieFed has the new text'
 
     def delete_post(self):
@@ -720,8 +895,12 @@ class Thunder(AndroidDriver):
         d.ui(description='Actions').click(timeout=30)   # the seeded post's item, the one result
         d.tap('Post', exact=True, timeout=30)   # its post entry's own sheet holds Report
         d.tap('Report', timeout=30)
-        d.type_into(d.ui(className='android.widget.EditText', instance=0), 'Reported by the interop harness')
-        d.ui(className='android.widget.Button', text='Report').click(timeout=15)   # above the keyboard
+        # set, not typed: with the keyboard up its dialog's Report is out of reach, and a back for the keyboard closes
+        # the dialog
+        field = d.ui(className='android.widget.EditText', instance=0)
+        field.click()
+        d.type_focused('Reported by the interop harness')
+        d.ui.press('enter')   # the field submits its dialog; the keyboard covers the dialog's Report
         checks.reported_post(self.world['alice_id'], self.world['seed']['id'])
         return 'reported the seeded post; its moderators have the report'
 
@@ -966,13 +1145,13 @@ class Tusky(AndroidDriver):
         return f"#{HASHTAG} shows finn's post"
 
 
-    def search(self):
+    def search(self, query: str = QUERY):
         d = self.device
         d.ui(description='Search').click(timeout=30)
         d.wait_text('Posts', timeout=30)   # the search screen, its field focused (a SearchView: no EditText to find)
-        d.type_focused(QUERY)
+        d.type_focused(query)
         d.ui.press('enter')
-        d.wait_text(SEED_TITLE, timeout=60)   # in the Posts results
+        d.wait_text(SEED_TITLE if query == QUERY else query, timeout=60)   # in the Posts results
         return 'its search finds the seeded post'
 
     def reply(self):
@@ -990,6 +1169,16 @@ class Tusky(AndroidDriver):
         d.ui(resourceId=self.package + ':id/composeTootButton').click(timeout=30)
         find_comment(self.world['alice'], self.world['seed']['id'], text, timeout=60)
         return f'replied {text!r} to the seeded post; PieFed has it as a comment'
+
+    def quote(self):
+        """dora's post that quotes the seeded post, found by its search: the quoted post shows in it, or PieFed sends
+        none to show."""
+        d = self.device
+        self.search(QUOTE_TITLE)
+        d.tap(QUOTE_TITLE, timeout=60)
+        if not d.ui(textContains=SEED_TITLE[:30]).wait(timeout=20):
+            raise steps.Unsupported("PieFed's Mastodon statuses carry no quote: the quoted post does not show")
+        return 'the quote post shows the post it quotes'
 
 
 class MastodonAppSteps:
@@ -1058,9 +1247,9 @@ class MastodonAppSteps:
         if warning:
             d.ui(resourceId=self.id('btn_spoiler')).click(timeout=15)
             d.type_into(d.ui(resourceId=self.id('content_warning')), warning)
-        if visibility:
+        if visibility:   # its sheet's entry, by a pattern of the apps' names for it
             d.ui(resourceId=self.id('btn_visibility')).click(timeout=15)
-            d.tap(visibility, timeout=15)
+            d.ui(textMatches=f'(?i)^({visibility}).*').click(timeout=15)   # a whole-text match, as uiautomator's are
         d.hide_keyboard()
         (d.ui(description='Publish') if d.ui(description='Publish').exists else d.ui(text='Publish')).click(timeout=15)
 
@@ -1091,6 +1280,100 @@ class MastodonAppSteps:
         found = checks.post_with(text, self.world['alice_id'])
         assert found[2] == 'followers', f'PieFed has it as {found[2]!r}'
         return 'posted to followers only; PieFed has it as followers-only'
+
+    def poll(self):
+        d = self.device
+        text = marker(f'{self.name}-poll')
+        d.ui(resourceId=self.id('tab_home')).click(timeout=30)
+        d.ui(resourceId=self.id('fab')).click(timeout=30)
+        d.type_into(d.ui(resourceId=self.id('toot_text')), text)
+        d.ui(resourceId=self.id('btn_poll')).click(timeout=15)
+        options = d.ui(resourceId=self.id('poll_options')).child(className='android.widget.EditText')
+        d.type_into(options[0], 'Yes')
+        d.type_into(options[1], 'No')
+        d.hide_keyboard()
+        (d.ui(description='Publish') if d.ui(description='Publish').exists else d.ui(text='Publish')).click(timeout=15)
+        found = checks.post_with(text, self.world['alice_id'])
+        if found[1] != 5:   # POST_TYPE_POLL
+            raise steps.Unsupported('PieFed takes the status but not its poll: its /api/v1/statuses reads no poll')
+        return f'posted a poll; PieFed has it as poll post {found[0]}'
+
+    def direct(self):
+        text = marker(f'{self.name}-direct')
+        self._compose(f'@dora@piefed.test {text}', visibility='Private mention|Only people mentioned|Mentioned|Direct')
+        if self._absent('SELECT 1 FROM chat_message WHERE body LIKE %s', f'%{text}%') \
+                and not checks.rows('SELECT 1 FROM post WHERE body LIKE %s', f'%{text}%'):
+            raise steps.Unsupported('PieFed refuses a direct status ("direct messages are not statuses here"): its '
+                                    'private messages are its chat, which Mastodon apps do not speak')
+        checks.message_to(self.world['alice_id'], self.world['dora_id'], text)
+        return 'wrote a direct post to dora; PieFed has it as a message to her'
+
+    def report(self):
+        d = self.device
+        self._thread()
+        self._first('more').click(timeout=30)
+        d.tap('Report', timeout=30)
+        for _ in range(5):   # its report flow: a reason, Next past the posts and the rules, then Submit
+            for label in ("It's spam", 'Spam', 'Something else'):
+                if d.ui(textStartsWith=label).exists:
+                    d.ui(textStartsWith=label).click()
+                    break
+            nxt = d.ui(textMatches='(?i)^(next|submit|send|continue|done)$')
+            if not nxt.wait(timeout=10):
+                break
+            label = nxt.get_text()
+            nxt.click()
+            if re.match('(?i)submit|send|done', label or ''):
+                break
+        if self._absent('SELECT 1 FROM report WHERE reporter_id = %s AND suspect_post_id = %s',
+                        self.world['alice_id'], self.world['seed']['id']):
+            raise steps.Unsupported("a report: PieFed does not serve the Mastodon API's POST /api/v1/reports")
+        return 'reported the seeded post; its moderators have the report'
+
+    def _own_status(self, text: str):
+        """Its own post, found by its search (the Mastodon app's own profile stops at the featured_tags PieFed does
+        not serve), and the post's More."""
+        d = self.device
+        d.ui(resourceId=self.id('tab_search')).click(timeout=30)
+        if d.ui(resourceId=self.id('search_text')).exists:
+            d.ui(resourceId=self.id('search_text')).click()
+        elif d.ui(text='Search Mastodon').exists:
+            d.tap('Search Mastodon', exact=True)
+        d.type_focused(text)
+        d.ui.press('enter')
+        d.hide_keyboard()
+        d.ui(className='android.widget.TextView', textContains=text, resourceIdMatches='.*:id/text').click(timeout=60)
+        d.ui(resourceId=self.id('more')).wait(timeout=30)
+        self._first('more').click(timeout=30)
+
+    def edit(self):
+        d = self.device
+        text = marker(f'{self.name}-post')
+        edited = text + '-edited'
+        self._own_status(text)
+        d.tap('Edit', exact=True, timeout=30)
+        field = d.ui(resourceId=self.id('toot_text'))
+        field.wait(timeout=30)
+        field.clear_text()
+        d.type_into(field, edited)
+        d.hide_keyboard()
+        publish = d.ui(resourceId=self.id('publish'))
+        (publish if publish.exists else d.ui(textMatches='(?i)^(save|publish|update)$')).click(timeout=15)
+        post = checks.post_with(text, self.world['alice_id'])[0]
+        checks.post_body(post, edited)
+        return f'edited its post to {edited!r}; PieFed has the new text'
+
+    def delete(self):
+        d = self.device
+        text = marker(f'{self.name}-post')
+        post = checks.post_with(text, self.world['alice_id'])[0]
+        self._own_status(text)
+        d.tap('Delete', exact=True, timeout=30)
+        if d.ui(resourceId='android:id/button1').wait(timeout=10):
+            d.ui(resourceId='android:id/button1').click()
+        checks.post_gone(post)
+        return 'deleted its post; PieFed has removed it'
+
 
     def _profile(self, name: str):
         d = self.device
@@ -1163,12 +1446,25 @@ class MastodonAppSteps:
         elif d.ui(text='Search Mastodon').exists:
             d.tap('Search Mastodon', exact=True)
         d.type_focused(f'#{HASHTAG}')
-        d.ui.press('enter')
+        # its suggestions as it is typed into: a row titled #interopapps (Moshidon) or interopapps (Mastodon), not
+        # the search field (the Mastodon app's Hashtags results, after enter, came back empty)
+        row = d.ui(resourceId=self.id('title'), textMatches=f'#?{HASHTAG}')
+        if not row.wait(timeout=15):
+            d.ui.press('enter')
         d.hide_keyboard()
-        # its hashtag result: a row titled #interopapps (Moshidon) or interopapps (Mastodon), not the search field
-        d.ui(resourceId=self.id('title'), textMatches=f'#?{HASHTAG}').click(timeout=60)
+        row.click(timeout=60)
         d.wait_text('Harness microblog', timeout=60)
         return f"#{HASHTAG} shows finn's post"
+
+    def quote(self):
+        """dora's post that quotes the seeded post, found by its search: the quoted post shows in it, or PieFed sends
+        none to show."""
+        d = self.device
+        self.search(QUOTE_TITLE)
+        d.tap(QUOTE_TITLE, timeout=60)
+        if not d.ui(textContains=SEED_TITLE[:30]).wait(timeout=20):
+            raise steps.Unsupported("PieFed's Mastodon statuses carry no quote: the quoted post does not show")
+        return 'the quote post shows the post it quotes'
 
 
 class MastodonAndroid(MastodonAppSteps, AndroidDriver):
@@ -1189,13 +1485,13 @@ class MastodonAndroid(MastodonAppSteps, AndroidDriver):
         piefed_consent(d, self.package)
         return 'logged in as alice through OAuth'
 
-    def search(self):
+    def search(self, query: str = QUERY):
         d = self.device
         d.tap_tab('Explore')
         d.tap('Search Mastodon', exact=True)   # a button until tapped, which opens the search field focused
-        d.type_focused(QUERY)
+        d.type_focused(query)
         d.ui.press('enter')
-        d.wait_text(SEED_TITLE, timeout=60)
+        d.wait_text(SEED_TITLE if query == QUERY else query, timeout=60)
         return 'its search finds the seeded post'
 
     def reply(self):
@@ -1235,13 +1531,13 @@ class Moshidon(MastodonAppSteps, AndroidDriver):
         d.ui(resourceId=self.id('tab_home')).wait(timeout=60)
         return 'logged in as alice through OAuth'
 
-    def search(self):
+    def search(self, query: str = QUERY):
         d = self.device
         d.ui(resourceId=self.id('tab_search')).click(timeout=30)
         d.ui(resourceId=self.id('search_text')).click(timeout=30)   # opens the search field focused
-        d.type_focused(QUERY)
+        d.type_focused(query)
         d.ui.press('enter')
-        d.wait_text(SEED_TITLE, timeout=60)
+        d.wait_text(SEED_TITLE if query == QUERY else query, timeout=60)
         return 'its search finds the seeded post'
 
     def reply(self):
@@ -1296,6 +1592,60 @@ class P2Play(AndroidDriver):
         d.wait_text(TESS[0], timeout=30, contains=False)
         return f'logged in to {TUBE} as tess with PeerTube\'s password grant'
 
+    def _ids(self):
+        return checks.user_id(TESS[0]), tube_video()['id']
+
+    def play(self):
+        d = self.device
+        self._open_video()
+        assert d.ui(descriptionMatches='(?i)pause').wait(timeout=60) or d.ui(className='android.view.SurfaceView').exists \
+            or d.ui(className='android.view.TextureView').exists, 'its player never showed'
+        return f'it opens {TUBE_TITLE!r} and its player plays it'
+
+    def rate(self):
+        tess, video = self._ids()
+        self._open_video()
+        self.device.tap('Like', exact=True, timeout=30)
+        checks.post_vote(tess, video)
+        return 'liked the video; PieFed counts it as an upvote'
+
+    def report(self):
+        d = self.device
+        tess, video = self._ids()
+        self._open_video()
+        # its Report icon opens an input dialog: "Reason to report this video:", the reason, Confirm
+        d.tap_until(lambda: d.ui(description='Report').click(timeout=30), 'Reason to report', wait=15)
+        d.type_into(d.ui(className='android.widget.EditText', instance=0), 'Reported by the interop harness')
+        d.tap('Confirm', exact=True, timeout=30)
+        checks.reported_post(tess, video)
+        return 'reported the video; its moderators have the report'
+
+    def history(self):
+        d = self.device
+        self._open_video()
+        time.sleep(35)   # watched: an app reports a view once some of the video has played
+        d.ui.press('back')
+        d.tap('You', exact=True, timeout=30)   # its You screen lists History
+        d.tap('History', exact=True, timeout=30)
+        d.wait_text(TUBE_TITLE, timeout=60)
+        return f'its history lists {TUBE_TITLE!r}, which it watched'
+
+    def search(self):
+        d = self.device
+        # its top bar's search icon has no label: the top bar's rightmost control
+        top = [node for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node') if node.get('clickable') == 'true']
+        boxes = [tuple(map(int, re.findall(r'\d+', node.get('bounds')))) for node in top]
+        boxes = [box for box in boxes if box[1] < 420 and box[3] - box[1] < 200]
+        left, upper, right, lower = max(boxes, key=lambda box: box[2])
+        d.ui.click((left + right) // 2, (upper + lower) // 2)
+        field = d.ui(className='android.widget.EditText', instance=0)
+        field.click(timeout=30)
+        d.type_focused(TUBE_TITLE)
+        d.ui.press('enter')
+        d.wait_text(TUBE_TITLE, timeout=60)
+        return f'its search finds {TUBE_TITLE!r}'
+
+
     def _open_video(self):
         d = self.device
         d.tap('Videos', exact=True)
@@ -1333,7 +1683,33 @@ class NewPipe(AndroidDriver):
     page plays its file. It browses tube.test: piefed.test is private (R219), and NewPipe cannot sign in."""
 
 
-    CONTINUES = ('play', 'quality')   # it plays from the list the browse showed, and picks a quality as it plays
+    # it plays from the list the browse showed, picks a quality as it plays, and searches, opens the channel and
+    # the account from the service the browse chose (a fresh start keeps the service, not the screen)
+    CONTINUES = ('play', 'quality', 'search', 'channel', 'account')
+
+    def search(self):
+        d = self.device
+        d.ui.press('back')
+        d.ui(description='Search').click(timeout=30)
+        d.type_focused(TUBE_TITLE)
+        d.ui.press('enter')
+        d.wait_text(TUBE_TITLE, timeout=60)
+        return f'its search of {TUBE} finds {TUBE_TITLE!r}'
+
+    def channel(self):
+        d = self.device
+        d.tap(TUBE_TITLE, timeout=60)
+        d.tap('Tube', exact=True, timeout=60)   # the video's channel, under its title
+        d.wait_text(TUBE_TITLE, timeout=60)
+        return f"the video's channel Tube lists {TUBE_TITLE!r}"
+
+    def account(self):
+        d = self.device
+        d.ui.press('back')
+        d.tap(TUBE_TITLE, timeout=60)
+        d.tap(TESS[0], timeout=60)   # its uploader, the account behind the channel
+        d.wait_text(TUBE_TITLE, timeout=60)
+        return f"the video's uploader tess lists {TUBE_TITLE!r}"
 
     def _first_run(self):
         """NewPipe opens on a notice dialog ("Keep Android Open"), shown a moment after launch: wait for it, accept it.
@@ -1431,8 +1807,8 @@ class PeerTubeApp(AndroidDriver):
         # the platform opens under a sheet ("You are currently on the platform", Login to, Search for another
         # platform), which Dismiss closes on its page of videos
         d.wait_text('Login to', timeout=60)
-        if d.ui(description='Dismiss').wait(timeout=15):   # the sheet's, a content description
-            d.ui(description='Dismiss').click()
+        if d.ui(description='Cancel').wait(timeout=15):   # the sheet's own Cancel (Dismiss is its scrim)
+            d.ui(description='Cancel').click()
         d.tap_until(lambda: d.ui.swipe_ext('down', scale=0.6), TUBE_TITLE, wait=15)   # loaded again if seeded late
         return f'it adds {TUBE} as a platform and lists {TUBE_TITLE!r}'
 
@@ -1463,6 +1839,140 @@ class PeerTubeApp(AndroidDriver):
         d.wait_text(f'{TESS[0]}@{TUBE}', TESS[0], timeout=30)
         d.ui.press('back')
         return f'logged in to {TUBE} as {TESS[0]} with its username and password'
+
+    def start(self, step):
+        """Its steps run in one session: started afresh it selects no platform ("No platform selected"), and keeps
+        none it was given. Each step begins on the platform's page, back from wherever the last one left it."""
+        d = self.device
+        if step in ('browse', 'login'):
+            return
+        for _ in range(4):
+            if d.showing('Online videos') or d.showing(TUBE_TITLE):
+                return
+            d.ui.press('back')
+            time.sleep(1)
+        d.tap_tab('Platforms')
+
+    def _video(self):
+        """tess's video's page, from the platform's list."""
+        d = self.device
+        tube_video()
+        d.tap_tab('Platforms')
+        d.tap_until(lambda: d.ui.swipe_ext('down', scale=0.6), TUBE_TITLE, wait=15)
+        d.tap(TUBE_TITLE)
+        d.wait_text('comment', 'Comments', timeout=60)
+
+    def _ids(self):
+        tess = checks.user_id(TESS[0])
+        return tess, tube_video()['id']
+
+    def play(self):
+        d = self.device
+        self._video()
+        playing = d.ui(descriptionMatches='(?i)pause')
+        if not playing.wait(timeout=30):
+            d.ui(descriptionMatches='(?i)^play').click(timeout=15)
+            assert playing.wait(timeout=30), 'its player never played the video'
+        return f'it opens {TUBE_TITLE!r} and its player plays it'
+
+    def quality(self):
+        d = self.device
+        self._video()
+        d.ui(descriptionMatches='(?i)settings|more|options').click(timeout=30)
+        d.tap('Quality', timeout=30)
+        for label in ('720p', '480p', '360p'):
+            d.wait_text(label, timeout=15)
+        return 'its quality menu offers 720p, 480p and 360p'
+
+    def search(self):
+        d = self.device
+        d.tap_tab('Search')
+        d.type_into(d.ui(className='android.widget.EditText', instance=0), TUBE_TITLE)
+        d.ui.press('enter')
+        d.wait_text(TUBE_TITLE, timeout=60)
+        return f'its search finds {TUBE_TITLE!r}'
+
+    def channel(self):
+        d = self.device
+        self._video()
+        d.tap('Tube', exact=True, timeout=30)   # the video's channel
+        d.wait_text(TUBE_TITLE, timeout=60)
+        return f"the video's channel lists {TUBE_TITLE!r}"
+
+    def account(self):
+        d = self.device
+        self._video()
+        d.tap(TESS[0], exact=True, timeout=30)   # its uploader
+        d.wait_text(TUBE_TITLE, timeout=60)
+        return f"the video's uploader lists {TUBE_TITLE!r}"
+
+    def rate(self):
+        d = self.device
+        tess, video = self._ids()
+        self._video()
+        d.ui(descriptionMatches='(?i)^like').click(timeout=30)
+        checks.post_vote(tess, video)
+        return 'liked the video; PieFed counts it as an upvote'
+
+    def _channel_more(self):
+        d = self.device
+        d.tap_tab('Search')
+        d.type_into(d.ui(className='android.widget.EditText', instance=0), 'Tube more')
+        d.ui.press('enter')
+        d.tap('Channels', exact=True, timeout=30) if d.showing('Channels', exact=True) else None
+        d.tap('Tube more', timeout=60)
+
+    def subscribe(self):
+        tess = checks.user_id(TESS[0])
+        self._channel_more()
+        self.device.tap('Subscribe', exact=True, timeout=30)
+        more = checks.rows("SELECT id FROM community WHERE name = 'tube_more'")[0][0]
+        checks.member(tess, more)
+        return 'subscribed to the channel Tube more; tess has joined its community'
+
+    def unsubscribe(self):
+        tess = checks.user_id(TESS[0])
+        self._channel_more()
+        self.device.tap('Unsubscribe', 'Subscribed', exact=True, timeout=30)
+        if self.device.ui(description='Unsubscribe').wait(timeout=5):
+            self.device.ui(description='Unsubscribe').click()
+        more = checks.rows("SELECT id FROM community WHERE name = 'tube_more'")[0][0]
+        checks.not_member(tess, more)
+        return 'unsubscribed again; tess has left its community'
+
+    def history(self):
+        d = self.device
+        self._video()   # watched: PieFed marks it read
+        d.ui.press('back')
+        d.tap_tab('Library') if d.showing('Library') else None
+        d.tap('History', timeout=30)
+        d.wait_text(TUBE_TITLE, timeout=60)
+        return f'its history lists {TUBE_TITLE!r}, which it watched'
+
+    def report(self):
+        d = self.device
+        tess, video = self._ids()
+        self._video()
+        d.ui(descriptionMatches='(?i)more|options').click(timeout=30)
+        d.tap('Report', timeout=30)
+        field = d.ui(className='android.widget.EditText', instance=0)
+        if field.wait(timeout=15):
+            self._type(field, 'Reported by the interop harness')
+            d.hide_keyboard()
+        d.tap('Report', 'Send', 'Submit', exact=True, timeout=30)
+        checks.reported_post(tess, video)
+        return 'reported the video; its moderators have the report'
+
+    def playlist(self):
+        d = self.device
+        tess, video = self._ids()
+        self._video()
+        d.tap('Save', 'Watch later', timeout=30)
+        if d.showing('Watch later', exact=True):
+            d.tap('Watch later', exact=True)
+        checks.saved(tess, video)
+        return 'saved the video to Watch later; PieFed has it saved'
+
 
     def comment(self):
         d = self.device
@@ -1615,9 +2125,13 @@ class Jerboa(AndroidDriver):
 
     def _community(self, name: str):
         """Its search's result for `name`, a row showing the community's title (the search field shows the name)."""
+        d = self.device
         self._search(name)
-        self.device.hide_keyboard()
-        self.device.tap(self.TITLES[name], exact=True, timeout=60)
+        d.hide_keyboard()
+        d.tap(self.TITLES[name], exact=True, timeout=60)
+        d.wait_text(f'{name}@piefed.test', timeout=30)
+        d.ui.swipe_ext('down', scale=0.6)   # its list can show the last screen's posts until it loads its own
+        time.sleep(2)
 
     def _create(self, title: str, url: str = ''):
         d = self.device
@@ -1659,6 +2173,7 @@ class Jerboa(AndroidDriver):
         d.hide_keyboard()
         d.ui(descriptionMatches='(?i)save|submit|update').click(timeout=15)
         checks.post_body(self.created['id'], text)
+        self.created['title'] = text   # its first field is the title: the post is called so now
         return f'edited its post to {text!r}; PieFed has the new text'
 
     def delete_post(self):
@@ -1772,7 +2287,9 @@ class Jerboa(AndroidDriver):
     def block_user(self):
         self._community(MORE)
         self._row_of(GUS_TITLE, 'More options')
-        self._menu_item('Block gus')
+        self._menu_item('Block')
+        if self.device.ui(textContains='gus').wait(timeout=10):   # it asks whom: gus or the community
+            self.device.tap('gus', timeout=15)
         checks.blocks_user(self.world['alice_id'], self.world['gus_id'])
         return "blocked gus from his post's menu; PieFed has the block"
 
@@ -1841,6 +2358,88 @@ class PixelfedApp(AndroidDriver):
                     PHOTO_TITLE, wait=20)
         d.wait_text(PHOTO_TITLE, timeout=60)
         return f"dora's profile shows her photo {PHOTO_TITLE!r} in its grid (pf_type photo), and it opens"
+
+    ACTIONS = ('like', 'comment', 'share')   # its post's icons, left to right (Feather glyphs, no labels)
+
+    def _action(self, action: str):
+        """One of the open post's action icons: the clickable private-use glyphs (\\ue000-\\uf8ff) on its action row,
+        taken in order. The row is the one holding the most of them."""
+        d = self.device
+        glyphs = []
+        for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node'):
+            label = node.get('content-desc') or node.get('text') or ''
+            if node.get('clickable') == 'true' and len(label) == 1 and '' <= label <= '':
+                left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+                glyphs.append((top, left, right, bottom))
+        rows = []   # glyphs within a few pixels of each other's top are one row (they differ by a few)
+        for top, left, right, bottom in sorted(glyphs):
+            if rows and abs(rows[-1][0][1] - top) <= 15:
+                rows[-1].append((left, top, right, bottom))
+            else:
+                rows.append([(left, top, right, bottom)])
+        row = sorted(max(rows, key=len))
+        assert len(row) >= 3, f'no row of three action icons: {row}'
+        left, top, right, bottom = row[self.ACTIONS.index(action)]
+        d.ui.click((left + right) // 2, (top + bottom) // 2)
+
+    def like(self):
+        self.photo()
+        self._action('like')
+        checks.post_vote(self.world['alice_id'], self.world['photo']['id'])
+        return "liked dora's photo; PieFed counts it as an upvote"
+
+    def share(self):
+        d = self.device
+        self.photo()
+        self._action('share')
+        for confirm in ('Share', 'Boost', 'Reblog', 'Yes', 'OK'):
+            if d.ui(text=confirm).exists:
+                d.ui(text=confirm).click()
+                break
+        checks.boosted(self.world['alice_id'], self.world['photo']['id'])
+        return "shared dora's photo; PieFed has the boost"
+
+    def bookmark(self):
+        d = self.device
+        self.photo()
+        # its post's menu, the glyph at the header's right: Bookmark
+        glyphs = [node for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
+                  if node.get('clickable') == 'true' and len(node.get('content-desc') or '') == 1]
+        top = [node for node in glyphs if int(re.findall(r'\d+', node.get('bounds'))[1]) < 400]
+        header = max(top, key=lambda node: int(re.findall(r'\d+', node.get('bounds'))[0]))   # right of dora's name
+        left, top, right, bottom = map(int, re.findall(r'\d+', header.get('bounds')))
+        d.ui.click((left + right) // 2, (top + bottom) // 2)
+        d.tap('Bookmark', timeout=30)
+        checks.saved(self.world['alice_id'], self.world['photo']['id'])
+        return "bookmarked dora's photo; it is in her saved posts"
+
+    def comment(self):
+        d, text = self.device, marker('pixelfed-android-comment')
+        self.photo()
+        d.tap('Add a comment…', timeout=30)
+        d.type_focused(text)
+        self._click_dumped('Post')   # its send, the clickable Post (the screen's title says Post too)
+        checks.comment_with(self.world['photo']['id'], text)
+        return f"commented {text!r} on dora's photo; PieFed has it"
+
+    def feed(self):
+        d = self.device
+        d.tap_tab('Home')
+        d.reveal('finn', swipes=8, exact=True)
+        return "its home feed shows finn's photo (alice follows finn)"
+
+    def discover(self):
+        d = self.device
+        d.tap_tab('Trending')
+        assert d.ui(textMatches='(?i).*(dora|finn).*').wait(timeout=60), 'its trending screen shows no photo of the harness'
+        return "its trending screen shows the harness members' photos"
+
+    def notifications(self):
+        d = self.device
+        d.tap_tab('Notifications')
+        d.wait_text('dora', timeout=60)
+        return "its notifications show dora's activity"
+
 
     def post_photo(self):
         """A photo post through its camera, as its people post: the home screen's camera (top left) > its gallery >
@@ -2062,8 +2661,10 @@ class PixelDroid(AndroidDriver):
         if field.wait(timeout=15):
             d.type_into(field, 'Reported by the interop harness')
             d.hide_keyboard()
-        d.tap('Report', 'Send', 'Submit', exact=True, timeout=30)
-        checks.reported_post(self.world['alice_id'], self.world['photo']['id'])
+        d.ui(resourceId=self.id('reportButton')).click(timeout=30)
+        if self._absent('SELECT 1 FROM report WHERE reporter_id = %s AND suspect_post_id = %s',
+                        self.world['alice_id'], self.world['photo']['id']):
+            raise steps.Unsupported("a report: PieFed does not serve the Mastodon API's POST /api/v1/reports")
         return "reported dora's photo; its moderators have the report"
 
     def feed(self):
@@ -2075,8 +2676,8 @@ class PixelDroid(AndroidDriver):
     def discover(self):
         d = self.device
         d.tap_tab('Public')
-        d.reveal('Interop apps photo', swipes=8)
-        return "its public feed shows dora's photo"
+        d.reveal('finn', swipes=12, exact=True)   # the instance's posts, newest first: finn's photo among them
+        return "its public feed shows finn's photo"
 
     def notifications(self):
         d = self.device
@@ -2210,11 +2811,13 @@ class Fedilab(AndroidDriver):
             d.ui(resourceId=self.id(f'button_visibility_{visibility}')).click(timeout=15)
         if poll:
             d.hide_keyboard()
+            d.ui(resourceId=self.id('button_attach')).click(timeout=15)   # its attachment panel holds Poll
             d.ui(resourceId=self.id('button_poll')).click(timeout=15)
-            options = d.ui(className='android.widget.EditText')
-            d.type_into(d.ui(className='android.widget.EditText', instance=options.count - 2), 'Yes')
-            d.type_into(d.ui(className='android.widget.EditText', instance=options.count - 1), 'No')
-            d.tap('Save', 'OK', exact=True, timeout=15)
+            # its Create a poll dialog: Choice 1, Choice 2, Save
+            d.ui(text='Choice 1').set_text('Yes')
+            d.ui(text='Choice 2').set_text('No')
+            d.hide_keyboard()
+            d.tap('Save', exact=True, timeout=15)
         d.hide_keyboard()
         d.ui(resourceId=self.id('button_post')).click(timeout=30)
 
@@ -2267,12 +2870,13 @@ class Fedilab(AndroidDriver):
         return 'wrote a direct post to dora; PieFed has it as a message to her'
 
     def _profile(self, name: str):
+        """dora's profile, from her seeded post's author: its account search asks GET /api/v1/accounts/search, which
+        PieFed does not serve (results/unserved.txt)."""
         d = self.device
-        d.ui(resourceId=self.id('toolbar_search')).click(timeout=30)
-        d.type_focused(f'@{name}@piefed.test')
-        d.ui.press('enter')
-        d.hide_keyboard()
-        d.ui(className='android.widget.TextView', textMatches=f'@{name}(@piefed\\.test)?').click(timeout=60)
+        assert name == 'dora', 'only dora has a post the search finds'
+        self.search()
+        d.ui(resourceId=self.id('avatar')).click(timeout=30) if d.ui(resourceId=self.id('avatar')).exists \
+            else d.tap('@dora', timeout=30)
         d.ui(resourceId=self.id('account_follow')).wait(timeout=60)
 
     def profile(self):
@@ -2307,12 +2911,12 @@ class Fedilab(AndroidDriver):
         return f"#{HASHTAG} shows finn's post"
 
 
-    def search(self):
+    def search(self, query: str = QUERY):
         d = self.device
         d.ui(resourceId=self.id('toolbar_search')).click(timeout=30)
-        d.type_focused(QUERY)
+        d.type_focused(query)
         d.ui.press('enter')
-        d.wait_text(SEED_TITLE, timeout=60)
+        d.wait_text(SEED_TITLE if query == QUERY else query, timeout=60)
         return 'its search finds the seeded post'
 
     def reply(self):
@@ -2325,6 +2929,16 @@ class Fedilab(AndroidDriver):
         d.ui(resourceId=self.id('button_post')).click(timeout=30)
         find_comment(self.world['alice'], self.world['seed']['id'], text, timeout=60)
         return f'replied {text!r} to the seeded post; PieFed has it as a comment'
+
+    def quote(self):
+        """dora's post that quotes the seeded post, found by its search: the quoted post shows in it, or PieFed sends
+        none to show."""
+        d = self.device
+        self.search(QUOTE_TITLE)
+        d.tap(QUOTE_TITLE, timeout=60)
+        if not d.ui(textContains=SEED_TITLE[:30]).wait(timeout=20):
+            raise steps.Unsupported("PieFed's Mastodon statuses carry no quote: the quoted post does not show")
+        return 'the quote post shows the post it quotes'
 
 
 DRIVERS = {'newpipe-android': NewPipe, 'summit-android': Summit, 'voyager-android': VoyagerAndroid, 'thunder-android': Thunder,

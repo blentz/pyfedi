@@ -21,79 +21,79 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Step | blorp-web | jerboa-android | photon-web | summit-android | thunder-android | voyager-android | voyager-web |
 |---|---|---|---|---|---|---|---|
 | Sign in | yes | yes | yes | yes | yes | yes | yes |
-| Open a community and see its posts | yes | yes | yes | yes | yes | untested | yes |
-| See your communities' posts in your home feed | untested | yes | yes | yes | untested | untested | yes |
-| Find a post with search | untested | untested | yes | yes | yes | yes | yes |
+| Open a community and see its posts | yes | yes | yes | yes | yes | yes | yes |
+| See your communities' posts in your home feed | yes | yes | yes | yes | untested | untested | yes |
+| Find a post with search | yes | untested | yes | yes | yes | yes | yes |
 | Comment on a post | yes | yes | yes | yes | yes | yes | yes |
-| Reply to a comment | yes | yes | yes | yes | yes | untested | yes |
-| Upvote a post | yes | yes | yes | yes | yes | untested | yes |
-| Upvote a comment | yes | yes | yes | yes | yes | untested | yes |
-| Save a post | yes | yes | yes | yes | yes | untested | yes |
+| Reply to a comment | yes | yes | yes | yes | yes | yes | yes |
+| Upvote a post | yes | yes | yes | yes | yes | yes | yes |
+| Upvote a comment | yes | yes | yes | yes | yes | yes | yes |
+| Save a post | yes | yes | yes | yes | yes | yes | yes |
 | Write a text post | yes | yes | yes | yes | yes | untested | yes |
 | Share a link | yes | yes | yes | yes | yes | untested | yes |
 | Post an image | yes | untested | yes | untested | untested | untested | yes |
-| Choose a post's language | untested | untested | yes | untested | untested | untested | untested |
-| Edit your post | untested | yes | yes | yes | yes | blocked | untested |
-| Delete your post | untested | yes | yes | yes | yes | blocked | untested |
-| Edit your comment | yes | yes | yes | yes | yes | untested | yes |
-| Delete your comment | yes | yes | yes | yes | yes | untested | yes |
-| Find a community with search | untested | yes | yes | yes | yes | untested | yes |
+| Choose a post's language | n/a | untested | yes | untested | untested | n/a | n/a |
+| Edit your post | yes | yes | yes | yes | yes | blocked | yes |
+| Delete your post | yes | yes | yes | yes | yes | blocked | yes |
+| Edit your comment | yes | yes | yes | yes | yes | yes | yes |
+| Delete your comment | yes | yes | yes | yes | yes | yes | yes |
+| Find a community with search | yes | yes | yes | yes | yes | untested | yes |
 | Join a community | yes | yes | yes | yes | untested | untested | yes |
 | Leave a community | yes | yes | yes | FAILS | blocked | blocked | yes |
 | Open someone's profile | yes | untested | yes | yes | untested | untested | yes |
-| Edit your profile | untested | untested | yes | untested | untested | untested | untested |
-| Follow a person | untested | untested | n/a | untested | untested | untested | n/a |
-| See replies in your inbox | yes | yes | yes | yes | yes | untested | yes |
-| Read a private message | untested | yes | yes | yes | yes | untested | yes |
-| Send a private message | untested | untested | yes | untested | untested | untested | yes |
+| Edit your profile | yes | untested | yes | untested | untested | n/a | n/a |
+| Follow a person | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| See replies in your inbox | yes | yes | yes | yes | yes | yes | yes |
+| Read a private message | yes | yes | yes | yes | yes | yes | yes |
+| Send a private message | yes | untested | yes | untested | untested | untested | yes |
 | Block a person | yes | yes | yes | yes | untested | untested | yes |
 | Block a community | yes | untested | yes | yes | untested | untested | yes |
-| Report a post | untested | yes | yes | yes | yes | untested | yes |
-| Vote in a poll | yes | untested | yes | n/a | untested | untested | n/a |
-| View an image gallery | n/a | untested | n/a | untested | untested | untested | n/a |
-| See a post behind its NSFW warning | yes | untested | yes | yes | untested | untested | untested |
-| View an event | n/a | untested | yes | untested | untested | untested | n/a |
-| See a post's flair | yes | untested | yes | yes | untested | untested | yes |
-| Browse a feed | untested | untested | yes | untested | untested | untested | n/a |
-| Browse a topic | untested | untested | yes | untested | untested | untested | n/a |
-| Remove a post as a moderator | untested | untested | yes | untested | untested | untested | yes |
+| Report a post | yes | yes | yes | yes | yes | yes | yes |
+| Vote in a poll | yes | n/a | yes | n/a | n/a | n/a | n/a |
+| View an image gallery | n/a | n/a | n/a | untested | untested | n/a | n/a |
+| See a post behind its NSFW warning | yes | untested | yes | yes | untested | untested | yes |
+| View an event | n/a | n/a | yes | untested | n/a | n/a | n/a |
+| See a post's flair | yes | n/a | yes | yes | untested | untested | yes |
+| Browse a feed | yes | n/a | yes | n/a | n/a | n/a | n/a |
+| Browse a topic | n/a | n/a | yes | n/a | n/a | n/a | n/a |
+| Remove a post as a moderator | yes | untested | yes | untested | untested | untested | yes |
 
 ### What each app reaches of PieFed
 
 | Feature | blorp-web | jerboa-android | photon-web | summit-android | thunder-android | voyager-android | voyager-web |
 |---|---|---|---|---|---|---|---|
 | Your account | yes | yes | yes | yes | yes | yes | yes |
-| Communities | yes* | yes | yes | partly | yes* | untested | yes |
-| Posts | yes* | yes | yes | yes | yes* | untested | yes |
-| Comments | yes | yes | yes | yes | yes | yes* | yes |
-| Votes and likes | yes | yes | yes | yes | yes | untested | yes |
+| Communities | yes | yes | yes | partly | yes* | yes* | yes |
+| Posts | yes | yes | yes | yes | yes* | yes* | yes |
+| Comments | yes | yes | yes | yes | yes | yes | yes |
+| Votes and likes | yes | yes | yes | yes | yes | yes | yes |
 | Boosts | no | no | no | no | no | no | no |
-| Saved posts and bookmarks | yes | yes | yes | yes | yes | untested | yes |
-| Search | untested | yes* | yes | yes | yes | yes* | yes |
-| Images and galleries | partly | untested | partly | untested | untested | untested | partly |
-| Editing and deleting | yes* | yes | yes | yes | yes | untested | yes* |
-| Profiles | yes* | untested | yes | yes* | untested | untested | yes* |
-| Following people | untested | untested | no | untested | untested | untested | no |
-| Notifications | yes | yes | yes | yes | yes | untested | yes |
-| Private messages | untested | yes* | yes | yes* | yes* | untested | yes |
+| Saved posts and bookmarks | yes | yes | yes | yes | yes | yes | yes |
+| Search | yes | yes* | yes | yes | yes | yes* | yes |
+| Images and galleries | partly | no | partly | untested | untested | no | partly |
+| Editing and deleting | yes | yes | yes | yes | yes | yes* | yes |
+| Profiles | yes | untested | yes | yes* | untested | no | partly |
+| Following people | no | no | no | no | no | no | no |
+| Notifications | yes | yes | yes | yes | yes | yes | yes |
+| Private messages | yes | yes* | yes | yes* | yes* | yes* | yes |
 | Blocking and muting | yes | yes* | yes | yes | untested | untested | yes |
 | Keyword filters | no | no | no | no | no | no | no |
-| Reports | untested | yes | yes | yes | yes | untested | yes |
-| Polls | yes | untested | yes | no | untested | untested | no |
-| Events | no | untested | yes | untested | untested | untested | no |
+| Reports | yes | yes | yes | yes | yes | yes | yes |
+| Polls | yes | no | yes | no | no | no | no |
+| Events | no | no | yes | untested | no | no | no |
 | Microblogs | no | no | no | no | no | no | no |
 | Followers-only posts | no | no | no | no | no | no | no |
-| Content warnings and NSFW | yes | untested | yes | yes | untested | untested | untested |
+| Content warnings and NSFW | yes | untested | yes | yes | untested | untested | yes |
 | Quote posts | no | no | no | no | no | no | no |
-| Post languages | untested | untested | yes | untested | untested | untested | untested |
+| Post languages | no | untested | yes | untested | untested | no | no |
 | Hashtags | no | no | no | no | no | no | no |
-| Post flair | yes | untested | yes | yes | untested | untested | yes |
-| Feeds | untested | untested | yes | untested | untested | untested | no |
-| Topics | untested | untested | yes | untested | untested | untested | no |
+| Post flair | yes | no | yes | yes | untested | untested | yes |
+| Feeds | yes | no | yes | no | no | no | no |
+| Topics | no | no | yes | no | no | no | no |
 | Stories | no | no | no | no | no | no | no |
 | Video channels | no | no | no | no | no | no | no |
 | Podcasts | no | no | no | no | no | no | no |
-| Moderation | untested | untested | yes | untested | untested | untested | yes |
+| Moderation | yes | untested | yes | untested | untested | untested | yes |
 | Push notifications | no | no | no | no | no | no | no |
 | Scheduled posts | no | no | no | no | no | no | no |
 | Community wikis | no | no | no | no | no | no | no |
@@ -119,15 +119,46 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - Connected accounts: no app of the family reaches it: set up on the website.
 - Themes: no app of the family reaches it: a feature of the website.
 - **blorp-web**:
+  - Choose a post's language: n/a, Blorp's composer sets no post language
+  - Follow a person: n/a, Blorp has no way to follow a person
   - View an image gallery: n/a, Blorp shows a gallery as a link to its page on the site, with the first picture
   - View an event: n/a, Blorp shows an event as an ordinary post, without its date
+  - Browse a topic: n/a, Blorp doesn't show this site's topics
+- **jerboa-android**:
+  - Follow a person: n/a, Jerboa has no way to follow a person
+  - Vote in a poll: n/a, Jerboa speaks the Lemmy API, which has no polls: a poll shows as an ordinary post
+  - View an image gallery: n/a, Jerboa speaks the Lemmy API, which has no galleries: a gallery shows as a link to its page
+  - View an event: n/a, Jerboa speaks the Lemmy API, which has no events: an event shows as an ordinary post
+  - See a post's flair: n/a, Jerboa speaks the Lemmy API, which has no flair
+  - Browse a feed: n/a, Jerboa doesn't show this site's feeds (it asks no feed list)
+  - Browse a topic: n/a, Jerboa doesn't show this site's topics
 - **photon-web**:
   - Follow a person: n/a, Photon has no way to follow a person
   - View an image gallery: n/a, Photon shows a gallery as a link to its page on the site, with the first picture
 - **summit-android**:
   - Leave a community: FAILS, Summit takes a community's subscription from its account's cached list, which a community joined in Summit does not reach: its page keeps offering Subscribe, so it cannot leave (Summit's CommunityFragment, accountInfoManager.subscribedCommunities)
+  - Follow a person: n/a, Summit has no way to follow a person
   - Vote in a poll: n/a, Summit shows a poll as an ordinary post, with no way to vote
+  - Browse a feed: n/a, Summit doesn't show this site's feeds (it asks no feed list)
+  - Browse a topic: n/a, Summit doesn't show this site's topics
+- **thunder-android**:
+  - Follow a person: n/a, Thunder has no way to follow a person
+  - Vote in a poll: n/a, Thunder shows a poll as an ordinary post, with no way to vote
+  - View an event: n/a, Thunder shows an event as an ordinary post, without its date
+  - Browse a feed: n/a, Thunder doesn't show this site's feeds (it asks no feed list)
+  - Browse a topic: n/a, Thunder doesn't show this site's topics
+- **voyager-android**:
+  - Choose a post's language: n/a, Voyager's composer sets no post language
+  - Edit your profile: n/a, Voyager has no way to edit a profile's bio
+  - Follow a person: n/a, Voyager has no way to follow a person
+  - Vote in a poll: n/a, Voyager has no poll view: a poll shows as an ordinary post
+  - View an image gallery: n/a, Voyager shows a gallery as a link to its page on the site, with the first picture
+  - View an event: n/a, Voyager shows an event as an ordinary post, without its date
+  - Browse a feed: n/a, Voyager doesn't show this site's feeds
+  - Browse a topic: n/a, Voyager doesn't show this site's topics
 - **voyager-web**:
+  - Choose a post's language: n/a, Voyager's composer sets no post language
+  - Edit your profile: n/a, Voyager has no way to edit a profile's bio
   - Follow a person: n/a, Voyager has no way to follow a person
   - Vote in a poll: n/a, Voyager has no poll view: a poll shows as an ordinary post
   - View an image gallery: n/a, Voyager shows a gallery as a link to its page on the site, with the first picture
@@ -156,9 +187,9 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Post with a content warning | yes | yes | yes | yes | yes | yes |
 | Post to followers only | yes | yes | yes | yes | yes | yes |
 | Choose a post's language | yes | untested | untested | untested | yes | untested |
-| Create a poll | gap | gap | untested | untested | gap | untested |
-| Edit your post | yes | untested | untested | untested | yes | untested |
-| Delete your post | yes | untested | untested | untested | yes | untested |
+| Create a poll | gap | gap | gap | gap | gap | untested |
+| Edit your post | yes | untested | yes | yes | yes | untested |
+| Delete your post | yes | untested | yes | yes | yes | untested |
 | Open someone's profile | yes | yes | gap | yes | yes | yes |
 | Edit your profile | untested | untested | untested | untested | untested | untested |
 | Follow a person | yes | yes | yes | yes | yes | yes |
@@ -168,10 +199,10 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Mute a person | yes | untested | yes | yes | yes | yes |
 | Block a person | yes | untested | yes | yes | yes | yes |
 | Add a keyword filter | untested | untested | untested | untested | untested | untested |
-| Report a post | gap | untested | untested | untested | gap | untested |
-| Send a direct message | gap | gap | untested | untested | gap | untested |
-| See a quote post | untested | untested | untested | untested | untested | untested |
-| Turn on push notifications | can't test | untested | untested | untested | can't test | untested |
+| Report a post | gap | untested | gap | gap | gap | untested |
+| Send a direct message | gap | gap | gap | gap | gap | untested |
+| See a quote post | gap | gap | gap | gap | gap | gap |
+| Turn on push notifications | can't test | can't test | can't test | can't test | can't test | can't test |
 
 ### What each app reaches of PieFed
 
@@ -186,20 +217,20 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Saved posts and bookmarks | yes | yes | yes | yes | yes | yes |
 | Search | yes | yes | yes | yes | yes | yes |
 | Images and galleries | yes | untested | untested | untested | yes | untested |
-| Editing and deleting | yes | untested | untested | untested | yes | untested |
+| Editing and deleting | yes | untested | yes | yes | yes | untested |
 | Profiles | yes* | yes* | no | yes* | yes* | yes* |
 | Following people | yes | yes* | yes | yes | yes | yes |
 | Notifications | yes | untested | yes | yes | yes | yes |
-| Private messages | no | no | untested | untested | no | untested |
+| Private messages | no | no | no | no | no | untested |
 | Blocking and muting | yes | untested | yes | yes | yes | yes |
 | Keyword filters | untested | untested | untested | untested | untested | untested |
-| Reports | no | untested | untested | untested | no | untested |
-| Polls | no | no | untested | untested | no | untested |
+| Reports | no | untested | no | no | no | untested |
+| Polls | no | no | no | no | no | untested |
 | Events | no | no | no | no | no | no |
 | Microblogs | yes | yes* | yes | yes | yes | yes |
 | Followers-only posts | yes | yes | yes | yes | yes | yes |
 | Content warnings and NSFW | yes | yes | yes | yes | yes | yes |
-| Quote posts | untested | untested | untested | untested | untested | untested |
+| Quote posts | no | no | no | no | no | no |
 | Post languages | yes | untested | untested | untested | yes | untested |
 | Hashtags | yes | yes | yes | yes | yes | yes |
 | Post flair | no | no | no | no | no | no |
@@ -235,17 +266,35 @@ Each family has two tables. **What each app does** lists the steps the harness d
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
   - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
+  - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, a browser's push notifications go through its maker's push service, which the harness cannot reach
 - **fedilab-android**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
+  - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
+  - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **mastodon-android**:
+  - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
   - Open someone's profile: gap, its profile shows "It could've been deleted" where it lists the account's posts: PieFed answers 404 to its GET /api/v1/accounts/:id/featured_tags (Moshidon, its fork, shows the posts)
+  - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
+  - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
+  - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
+  - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
+- **moshidon-android**:
+  - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
+  - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
+  - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
+  - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
+  - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **phanpy-web**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
   - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
+  - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, a browser's push notifications go through its maker's push service, which the harness cannot reach
+- **tusky-android**:
+  - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
+  - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 
 ## Photos (Pixelfed apps)
 
@@ -255,27 +304,27 @@ Each family has two tables. **What each app does** lists the steps the harness d
 |---|---|---|
 | Sign in | yes | yes |
 | Open someone's photo | yes | yes |
-| See photos from people you follow | yes | untested |
+| See photos from people you follow | yes | yes |
 | Post a photo | yes | yes |
 | Post several photos at once | untested | untested |
 | Post a sensitive photo | untested | untested |
-| Like a photo | yes | untested |
-| Comment on a photo | yes | untested |
-| Bookmark a photo | yes | untested |
-| Share a photo | yes | untested |
+| Like a photo | yes | yes |
+| Comment on a photo | yes | yes |
+| Bookmark a photo | yes | yes |
+| Share a photo | yes | yes |
 | Browse a hashtag | untested | untested |
 | Post a photo to followers only | untested | untested |
 | Delete your photo | untested | untested |
 | Block a person | untested | untested |
-| Report a photo | yes | untested |
+| Report a photo | gap | untested |
 | Follow a person | untested | untested |
-| See your notifications | yes | untested |
+| See your notifications | yes | yes |
 | Send a direct message | untested | yes |
 | Read a reply | blocked | yes |
 | Send a photo in a message | blocked | yes |
 | Watch a story | untested | yes |
 | Publish a story | yes | untested |
-| Browse trending photos | yes | untested |
+| Browse trending photos | yes | yes |
 | Edit your profile | untested | untested |
 
 ### What each app reaches of PieFed
@@ -285,20 +334,20 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Your account | yes | yes |
 | Communities | no | no |
 | Posts | no | no |
-| Comments | yes | untested |
-| Votes and likes | yes | untested |
-| Boosts | yes | untested |
-| Saved posts and bookmarks | yes | untested |
-| Search | yes | untested |
+| Comments | yes | yes |
+| Votes and likes | yes | yes |
+| Boosts | yes | yes |
+| Saved posts and bookmarks | yes | yes |
+| Search | yes | yes |
 | Images and galleries | yes* | yes* |
 | Editing and deleting | untested | untested |
 | Profiles | yes* | yes* |
-| Following people | yes* | untested |
-| Notifications | yes | untested |
+| Following people | yes* | yes* |
+| Notifications | yes | yes |
 | Private messages | untested | yes |
 | Blocking and muting | untested | untested |
 | Keyword filters | no | no |
-| Reports | yes | untested |
+| Reports | no | untested |
 | Polls | no | no |
 | Events | no | no |
 | Microblogs | yes | yes |
@@ -342,6 +391,8 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - Live view: no app of the family reaches it: a feature of the website's pages.
 - Connected accounts: no app of the family reaches it: set up on the website.
 - Themes: no app of the family reaches it: a feature of the website.
+- **pixeldroid-android**:
+  - Report a photo: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
 
 ## Video (PeerTube apps)
 
@@ -351,46 +402,46 @@ Each family has two tables. **What each app does** lists the steps the harness d
 |---|---|---|---|
 | Add this site and see its videos | yes | yes | yes |
 | Sign in | n/a | yes | yes |
-| Play a video | yes | untested | untested |
-| Choose a video quality | yes | blocked | blocked |
-| Search for videos | untested | untested | untested |
-| Open a channel | untested | untested | untested |
-| Open an uploader's account | untested | untested | untested |
+| Play a video | yes | yes | yes |
+| Choose a video quality | yes | untested | yes |
+| Search for videos | yes | yes | yes |
+| Open a channel | yes | untested | yes |
+| Open an uploader's account | yes | untested | yes |
 | Block an account | n/a | untested | untested |
 | Comment on a video | n/a | yes | yes |
-| Like a video | n/a | untested | untested |
-| Subscribe to a channel | n/a | untested | untested |
-| Unsubscribe from a channel | n/a | blocked | blocked |
+| Like a video | n/a | yes | yes |
+| Subscribe to a channel | n/a | untested | yes |
+| Unsubscribe from a channel | n/a | blocked | yes |
 | Upload a video | n/a | n/a | yes |
 | Edit your video | n/a | n/a | untested |
 | Delete your video | n/a | n/a | untested |
 | Set a video's language, tags and NSFW flag | n/a | n/a | untested |
-| Add a video to a playlist | n/a | untested | untested |
-| See your watch history | n/a | untested | untested |
+| Add a video to a playlist | n/a | untested | yes |
+| See your watch history | n/a | yes | yes |
 | See your notifications | n/a | untested | untested |
-| Report a video | n/a | untested | untested |
+| Report a video | n/a | yes | yes |
 
 ### What each app reaches of PieFed
 
 | Feature | newpipe-android | p2play-android | peertube-android |
 |---|---|---|---|
 | Your account | no | yes | yes |
-| Communities | no | untested | untested |
+| Communities | partly | untested | yes |
 | Posts | no | no | no |
 | Comments | no | yes | yes |
-| Votes and likes | no | untested | untested |
+| Votes and likes | no | yes | yes |
 | Boosts | no | no | no |
-| Saved posts and bookmarks | no | untested | untested |
-| Search | untested | untested | untested |
+| Saved posts and bookmarks | no | untested | yes |
+| Search | yes | yes | yes |
 | Images and galleries | no | no | no |
 | Editing and deleting | no | no | untested |
-| Profiles | untested | untested | untested |
+| Profiles | yes | untested | yes |
 | Following people | no | no | no |
 | Notifications | no | untested | untested |
 | Private messages | no | no | no |
 | Blocking and muting | no | untested | untested |
 | Keyword filters | no | no | no |
-| Reports | no | untested | untested |
+| Reports | no | yes | yes |
 | Polls | no | no | no |
 | Events | no | no | no |
 | Microblogs | no | no | no |
@@ -403,7 +454,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Feeds | no | no | no |
 | Topics | no | no | no |
 | Stories | no | no | no |
-| Video channels | partly | partly | yes* |
+| Video channels | partly | partly | yes |
 | Podcasts | no | no | no |
 | Moderation | no | no | no |
 | Push notifications | no | no | no |
@@ -467,10 +518,10 @@ Each family has two tables. **What each app does** lists the steps the harness d
 |---|---|---|---|
 | Sign in to sync | yes | can't test | can't test |
 | Subscribe to a podcast | yes | can't test | can't test |
-| See an episode's details | untested | yes | yes |
-| Play an episode | untested | blocked | blocked |
+| See an episode's details | yes | yes | yes |
+| Play an episode | yes | blocked | blocked |
 | Sync your subscriptions | yes | blocked | blocked |
-| Sync what you played | blocked | blocked | blocked |
+| Sync what you played | yes | blocked | blocked |
 
 ### What each app reaches of PieFed
 
@@ -506,7 +557,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Topics | no | no | no |
 | Stories | no | no | no |
 | Video channels | no | no | no |
-| Podcasts | yes* | yes* | yes* |
+| Podcasts | yes | yes* | yes* |
 | Moderation | no | no | no |
 | Push notifications | no | no | no |
 | Scheduled posts | no | no | no |

@@ -9,11 +9,12 @@ The harness instance is private (R219), so the feed URL carries alice's RSS toke
 """
 import base64
 import ssl
+import time
 
 import httpx
 import pytest
 
-from interop.apps import apks, steps
+from interop.apps import apks, checks, steps
 from interop.apps.conftest import ALICE, EPISODE, episode_items as _items
 from interop.apps.matrix import load_matrix
 from interop.clients import CA, PieFedWeb, wait_for
@@ -145,6 +146,50 @@ class AntennaPod:
         device.tap('Subscribe', exact=True, timeout=60)
         device.wait_text(EPISODE, timeout=60)
         return f'subscribed by RSS address; it lists {EPISODE!r}'
+
+    def _episode(self):
+        """The episode's page: Subscriptions > the podcast (pod_media) > the episode."""
+        device = self.device
+        device.tap_tab('Subscriptions', timeout=60)
+        device.tap('pod_media', timeout=60)
+        device.tap(EPISODE, timeout=60)
+
+    def episode(self):
+        device = self.device
+        self._episode()
+        # its page names the episode's length (m:ss or h:mm:ss) and, before a download, its size
+        assert device.ui(textMatches=r'.*\b\d{1,2}:\d{2}\b.*').wait(timeout=30), 'the episode shows no length'
+        return f'its page for {EPISODE!r} shows its length'
+
+    def play(self):
+        device = self.device
+        self._episode()
+        if device.ui(descriptionMatches='(?i)pause').exists or device.showing('Pause', exact=True):
+            return 'it plays the episode'   # still playing from an earlier step
+        device.tap('Stream', 'Play', 'Resume', exact=True, timeout=30)
+        for confirm in ('Stream', 'Yes', 'Confirm', 'Always'):   # streaming on a metered network asks first
+            if device.ui(text=confirm, className='android.widget.Button').exists:
+                device.ui(text=confirm, className='android.widget.Button').click()
+        assert device.ui(descriptionMatches='(?i)pause').wait(timeout=60) or device.showing('Pause', exact=True), \
+            'its player never played the episode'
+        return 'it streams the episode'
+
+    def sync_played(self):
+        """Playing an episode marks its post read (gpodder's play action, synced): it plays a while, pauses, and
+        syncs."""
+        device = self.device
+        post = checks.rows("SELECT p.id FROM post p JOIN community c ON c.id = p.community_id WHERE c.name = 'pod_media' "
+                           "AND p.title = %s AND p.deleted = false ORDER BY p.id DESC LIMIT 1", EPISODE)[0][0]
+        alice = checks.user_id(ALICE[0])
+        self.play()
+        time.sleep(10)
+        pause = device.ui(descriptionMatches='(?i)pause')
+        (pause if pause.exists else device.ui(text='Pause')).click(timeout=30)
+        self.open_sync_settings()
+        device.tap('Synchronize now', exact=True, timeout=30)
+        checks.eventually(f'episode {post} read', 'SELECT 1 FROM read_posts WHERE user_id = %s AND read_post_id = %s',
+                          alice, post, timeout=90)
+        return 'it played the episode, paused and synced; PieFed has its post read'
 
     def sync_subscriptions(self):
         try:   # it syncs a new subscription by itself; Synchronize now if it has not yet

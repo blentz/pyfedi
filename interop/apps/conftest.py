@@ -56,6 +56,7 @@ JOIN_COMMUNITY, JOIN_TITLE = 'apps_join', 'Harness joinable'  # join, leave, fin
 MOD_COMMUNITY, MOD_TITLE = 'apps_mod', 'Harness removable'    # moderate: alice moderates apps_mod
 MICRO_TITLE = 'Harness microblog #interopapps'                # finn's microblog post: home, hashtag; alice follows finn
 HASHTAG = 'interopapps'
+QUOTE_TITLE = 'Harness quote'                                # quote: dora's post quoting the seeded post
 FINN_PHOTO = 'Harness finn photo'                           # feed (photo apps): finn's microblog photo
 GUS_TITLE = 'Harness gus'                                     # block-user: gus's post, whose menu blocks him
 FEED, TOPIC = 'apps-feed', 'apps-topic'                        # feeds, topics: both hold apps_more (seed_piefed.py)
@@ -209,9 +210,22 @@ def _features_world(alice, dora, seed) -> dict:
     found['micro'] = _post_titled(finn, microblogs, MICRO_TITLE) \
         or finn.post(MICRO_TITLE, f'Seeded by interop/apps/conftest.py. #{HASHTAG}', microblogs)['post']
     alice.follow_user(found['finn_id'])
+    dora_microblogs = dora.microblogs_id()
+    found['quote'] = _post_titled(dora, dora_microblogs, QUOTE_TITLE) \
+        or dora.post(QUOTE_TITLE, 'Seeded by interop/apps/conftest.py: it quotes the seeded post.', dora_microblogs)['post']
+    _quotes(found['quote']['id'], seed['id'])
     _feed_and_topic(cid)
     _show_nsfw_blurred(found['alice_id'])
     return found
+
+
+def _quotes(post: int, quoted: int) -> None:
+    """`post` made a quote of `quoted`: PieFed shows the quotes that arrive from other servers (C2), and its members
+    write none, so the harness sets the quoted id as an inbound quote has it."""
+    import psycopg
+    with psycopg.connect(stack_state.DSN, autocommit=True) as connection:
+        connection.execute('UPDATE post SET quote_ap_id = (SELECT ap_id FROM post WHERE id = %s) WHERE id = %s',
+                           (quoted, post))
 
 
 def _show_nsfw_blurred(user: int) -> None:

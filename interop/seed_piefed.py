@@ -120,6 +120,18 @@ if Community.query.filter_by(name='tube', ap_id=None, site_domain_id=tube.id).fi
     db.session.flush()
     db.session.add(CommunityMember(user_id=tess.id, community_id=community.id, is_moderator=True, is_owner=True))
     db.session.commit()
+if Community.query.filter_by(name='tube_more', ap_id=None, site_domain_id=tube.id).first() is None:
+    # a second channel on tube.test that tess has not joined: the PeerTube apps subscribe to it and leave it again
+    tess = User.query.filter_by(user_name='tess', ap_id=None, site_domain_id=tube.id).one()
+    private_key, public_key = RsaKeys.generate_keypair()
+    db.session.add(Community(name='tube_more', title='Tube more', kind=COMMUNITY_KIND_VIDEO_CHANNEL, user_id=tess.id,
+                             instance_id=instance_id_of(tube), site_domain_id=tube.id, private_key=private_key,
+                             public_key=public_key, nsfw=False, local_only=False, show_all=True,
+                             ap_profile_id='https://tube.test/c/tube_more', ap_public_url='https://tube.test/c/tube_more',
+                             ap_followers_url='https://tube.test/c/tube_more/followers',
+                             ap_moderators_url='https://tube.test/c/tube_more/moderators', ap_domain='tube.test',
+                             subscriptions_count=0, first_federated_at=utcnow()))
+    db.session.commit()
 set_setting('allow_video_file_uploads', 'users')
 set_setting('allow_audio_file_uploads', 'users')
 set_setting('video_hls', True)   # videos as HLS streams too (ruling H4): P2Play plays HLS only

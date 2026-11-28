@@ -112,6 +112,23 @@
         },
         "create-image": {
           "outcome": "passed"
+        },
+        "language": {
+          "outcome": "inapplicable",
+          "reason": "Voyager's composer sets no post language"
+        },
+        "edit-profile": {
+          "outcome": "inapplicable",
+          "reason": "Voyager has no way to edit a profile's bio"
+        },
+        "edit-post": {
+          "outcome": "passed"
+        },
+        "delete-post": {
+          "outcome": "passed"
+        },
+        "nsfw": {
+          "outcome": "passed"
         }
       }
     },
@@ -195,6 +212,51 @@
         "event": {
           "outcome": "inapplicable",
           "reason": "Blorp shows an event as an ordinary post, without its date"
+        },
+        "home": {
+          "outcome": "passed"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "find-community": {
+          "outcome": "passed"
+        },
+        "edit-post": {
+          "outcome": "passed"
+        },
+        "delete-post": {
+          "outcome": "passed"
+        },
+        "report": {
+          "outcome": "passed"
+        },
+        "moderate": {
+          "outcome": "passed"
+        },
+        "read-message": {
+          "outcome": "passed"
+        },
+        "send-message": {
+          "outcome": "passed"
+        },
+        "feeds": {
+          "outcome": "passed"
+        },
+        "edit-profile": {
+          "outcome": "passed"
+        },
+        "language": {
+          "outcome": "inapplicable",
+          "reason": "Blorp's composer sets no post language"
+        },
+        "follow-user": {
+          "outcome": "inapplicable",
+          "reason": "Blorp has no way to follow a person"
+        },
+        "topics": {
+          "outcome": "inapplicable",
+          "reason": "Blorp doesn't show this site's topics"
         }
       }
     },
@@ -234,6 +296,68 @@
         },
         "comment": {
           "outcome": "passed"
+        },
+        "view": {
+          "outcome": "passed"
+        },
+        "reply": {
+          "outcome": "passed"
+        },
+        "vote-post": {
+          "outcome": "passed"
+        },
+        "vote-comment": {
+          "outcome": "passed"
+        },
+        "save": {
+          "outcome": "passed"
+        },
+        "edit-comment": {
+          "outcome": "passed"
+        },
+        "delete-comment": {
+          "outcome": "passed"
+        },
+        "inbox": {
+          "outcome": "passed"
+        },
+        "read-message": {
+          "outcome": "passed"
+        },
+        "report": {
+          "outcome": "passed"
+        },
+        "poll": {
+          "outcome": "inapplicable",
+          "reason": "Voyager has no poll view: a poll shows as an ordinary post"
+        },
+        "gallery": {
+          "outcome": "inapplicable",
+          "reason": "Voyager shows a gallery as a link to its page on the site, with the first picture"
+        },
+        "event": {
+          "outcome": "inapplicable",
+          "reason": "Voyager shows an event as an ordinary post, without its date"
+        },
+        "follow-user": {
+          "outcome": "inapplicable",
+          "reason": "Voyager has no way to follow a person"
+        },
+        "feeds": {
+          "outcome": "inapplicable",
+          "reason": "Voyager doesn't show this site's feeds"
+        },
+        "topics": {
+          "outcome": "inapplicable",
+          "reason": "Voyager doesn't show this site's topics"
+        },
+        "language": {
+          "outcome": "inapplicable",
+          "reason": "Voyager's composer sets no post language"
+        },
+        "edit-profile": {
+          "outcome": "inapplicable",
+          "reason": "Voyager has no way to edit a profile's bio"
         }
       }
     },
@@ -304,6 +428,27 @@
         },
         "delete-post": {
           "outcome": "passed"
+        },
+        "topics": {
+          "outcome": "inapplicable",
+          "reason": "Thunder doesn't show this site's topics"
+        },
+        "follow-user": {
+          "outcome": "inapplicable",
+          "reason": "Thunder has no way to follow a person"
+        },
+        "feeds": {
+          "outcome": "inapplicable",
+          "reason": "Thunder doesn't show this site's feeds (it asks no feed list)"
+        },
+        "poll": {
+          "outcome": "inapplicable",
+          "reason": "Thunder shows a poll as an ordinary post, with no way to vote",
+          "note": "Thunder shows a poll as an ordinary post: vote on the website."
+        },
+        "event": {
+          "outcome": "inapplicable",
+          "reason": "Thunder shows an event as an ordinary post, without its date"
         }
       }
     },
@@ -403,6 +548,18 @@
           "outcome": "inapplicable",
           "reason": "Summit shows a poll as an ordinary post, with no way to vote",
           "note": "Summit shows a poll as an ordinary post: vote on the website."
+        },
+        "topics": {
+          "outcome": "inapplicable",
+          "reason": "Summit doesn't show this site's topics"
+        },
+        "follow-user": {
+          "outcome": "inapplicable",
+          "reason": "Summit has no way to follow a person"
+        },
+        "feeds": {
+          "outcome": "inapplicable",
+          "reason": "Summit doesn't show this site's feeds (it asks no feed list)"
         }
       }
     },
@@ -480,6 +637,35 @@
         },
         "delete-post": {
           "outcome": "passed"
+        },
+        "topics": {
+          "outcome": "inapplicable",
+          "reason": "Jerboa doesn't show this site's topics"
+        },
+        "follow-user": {
+          "outcome": "inapplicable",
+          "reason": "Jerboa has no way to follow a person"
+        },
+        "feeds": {
+          "outcome": "inapplicable",
+          "reason": "Jerboa doesn't show this site's feeds (it asks no feed list)"
+        },
+        "poll": {
+          "outcome": "inapplicable",
+          "reason": "Jerboa speaks the Lemmy API, which has no polls: a poll shows as an ordinary post",
+          "note": "Jerboa shows a poll as an ordinary post: vote on the website."
+        },
+        "event": {
+          "outcome": "inapplicable",
+          "reason": "Jerboa speaks the Lemmy API, which has no events: an event shows as an ordinary post"
+        },
+        "gallery": {
+          "outcome": "inapplicable",
+          "reason": "Jerboa speaks the Lemmy API, which has no galleries: a gallery shows as a link to its page"
+        },
+        "flair": {
+          "outcome": "inapplicable",
+          "reason": "Jerboa speaks the Lemmy API, which has no flair"
         }
       }
     },
@@ -553,6 +739,37 @@
         },
         "hashtag": {
           "outcome": "passed"
+        },
+        "poll": {
+          "outcome": "unsupported",
+          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll",
+          "note": "You can't create a poll from this app here yet: create it on the website."
+        },
+        "direct": {
+          "outcome": "unsupported",
+          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
+          "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
+        },
+        "report": {
+          "outcome": "unsupported",
+          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
+          "note": "Reports from this app don't reach this site yet: report from the website."
+        },
+        "edit": {
+          "outcome": "passed"
+        },
+        "delete": {
+          "outcome": "passed"
+        },
+        "push": {
+          "outcome": "untestable",
+          "reason": "the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach",
+          "note": "Not tested: push notifications go through a push service the test can't reach."
+        },
+        "quote": {
+          "outcome": "unsupported",
+          "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
+          "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
         }
       }
     },
@@ -624,6 +841,16 @@
         },
         "hashtag": {
           "outcome": "passed"
+        },
+        "push": {
+          "outcome": "untestable",
+          "reason": "the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach",
+          "note": "Not tested: push notifications go through a push service the test can't reach."
+        },
+        "quote": {
+          "outcome": "unsupported",
+          "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
+          "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
         }
       }
     },
@@ -696,6 +923,37 @@
         },
         "hashtag": {
           "outcome": "passed"
+        },
+        "poll": {
+          "outcome": "unsupported",
+          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll",
+          "note": "You can't create a poll from this app here yet: create it on the website."
+        },
+        "direct": {
+          "outcome": "unsupported",
+          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
+          "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
+        },
+        "report": {
+          "outcome": "unsupported",
+          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
+          "note": "Reports from this app don't reach this site yet: report from the website."
+        },
+        "edit": {
+          "outcome": "passed"
+        },
+        "delete": {
+          "outcome": "passed"
+        },
+        "push": {
+          "outcome": "untestable",
+          "reason": "the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach",
+          "note": "Not tested: push notifications go through a push service the test can't reach."
+        },
+        "quote": {
+          "outcome": "unsupported",
+          "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
+          "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
         }
       }
     },
@@ -800,6 +1058,11 @@
           "outcome": "untestable",
           "reason": "a browser's push notifications go through its maker's push service, which the harness cannot reach",
           "note": "Not tested: a browser's push notifications go through its maker's service, which the test can't reach."
+        },
+        "quote": {
+          "outcome": "unsupported",
+          "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
+          "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
         }
       }
     },
@@ -904,6 +1167,11 @@
           "outcome": "unsupported",
           "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
           "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
+        },
+        "quote": {
+          "outcome": "unsupported",
+          "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
+          "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
         }
       }
     },
@@ -940,6 +1208,27 @@
           "outcome": "passed"
         },
         "story-view": {
+          "outcome": "passed"
+        },
+        "like": {
+          "outcome": "passed"
+        },
+        "share": {
+          "outcome": "passed"
+        },
+        "bookmark": {
+          "outcome": "passed"
+        },
+        "comment": {
+          "outcome": "passed"
+        },
+        "feed": {
+          "outcome": "passed"
+        },
+        "discover": {
+          "outcome": "passed"
+        },
+        "notifications": {
           "outcome": "passed"
         }
       }
@@ -981,7 +1270,9 @@
           "outcome": "passed"
         },
         "report": {
-          "outcome": "passed"
+          "outcome": "unsupported",
+          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
+          "note": "Reports from this app don't reach this site yet: report from the website."
         },
         "feed": {
           "outcome": "passed"
@@ -1060,6 +1351,16 @@
           "outcome": "unsupported",
           "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
           "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
+        },
+        "push": {
+          "outcome": "untestable",
+          "reason": "the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach",
+          "note": "Not tested: push notifications go through a push service the test can't reach."
+        },
+        "quote": {
+          "outcome": "unsupported",
+          "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
+          "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
         }
       },
       "family": "mastodon"
@@ -1086,6 +1387,39 @@
           "outcome": "passed"
         },
         "upload": {
+          "outcome": "passed"
+        },
+        "play": {
+          "outcome": "passed"
+        },
+        "quality": {
+          "outcome": "passed"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "channel": {
+          "outcome": "passed"
+        },
+        "account": {
+          "outcome": "passed"
+        },
+        "rate": {
+          "outcome": "passed"
+        },
+        "subscribe": {
+          "outcome": "passed"
+        },
+        "unsubscribe": {
+          "outcome": "passed"
+        },
+        "history": {
+          "outcome": "passed"
+        },
+        "report": {
+          "outcome": "passed"
+        },
+        "playlist": {
           "outcome": "passed"
         }
       }
@@ -1115,6 +1449,15 @@
         "login": {
           "outcome": "inapplicable",
           "reason": "NewPipe has no accounts: it only browses"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "channel": {
+          "outcome": "passed"
+        },
+        "account": {
+          "outcome": "passed"
         }
       }
     },
@@ -1146,6 +1489,21 @@
         "upload-details": {
           "outcome": "inapplicable",
           "reason": "P2Play cannot upload"
+        },
+        "play": {
+          "outcome": "passed"
+        },
+        "rate": {
+          "outcome": "passed"
+        },
+        "report": {
+          "outcome": "passed"
+        },
+        "history": {
+          "outcome": "passed"
+        },
+        "search": {
+          "outcome": "passed"
         }
       }
     },
@@ -1168,6 +1526,15 @@
           "outcome": "passed"
         },
         "sync-subscriptions": {
+          "outcome": "passed"
+        },
+        "episode": {
+          "outcome": "passed"
+        },
+        "play": {
+          "outcome": "passed"
+        },
+        "sync-played": {
           "outcome": "passed"
         }
       }

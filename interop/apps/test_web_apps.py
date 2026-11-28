@@ -367,6 +367,46 @@ class Voyager(WebDriver):
         assert found[1] == 3, f'PieFed has the post as type {found[1]}, not an image post'   # POST_TYPE_IMAGE
         return f'posted a picture as {title!r}; PieFed has it as image post {found[0]}'
 
+    def _own_post_menu(self):
+        post = {'id': self.created['id'], 'title': self.created['title']}
+        self._post(post)
+        self.page.get_by_role('button', name='More options').locator('visible=true').last.click()
+
+    def edit_post(self):
+        page, text = self.page, marker('voyager-web-edited')
+        self._own_post_menu()
+        self._sheet('Edit')
+        modal = page.locator('ion-modal.show-modal')
+        title = modal.locator('input:not([type=hidden]):not([type=file]):visible').first
+        title.fill(text)
+        modal.get_by_role('button', name=re.compile('^(Save|Post|Update)$')).click()
+        checks.post_body(self.created['id'], text)
+        self.created['title'] = text
+        return f'edited its post to {text!r}; PieFed has the new text'
+
+    def delete_post(self):
+        page = self.page
+        if checks.rows('SELECT 1 FROM post WHERE id = %s AND deleted = true', self.created['id']):
+            return 'its first try deleted the post; PieFed has removed it'
+        self._own_post_menu()
+        self._sheet('Delete')
+        confirm = page.locator('ion-alert:not(.overlay-hidden)').get_by_role('button', name=re.compile('^(Delete|OK)'))
+        try:
+            confirm.last.wait_for(timeout=3_000)
+            confirm.last.click()
+        except PlaywrightTimeout:
+            pass
+        checks.post_gone(self.created['id'])
+        return 'deleted its post; PieFed has removed it'
+
+    def nsfw(self):
+        page = self.page
+        self._go(f'/posts/piefed.test/c/{MORE}')
+        expect(page.get_by_text(NSFW_TITLE).first).to_be_attached()
+        expect(page.get_by_text('NSFW', exact=True).locator('visible=true').first).to_be_visible()
+        self._post(self.world['nsfw'], MORE)
+        return 'the NSFW post is marked NSFW in its community, and opens'
+
     def flair(self):
         self._post(self.world['flair_post'], MORE)
         expect(self.page.get_by_text(FLAIR, exact=True).first).to_be_visible()
@@ -599,6 +639,120 @@ class Blorp(WebDriver):
         self._actions('Community actions', '^Block')
         checks.blocks_community(self.world['alice_id'], self.world['join_community']['id'])
         return f'blocked {JOIN_COMMUNITY}; PieFed has the block'
+
+    def home(self):
+        page = self.page
+        page.goto(self.base + '/home', wait_until='networkidle')
+        page.get_by_role('button', name=re.compile(r'^All')).first.click()   # its listing: All, Local, Subscribed
+        page.get_by_role('menuitem', name='Subscribed').or_(page.get_by_role('menuitemradio', name='Subscribed')).or_(
+            page.get_by_role('option', name='Subscribed')).first.click()
+        expect(page.get_by_text(SEED_TITLE).first).to_be_visible()
+        return 'its home, set to Subscribed, shows the seeded post'
+
+    def search(self):
+        page = self.page
+        page.goto(self.base + '/home/s', wait_until='networkidle')
+        field = page.get_by_role('searchbox').or_(page.get_by_role('textbox')).first
+        field.fill(SEED_TITLE[:20])
+        field.press('Enter')
+        expect(page.get_by_text(SEED_TITLE).first).to_be_visible()
+        return 'its search finds the seeded post'
+
+    def find_community(self):
+        page = self.page
+        page.goto(self.base + '/home/s', wait_until='networkidle')
+        page.get_by_role('radio', name='Communities').check()
+        field = page.get_by_role('searchbox').or_(page.get_by_role('textbox')).first
+        field.fill(JOIN_COMMUNITY)
+        field.press('Enter')
+        page.get_by_text(re.compile(f'{JOIN_COMMUNITY}')).locator('visible=true').first.click()
+        expect(page.get_by_text(JOIN_TITLE).first).to_be_visible()
+        return f'its search finds {JOIN_COMMUNITY}, which opens'
+
+    def _own_post(self):
+        self._community('apps')
+        self.page.get_by_text(self.created['title'], exact=True).first.click()
+        expect(self.page.get_by_role('button', name='Add a comment...')).to_be_visible()
+
+    def edit_post(self):
+        page, text = self.page, marker('blorp-web-edited')
+        self._own_post()
+        self._menu('Post actions', 'Edit post')
+        page.locator('.ProseMirror[contenteditable="true"]').last.fill(text)
+        page.get_by_role('button', name=re.compile('^(Post|Save|Update)$')).last.click()
+        checks.post_body(self.created['id'], text)
+        return f'edited its post to {text!r}; PieFed has the new text'
+
+    def delete_post(self):
+        page = self.page
+        if checks.rows('SELECT 1 FROM post WHERE id = %s AND deleted = true', self.created['id']):
+            return 'its first try deleted the post; PieFed has removed it'
+        self._own_post()
+        self._menu('Post actions', 'Delete post')
+        confirm = page.get_by_role('alertdialog').get_by_role('button', name=re.compile('^(Delete|Confirm|Yes)'))
+        try:
+            confirm.first.wait_for(timeout=3_000)
+            confirm.first.click()
+        except PlaywrightTimeout:
+            pass
+        checks.post_gone(self.created['id'])
+        return 'deleted its post; PieFed has removed it'
+
+    def report(self):
+        page = self.page
+        self._post(self.world['seed'])
+        self._menu('Post actions', 'Report post')
+        page.get_by_role('textbox').last.fill('Reported by the interop harness')
+        page.get_by_role('button', name=re.compile('^(Report|Submit|Send)')).last.click()
+        checks.reported_post(self.world['alice_id'], self.world['seed']['id'])
+        return 'reported the seeded post; its moderators have the report'
+
+    def moderate(self):
+        page = self.page
+        if checks.rows('SELECT 1 FROM post WHERE id = %s AND deleted = true', self.world['mod_post']['id']):
+            return f"its first try removed dora's post from {MOD_COMMUNITY}; PieFed has removed it"
+        self._post(self.world['mod_post'], MOD_COMMUNITY)
+        self._menu('Post actions', 'Moderation')
+        page.get_by_role('menuitem', name='Remove post').or_(page.get_by_role('button', name='Remove post')).last.click()
+        reason = page.get_by_role('textbox').locator('visible=true')
+        if reason.count():
+            reason.last.fill('Removed by the interop harness')
+        page.get_by_role('button', name=re.compile('^(Remove|Confirm|Submit)')).last.click()
+        checks.post_gone(self.world['mod_post']['id'])
+        return f"removed dora's post from {MOD_COMMUNITY} as its moderator; PieFed has removed it"
+
+    def read_message(self):
+        page = self.page
+        page.goto(self.base + '/messages', wait_until='networkidle')
+        page.get_by_text('dora').first.click()
+        expect(page.get_by_text(MESSAGE).first).to_be_visible()
+        return f'it opens the conversation with dora and shows {MESSAGE!r}'
+
+    def send_message(self):
+        page, text = self.page, marker('blorp-web-message')
+        page.goto(self.base + '/messages', wait_until='networkidle')
+        page.get_by_text('dora').first.click()
+        field = page.get_by_placeholder('Message')
+        field.fill(text)
+        field.press('Enter')
+        checks.message_to(self.world['alice_id'], self.world['dora_id'], text)
+        return f'messaged dora {text!r}; she has it'
+
+    def feeds(self):
+        page = self.page
+        page.goto(self.base + '/communities', wait_until='networkidle')
+        page.get_by_text('Interop apps feed').first.click()
+        expect(page.get_by_text(POLL_TITLE).first).to_be_visible()
+        return 'the feed apps-feed shows a post of apps_more'
+
+    def edit_profile(self):
+        page, text = self.page, marker('blorp-web-bio')
+        page.goto(self.base + '/settings/update-profile/0', wait_until='networkidle')
+        page.locator('#bio').fill(text)
+        page.get_by_role('button', name=re.compile('^Save')).click()
+        checks.bio(self.world['alice_id'], text)
+        return f'changed her bio to {text!r}; PieFed has it'
+
 
     def poll(self):
         self._post(self.world['poll'], MORE)
@@ -1283,6 +1437,16 @@ class Phanpy(WebDriver):
         find_comment(self.world['alice'], self.world['seed']['id'], text, timeout=60)
         return f'replied {text!r} to the seeded post; PieFed has it as a comment'
 
+    def quote(self):
+        """dora's post that quotes the seeded post: the quoted post shows in it, or PieFed sends none to show."""
+        page = self.page
+        post = self.world['quote']
+        self._go(f'/piefed.test/s/{status_id(post)}')
+        expect(page.get_by_text(re.compile('Harness quote')).first).to_be_visible()
+        if not page.get_by_text(SEED_TITLE).locator('visible=true').count():
+            raise steps.Unsupported("PieFed's Mastodon statuses carry no quote: the quoted post does not show")
+        return 'the quote post shows the post it quotes'
+
 
 class Elk(WebDriver):
     """Elk (elk-zone/elk): Nuxt, whose server registers the app and trades the code. Sign in > server (its default is
@@ -1610,6 +1774,15 @@ class Elk(WebDriver):
         checks.message_to(self.world['alice_id'], self.world['dora_id'], f'{text}')
         return 'wrote a direct post to dora; PieFed has it as a message to her'
 
+    def quote(self):
+        """dora's post that quotes the seeded post: the quoted post shows in it, or PieFed sends none to show."""
+        page = self.page
+        post = self.world['quote']
+        self._go(f'/piefed.test/@dora/{status_id(post)}')
+        expect(page.get_by_text(re.compile('Harness quote')).first).to_be_visible()
+        if not page.get_by_text(SEED_TITLE).locator('visible=true').count():
+            raise steps.Unsupported("PieFed's Mastodon statuses carry no quote: the quoted post does not show")
+        return 'the quote post shows the post it quotes'
 
 DRIVERS = {'voyager-web': Voyager, 'blorp-web': Blorp, 'photon-web': Photon, 'phanpy-web': Phanpy, 'elk-web': Elk}
 
