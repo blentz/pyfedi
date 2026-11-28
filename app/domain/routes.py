@@ -18,7 +18,7 @@ from app.federation_urls import domain_site_name
 from app.storefront import current_storefront, host_hidden_here, host_not_hidden_clause, is_local_host, storefront_link, storefront_url
 from app.local_only import local_only_visible_rss, without_local_only
 from app.visibility import listable_clause
-from app.utils import render_template, permission_required, user_filters_posts, blocked_domains, \
+from app.utils import render_template, safe_redirect_target, permission_required, user_filters_posts, blocked_domains, \
     blocked_or_banned_instances, \
     recently_upvoted_posts, recently_downvoted_posts, request_etag_matches, feed_entry_body, \
     return_304, joined_or_modding_communities, login_required_if_private_instance, reported_posts, \
@@ -276,7 +276,8 @@ def domain_unblock(domain_id):
 
         return resp
 
-    return redirect(url_for('domain.show_domain', domain_id=domain.id))
+    # the Undo after a block (app.post.routes.flash_with_undo) comes back to where the block was made
+    return redirect(safe_redirect_target(request.args.get('redirect'), url_for('domain.show_domain', domain_id=domain.id)))
 
 
 @bp.route('/d/<int:domain_id>/ban', methods=['POST'])

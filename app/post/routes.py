@@ -18,6 +18,8 @@ from sqlalchemy.orm.exc import NoResultFound
 from ics import Calendar, DisplayAlarm
 import ics
 from markupsafe import escape, Markup
+from flask_wtf.csrf import generate_csrf
+from urllib.parse import urlencode
 from slugify import slugify
 from wtforms.fields import Label
 
@@ -1840,6 +1842,18 @@ def post_report(post_id: int):
     return render_template('post/post_report.html', title=_('Report post'), form=form, post=post)
 
 
+def flash_with_undo(message: str, unblock_url: str):
+    """Flash `message` with an Undo button that posts to `unblock_url` and comes back to the page the block was made
+    on. A block was one tap in a long menu with no way back except Settings > Blocks & Filters (the unblock routes
+    check `redirect` with safe_redirect_target)."""
+    back = request.headers.get('HX-Current-Url') or request.referrer or ''
+    action = unblock_url + ('?' + urlencode({'redirect': back}) if back else '')
+    flash(Markup('{message} <form method="post" action="{action}" class="d-inline"><input type="hidden" '
+                 'name="csrf_token" value="{token}"><button type="submit" class="btn btn-link p-0 align-baseline">'
+                 '{undo}</button></form>').format(message=message, action=action, token=generate_csrf(),
+                                                   undo=_('Undo')))
+
+
 @bp.route('/post/<int:post_id>/block_user', methods=['POST'])
 @login_required
 def post_block_user(post_id: int):
@@ -1849,7 +1863,8 @@ def post_block_user(post_id: int):
     if not existing:
         db.session.add(UserBlock(blocker_id=current_user.id, blocked_id=post.author.id))
         db.session.commit()
-    flash(_('%(name)s has been blocked.', name=post.author.user_name))
+    flash_with_undo(_('%(name)s has been blocked.', name=post.author.user_name),
+                    url_for('user.unblock_profile', actor=post.author.link()))
     cache.delete_memoized(blocked_users, current_user.id)
 
     if request.headers.get('HX-Request'):
@@ -1890,7 +1905,8 @@ def post_block_domain(post_id: int):
         db.session.add(DomainBlock(user_id=current_user.id, domain_id=post.domain_id))
         db.session.commit()
         cache.delete_memoized(blocked_domains, current_user.id)
-    flash(_('Posts linking to %(name)s will be hidden.', name=post.domain.name))
+    flash_with_undo(_('Posts linking to %(name)s will be hidden.', name=post.domain.name),
+                    url_for('domain.domain_unblock', domain_id=post.domain_id))
 
     if request.headers.get('HX-Request'):
         resp = make_response()
@@ -1916,7 +1932,8 @@ def post_block_community(post_id: int):
         db.session.add(CommunityBlock(user_id=current_user.id, community_id=post.community_id))
         db.session.commit()
         cache.delete_memoized(blocked_communities, current_user.id)
-    flash(_('Posts in %(name)s will be hidden.', name=post.community.display_name()))
+    flash_with_undo(_('Posts in %(name)s will be hidden.', name=post.community.display_name()),
+                    url_for('user.user_community_unblock', community_id=post.community_id))
 
     if request.headers.get('HX-Request'):
         resp = make_response()
@@ -1946,7 +1963,8 @@ def post_block_instance(post_id: int):
         abort(404)
 
     block_remote_instance(post.instance_id, SRC_WEB)
-    flash(_('Content from %(name)s will be hidden.', name=post.instance.domain))
+    flash_with_undo(_('Content from %(name)s will be hidden.', name=post.instance.domain),
+                    url_for('instance.instance_unblock', instance_id=post.instance_id))
 
     if request.headers.get('HX-Request'):
         resp = make_response()
@@ -2360,7 +2378,8 @@ def post_reply_block_user(post_id: int, comment_id: int):
     if not existing:
         db.session.add(UserBlock(blocker_id=current_user.id, blocked_id=post_reply.author.id))
         db.session.commit()
-    flash(_('%(name)s has been blocked.', name=post_reply.author.user_name))
+    flash_with_undo(_('%(name)s has been blocked.', name=post_reply.author.user_name),
+                    url_for('user.unblock_profile', actor=post_reply.author.link()))
     cache.delete_memoized(blocked_users, current_user.id)
 
     if request.headers.get('HX-Request'):
@@ -2400,7 +2419,8 @@ def post_reply_block_instance(post_id: int, comment_id: int):
         abort(404)
 
     block_remote_instance(post_reply.instance_id, SRC_WEB)
-    flash(_('Content from %(name)s will be hidden.', name=post_reply.instance.domain))
+    flash_with_undo(_('Content from %(name)s will be hidden.', name=post_reply.instance.domain),
+                    url_for('instance.instance_unblock', instance_id=post_reply.instance_id))
 
     if request.headers.get('HX-Request'):
         resp = make_response()
