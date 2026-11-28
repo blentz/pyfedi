@@ -129,6 +129,17 @@ class TestScopes:
         assert by_id.fast is None and by_name.fast is None   # a narrowed listing has no fast path
         assert listed(build(Listing(community_id=world.base.community2.id))) == []
 
+    @pytest.mark.parametrize('scope', ['Subscribed', 'Local', 'Popular', 'Moderating'])
+    def test_a_community_narrows_whatever_the_scope(self, world, scope):
+        """Lemmy's rule, which its apps rely on: a community named by id or name is the listing, and `type_` is
+        ignored. Jerboa asks a community's page with type_=Subscribed&community_id=..., and was answered with the
+        reader's subscriptions under the community's header."""
+        reader = world.reader
+        by_id = build(Listing(type=scope, community_id=world.here.id, sort='New'), user=reader)
+        named = and_(Community.name == 'here', Community.ap_domain == world.here.ap_domain)
+        by_name = build(Listing(type=scope, community_name='here', sort='New'), user=reader, named=named)
+        assert listed(by_id) == listed(by_name) == ['first', 'second', 'third']
+
     @pytest.mark.parametrize('children', [True, False], ids=['carries-children', 'not-children'])
     def test_a_feed(self, world, children):
         parent = make_local_feed('parent', public=True)

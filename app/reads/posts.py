@@ -229,7 +229,17 @@ def _scope(b: _Builder, user_id, restrictions: Restrictions, listing: Listing, n
             join(Community, Community.id == CommunityMember.community_id).filter(community_instance)
 
     content_filters, profile_listing = {}, False
-    if listing.type == 'Local':
+    # a community named is the listing whatever the scope, as in Lemmy: its apps ask a community's page with their
+    # current scope (Jerboa: type_=Subscribed&community_id=...), and were answered with the reader's subscriptions
+    if listing.community_name:
+        b.narrowed()
+        b.posts = in_communities(named_community)
+        content_filters = user_filters_posts(user_id) if user_id else {}
+    elif listing.community_id:
+        b.narrowed()
+        b.posts = in_communities(Community.id == listing.community_id)
+        content_filters = user_filters_posts(user_id) if user_id else {}
+    elif listing.type == 'Local':
         storefront = current_storefront()
         b.posts = Post.query.filter(*published, person, domain, community). \
             join(Community, Community.id == Post.community_id).filter(Community.ap_id == None). \
@@ -247,14 +257,6 @@ def _scope(b: _Builder, user_id, restrictions: Restrictions, listing: Listing, n
         b.posts = by_membership((person, community, instance), CommunityMember.is_moderator == True)   # no domain block
         b.sql('community_id IN (SELECT community_id FROM community_member WHERE user_id = :user_id AND '
               'is_moderator = TRUE)', user_id=user_id)
-    elif listing.community_name:
-        b.narrowed()
-        b.posts = in_communities(named_community)
-        content_filters = user_filters_posts(user_id) if user_id else {}
-    elif listing.community_id:
-        b.narrowed()
-        b.posts = in_communities(Community.id == listing.community_id)
-        content_filters = user_filters_posts(user_id) if user_id else {}
     elif listing.feed_id:
         b.narrowed()
         b.posts = in_communities(Community.id.in_(_feed_community_ids(listing.feed_id, user_id)))
