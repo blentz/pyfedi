@@ -407,6 +407,8 @@
     <script type="text/javascript" src="{{ url_for('static', filename='js/htmx.min.js') }}" nonce="{{ nonce }}"></script>
     <script type="text/javascript" src="{{ url_for('static', filename='js/user-mentions.js', changed=getmtime('js/user-mentions.js')) }}" nonce="{{ nonce }}"></script>
     <script type="text/javascript" src="{{ url_for('static', filename='js/scripts.js', changed=getmtime('js/scripts.js')) }}" nonce="{{ nonce }}"></script>
+    {# a form back with errors: its first invalid field takes focus (form_errors.js, usability A9) #}
+    <script type="module" src="{{ url_for('static', filename='js/form_errors.js', changed=getmtime('js/form_errors.js')) }}" nonce="{{ nonce }}"></script>
     {% if current_user.is_authenticated -%}
         {# drafts of unsent posts and comments, and the post-type switch's carry-over (compose_drafts.js) #}
         <script type="module" src="{{ url_for('static', filename='js/compose_drafts.js', changed=getmtime('js/compose_drafts.js')) }}" nonce="{{ nonce }}"></script>
