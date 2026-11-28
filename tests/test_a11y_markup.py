@@ -157,3 +157,83 @@ def test_the_drafts_script_loads_for_members_only(app, open_site):
     assert not script.search(app.test_client().get('/').get_data(as_text=True))
     forget_login()   # the session-wide app context would answer the next client as the first
     assert script.search(_logged_in(app, founder).get('/').get_data(as_text=True))
+
+
+@pytest.fixture
+def a_feed(app, open_site, monkeypatch):
+    """A verified member, and a post in a community listing they may vote on."""
+    monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)   # the post page renders form.csrf_token
+    local, founder = open_site
+    founder.verified = True
+    community = make_community('voteland')
+    community.show_all = True
+    db.session.commit()
+    post = make_post(community, founder, 'https://test.piefed.local/p/vote')
+    return founder, community, post
+
+
+def _vote_controls(body):
+    return re.findall(r'<(?:div|button)[^>]*class="(?:up|down)vote_button[^"]*"[^>]*>', body)
+
+
+def test_a_members_vote_arrows_are_buttons_with_their_state(app, a_feed):
+    """They were <div role="button" tabindex="0"> with hx-trigger="click": Enter and Space did nothing."""
+    founder, community, post = a_feed
+
+    for path in ('/c/voteland', f'/post/{post.id}'):
+        controls = _vote_controls(_logged_in(app, founder).get(path).get_data(as_text=True))
+        assert controls, path
+        for control in controls:
+            assert control.startswith('<button type="button"'), control
+            assert 'role="button"' not in control and 'tabindex' not in control
+            assert re.search(r'aria-pressed="(true|false)"', control), control
+            assert re.search(r'aria-label="(Upvote|Downvote)', control), control
+
+
+def test_an_upvoted_post_says_so(app, a_feed):
+    from tests.factories import make_post_vote
+    founder, community, post = a_feed
+    make_post_vote(founder, post, 1)
+
+    body = _logged_in(app, founder).get(f'/post/{post.id}').get_data(as_text=True)
+
+    up = next(c for c in _vote_controls(body) if 'upvote_button' in c)
+    down = next(c for c in _vote_controls(body) if 'downvote_button' in c)
+    assert 'aria-pressed="true"' in up and 'aria-pressed="false"' in down
+
+
+def test_a_visitors_vote_arrows_are_named_buttons(app, a_feed):
+    founder, community, post = a_feed
+    forget_login()
+
+    controls = _vote_controls(app.test_client().get('/c/voteland').get_data(as_text=True))
+
+    assert controls
+    assert any('aria-label="Log in to upvote"' in c for c in controls)
+    assert any('aria-label="Log in to downvote"' in c for c in controls)
+    assert all(c.startswith('<button type="button"') for c in controls)
+
+
+def test_a_feed_has_no_assertive_regions_around_votes(app, a_feed):
+    """Every vote box, button and score was aria-live="assertive": 60 and more on a feed page."""
+    founder, community, post = a_feed
+
+    for path in ('/', f'/post/{post.id}', '/c/voteland'):
+        body = _logged_in(app, founder).get(path).get_data(as_text=True)
+        assert not re.search(r'<[^>]*(?:vote_button|class="score"|voting_buttons_new)[^>]*aria-live="assertive"', body)
+        assert not re.search(r'<h1[^>]*aria-live', body), path
+
+
+def test_members_get_one_polite_status_region_and_the_vote_script(app, a_feed):
+    founder, community, post = a_feed
+
+    member = _logged_in(app, founder).get('/').get_data(as_text=True)
+    forget_login()
+    visitor = app.test_client().get('/').get_data(as_text=True)
+
+    region = re.findall(r'<div id="sr_status"[^>]*>', member)
+    assert len(region) == 1
+    assert 'role="status"' in region[0] and 'aria-live="polite"' in region[0]
+    assert 'data-upvoted="Upvoted"' in region[0] and 'data-cleared="Vote removed"' in region[0]
+    assert re.search(r'<script type="module" src="/static/js/vote_feedback\.js\?changed=[^"]+" nonce=', member)
+    assert 'sr_status' not in visitor and 'vote_feedback.js' not in visitor

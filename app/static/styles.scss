@@ -3473,3 +3473,16 @@ blockquote.quote_card {
   filter: blur(var(--spacing-4));
   user-select: none;
 }
+
+/* The vote controls are <button>s, so Enter and Space vote and screen readers hear them as buttons. :where() keeps
+   this reset at zero specificity: it clears the browser's button look and leaves every author rule above in charge. */
+:where(button.upvote_button, button.downvote_button) {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}

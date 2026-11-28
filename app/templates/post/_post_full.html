@@ -515,7 +515,7 @@
                 <span class="fe fe-reply"></span><span class="post_reply_count_text"> {{ post.reply_count_cross_posted if post.reply_count_cross_posted else post.reply_count }}</span>
             </a>
         </div>
-        <div class="voting_buttons_new" aria-live="assertive" data-base-url="/post/{{ post.id}}">
+        <div class="voting_buttons_new" data-base-url="/post/{{ post.id}}">
             {% include "post/_post_voting_buttons.html" -%}
         </div>
         <div class="emoji_button">

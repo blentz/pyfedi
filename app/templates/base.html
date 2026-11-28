@@ -157,6 +157,11 @@
     {% endif -%}
     <a href="#outer_container" class="skip-link">{{ _('Skip to main content') }}</a>
     <a href="#side_pane" class="skip-link" id="skip_to_side_pane">{{ _('Go to side pane') }}</a>
+    {% if current_user.is_authenticated -%}
+    {# The one place a vote is announced (vote_feedback.js); the words are the page's, in its language #}
+    <div id="sr_status" class="visually-hidden" role="status" aria-live="polite"
+         data-upvoted="{{ _('Upvoted') }}" data-downvoted="{{ _('Downvoted') }}" data-cleared="{{ _('Vote removed') }}"></div>
+    {% endif -%}
     <!-- Page content -->
     {% block navbar -%}
     <div class="navbar navbar-expand-lg sticky-lg-top">
@@ -405,6 +410,7 @@
     {% if current_user.is_authenticated -%}
         {# drafts of unsent posts and comments, and the post-type switch's carry-over (compose_drafts.js) #}
         <script type="module" src="{{ url_for('static', filename='js/compose_drafts.js', changed=getmtime('js/compose_drafts.js')) }}" nonce="{{ nonce }}"></script>
+        <script type="module" src="{{ url_for('static', filename='js/vote_feedback.js', changed=getmtime('js/vote_feedback.js')) }}" nonce="{{ nonce }}"></script>
     {% endif -%}
     {% if not low_bandwidth -%}
         {% if post_layout == 'masonry' or post_layout == 'masonry_wide' -%}

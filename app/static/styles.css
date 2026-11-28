@@ -4414,4 +4414,17 @@ body.compact-max .post_teaser .post_utilities_bar .voting_buttons_new .upvote_bu
   z-index: 1000;
 }
 
+/* The vote controls are <button>s, so Enter and Space vote and screen readers hear them as buttons. :where() keeps
+   this reset at zero specificity: it clears the browser's button look and leaves every author rule above in charge. */
+:where(button.upvote_button, button.downvote_button) {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
 /*# sourceMappingURL=styles.css.map */

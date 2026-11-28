@@ -23,7 +23,7 @@
           </nav>
         </div>
         <img class="community_icon_big bump_up rounded-circle" src="{{ feed.icon_image() }}" alt="Feed icon" />
-        <h1 class="mt-2"  aria-live="assertive">{{ feed.title }}
+        <h1 class="mt-2">{{ feed.title }}
           {% if current_user.is_authenticated -%}
             {% include 'feed/_notification_toggle.html' -%}
           {% endif -%}

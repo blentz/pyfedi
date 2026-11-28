@@ -38,7 +38,7 @@
                 </nav>
             </div>
             <img class="community_icon_big bump_up rounded-circle" src="{{ community.icon_image() }}" alt="Community icon" />
-            <h1 class="mt-2"  aria-live="assertive">
+            <h1 class="mt-2">
                 {{ (view_actor if instance_details_shown() else none) or community.title }}
                 {% if community.nsfw -%}
                     <span class="warning_badge nsfw" title="{{ _('Not safe for work') }}">nsfw</span>
