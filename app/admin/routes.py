@@ -2930,21 +2930,28 @@ def admin_approve_registrations_approve(user_id):
     user = db.session.get(User, user_id) or abort(404)
     if not user_access('approve registrations', current_user.get_id(), on=user):   # the application's domain (RB13)
         return redirect(url_for('auth.permission_denied'))
-    registration = UserRegistration.query.filter_by(status=0, user_id=user_id).first()
-    if registration:
-        registration.status = 1
-        registration.approved_at = utcnow()
-        registration.approved_by = current_user.id
-        db.session.commit()
-        add_to_modlog('approve_registration', actor=current_user, target_user=user, link=f'u/{user.link()}',
-                      link_text=user.user_name)
-        if user.verified:
-            finalize_user_setup(user)
-            send_registration_approved_email(user)   # renders under the applicant's home domain
-
+    if approve_registration(user):
         flash(_('Registration approved.'))
 
     return redirect(url_for('admin.admin_approve_registrations'))
+
+
+def approve_registration(user: User) -> bool:
+    """Approve `user`'s waiting application, as `current_user`; False when none is waiting. The caller checks that
+    `current_user` may (one at a time here, or several from the queue, app/admin/bulk_routes.py)."""
+    registration = UserRegistration.query.filter_by(status=0, user_id=user.id).first()
+    if not registration:
+        return False
+    registration.status = 1
+    registration.approved_at = utcnow()
+    registration.approved_by = current_user.id
+    db.session.commit()
+    add_to_modlog('approve_registration', actor=current_user, target_user=user, link=f'u/{user.link()}',
+                  link_text=user.user_name)
+    if user.verified:
+        finalize_user_setup(user)
+        send_registration_approved_email(user)   # renders under the applicant's home domain
+    return True
 
 
 @bp.route('/approve_registrations/<int:user_id>/deny', methods=['POST'])
@@ -2954,36 +2961,42 @@ def admin_approve_registrations_denied(user_id):
     user = db.session.get(User, user_id) or abort(404)
     if not user_access('approve registrations', current_user.get_id(), on=user):   # the application's domain (RB13)
         return redirect(url_for('auth.permission_denied'))
-    registration = UserRegistration.query.filter_by(status=0, user_id=user_id).first()
-    if registration:
-        # the account is deleted below, so the entry names it rather than pointing at it
-        add_to_modlog('deny_registration', actor=current_user, link_text=user.user_name,
-                      site_domain_id=home_domain_id(user))
-        # remove the registration attempt
-        db.session.delete(registration)
-
-        # remove notifications caused by the registration attempt
-        notifications = db.session.execute(
-            delete(Notification)
-            .where(Notification.author_id == user.id)
-            .returning(Notification.user_id, Notification.read)
-        ).all()
-        # D1360. This list holds one entry per unread notification, so an admin
-        # with two of them appears twice -- and `User.id.in_(...)` took only one
-        # off. `decrement_unread_counts` counts the ids and floors the result at 0.
-        decrement_unread_counts([n.user_id for n in notifications if not n.read])
-
-        # remove the user from the db so the username is available again
-        user.deleted = True
-        user.delete_dependencies()
-        db.session.delete(user)
-
-        # save that to the db
-        db.session.commit()
-
+    if deny_registration(user):
         flash(_('Registration denied. User removed from the database.'))
 
     return redirect(url_for('admin.admin_approve_registrations'))
+
+
+def deny_registration(user: User) -> bool:
+    """Deny `user`'s waiting application and remove the account, as `current_user`; False when none is waiting."""
+    registration = UserRegistration.query.filter_by(status=0, user_id=user.id).first()
+    if not registration:
+        return False
+    # the account is deleted below, so the entry names it rather than pointing at it
+    add_to_modlog('deny_registration', actor=current_user, link_text=user.user_name,
+                  site_domain_id=home_domain_id(user))
+    # remove the registration attempt
+    db.session.delete(registration)
+
+    # remove notifications caused by the registration attempt
+    notifications = db.session.execute(
+        delete(Notification)
+        .where(Notification.author_id == user.id)
+        .returning(Notification.user_id, Notification.read)
+    ).all()
+    # D1360. This list holds one entry per unread notification, so an admin
+    # with two of them appears twice -- and `User.id.in_(...)` took only one
+    # off. `decrement_unread_counts` counts the ids and floors the result at 0.
+    decrement_unread_counts([n.user_id for n in notifications if not n.read])
+
+    # remove the user from the db so the username is available again
+    user.deleted = True
+    user.delete_dependencies()
+    db.session.delete(user)
+
+    # save that to the db
+    db.session.commit()
+    return True
 
 
 @bp.route('/user/<int:user_id>/edit', methods=['GET', 'POST'])
@@ -3182,19 +3195,25 @@ def admin_user_delete(user_id):
     if not may_act_on_user(current_user, user, 'administer all users'):   # RB6, and only an Admin deletes an Admin
         return redirect(url_for('auth.permission_denied'))
 
+    delete_user_account(user)
+
+    # The deletion itself runs in the background; until it finishes the account is hidden by the ban above
+    flash(_('The account is hidden and is being deleted in the background.'))
+    return redirect(referrer())
+
+
+def delete_user_account(user: User) -> None:
+    """Hide `user` at once and delete the account in the background, as `current_user`. Not user 1; the caller checks
+    may_act_on_user."""
     user.banned = True  # Unsubscribing everyone could take a long time so until that is completed hide this user from the UI by banning it.
     user.last_active = utcnow()
     user.deleted_by = current_user.id
     db.session.commit()
 
     if current_app.debug:
-        admin_user_delete_task(user_id, current_user.id)
+        admin_user_delete_task(user.id, current_user.id)
     else:
-        admin_user_delete_task.delay(user_id, current_user.id)
-
-    # The deletion itself runs in the background; until it finishes the account is hidden by the ban above
-    flash(_('The account is hidden and is being deleted in the background.'))
-    return redirect(referrer())
+        admin_user_delete_task.delay(user.id, current_user.id)
 
 
 @celery.task

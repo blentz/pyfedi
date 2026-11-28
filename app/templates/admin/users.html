@@ -4,6 +4,7 @@
     {% extends "base.html" -%}
 {% endif -%}
 {% from 'bootstrap5/form.html' import render_form %}
+{% import 'admin/_bulk.html' as bulk with context %}
 {% from "_macros.html" import render_username %}
 {% set active_child = 'admin_users' %}
 
@@ -58,8 +59,10 @@
             {%- endif %}
             <input type="hidden" name="sort_by" value="{{ sort_by }}">
         </form>
+        {{ bulk.bar('bulk-users', url_for('admin.admin_users_bulk'), [('delete', _('Delete'))]) }}
         <table class="table table-striped mt-1">
             <tr>
+               <th><span class="visually-hidden">{{ _('Select') }}</span></th>
                <th>
                    <button form="searchUsers" name="sort_by_btn" value="user_name{{' DESC' if sort_by == 'user_name ASC' else ' ASC' }}" class="btn" title="{{ _('Display name.') }}">
                        {{ _('Name') }}
@@ -107,6 +110,7 @@
             </tr>
             {% for user in users.items %}
                 <tr>
+                    <td>{% if user.id != 1 and may_act_on_user(current_user, user, 'administer all users') %}{{ bulk.box('bulk-users', user.id, _('Select %(name)s', name=user.user_name)) }}{% endif %}</td>
                     <td><span title="{{ _('Name') }}">{{ render_username(user, current_user=current_user, low_bandwidth=low_bandwidth, admin_ids=admin_ids, user_notes=user_notes) }}</span></td>
                     <td><span title="{{ _('Banned') }}">
                         {% if user.banned %}<span class="red">{{ _('Banned') }}</span>{% endif %}

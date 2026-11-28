@@ -5,6 +5,7 @@ bp = Blueprint('admin', __name__)
 from app.admin import routes
 from app.admin import picker  # noqa: E402,F401  the domain picker every admin page shows (MT4)
 from app.admin import navigation  # noqa: E402,F401  the one admin navigation (usability D1)
+from app.admin import bulk_routes  # noqa: E402,F401  bulk actions in the queues and lists (usability D19)
 from app.admin import roles_routes  # noqa: E402,F401  /admin/roles (RBAC, RB17)
 from app.admin import payments_routes  # noqa: E402,F401  /admin/payments (monetization)
 from app.admin import sidebar_routes  # noqa: E402,F401  /admin/sidebar (the sidebars' boxes)

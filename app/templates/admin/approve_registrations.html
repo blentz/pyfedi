@@ -4,6 +4,7 @@
     {% extends "base.html" -%}
 {% endif -%}
 {% from 'bootstrap5/form.html' import render_form %}
+{% import 'admin/_bulk.html' as bulk with context %}
 {% from "_macros.html" import render_username %}
 {% set active_child = 'admin_approve_registrations' %}
 
@@ -18,8 +19,10 @@
         <form method="get">
             <input type="search" name="search" value="{{ search }}">
         </form>
+        {{ bulk.bar('bulk-registrations', url_for('admin.admin_approve_registrations_bulk'), [('approve', _('Approve')), ('deny', _('Deny and delete the account'))]) }}
         <table class="table table-striped">
             <tr>
+                <th><span class="visually-hidden">{{ _('Select') }}</span></th>
                 <th>{{ _('Name') }}</th>
                 <th>{{ _('Email') }}</th>
                 <th>{{ _('Email verified') }}</th>
@@ -32,6 +35,7 @@
             </tr>
             {% for registration in registrations %}
                 <tr>
+                    <td>{{ bulk.box('bulk-registrations', registration.user.id, _('Select %(name)s', name=registration.user.user_name)) }}</td>
                     <td>
                         <img src="{{ registration.user.avatar_thumbnail() }}" class="community_icon rounded-circle" loading="lazy" />
                         <a href="/u/{{ registration.user.link() }}">{{ registration.user.display_name() }}</a>

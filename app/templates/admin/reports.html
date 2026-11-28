@@ -6,6 +6,7 @@
 {% from 'bootstrap5/form.html' import render_form %}
 {% set active_child = 'admin_reports' %}
 
+{% import 'admin/_bulk.html' as bulk with context %}
 {% block app_content %}
     <script src="/static/js/tomselect/tom-select.complete.min.js" nonce="{{ nonce }}"></script>
     {% include 'admin/_tabbed_nav.html' %}
@@ -47,6 +48,9 @@
 
                 <input type="submit" name="submit" value="{{ _('Search') }}" class="btn btn-primary"/>
             </form>
+            {% if status in ('open', 'escalated') and reports.items -%}
+            {{ bulk.bar('bulk-reports', url_for('admin.admin_reports_bulk'), [('resolve', _('Resolve')), ('ignore', _('Ignore'))]) }}
+            {%- endif %}
             <table class="table table-striped">
                 {% set hosted = hosted_instance_ids() %}{# read once: each report's Local/Remote reads it #}
                 {% for report in reports.items %}

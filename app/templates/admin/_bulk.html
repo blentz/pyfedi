@@ -1,0 +1,22 @@
+{# Bulk actions (usability D19, app/admin/bulk_routes.py). `bar` draws the form, the action and the select-all box; each
+   row's `box` joins that form by its id, so the table may keep its own per-row forms. Nothing acts until the
+   confirmation page that the form opens. #}
+{% macro bar(form_id, url, actions) -%}
+<form method="post" action="{{ url }}" id="{{ form_id }}" class="d-flex flex-wrap gap-2 align-items-center my-2 admin_bulk_bar">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="back" value="{{ request.full_path.rstrip('?') }}">
+    <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" data-bulk-all="{{ form_id }}">{{ _('Select all on this page') }}</label>
+    <label for="{{ form_id }}-action" class="visually-hidden">{{ _('Action for the selected rows') }}</label>
+    <select name="action" id="{{ form_id }}-action" class="form-select form-select-sm w-auto">
+        {% for value, label in actions -%}
+        <option value="{{ value }}">{{ label }}</option>
+        {% endfor -%}
+    </select>
+    <button type="submit" class="btn btn-sm btn-outline-primary">{{ _('Apply to selected') }}</button>
+</form>
+<script type="module" src="{{ url_for('static', filename='js/admin_bulk.js', changed=getmtime('js/admin_bulk.js')) }}" nonce="{{ nonce }}"></script>
+{%- endmacro %}
+
+{% macro box(form_id, row_id, label) -%}
+<input type="checkbox" class="form-check-input" name="ids" value="{{ row_id }}" form="{{ form_id }}" aria-label="{{ label }}">
+{%- endmacro %}

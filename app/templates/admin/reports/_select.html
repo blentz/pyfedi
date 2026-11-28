@@ -1,0 +1,2 @@
+{# A report's box for the bulk actions (usability D19): only an open report can be resolved or ignored. #}
+<td class="align-top">{% if report.status in open_states %}{{ bulk.box('bulk-reports', report.id, _('Select report %(id)d', id=report.id)) }}{% endif %}</td>
