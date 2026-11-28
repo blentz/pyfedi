@@ -4513,6 +4513,25 @@ body.compact-max .post_teaser .post_utilities_bar .voting_buttons_new .upvote_bu
   z-index: 1000;
 }
 
+/* The current choice's name beside its icon (usability M10); on phones there is no room, so the caption says it */
+.filter_label {
+  margin-left: 0.25rem;
+}
+@media (max-width: 576px) {
+  .filter_label {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+  }
+}
+
+
 /* The vote controls are <button>s, so Enter and Space vote and screen readers hear them as buttons. :where() keeps
    this reset at zero specificity: it clears the browser's button look and leaves every author rule above in charge. */
 :where(button.upvote_button, button.downvote_button) {

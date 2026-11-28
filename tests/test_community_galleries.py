@@ -1,5 +1,7 @@
 """Galleries in microblogs (spec 2026-10-30 §2.1, G1): `?content_type=galleries` lists a community's image posts, from
 any platform, and microblogs offers the filter beside Posts, Comments and Events."""
+import re
+
 import pytest
 from bs4 import BeautifulSoup
 
@@ -40,7 +42,7 @@ def test_microblogs_offers_galleries_in_both_navs(app, microblogs):
 
     nav = html.find('nav', attrs={'aria-label': 'Show'})
     galleries = nav.find_all('a')[-1]
-    assert galleries.find(class_='visually-hidden').text == 'Galleries'
+    assert galleries.find(class_=re.compile(r'^(visually-hidden|filter_label)$')).text == 'Galleries'
     assert galleries.find(class_='fe')['class'][1] == 'fe-image' and galleries['aria-current'] == 'page'
     option = html.find('select', attrs={'name': 'content_type'}).find('option', attrs={'value': 'galleries'})
     assert option is not None and option.has_attr('selected')   # the phone's filter form, which needs no JavaScript
@@ -51,7 +53,7 @@ def test_another_community_does_not(app, community_show_env):
 
     html = page(app, client, community)
 
-    assert 'Galleries' not in [a.find(class_='visually-hidden').text
+    assert 'Galleries' not in [a.find(class_=re.compile(r'^(visually-hidden|filter_label)$')).text
                                for a in html.find('nav', attrs={'aria-label': 'Show'}).find_all('a')]
     assert html.find('option', attrs={'value': 'galleries'}) is None
 

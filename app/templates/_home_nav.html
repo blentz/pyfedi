@@ -1,48 +1,48 @@
 <div class="d-xl-none">
     <select class="form-control form-select navigate_on_change" name="sort_by" aria-label="{{ _('Sort posts by') }}">
-        <option value="/home/hot/{{ view_filter }}" aria-label="{{ _('Trending now') }}" {{ 'selected'  if sort == 'hot' }}>
+        <option value="/home/hot/{{ view_filter }}" {{ 'selected'  if sort == 'hot' }}>
             {{ _('Hot') }}
         </option>
-        <option value="/home/new/{{ view_filter }}" aria-label="{{ _('Latest posts') }}" {{ 'selected'  if sort == 'new' }}>
+        <option value="/home/new/{{ view_filter }}" {{ 'selected'  if sort == 'new' }}>
             {{ _('New') }}
         </option>
         {% if current_user.is_authenticated and view_filter in (live_filters or ()) -%}
-        <option value="/home/live/{{ view_filter }}" aria-label="{{ _('Live feed of new posts') }}" {{ 'selected' if sort == 'live' }}>
+        <option value="/home/live/{{ view_filter }}" {{ 'selected' if sort == 'live' }}>
             {{ _('Live') }}
         </option>
         {% endif -%}
-        <option value="/home/old/{{ view_filter }}" aria-label="{{ _('Oldest posts') }}" {{ 'selected'  if sort == 'old' }}>
+        <option value="/home/old/{{ view_filter }}" {{ 'selected'  if sort == 'old' }}>
             {{ _('Old') }}
         </option>
-        <option value="/home/active/{{ view_filter }}" aria-label="{{ _('Recently commented on') }}" {{ 'selected'  if sort == 'active' }}>
+        <option value="/home/active/{{ view_filter }}" {{ 'selected'  if sort == 'active' }}>
             {{ _('Active') }}
         </option>
-        <option value="/home/scaled/{{ view_filter }}" aria-label="{{ _('Trending in niche communities') }}" {{ 'selected'  if sort == 'scaled' }}>
-            {{ _('Scaled') }}
+        <option value="/home/scaled/{{ view_filter }}" {{ 'selected'  if sort == 'scaled' }}>
+            {{ _('Niche') }}
         </option>
         <optgroup label="{{ _('Top') }}">
-            <option value="/home/top_1h/{{ view_filter }}" aria-label="{{ _('Most upvotes in the last hour') }}" {{ 'selected'  if sort == 'top_1h' }}>
+            <option value="/home/top_1h/{{ view_filter }}" {{ 'selected'  if sort == 'top_1h' }}>
                 {{ _('1 hour') }}
             </option>
-            <option value="/home/top_6h/{{ view_filter }}" aria-label="{{ _('Most upvotes in the last 6 hours') }}" {{ 'selected'  if sort == 'top_6h' }}>
+            <option value="/home/top_6h/{{ view_filter }}" {{ 'selected'  if sort == 'top_6h' }}>
                 {{ _('6 hours') }}
             </option>
-            <option value="/home/top_12h/{{ view_filter }}" aria-label="{{ _('Most upvotes in the last 12 hours') }}" {{ 'selected'  if sort == 'top_12h' }}>
+            <option value="/home/top_12h/{{ view_filter }}" {{ 'selected'  if sort == 'top_12h' }}>
                 {{ _('12 hours') }}
             </option>
-            <option value="/home/top/{{ view_filter }}" aria-label="{{ _('Most upvotes in the last day') }}" {{ 'selected'  if sort == 'top' }}>
+            <option value="/home/top/{{ view_filter }}" {{ 'selected'  if sort == 'top' }}>
                 {{ _('Day') }}
             </option>
-            <option value="/home/top_1w/{{ view_filter }}" aria-label="{{ _('Most upvotes in the last week') }}" {{ 'selected'  if sort == 'top_1w' }}>
+            <option value="/home/top_1w/{{ view_filter }}" {{ 'selected'  if sort == 'top_1w' }}>
                 {{ _('Week') }}
             </option>
-            <option value="/home/top_1m/{{ view_filter }}" aria-label="{{ _('Most upvotes in the last month') }}" {{ 'selected'  if sort == 'top_1m' }}>
+            <option value="/home/top_1m/{{ view_filter }}" {{ 'selected'  if sort == 'top_1m' }}>
                 {{ _('Month') }}
             </option>
-            <option value="/home/top_1y/{{ view_filter }}" aria-label="{{ _('Most upvotes in the last year') }}" {{ 'selected'  if sort == 'top_1y' }}>
+            <option value="/home/top_1y/{{ view_filter }}" {{ 'selected'  if sort == 'top_1y' }}>
                 {{ _('Year') }}
             </option>
-            <option value="/home/top_all/{{ view_filter }}" aria-label="{{ _('Most upvotes all time') }}" {{ 'selected'  if sort == 'top_all' }}>
+            <option value="/home/top_all/{{ view_filter }}" {{ 'selected'  if sort == 'top_all' }}>
                 {{ _('All Time') }}
             </option>
         </optgroup>
@@ -106,6 +106,6 @@
     </a>--><a href="/home/active/{{ view_filter }}" class="btn {{ 'btn-primary' if sort == 'active' else 'btn-outline-secondary' }}" rel="nofollow noindex" title="{{ _('Recently commented on') }}">
         {{ _('Active') }}
     </a><a href="/home/scaled/{{ view_filter }}" class="btn {{ 'btn-primary' if sort == 'scaled' else 'btn-outline-secondary' }}" rel="nofollow noindex" title="{{ _('Trending in niche communities') }}">
-        {{ _('Scaled') }}
+        {{ _('Niche') }}
     </a>
 </div>

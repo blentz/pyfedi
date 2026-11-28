@@ -1,5 +1,6 @@
 """Galleries on the People pages (spec 2026-10-30 G3): `?filter=galleries` lists the Pixelfed accounts known here,
 the search still applying, and the page offers it beside the search box."""
+import re
 from unittest.mock import patch
 
 import pytest
@@ -53,7 +54,7 @@ def test_the_page_offers_galleries_beside_the_search(people):
 
     nav = html.find('nav', attrs={'aria-label': 'Show people'})
     links = nav.find_all('a')
-    assert [a.find(class_='visually-hidden').text for a in links] == ['Everyone', 'Galleries']
+    assert [a.find(class_=re.compile(r'^(visually-hidden|filter_label)$')).text for a in links] == ['Everyone', 'Galleries']
     assert [a['href'] for a in links] == ['/instance/all/people?q=p', '/instance/all/people?filter=galleries&q=p']
     assert links[1]['aria-current'] == 'page'
     search = html.find('input', attrs={'name': 'q'}).find_parent('form')

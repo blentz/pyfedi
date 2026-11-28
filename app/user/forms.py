@@ -114,7 +114,7 @@ class SettingsForm(FlaskForm):
              ('new', _l('New')),
              ('old', _l('Old')),
              ('active', _l('Active')),
-             ('scaled', _l('Scaled')),
+             ('scaled', _l('Niche')),
              ]
     default_sort = SelectField(_l('Default post sort'), choices=select_choices(sorts), validators=[DataRequired()], coerce=str,
                                render_kw={'class': 'form-select'})

@@ -1,0 +1,7 @@
+{#- Under the home navs: the current sort and view filter in words (usability M10). #}
+{%- from '_filter_nav.html' import filter_caption with context -%}
+{%- from '_home_sorts.html' import home_sorts, home_views with context -%}
+{%- set parts = [] -%}
+{%- if view_filter in home_views %}{% set appended = parts.append(home_views[view_filter]) %}{% endif -%}
+{%- if sort in home_sorts %}{% set appended = parts.append(home_sorts[sort]) %}{% endif -%}
+{%- if parts %}{{ filter_caption(parts, 'feed_caption') }}{% endif -%}

@@ -7,6 +7,9 @@ from bs4 import BeautifulSoup
 
 pytestmark = pytest.mark.usefixtures('site')
 
+# a choice's name: hidden text, or the current choice's visible label (usability M10)
+NAME = re.compile(r'^(visually-hidden|filter_label)$')
+
 
 def render(app, choices, label='Filter'):
     with app.test_request_context():
@@ -22,7 +25,7 @@ def test_each_choice_is_an_icon_link_with_hover_text_and_a_text_alternative(app)
     links = nav.find_all('a')
     assert [a['href'] for a in links] == ['/a', '/b']
     assert [a['title'] for a in links] == ['Posts on this instance', 'Galleries']   # the name when no description
-    assert [a.find(class_='visually-hidden').text for a in links] == ['Local', 'Galleries']
+    assert [a.find(class_=NAME).text for a in links] == ['Local', 'Galleries']
     assert [a.find('span', class_='fe')['class'][1] for a in links] == ['fe-home', 'fe-image']
     assert all(a.find('span', class_='fe')['aria-hidden'] == 'true' for a in links)
 
@@ -55,7 +58,7 @@ def test_the_home_filter_is_one_icon_nav_for_every_screen(front_page_view_filter
 
     assert [a['href'] for a in nav.find_all('a')] == ['/home/new/local', '/home/new/popular', '/home/new/media',
                                                      '/home/new/all']
-    assert [a.find(class_='visually-hidden').text for a in nav.find_all('a')] == ['Local', 'Popular', 'Media', 'All']
+    assert [a.find(class_=NAME).text for a in nav.find_all('a')] == ['Local', 'Popular', 'Media', 'All']
     assert nav.find('a', attrs={'aria-current': 'page'})['href'] == '/home/new/media'
     assert 'd-none' not in nav['class'] and 'd-xl-block' not in nav['class']   # shown on phones too
     assert page.find('select', attrs={'name': 'filter_by'}) is None           # the select that needed JavaScript
@@ -88,10 +91,10 @@ def test_the_community_sort_nav_is_icons_with_top_as_a_details_menu(app, communi
     page = community_page(app, client, community, '?sort=top_1w')
 
     sort = page.find('nav', attrs={'aria-label': 'Sort posts'})
-    assert [a.find(class_='visually-hidden').text for a in sort.find_all('a', recursive=False)] == \
+    assert [a.find(class_=NAME).text for a in sort.find_all('a', recursive=False)] == \
         ['Hot', 'New', 'Old', 'Active']
     top = sort.find('details', class_='filter_menu')
-    assert top.summary.find(class_='visually-hidden').text == 'Top' and 'btn-primary' in top.summary['class']
+    assert top.summary.find(class_=NAME).text == 'Top' and 'btn-primary' in top.summary['class']
     assert [a.text for a in top.find_all('a')] == ['12 hours', 'Day', 'Week', 'Month', 'Year', 'All Time']
     assert top.find('a', attrs={'aria-current': 'page'}).text == 'Week'
     assert sort.find(attrs={'data-bs-toggle': True}) is None   # the Top dropdown that needed JavaScript
@@ -102,7 +105,7 @@ def test_the_community_content_nav_is_icons_and_events_only_where_there_are_even
     page = community_page(app, client, community, '?content_type=comments')
 
     show = page.find('nav', attrs={'aria-label': 'Show'})
-    assert [a.find(class_='visually-hidden').text for a in show.find_all('a')] == ['Posts', 'Comments']
+    assert [a.find(class_=NAME).text for a in show.find_all('a')] == ['Posts', 'Comments']
     assert show.find('a', attrs={'aria-current': 'page'})['href'].startswith('?content_type=comments&sort=new')
 
 

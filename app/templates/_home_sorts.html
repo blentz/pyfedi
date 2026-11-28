@@ -1,0 +1,28 @@
+{#- The home feed's sorts and view filters in words (usability M10): each key's name, as its button or option says it,
+   and what it shows. The caption under the home navs reads them, so a touch reader, who never sees hover text, still
+   learns what the current choices mean. Import it `with context`: an import without context is cached, and the words
+   would stay in the first reader's language. #}
+{%- set home_sorts = {
+    'hot': (_('Hot'), _('Trending now')),
+    'new': (_('New'), _('Latest posts')),
+    'live': (_('Live'), _('Live feed of new posts')),
+    'old': (_('Old'), _('Oldest posts')),
+    'active': (_('Active'), _('Recently commented on')),
+    'scaled': (_('Niche'), _('Trending in niche communities')),
+    'top_1h': (_('Top'), _('Most upvotes in the last hour')),
+    'top_6h': (_('Top'), _('Most upvotes in the last 6 hours')),
+    'top_12h': (_('Top'), _('Most upvotes in the last 12 hours')),
+    'top': (_('Top'), _('Most upvotes in the last day')),
+    'top_1w': (_('Top'), _('Most upvotes in the last week')),
+    'top_1m': (_('Top'), _('Most upvotes in the last month')),
+    'top_1y': (_('Top'), _('Most upvotes in the last year')),
+    'top_all': (_('Top'), _('Most upvotes all time')),
+} -%}
+{%- set home_views = {
+    'moderating': (_('Moderating'), _('Posts from communities you moderate')),
+    'subscribed': (_('Subscribed'), _('Posts from joined communities')),
+    'local': (_('Local'), _('Posts on this instance')),
+    'popular': (_('Popular'), _('Posts from popular communities')),
+    'media': (_('Media'), _('Videos, podcasts and galleries')),
+    'all': (_('All'), _('No filter')),
+} -%}

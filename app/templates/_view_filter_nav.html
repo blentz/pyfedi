@@ -1,15 +1,19 @@
 {# The home page's view filter (spec 2026-10-30 G4): one icon nav for every screen size, in place of the select that
-   needed JavaScript to change page and the row of whole words that no longer fit. #}
+   needed JavaScript to change page and the row of whole words that no longer fit. The words come from
+   _home_sorts.html, which the caption under the navs reads too. #}
 {%- from '_filter_nav.html' import filter_nav -%}
-{%- set choices = [] -%}
+{%- from '_home_sorts.html' import home_views with context -%}
+{%- set keys = [] -%}
 {%- if not current_user.is_anonymous -%}
-  {%- if enable_mod_filter -%}
-    {%- set appended = choices.append(('/home/' ~ sort ~ '/moderating', 'distinguished', _('Moderating'), _('Posts from communities you moderate'), view_filter == 'moderating')) -%}
-  {%- endif -%}
-  {%- set appended = choices.append(('/home/' ~ sort ~ '/subscribed', 'subscription', _('Subscribed'), _('Posts from joined communities'), view_filter == 'subscribed')) -%}
+  {%- if enable_mod_filter %}{% set appended = keys.append('moderating') %}{% endif -%}
+  {%- set appended = keys.append('subscribed') -%}
 {%- endif -%}
-{%- set appended = choices.append(('/home/' ~ sort ~ '/local', 'home', _('Local'), _('Posts on this instance'), view_filter == 'local')) -%}
-{%- set appended = choices.append(('/home/' ~ sort ~ '/popular', 'popular', _('Popular'), _('Posts from popular communities'), view_filter == 'popular')) -%}
-{%- set appended = choices.append(('/home/' ~ sort ~ '/media', 'video', _('Media'), _('Videos, podcasts and galleries'), view_filter == 'media')) -%}
-{%- set appended = choices.append(('/home/' ~ sort ~ '/all', 'all', _('All'), _('No filter'), view_filter == 'all')) -%}
+{%- set appended = keys.extend(['local', 'popular', 'media', 'all']) -%}
+{%- set icons = {'moderating': 'distinguished', 'subscribed': 'subscription', 'local': 'home', 'popular': 'popular',
+                 'media': 'video', 'all': 'all'} -%}
+{%- set choices = [] -%}
+{%- for key in keys -%}
+  {%- set appended = choices.append(('/home/' ~ sort ~ '/' ~ key, icons[key], home_views[key][0], home_views[key][1],
+                                     view_filter == key)) -%}
+{%- endfor -%}
 {{ filter_nav(choices, _('Show posts from'), 'view_filter mt-1 mb-2') }}

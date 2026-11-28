@@ -6,49 +6,49 @@
 {%- set live_offered = current_user.is_authenticated and not category -%}
 <div class="d-xl-none">
     <select class="form-control form-select navigate_on_change" name="sort_by" aria-label="{{ _('Sort by') }}">
-        <option value="{{ sort_url('hot') }}" aria-label="{{ _('Trending now') }}" {{ 'selected' if sort == 'hot' }}>
+        <option value="{{ sort_url('hot') }}" {{ 'selected' if sort == 'hot' }}>
             {{ _('Hot') }}
         </option>
-        <option value="{{ sort_url('new') }}" aria-label="{{ _('Latest posts') }}" {{ 'selected' if sort == 'new' }}>
+        <option value="{{ sort_url('new') }}" {{ 'selected' if sort == 'new' }}>
             {{ _('New') }}
         </option>
         {% if live_offered -%}
-        <option value="{{ sort_url('live') }}" aria-label="{{ _('Live feed of new posts') }}" {{ 'selected' if sort == 'live' }}>
+        <option value="{{ sort_url('live') }}" {{ 'selected' if sort == 'live' }}>
             {{ _('Live') }}
         </option>
         {% endif -%}
-        <option value="{{ sort_url('old') }}" aria-label="{{ _('Oldest posts') }}" {{ 'selected' if sort == 'old' }}>
+        <option value="{{ sort_url('old') }}" {{ 'selected' if sort == 'old' }}>
             {{ _('Old') }}
         </option>
-        <option value="{{ sort_url('active') }}" aria-label="{{ _('Recently commented on') }}" {{ 'selected' if sort == 'active' }}>
+        <option value="{{ sort_url('active') }}" {{ 'selected' if sort == 'active' }}>
             {{ _('Active') }}
         </option>
-        <option value="{{ sort_url('scaled') }}" aria-label="{{ _('Trending in niche communities') }}" {{ 'selected' if sort == 'scaled' }}>
-            {{ _('Scaled') }}
+        <option value="{{ sort_url('scaled') }}" {{ 'selected' if sort == 'scaled' }}>
+            {{ _('Niche') }}
         </option>
         <optgroup label="{{ _('Top') }}">
-            <option value="{{ sort_url('top_1h') }}" aria-label="{{ _('Most upvotes in the last hour') }}" {{ 'selected' if sort == 'top_1h' }}>
+            <option value="{{ sort_url('top_1h') }}" {{ 'selected' if sort == 'top_1h' }}>
                 {{ _('1 hour') }}
             </option>
-            <option value="{{ sort_url('top_6h') }}" aria-label="{{ _('Most upvotes in the last 6 hours') }}" {{ 'selected' if sort == 'top_6h' }}>
+            <option value="{{ sort_url('top_6h') }}" {{ 'selected' if sort == 'top_6h' }}>
                 {{ _('6 hours') }}
             </option>
-            <option value="{{ sort_url('top_12h') }}" aria-label="{{ _('Most upvotes in the last 12 hours') }}" {{ 'selected' if sort == 'top_12h' }}>
+            <option value="{{ sort_url('top_12h') }}" {{ 'selected' if sort == 'top_12h' }}>
                 {{ _('12 hours') }}
             </option>
-            <option value="{{ sort_url('top') }}" aria-label="{{ _('Most upvotes in the last day') }}" {{ 'selected' if sort == 'top' }}>
+            <option value="{{ sort_url('top') }}" {{ 'selected' if sort == 'top' }}>
                 {{ _('Day') }}
             </option>
-            <option value="{{ sort_url('top_1w') }}" aria-label="{{ _('Most upvotes in the last week') }}" {{ 'selected' if sort == 'top_1w' }}>
+            <option value="{{ sort_url('top_1w') }}" {{ 'selected' if sort == 'top_1w' }}>
                 {{ _('Week') }}
             </option>
-            <option value="{{ sort_url('top_1m') }}" aria-label="{{ _('Most upvotes in the last month') }}" {{ 'selected' if sort == 'top_1m' }}>
+            <option value="{{ sort_url('top_1m') }}" {{ 'selected' if sort == 'top_1m' }}>
                 {{ _('Month') }}
             </option>
-            <option value="{{ sort_url('top_1y') }}" aria-label="{{ _('Most upvotes in the last year') }}" {{ 'selected' if sort == 'top_1y' }}>
+            <option value="{{ sort_url('top_1y') }}" {{ 'selected' if sort == 'top_1y' }}>
                 {{ _('Year') }}
             </option>
-            <option value="{{ sort_url('top_all') }}" aria-label="{{ _('Most upvotes all time') }}" {{ 'selected' if sort == 'top_all' }}>
+            <option value="{{ sort_url('top_all') }}" {{ 'selected' if sort == 'top_all' }}>
                 {{ _('All Time') }}
             </option>
         </optgroup>
@@ -79,6 +79,6 @@
     </a>{% endif -%}<a href="{{ sort_url('active') }}" class="btn {{ 'btn-primary' if sort == 'active' else 'btn-outline-secondary' }}" rel="nofollow noindex" title="{{ _('Recently commented on') }}">
         {{ _('Active') }}
     </a><a href="{{ sort_url('scaled') }}" class="btn {{ 'btn-primary' if sort == 'scaled' else 'btn-outline-secondary' }}" rel="nofollow noindex" title="{{ _('Trending in niche communities') }}">
-        {{ _('Scaled') }}
+        {{ _('Niche') }}
     </a>
 </div>
