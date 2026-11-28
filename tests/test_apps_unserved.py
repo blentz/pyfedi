@@ -22,3 +22,10 @@ def test_main_prints_the_most_frequent_first(monkeypatch, capsys):
     assert unserved.main() == 0
     assert capsys.readouterr().out.splitlines() == [
         '     2 404 GET /api/v1/accounts/:id/featured_tags', '     1 405 POST /api/v1/reports']
+
+
+def test_a_server_error_is_unserved_too():
+    log = '10.90.0.5 - - [28/Nov/2026:08:00:00 +0000] "GET /api/v1/users/me/subscriptions/exist?uris=a HTTP/1.1" ' \
+          '500 30 "-" "x"\n10.90.0.5 - - [28/Nov/2026:08:00:01 +0000] "GET /api/v1/videos/7 HTTP/1.1" 502 0 "-" "x"\n'
+    assert unserved.unserved(log.splitlines()) == {
+        '500 GET /api/v1/users/me/subscriptions/exist': 1, '502 GET /api/v1/videos/:id': 1}

@@ -171,7 +171,8 @@ apps() {
             interop/apps/test_web_apps.py "$@" || true
     fi
     if [ "${APPS_SURFACE:-all}" = web ]; then
-        podman logs pyfedi-interop_piefed-web_1 2>&1 | python3 -m interop.apps.unserved > interop/apps/results/unserved.txt
+        podman logs pyfedi-interop_piefed-web_1 > interop/apps/results/piefed-web.log 2>&1 || true
+        python3 -m interop.apps.unserved < interop/apps/results/piefed-web.log > interop/apps/results/unserved.txt
         python3 -m interop.apps.matrix
         return
     fi
@@ -185,7 +186,8 @@ apps() {
     $COMPOSE --profile apps run --rm -e APPS_EXPLORE="${APPS_EXPLORE:-}" apps-runner python -m pytest -c interop/apps/pytest.ini \
         --ignore=interop/apps/test_web_apps.py interop/apps "$@" || true
     # what the apps asked of PieFed that it does not serve (interop/apps/unserved.py)
-    podman logs pyfedi-interop_piefed-web_1 2>&1 | python3 -m interop.apps.unserved > interop/apps/results/unserved.txt
+    podman logs pyfedi-interop_piefed-web_1 > interop/apps/results/piefed-web.log 2>&1 || true
+    python3 -m interop.apps.unserved < interop/apps/results/piefed-web.log > interop/apps/results/unserved.txt
     # on the host, not in a container: podman-compose's `run` loses the exit status, and the checker is standard library
     python3 -m interop.apps.matrix
 }

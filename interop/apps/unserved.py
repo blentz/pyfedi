@@ -1,13 +1,14 @@
 """The client calls PieFed did not serve in a run, from its web container's log on stdin: each request it answered
-404 or 405, by method and path (ids and query strings folded), with how often. An app's call that PieFed does not
-serve is a gap the app meets whether or not a step reaches it; run.sh writes results/unserved.txt from this.
+404 or 405, or failed on (5xx), by method and path (ids and query strings folded), with how often. An app's call
+that PieFed does not serve is a gap the app meets whether or not a step reaches it, and one it failed on a bug; run.sh
+writes results/unserved.txt from this.
 
     podman logs pyfedi-interop_piefed-web_1 2>&1 | python3 -m interop.apps.unserved"""
 import re
 import sys
 from collections import Counter
 
-REQUEST = re.compile(r'"(GET|POST|PUT|PATCH|DELETE) (/[^ "?]*)[^ "]* HTTP/[\d.]+" (404|405) ')
+REQUEST = re.compile(r'"(GET|POST|PUT|PATCH|DELETE) (/[^ "?]*)[^ "]* HTTP/[\d.]+" (404|405|5\d\d) ')
 
 
 def unserved(lines) -> Counter:

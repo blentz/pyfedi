@@ -463,6 +463,7 @@ class VoyagerAndroid(AndroidDriver):
         # it lands on the profile or on the feed; either way the account tab is now named after piefed.test
         # (a tap while it is still navigating there is swallowed)
         d.tap_until(lambda: d.tap_tab('piefed.test', timeout=60), 'alice@piefed.test', wait=20)
+        time.sleep(10)   # its WebView writes the account to storage after this: a restart sooner lost it (lemmy.zip)
         return 'logged in as alice@piefed.test'
 
     def start(self, step):
@@ -901,7 +902,13 @@ class Thunder(AndroidDriver):
         field = d.ui(className='android.widget.EditText', instance=0)
         field.click()
         d.type_focused('Reported by the interop harness')
-        d.ui.press('enter')   # the field submits its dialog; the keyboard covers the dialog's Report
+        # its dialog's Report, the lowest "Report" (the title says Report Post): Flutter marks it focusable only
+        labelled = [tuple(map(int, re.findall(r'\d+', node.get('bounds'))))
+                    for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
+                    if (node.get('content-desc') or node.get('text')) == 'Report']
+        assert labelled, f'no Report button; on screen: {d.screen_text()[:400]}'
+        left, top, right, bottom = max(labelled, key=lambda box: box[1])
+        d.ui.click((left + right) // 2, (top + bottom) // 2)
         checks.reported_post(self.world['alice_id'], self.world['seed']['id'])
         return 'reported the seeded post; its moderators have the report'
 
@@ -1877,6 +1884,21 @@ class PeerTubeApp(AndroidDriver):
         d.tap(TUBE_TITLE)
         d.wait_text('comment', 'Comments', timeout=60)
 
+    def _row_icon(self, index: int):
+        """The video page's row of icons under its title, which Flutter leaves unlabelled: like, dislike, then (by
+        their place across the screen) add to a playlist, download, report, and edit for its owner. Like and dislike
+        sit left of their counts, the first two numbers on the row."""
+        d = self.device
+        counts = [node for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
+                  if re.fullmatch(r'\d+', node.get('content-desc') or node.get('text') or '')]
+        assert len(counts) >= 2, f'no like and dislike counts; on screen: {d.screen_text()[:400]}'
+        boxes = [tuple(map(int, re.findall(r'\d+', node.get('bounds')))) for node in counts[:2]]
+        middle = (boxes[0][1] + boxes[0][3]) // 2
+        if index < 2:
+            d.ui.click(boxes[index][0] - 100, middle)
+        else:   # the rest share the row's right part: 0.53, 0.67, 0.80 of the width
+            d.ui.click(int(d.ui.info['displayWidth'] * (0.532, 0.668, 0.805)[index - 2]), middle)
+
     def _ids(self):
         tess = checks.user_id(TESS[0])
         return tess, tube_video()['id']
@@ -1901,8 +1923,12 @@ class PeerTubeApp(AndroidDriver):
 
     def search(self):
         d = self.device
-        d.tap_tab('Search')
-        d.type_into(d.ui(className='android.widget.EditText', instance=0), TUBE_TITLE)
+        field = d.ui(className='android.widget.EditText', instance=0)   # the platform page's own search field
+        for _ in range(4):
+            if field.exists:
+                break
+            d.ui.swipe_ext('up', scale=0.4)
+        self._type(field, TUBE_TITLE)
         d.ui.press('enter')
         d.wait_text(TUBE_TITLE, timeout=60)
         return f'its search finds {TUBE_TITLE!r}'
@@ -1922,17 +1948,23 @@ class PeerTubeApp(AndroidDriver):
         return f"the video's uploader lists {TUBE_TITLE!r}"
 
     def rate(self):
-        d = self.device
         tess, video = self._ids()
         self._video()
-        d.ui(descriptionMatches='(?i)^like').click(timeout=30)
+        voted = 'SELECT 1 FROM post_vote WHERE user_id = %s AND post_id = %s AND effect > 0'
+        self._row_icon(0)
+        if self._absent(voted, tess, video, wait=15):   # it was liked already: that tap took it back
+            self._row_icon(0)
         checks.post_vote(tess, video)
         return 'liked the video; PieFed counts it as an upvote'
 
     def _channel_more(self):
         d = self.device
-        d.tap_tab('Search')
-        d.type_into(d.ui(className='android.widget.EditText', instance=0), 'Tube more')
+        field = d.ui(className='android.widget.EditText', instance=0)   # the platform page's own search field
+        for _ in range(4):
+            if field.exists:
+                break
+            d.ui.swipe_ext('up', scale=0.4)
+        self._type(field, 'Tube more')
         d.ui.press('enter')
         d.tap('Channels', exact=True, timeout=30) if d.showing('Channels', exact=True) else None
         d.tap('Tube more', timeout=60)
@@ -1968,8 +2000,7 @@ class PeerTubeApp(AndroidDriver):
         d = self.device
         tess, video = self._ids()
         self._video()
-        d.ui(descriptionMatches='(?i)more|options').click(timeout=30)
-        d.tap('Report', timeout=30)
+        self._row_icon(4)   # the flag
         field = d.ui(className='android.widget.EditText', instance=0)
         if field.wait(timeout=15):
             self._type(field, 'Reported by the interop harness')
@@ -1982,9 +2013,8 @@ class PeerTubeApp(AndroidDriver):
         d = self.device
         tess, video = self._ids()
         self._video()
-        d.tap('Save', 'Watch later', timeout=30)
-        if d.showing('Watch later', exact=True):
-            d.tap('Watch later', exact=True)
+        self._row_icon(2)   # add to a playlist
+        d.tap('Watch later', timeout=30)
         checks.saved(tess, video)
         return 'saved the video to Watch later; PieFed has it saved'
 
@@ -2108,8 +2138,9 @@ class Jerboa(AndroidDriver):
         return 'its home feed, her subscriptions, shows the seeded post'
 
     def _seed(self):
-        self.home()
-        self.device.tap(SEED_TITLE, timeout=30)
+        """The seeded post, from its community's page (its home feed is long, and sorted by activity)."""
+        self._community('apps')
+        self.device.tap(SEED_TITLE, timeout=60)
         self.device.ui(description='Reply to post').wait(timeout=30)
 
     def _row_of(self, text: str, description: str):
@@ -2361,9 +2392,13 @@ class PixelfedApp(AndroidDriver):
 
     def photo(self):
         d = self.device
-        d.tap_tab('Search')
+        field = d.ui(className='android.widget.EditText', instance=0)
+        for _ in range(3):   # a tab tap while its home feed still loads is swallowed
+            d.tap_tab('Search')
+            if field.wait(timeout=10):
+                break
         # its search screen: one field, whose results (/api/v2/search) come as it is typed into
-        d.type_into(d.ui(className='android.widget.EditText', instance=0), 'dora')
+        d.type_into(field, 'dora')
         d.hide_keyboard()   # its suggestion strip offers a "dora" too
         d.ui(descriptionStartsWith='dora, @dora').click(timeout=60)   # her account, from the results' People
         # the grid's tiles carry no label: its first tile is the first thing to tap below the Posts and Reposts tabs
@@ -2444,8 +2479,7 @@ class PixelfedApp(AndroidDriver):
 
     def discover(self):
         d = self.device
-        d.tap_tab('Trending')
-        d.wait_text('Today', timeout=60)
+        d.tap_until(lambda: d.tap_tab('Trending'), 'Today', wait=20)
         for _ in range(20):   # its grid of today's photos: tiles with no label, below the range chips
             tiles = [tuple(map(int, re.findall(r'\d+', node.get('bounds'))))
                      for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')

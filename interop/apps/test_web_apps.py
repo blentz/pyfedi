@@ -648,7 +648,7 @@ class Blorp(WebDriver):
     def search(self):
         page = self.page
         page.goto(self.base + '/home/s', wait_until='networkidle')
-        field = page.get_by_placeholder('Search...').locator('visible=true').first
+        field = page.locator('input:not([type=hidden])').locator('visible=true').first   # its search bar (cmdk)
         field.fill(SEED_TITLE[:20])
         field.press('Enter')
         expect(page.get_by_text(SEED_TITLE).locator('visible=true').first).to_be_visible()
@@ -658,7 +658,7 @@ class Blorp(WebDriver):
         page = self.page
         page.goto(self.base + '/home/s', wait_until='networkidle')
         page.get_by_text('Communities', exact=True).locator('visible=true').first.click()   # its kinds' chips
-        field = page.get_by_placeholder('Search...').locator('visible=true').first
+        field = page.locator('input:not([type=hidden])').locator('visible=true').first   # its search bar (cmdk)
         field.fill(JOIN_COMMUNITY)
         field.press('Enter')
         page.get_by_text(re.compile(f'{JOIN_COMMUNITY}')).locator('visible=true').first.click()
@@ -738,7 +738,7 @@ class Blorp(WebDriver):
         page = self.page
         page.goto(self.base + '/communities', wait_until='networkidle')
         page.get_by_text('Multi Community Feeds').locator('xpath=../..').get_by_role('link', name='Show more').click()
-        page.get_by_text(FEED).locator('visible=true').first.click()
+        page.get_by_role('link', name=re.compile(FEED)).or_(page.get_by_text(FEED)).locator('visible=true').first.click()
         expect(page.get_by_text(POLL_TITLE).first).to_be_visible()
         return 'the feed apps-feed shows a post of apps_more'
 
@@ -1255,10 +1255,7 @@ class Phanpy(WebDriver):
 
     def media(self):
         text = marker('phanpy-web-media')
-        with self.page.expect_request(lambda r: '/api/v2/media' in r.url and r.method == 'POST') as uploaded:
-            self._compose(text, media=True)
-        assert f'{text} alt'.encode() in (uploaded.value.post_data_buffer or b''), \
-            'Phanpy sent the picture without its description'   # multipart, with the picture: bytes
+        self._compose(text, media=True)   # (its upload's multipart body is out of Playwright's sight: PieFed decides)
         found = checks.post_with(text, self.world['alice_id'])
         wait_for(lambda: checks.rows('SELECT 1 FROM post WHERE id = %s AND type = 3', found[0]), timeout=120)
         assert checks.post_alt_text(found[0]) == f'{text} alt', 'PieFed does not have its alt text'
@@ -1722,7 +1719,8 @@ class Elk(WebDriver):
             page.get_by_role('button', name=re.compile('^Edit'))).locator('visible=true').first)
         # typed, not filled: its editor (TipTap) takes a filled text on screen but sends the old one
         # the edit dialog's own editor: the page's composer (another ProseMirror) stays behind it
-        dialog = page.locator('[role="dialog"], dialog, .modal').locator('visible=true').last
+        dialog = page.get_by_text('Editing', exact=True).locator('visible=true').first.locator(
+            'xpath=ancestor::*[.//*[contains(@class, "ProseMirror")]][1]')
         editor = dialog.locator('.ProseMirror[contenteditable="true"]').first
         editor.click()
         editor.press('Control+a')

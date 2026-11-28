@@ -90,16 +90,27 @@ PieFed defects the drivers exposed, each fixed with a test that failed first:
   community's own name`).
 - A hashtag's Mastodon timeline left out microblog posts, where most hashtags are written (`fix(mastodon): a tag's
   timeline has the microblog posts carrying it`).
+- A community's post listing gave the viewer's subscriptions instead when an app also sent a scope (`Subscribed`), as
+  Jerboa does: the community now decides before the scope.
+- Post search never reached a community left off the front page (`show_all` off), so a search found no microblog
+  post, in the PieFed API or the Mastodon one.
 
 Gaps, recorded as `unsupported` and left for the owner to decide on: the Mastodon API's polls on a status, direct
-statuses (PieFed's private messages are its chat) and reports (`POST /api/v1/reports`); unserved besides, and not yet
-reached by a step: `GET /api/v1/bookmarks`, `/favourites`, `/conversations`, `/tags/:name` and `/polls`.
+statuses (PieFed's private messages are its chat), reports (`POST /api/v1/reports`), quotes (a status carries no
+`quote`, so a quoted post shows as a plain post), and an account's `featured_tags`, without which the Mastodon app's
+profile screen fails. Each run writes `interop/apps/results/unserved.txt`, every API call PieFed answered 404 or 405;
+besides those, it lists `/api/v1/announcements`, `/conversations`, `/accounts/familiar_followers`,
+`/v2/notifications/policy`, `/tags/:name`, `/accounts/search` (Fedilab's people search) and an account's
+`following` and `followers`.
 
 The harness itself: alice was user 1, whom PieFed takes for the admin, so the apps showed her an admin's screens. The
 seed now makes `admin` first and ages its members a month (a new account may send no private messages).
 
 ## 5. Status
 
-The web apps are driven through nearly every step (Photon 35 of 37 pass, the other two inapplicable; Voyager 26;
-Elk 24; Phanpy 24; Blorp 21). Two web steps still fail on how the driver enters text (Phanpy's media description,
-Elk's edit). The Android apps run their first steps only; `APPS_EXPLORE=1` has captured their screens for the drivers.
+Every family is driven through its app's own screens; the last full run (2026-11-28) had 312 of 571 step results
+passing, 57 inapplicable (each backed by the app's source: Jerboa has no polls, Voyager no feeds), 21 unsupported,
+10 untestable (push on an offline emulator) and 108 still untested. Photon (35 of 37) and NewPipe are complete;
+the Lemmy Android apps, the Mastodon apps and the Pixelfed apps are most of the way; the PeerTube apps and
+Voyager's Android build are the thinnest. Failures left are the drivers' own (a selector, a timing), fixed run by
+run.
