@@ -124,7 +124,7 @@ def test_an_instance_wide_page_shows_no_picker_to_one_who_cannot_change_instance
     client = app.test_client()
     login(client, user)
     body = get(client, '/admin/messaging')
-    assert 'id="typeTab"' in body   # the admin tabs are there
+    assert 'class="admin_menu' in body   # the admin navigation is there
     assert 'id="domain-picker"' not in body
 
 
@@ -227,8 +227,9 @@ def test_the_referrals_tab_is_the_picked_domains(admin_domain_branding_admin, do
     db.session.commit()
     clear_domain_cache()
     grant_permission(_admin_user(), 'administer all users')
-    assert 'href="/admin/referrals"' in get(client, '/admin/federation?domain=0')
-    assert 'href="/admin/referrals"' not in get(client, f'/admin/federation?domain={fed.id}')
+    # referrals is a People page: the navigation lists it on the pages of that section (usability D1)
+    assert 'href="/admin/referrals"' in get(client, '/admin/users?domain=0')
+    assert 'href="/admin/referrals"' not in get(client, f'/admin/users?domain={fed.id}')
 
 
 def _admin_user():

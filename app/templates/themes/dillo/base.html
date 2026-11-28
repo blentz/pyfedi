@@ -147,12 +147,10 @@
                         {% if user_access('change instance settings', current_user.id) %}
                             <h4 class="mb-0"><a href="/admin/">{{ _('Admin') }}</a></h4>
                                 <p>
-                                <a class="{{ ' active' if active_child == 'admin_site' }}" href="{{ url_for('admin.admin_site') }}">{{ _('Home') }}</a><br>
-                                <a class="{{ ' active' if active_child == 'admin_content' }}" href="{{ url_for('admin.admin_content', show='spammy', days='3') }}">{{ _('Spam') }}</a><br>
-                                <a class="{{ ' active' if active_child == 'modlog' }}" href="{{ url_for('main.modlog') }}">{{ _('Modlog') }}</a><br>
-                                    {% if debug_mode %}
-                                        <a class="{{ ' active' if active_child == 'dev_tools' }}" href="{{ url_for('dev.tools') }}">{{ _('Dev Tools') }}</a><br>
-                                    {% endif %}
+                                <a class="{{ ' active' if request.endpoint == 'admin.admin_home' }}" href="{{ url_for('admin.admin_home') }}">{{ _('Home') }}</a><br>
+                                {% for section in admin_navigation(active_child if active_child is defined else None) -%}{# the admin sections (D1) #}
+                                <a class="{{ ' active' if section.current }}" href="{{ section.url }}">{{ section.label }}</a><br>
+                                {% endfor -%}
                             </p>
                         {% endif %}
                     {% endif %}

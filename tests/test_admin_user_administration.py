@@ -847,19 +847,19 @@ def test_deleting_a_user_says_the_deletion_is_still_running(users_admin):
     assert flashed.call_args.args[0] == 'The account is hidden and is being deleted in the background.'
 
 
-def test_the_admin_tabs_have_unique_ids_and_transition_names(users_admin):
-    """Two tabs shared id="users-tab", and several shared a view-transition-name; a name used twice on one page makes
-    the browser skip the transition, and a repeated id breaks label and ARIA references."""
+def test_the_admin_navigation_has_unique_ids(users_admin):
+    """Two tabs shared id="users-tab"; a repeated id breaks label and ARIA references. The one navigation (D1) has
+    an id per section and per page, and no view-transition-name, which several tabs shared."""
     client, token, roles, admin = users_admin
 
     body = client.get('/admin/users').get_data(as_text=True)
 
-    nav = body[body.index('<nav'):]
-    ids = re.findall(r'id="([a-z_-]+-tab)"', nav)
-    names = re.findall(r'view-transition-name: ([a-z_-]+)', nav)
-    assert ids and names
+    nav = body[body.index('<nav class="admin_menu'):]
+    nav = nav[:nav.index('</nav>')]
+    ids = re.findall(r'id="([a-z_-]+)"', nav)
+    assert 'users-tab' in ids and 'admin-section-people' in ids
     assert len(ids) == len(set(ids)), ids
-    assert len(names) == len(set(names)), names
+    assert 'view-transition-name' not in nav
 
 
 def test_the_registrations_queue_spells_verified(users_admin):

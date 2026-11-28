@@ -1,5 +1,7 @@
 """Interop D24: the admin discovery page holds the channel/podcast pre-load and names every data source. Castopod
 podcasts come from index.castopod.org, which needs no credentials, so the page asks for none."""
+import re
+
 import pytest
 
 from app.utils import get_setting, set_setting
@@ -57,7 +59,7 @@ def test_the_admin_nav_links_here(discovery_admin):
     client, _ = discovery_admin
     page = client.get('/admin/instances').get_data(as_text=True)
 
-    assert f'<a href="{PAGE}">Discovery</a>' in page
+    assert re.search(rf'<a [^>]*href="{PAGE}"[^>]*>Discovery</a>', page)
 
 
 def test_the_admin_tab_bar_has_a_discovery_tab_after_federation(discovery_admin):

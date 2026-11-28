@@ -62,6 +62,8 @@ from app.email import send_registration_approved_email
 from app.admin.roles_routes import user_grants_panel
 from app.domain_config import effective, own_config
 from app.admin.scope import SESSION_KEY, creatable_domains, scope_for
+from app.admin.dashboard import pending_registrations, work_cards
+from app.admin.navigation import admin_sections
 from app.admin.settings_form import NO, YES, Setting, load, offer_inheritance, save, sister_form
 from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes, row_changes, row_snapshot, \
     settings_snapshot, sync_allowlist, sync_blocklist
@@ -166,7 +168,8 @@ def admin_home():
     return render_template('admin/home.html', title=_('Admin'), load1=load1, load5=load5, load15=load15,
                            num_cores=num_cores, disk_usage=disk_usage,
                            plugins=plugins, plugin_hooks=plugin_hooks,
-                           translation_languages=translation_languages)
+                           translation_languages=translation_languages, work_cards=work_cards(),
+                           sections=admin_sections())
 
 
 # The logo files an upload makes, as `save_logo_upload` names them. Site keeps the first five on its row and the last two
@@ -2911,7 +2914,7 @@ def admin_approve_registrations():
                                               .filter(scope.clause(User.site_domain_id)), User)
     recently_approved = registrations.filter(UserRegistration.status == 1).order_by(
         desc(UserRegistration.approved_at)).limit(30)
-    registrations = registrations.filter(UserRegistration.status == 0).order_by(UserRegistration.created_at).all()
+    registrations = pending_registrations(scope).all()   # what the admin home page counts (D21)
     return render_template('admin/approve_registrations.html',
                            registrations=registrations, disposable_domains=disposable_domains,
                            recently_approved=recently_approved,

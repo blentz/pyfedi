@@ -1,0 +1,20 @@
+{# The one admin navigation (usability D1; app/admin/navigation.py): the sections, then the current section's pages.
+   admin/_tabbed_nav.html and admin/_nav.html both include it, and a page that includes both shows it once. #}
+{% if admin_menu_first() -%}
+{% set sections = admin_navigation(active_child if active_child is defined else None) -%}
+<nav class="admin_menu mb-2" aria-label="{{ _('Admin') }}">
+    <ul class="nav nav-tabs admin_sections">
+        <li class="nav-item"><a class="nav-link{{ ' active' if request.endpoint == 'admin.admin_home' }}" id="admin-section-home" href="{{ url_for('admin.admin_home') }}"{{ ' aria-current="page"' | safe if request.endpoint == 'admin.admin_home' }}>{{ _('Home') }}</a></li>
+        {% for section in sections -%}
+        <li class="nav-item"><a class="nav-link{{ ' active' if section.current }}" id="admin-section-{{ section.key }}" href="{{ section.url }}"{{ ' aria-current="true"' | safe if section.current }}>{{ section.label }}</a></li>
+        {% endfor -%}
+    </ul>
+    {% for section in sections if section.current -%}
+    <ul class="nav nav-pills admin_pages mt-1" aria-label="{{ section.label }}">
+        {% for page in section.pages -%}
+        <li class="nav-item"><a class="nav-link{{ ' active' if page.current }}" id="{{ page.id }}" href="{{ page.url }}"{{ ' aria-current="page"' | safe if page.current }}>{{ page.label }}</a></li>
+        {% endfor -%}
+    </ul>
+    {% endfor -%}
+</nav>
+{%- endif %}

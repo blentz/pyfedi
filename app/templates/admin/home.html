@@ -13,6 +13,37 @@
     </div>
 </div>
 
+{% if work_cards -%}
+<section class="row mt-3" aria-labelledby="waiting-heading">
+    <h3 id="waiting-heading">{{ _('Waiting for you') }}</h3>
+    {% for card in work_cards -%}
+    <div class="col-12 col-sm-6 col-lg-4 mb-3">
+        <div class="card h-100 admin_work_card" id="work-{{ card.key }}">
+            <div class="card-body">
+                <p class="card-title mb-1">{{ card.label }}</p>
+                <p class="display-6 mb-2">{{ card.count }}</p>
+                <a href="{{ card.url }}" class="card-link">{{ card.link_text }}</a>
+            </div>
+        </div>
+    </div>
+    {% endfor -%}
+</section>
+{% endif -%}
+
+<section class="row mt-2" aria-labelledby="pages-heading">
+    <h3 id="pages-heading">{{ _('Admin pages') }}</h3>
+    {% for section in sections -%}
+    <div class="col-12 col-sm-6 col-lg-4 mb-3">
+        <h4 class="h6">{{ section.label }}</h4>
+        <ul class="list-unstyled mb-0">
+            {% for page in section.pages -%}
+            <li><a href="{{ page.url }}">{{ page.label }}</a></li>
+            {% endfor -%}
+        </ul>
+    </div>
+    {% endfor -%}
+</section>
+
 <div class="row">
     <div class="col mt-4">
         <h3>{{ _('Resource usage') }}</h3>
