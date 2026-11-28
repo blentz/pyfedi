@@ -161,7 +161,7 @@ class SettingsForm(FlaskForm):
         ('3', _l('All instances')),
     ]
     accept_private_messages = SelectField(_l('Accept private messages from'), choices=select_choices(accept_from), coerce=int, render_kw={'class': 'form-select'})
-    max_hours_per_day = IntegerField(_l('Stop me from using PieFed after this many hours per day'), validators=[Optional()])
+    max_hours_per_day = IntegerField(_l('Stop me from using this site after this many hours per day'), validators=[Optional()])
     max_hours_change_restriction = SelectField(_l('When changes to this limit will be possible'),
                                                choices=select_choices([
                                                   ('anytime', _l('Anytime')),

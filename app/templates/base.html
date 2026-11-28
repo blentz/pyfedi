@@ -299,12 +299,12 @@
                             </li>
                             {% if not view_actor -%}
                             <li class="nav-item content-center create_menu_parent">
-                                <a class="nav-link" href="{% if community %}{{ url_for('community.add_post', actor=community.link()) }} {% else %}{{url_for('main.add_post') }}{% endif %}"><span class="fe fe-plus"></span></a>
+                                <a class="nav-link" href="{% if community %}{{ url_for('community.add_post', actor=community.link()) }}{% else %}{{url_for('main.add_post') }}{% endif %}" aria-label="{{ _('Create post') }}" title="{{ _('Create post') }}"><span class="fe fe-plus" aria-hidden="true"></span></a>
                             </li>
                             {% endif -%}
                         {% endif %}
                         <li class="nav-item {% if current_user.is_anonymous %}right{% endif %} content-center" aria-label="{{ _('Search') }}"><a class="nav-link" id="search" href="/search" tabindex="" title="{{ _('Search') }}"><span class="fe fe-search"></span></a></li>
-                        <li class="nav-item content-center" aria-label="{{ _('Color mode') }}"><a class="nav-link" id="color_mode" data-dark="{{ _('Dark mode') }}" data-light="{{ _('Light mode') }}" href="#" tabindex="" title="{{ _('Color mode') }}"><span id="color_mode_icon" class="fe fe-eye"></span></a></li>
+                        <li class="nav-item content-center" aria-label="{{ _('Color mode') }}"><a class="nav-link" id="color_mode" data-dark="{{ _('Dark mode') }}" data-light="{{ _('Light mode') }}" href="#" tabindex="" title="{{ _('Color mode') }}"><span id="color_mode_icon" class="fe fe-moon" aria-hidden="true"></span></a></li>
                         {% if current_user.is_anonymous %}<li class="nav-item"><a class="nav-link" href="/auth/login">{{ _('Log in') }}</a></li>
                             <li class="nav-item"><a class="nav-link" href="/auth/instance_chooser">{{ _('Register') }}</a></li>{% endif %}
                         {% if current_user.is_authenticated %}<li class="nav-item content-center"  aria-label="{{ _('Settings') }}"><a class="nav-link" href="/user/settings" tabindex="" title="{{ _('Settings') }}"><span class="fe fe-settings"></span></a></li>{% endif %}
@@ -345,7 +345,7 @@
                 </p>
             </div>
             <p class="text-center">{% set links = project_links() %}<a href="{{ links.source_url }}">{{ _('PieFed v%(version)s is free and open source', version=VERSION) }}</a>.<br />{{ footer_invitation(_('Please <a href="https://codeberg.org/rimu/pyfedi/issues">report bugs</a> or <a href="https://join.piefed.social/get-involved/">get involved</a>.'), links) }}</p>
-            <p role="timer" id="timeSpent" class="text-center mt-4" title="{{ _('This is how long you have spent using PieFed during this month. We hope this use of your time aligns with your priorities and values.') }}"></p>
+            <p role="timer" id="timeSpent" class="text-center mt-4" title="{{ _('This is how long you have spent using this site during this month. We hope this use of your time aligns with your priorities and values.') }}"></p>
         </footer>
         <nav class="d-lg-none mobilenav nav nav-pills nav-fill border-top">
             <a class="nav-link py-2 small" href="/"><span class="fe fe-home"></span><br>{{ _('Home') }}</a>
@@ -353,11 +353,16 @@
             <a class="nav-link py-2 small" href="/explore"><span class="fe fe-explore"></span><br>{{ _('Explore') }}</a>
             {% endif -%}
             <a class="nav-link py-2 small" href="/communities"><span class="fe fe-communities"></span><br>{{ _('Communities') }}</a>
+            {# Creating a post used to be only an unlabelled "+" inside the collapsed menu on a phone #}
+            {% if current_user.is_authenticated and not view_actor -%}
+                <a class="nav-link py-2 small" href="{% if community %}{{ url_for('community.add_post', actor=community.link()) }}{% else %}{{ url_for('main.add_post') }}{% endif %}" id="mobile-create-link"><span class="fe fe-plus" aria-hidden="true"></span><br>{{ _('Create') }}</a>
+            {% endif -%}
             <a class="nav-link py-2 small" href="/search" id="search-link"><span class="fe fe-search"></span><br>{{ _('Search') }}</a>
             {% if current_user.is_authenticated -%}
                 <a class="nav-link py-2 small" href="/user/settings"><span class="fe fe-settings"></span><br>{{ _('Settings') }}</a>
             {% else -%}
-                <a class="nav-link py-2 small" href="/auth/login"><span class="fe fe-join"></span><br>{{ _('Login') }}</a>
+                <a class="nav-link py-2 small" href="/auth/login"><span class="fe fe-join"></span><br>{{ _('Log in') }}</a>
+                <a class="nav-link py-2 small" href="/auth/instance_chooser" id="mobile-register-link"><span class="fe fe-user" aria-hidden="true"></span><br>{{ _('Register') }}</a>
             {% endif -%}
         </nav>
         <dialog id="voting_dialog">

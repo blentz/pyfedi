@@ -55,12 +55,12 @@
   <body class="d-flex flex-column None " hx-headers='{"x-csrftoken": "{CSRF}"}'><input id="areYouSureTranslation" type="hidden" value="Are you sure?"><svg width="0" height="0" class="hidden">
   <symbol version="1.1" id="smiley" xmlns="http://www.w3.org/2000/svg" xmlnsSvg="http://www.w3.org/2000/svg" viewBox="0 0 10 10" fill="currentColor">
     <defs id="defs2"></defs>
-    <g aria-label="☺" id="text113">
+    <g id="text113">
       <path d="m 2.4924419,3.2887802 q 0,-0.30489 0.206705,-0.511595 0.211872,-0.211873 0.516762,-0.211873 0.299723,0 0.511595,0.211873 0.211873,0.206705 0.211873,0.511595 0,0.30489 -0.211873,0.516763 -0.211872,0.211872 -0.511595,0.211872 -0.30489,0 -0.516762,-0.211872 -0.206705,-0.217041 -0.206705,-0.516763 z m 2.986888,0 q 0,-0.30489 0.211873,-0.511595 0.211872,-0.211873 0.511595,-0.211873 0.299722,0 0.511595,0.211873 0.21704,0.206705 0.21704,0.511595 0,0.299722 -0.21704,0.516763 -0.211873,0.211872 -0.511595,0.211872 -0.30489,0 -0.516763,-0.211872 -0.206705,-0.217041 -0.206705,-0.516763 z m -5.426008,1.421097 q 0,-1.927524 1.359086,-3.28661 1.359086,-1.36425396 3.281443,-1.36425396 1.927524,0 3.281443,1.36425396 1.353918,1.359086 1.353918,3.28661 0,1.922358 -1.353918,3.276276 -1.353919,1.353918 -3.281443,1.353918 -1.922357,0 -3.281443,-1.353918 -1.359086,-1.353918 -1.359086,-3.276276 z m 0.69762897,0 q 0,1.63297 1.15238103,2.785351 1.157549,1.147213 2.790519,1.147213 1.638137,0 2.785351,-1.147213 1.15238,-1.152381 1.15238,-2.785351 0,-1.638137 -1.15238,-2.795686 -1.147214,-1.15754799 -2.785351,-1.15754799 -1.63297,0 -2.790519,1.15754799 -1.15238103,1.157549 -1.15238103,2.795686 z m 1.21956003,1.452104 0.594277,-0.366902 q 0.144694,0.222208 0.351399,0.423745 0.733803,0.733803 1.777664,0.733803 1.04386,0 1.777663,-0.733803 0.201538,-0.201537 0.351399,-0.428913 l 0.594277,0.37207 q -0.191202,0.289387 -0.449584,0.552936 -0.940508,0.93534 -2.273755,0.93534 -1.333248,0 -2.273756,-0.93534 -0.263549,-0.263549 -0.449584,-0.552936 z" id="path273"></path>
     </g>
   </symbol>
-</svg><a href="#outer_container" class="skip-link" role="navigation" tabindex="">Skip to main content</a>
-    <a href="#side_pane" class="skip-link" role="navigation" tabindex="">Go to side pane</a>
+</svg><a href="#outer_container" class="skip-link">Skip to main content</a>
+    <a href="#side_pane" class="skip-link" id="skip_to_side_pane">Go to side pane</a>
     <!-- Page content -->
     <div class="navbar navbar-expand-lg sticky-lg-top">
         <div class="container-lg pl-lg-0" role="banner">
@@ -80,7 +80,7 @@
                             <li class="nav-item"><a class="nav-link" href="/donate">Donate</a></li>
                         
                         <li class="nav-item right content-center" aria-label="Search"><a class="nav-link" id="search" href="/search" tabindex="" title="Search"><span class="fe fe-search"></span></a></li>
-                        <li class="nav-item content-center" aria-label="Color mode"><a class="nav-link" id="color_mode" data-dark="Dark mode" data-light="Light mode" href="#" tabindex="" title="Color mode"><span id="color_mode_icon" class="fe fe-eye"></span></a></li>
+                        <li class="nav-item content-center" aria-label="Color mode"><a class="nav-link" id="color_mode" data-dark="Dark mode" data-light="Light mode" href="#" tabindex="" title="Color mode"><span id="color_mode_icon" class="fe fe-moon" aria-hidden="true"></span></a></li>
                         <li class="nav-item"><a class="nav-link" href="/auth/login">Log in</a></li>
                             <li class="nav-item"><a class="nav-link" href="/auth/instance_chooser">Register</a></li>
                         
@@ -106,7 +106,7 @@
         <div class="row">
             <div class="col-6 col-xl-auto pe-1">
                 <div class="d-xl-none">
-    <select class="form-control form-select navigate_on_change" name="sort_by">
+    <select class="form-control form-select navigate_on_change" name="sort_by" aria-label="Sort posts by">
         <option value="/home/hot/" aria-label="Trending now" selected>
             Hot
         </option>
@@ -295,13 +295,15 @@
                 </p>
             </div>
             <p class="text-center"><a href="https://codeberg.org/rimu/pyfedi">PieFed v{VERSION} is free and open source</a>.<br />Please <a href="https://codeberg.org/rimu/pyfedi/issues">report bugs</a> or <a href="https://join.piefed.social/get-involved/">get involved</a>.</p>
-            <p role="timer" id="timeSpent" class="text-center mt-4" title="This is how long you have spent using PieFed during this month. We hope this use of your time aligns with your priorities and values."></p>
+            <p role="timer" id="timeSpent" class="text-center mt-4" title="This is how long you have spent using this site during this month. We hope this use of your time aligns with your priorities and values."></p>
         </footer>
         <nav class="d-lg-none mobilenav nav nav-pills nav-fill border-top">
             <a class="nav-link py-2 small" href="/"><span class="fe fe-home"></span><br>Home</a>
             <a class="nav-link py-2 small" href="/communities"><span class="fe fe-communities"></span><br>Communities</a>
+            
             <a class="nav-link py-2 small" href="/search" id="search-link"><span class="fe fe-search"></span><br>Search</a>
-            <a class="nav-link py-2 small" href="/auth/login"><span class="fe fe-join"></span><br>Login</a>
+            <a class="nav-link py-2 small" href="/auth/login"><span class="fe fe-join"></span><br>Log in</a>
+                <a class="nav-link py-2 small" href="/auth/instance_chooser" id="mobile-register-link"><span class="fe fe-user" aria-hidden="true"></span><br>Register</a>
             </nav>
         <dialog id="voting_dialog">
             <div class="p-3">

@@ -33,6 +33,8 @@
                     {% with teaser=True %}
                         {% include 'post/_post_reply_teaser.html' %}
                     {% endwith %}
+                {% else %}
+                    <p>{{ _('No comments match your search.') }}</p>
                 {% endfor %}
             </div>
         {% endif -%}
