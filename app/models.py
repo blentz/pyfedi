@@ -6150,6 +6150,12 @@ class ModLog(db.Model):
         'remove_theme_script': _l('Removed theme script'),
         'resolve_report': _l('Resolved report'),
         'ignore_report': _l('Ignored report'),
+        'edit_settings': _l('Changed settings'),
+        'defederate': _l('Defederated from'),
+        'undo_defederate': _l('Stopped defederating from'),
+        'edit_defederation': _l('Changed the reason for defederating from'),
+        'allow_instance': _l('Allowed federation with'),
+        'disallow_instance': _l('Removed from the allowlist'),
     }
 
     # Actions recorded for admins only, whatever the public_modlog setting (D942). Role changes are among them: a
@@ -6160,7 +6166,10 @@ class ModLog(db.Model):
                           'remove_theme_file', 'import_theme', 'edit_theme_template', 'remove_theme_template',
                           'edit_theme_script', 'remove_theme_script',
                           # that something was reported is not public, even where the modlog is
-                          'resolve_report', 'ignore_report'}
+                          'resolve_report', 'ignore_report',
+                          # the audit of admin settings and federation lists (app.admin.audit, D7 and D12)
+                          'edit_settings', 'defederate', 'undo_defederate', 'edit_defederation', 'allow_instance',
+                          'disallow_instance'}
 
     def action_to_str(self):
         if self.action in self.action_map:

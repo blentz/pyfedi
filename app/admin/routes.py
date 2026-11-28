@@ -63,6 +63,8 @@ from app.admin.roles_routes import user_grants_panel
 from app.domain_config import effective, own_config
 from app.admin.scope import SESSION_KEY, creatable_domains, scope_for
 from app.admin.settings_form import NO, YES, Setting, load, offer_inheritance, save, sister_form
+from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes, settings_snapshot, \
+    sync_allowlist, sync_blocklist
 from app.admin.tenant import may_edit_branding, tenant_for
 from app.roles import grant_role
 from app.oauth_server import admin_scopes
@@ -430,6 +432,7 @@ def admin_site():
     themes = ([] if tenant.is_first else [('', _("The first domain's"))]) + theme_choices(domain.id, stored_theme)
     form.default_theme.choices = select_choices(themes)
     if form.validate_on_submit():
+        before = settings_snapshot()   # before any value reaches a row: the snapshot reads the same objects
         # A field the post leaves out is blank, as an emptied one is: on a sister domain it is the first domain's
         values = {field: canonicalise_text(getattr(form, field).data or '') if field in MARKDOWN_FIELDS
                   else (getattr(form, field).data or '') for field in editable}
@@ -490,6 +493,7 @@ def admin_site():
             site.updated = utcnow()
             db.session.commit()   # the commit clears each domain's memoised configuration (app.domain_config)
             cache.delete_memoized(get_site_as_dict)
+            log_settings_changes(current_user, _('Site profile'), f'admin/site?domain={tenant.id}', before, domain.id)
             remove_superseded_logos(superseded)
             flash(_('Settings saved.'))
             flash_offsite_warning(found)
@@ -1126,6 +1130,7 @@ def admin_misc():
         offer_inheritance(form, form_class, MISC_SETTINGS + JOINING_SETTINGS, effective(default_domain()))
     stored = tenant.stored()
     if not sister and close_form.close_submit.data and close_form.validate():
+        before = settings_snapshot()
         app_pkg.redis_client.set('pause_federation', '666', ex=86400 * 365 * 10)
         site.registration_mode = 'Closed'
         # No `if close_form.announcement.data:` guard -- announcement carries
@@ -1133,9 +1138,12 @@ def admin_misc():
         set_setting('announcement', close_form.announcement.data)
         set_setting('announcement_html', markdown_to_html(close_form.announcement.data, anchors_new_tab=False, a_target=""))
         db.session.commit()
+        log_settings_changes(current_user, _('Close the instance'), f'admin/misc?domain={tenant.id}', before,
+                             tenant.domain.id)
         # "Settings saved." did not say that registration closed and federation paused
         flash(_('The instance is closed: registration is closed, federation is paused and the announcement is shown.'))
     elif form.validate_on_submit():
+        before = settings_snapshot()
         refusal = domain_settings_refusal(row, form, {offer.id for offer in usable},
                                           user_access('manage monetization', user_id)) if joins else None
         if refusal is not None:
@@ -1162,6 +1170,8 @@ def admin_misc():
                 db.session.add(site)
             db.session.commit()   # the commit clears each domain's memoised configuration (app.domain_config)
             cache.delete_memoized(get_site_as_dict)
+            log_settings_changes(current_user, _('Misc settings'), f'admin/misc?domain={tenant.id}', before,
+                                 tenant.domain.id)
             flash(_('Settings saved.'))
     elif request.method == 'GET':
         load(form, form_class, MISC_SETTINGS + (JOINING_SETTINGS if sister else []), stored, sister, FIRST_DEFAULTS)
@@ -1201,11 +1211,14 @@ def admin_instance_chooser():
     if sister:
         offer_inheritance(form, form_class, CHOOSER_SETTINGS, effective(default_domain()))
     if form.validate_on_submit():
+        before = settings_snapshot()
         save(form, form_class, CHOOSER_SETTINGS, tenant.target(), sister)
         if not sister:
             set_setting('main_instance_list', form.main_instance_list.data or 'piefed.social')
             set_setting('crawl_known_instances', form.crawl_known_instances.data)
         db.session.commit()
+        log_settings_changes(current_user, _('Instance chooser'), f'admin/instance_chooser?domain={tenant.id}', before,
+                             tenant.domain.id)
         flash(_('Settings saved. It might take up to 24 hours before other instances show your changes.'))
     elif request.method == 'GET':
         load(form, form_class, CHOOSER_SETTINGS, tenant.stored(), sister, FIRST_DEFAULTS)
@@ -1224,20 +1237,12 @@ def admin_federation():
     form = FederationForm()
 
     if form.validate_on_submit():
+        before = settings_snapshot()
         set_setting('use_allowlist', form.federation_mode.data == 'allowlist')
-        db.session.execute(text('DELETE FROM allowed_instances'))
-        # D929: each domain normalised as the lookups normalise it, for its row and for its cache key alike
-        for allow in form.allowlist.data.split('\n'):
-            if allow.strip():
-                domain = inbox_domain(allow.strip())
-                db.session.add(AllowedInstances(domain=domain))
-                cache.delete_memoized(instance_allowed, domain)
-        db.session.execute(text('DELETE FROM banned_instances WHERE subscription_id is null'))
-        for banned in form.blocklist.data.split('\n'):
-            if banned.strip():
-                domain = inbox_domain(banned.strip())
-                db.session.add(BannedInstances(domain=domain))
-                cache.delete_memoized(instance_banned, domain)
+        # D12: only what the text changed is changed, so each block keeps its reason, initiator and date. D929: each
+        # domain normalised as the lookups normalise it, for its row and for its cache key alike
+        sync_allowlist(form.allowlist.data, current_user)
+        sync_blocklist(form.blocklist.data, current_user)
 
         # update and sync defederation subscriptions
         db.session.execute(text('DELETE FROM banned_instances WHERE subscription_id is not null'))
@@ -1264,16 +1269,15 @@ def admin_federation():
         cache.delete_memoized(stored_setting, 'hosted_inbox_hosts')
         db.session.commit()
         cache.delete_memoized(get_site_as_dict)   # g.site is read from it: secure mode and allowlist mode apply now
+        log_settings_changes(current_user, _('Federation'), 'admin/federation', before)
 
         flash(_('Admin settings saved'))
 
     elif request.method == 'GET':
         use_allowlist = get_setting('use_allowlist', False)
         form.federation_mode.data = 'allowlist' if use_allowlist else 'blocklist'
-        instances = BannedInstances.query.filter(BannedInstances.subscription_id == None).all()
-        form.blocklist.data = '\n'.join([instance.domain for instance in instances])
-        instances = AllowedInstances.query.all()
-        form.allowlist.data = '\n'.join([instance.domain for instance in instances])
+        form.blocklist.data = blocklist_text()
+        form.allowlist.data = allowlist_text()
         form.allowlist_mode.data = str(g.site.allowlist_mode)
         form.defederation_subscription.data = '\n'.join([instance.domain for instance in DefederationSubscription.query.all()])
         form.blocked_phrases.data = g.site.blocked_phrases

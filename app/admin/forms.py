@@ -214,7 +214,10 @@ class FederationForm(FlaskForm):
         (1, _l('Strong')),
         (2, _l('Intense'))
     ]), default=0)
-    blocklist = TextAreaField(_l('Deny federation with these instances'))
+    blocklist = TextAreaField(_l('Deny federation with these instances'),
+                              description=_l('One instance per line. A reason can follow a #, as in '
+                                             '"spam.example # spam waves". Each block keeps its reason and date, and '
+                                             'every change is in the modlog.'))
     defederation_subscription = TextAreaField(_l('Auto-defederate from any instance defederated by'))
     blocked_phrases = TextAreaField(_l('Discard all posts, comments and PMs with these phrases (one per line)'))
     blocked_actors = TextAreaField(_l('Discard all posts and comments by users with these words in their name (one per line)'))
