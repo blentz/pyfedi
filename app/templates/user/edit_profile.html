@@ -52,8 +52,10 @@
                     <a href="#" tabindex="-1" aria-hidden="true" class="markdown_editor_enabler create_post_markdown_editor_enabler" data-id="about">{{ _('Enable markdown editor') }}</a>
                 {% endif %}
             {% endif %}
-            <fieldset class="coolfieldset mt-2 mb-3">
-                <legend>{{ _('Extra fields') }}</legend>
+            {# four label and text pairs: folded away until one is filled in or asked for (usability M12) #}
+            {% set extra_filled = form.extra_label_1.data or form.extra_text_1.data or form.extra_label_2.data or form.extra_text_2.data or form.extra_label_3.data or form.extra_text_3.data or form.extra_label_4.data or form.extra_text_4.data %}
+            <details class="mt-2 mb-3" id="extra_fields"{{ ' open' if extra_filled }}>
+                <summary>{{ _('Profile fields') if extra_filled else _('Add a profile field') }}</summary>
                 <p>{{ _('Your homepage, pronouns, age, etc.') }}</p>
                 <table class="hide-labels w-100">
                     <tr>
@@ -73,7 +75,7 @@
                         <td>{{ render_field(form.extra_text_4) }}</td>
                     </tr>
                 </table>
-            </fieldset>
+            </details>
             {{ render_field(form.timezone) }}
             {{ render_field(form.bot) }}
             {{ render_field(form.reposter) }}

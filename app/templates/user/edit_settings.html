@@ -21,41 +21,76 @@
         {% include "user/_user_nav.html" %}
         <form method='post' enctype="multipart/form-data" role="form">
             {{ form.csrf_token() }}
-            <h5>{{ _('Mail Settings') }}</h5>
-            {{ render_field(form.newsletter) }}
-            {{ render_field(form.email_unread) }}
-            <hr>
-            <h5>{{ _('Visibility') }}</h5>
+            {# Grouped by what a setting is about (usability M12): who sees you, what you see, how it looks, what we
+               send you, and how long you spend here. The form and its fields are as they were. #}
+            <nav aria-label="{{ _('Settings sections') }}" class="mb-3 settings_sections">
+                <ul class="nav nav-pills small">
+                    <li class="nav-item"><a class="nav-link" href="#privacy">{{ _('Privacy') }}</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#feed">{{ _('Feed and content') }}</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#appearance">{{ _('Appearance') }}</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#email">{{ _('Email') }}</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#time">{{ _('Time limits') }}</a></li>
+                </ul>
+            </nav>
+
+            <section id="privacy" aria-labelledby="privacy-heading">
+            <h2 class="h5" id="privacy-heading">{{ _('Privacy: who sees you') }}</h2>
             {{ render_field(form.searchable) }}
             {{ render_field(form.indexable) }}
-            {{ render_field(form.hide_read_posts) }}
             {{ render_field(form.show_subscribed_communities) }}
             {{ render_field(form.profile_community_posts) }}
             {{ render_field(form.profile_comments) }}
             <small class="field_hint">{{ _('Your microblog posts are always on your profile. Your posts in communities and your comments are shown there only if you tick these. You and the admins always see everything.') }}</small>
             {{ render_field(form.profile_followers) }}
             {{ render_field(form.manually_approves_followers) }}
+            {{ render_field(form.accept_private_messages) }}
+            {{ render_field(form.federate_votes) }}
+            <small class="field_hint d-md-none">{{ _('Long press to vote differently.') }}</small>
+            <small class="field_hint d-none d-md-block">{{ _('Hold down the mouse button to vote differently.') }}</small>
+            {{ render_field(form.microblog_feed) }}
+            <small class="field_hint">{{ _('What Mastodon and other microblog apps show of you. Followers-only posts always reach your followers.') }}</small>
+            {{ render_field(form.microblog_privacy) }}
+            <small class="field_hint">{{ _('The default for your new microblog posts; you can choose for each post too. A private post is not sent to other servers, and only people signed in here can see it. Posts you have already made keep their setting.') }}</small>
+            </section>
             <hr>
-            <h5>{{ _('User interface') }}</h5>
+
+            <section id="feed" aria-labelledby="feed-heading">
+            <h2 class="h5" id="feed-heading">{{ _('Feed and content: what you see') }}</h2>
+            {{ render_field(form.read_languages) }}
+            <small class="field_hint">{{ _('Only posts and replies in these selected languages will be visible. Choose none to allow all.') }}</small>
+            {{ render_field(form.hide_read_posts) }}
+            {{ render_field(form.default_sort) }}
+            {{ render_field(form.default_comment_sort) }}
+            {{ render_field(form.default_filter) }}
+            {{ render_field(form.page_length) }}
+            {{ render_field(form.feed_auto_follow) }}
+            {{ render_field(form.feed_auto_leave) }}
+            <small class="field_hint">{{ _('Communities joined outside of a feed will not be auto unsubscribed.') }}</small>
+            <p class="mt-2"><a href="/user/settings/filters">{{ _('Hide bots, NSFW posts, keywords and people: Blocks & Filters') }}</a></p>
+            </section>
+            <hr>
+
+            <section id="appearance" aria-labelledby="appearance-heading">
+            <h2 class="h5" id="appearance-heading">{{ _('Appearance') }}</h2>
             {{ render_field(form.interface_language) }}
             <small class="field_hint">{{ _('This is used for menus and labels in the user interface') }}</small>
-            {{ render_field(form.markdown_editor) }}
-            {{ render_field(form.low_bandwidth_mode) }}
             {{ render_field(form.theme) }}
             {{ render_field(form.compaction) }}
             {{ render_field(form.font) }}
-            {{ render_field(form.keyboard_shortcuts) }}
-            <small class="field_hint">{{ _('Keys like J, K, A and Z move between posts and vote. Turn them off if you use speech input or often press keys by accident. Ctrl + Enter still sends what you are writing.') }} <a href="/keyboard_shortcuts">{{ _('The shortcuts') }}</a></small>
-            {{ render_field(form.allow_community_themes) }}
-             <small class="field_hint">{{ _('This can override your user theme in communities, that have enabled this feature') }}</small>
-            {{ render_field(form.show_instance_details) }}
-            <small class="field_hint">{{ _('Show which server each community is on, e.g. memes@example.com instead of memes. When off, a community name leads to the one here first, then one you joined, then any other.') }}</small>
             <table style="width: 100%; max-width: 400px;" class="mb-3">
                 <tr>
                     <td><a href="#" id="increase_font_size">{{ _('Increase font size') }}</a></td>
                     <td align="right"><a href="#" id="decrease_font_size">{{ _('Decrease font size') }}</a></td>
                 </tr>
             </table>
+            {{ render_field(form.allow_community_themes) }}
+             <small class="field_hint">{{ _('This can override your user theme in communities, that have enabled this feature') }}</small>
+            {{ render_field(form.show_instance_details) }}
+            <small class="field_hint">{{ _('Show which server each community is on, e.g. memes@example.com instead of memes. When off, a community name leads to the one here first, then one you joined, then any other.') }}</small>
+            {{ render_field(form.markdown_editor) }}
+            {{ render_field(form.low_bandwidth_mode) }}
+            {{ render_field(form.keyboard_shortcuts) }}
+            <small class="field_hint">{{ _('Keys like J, K, A and Z move between posts and vote. Turn them off if you use speech input or often press keys by accident. Ctrl + Enter still sends what you are writing.') }} <a href="/keyboard_shortcuts">{{ _('The shortcuts') }}</a></small>
             <table class="mb-3" style="width: 100%">
                 <tr>
                     <td>
@@ -68,30 +103,23 @@
             </table>
             {{ render_field(form.additional_css) }}
             <small class="field_hint">{{ _('Do not blindly copy and paste CSS from random strangers on the internet.') }}</small>
+            </section>
             <hr>
-            <h5>{{ _('Preferences') }}</h5>
-            {{ render_field(form.read_languages) }}
-            <small class="field_hint">{{ _('Only posts and replies in these selected languages will be visible. Choose none to allow all.') }}</small>
-            {{ render_field(form.accept_private_messages) }}
-            {{ render_field(form.default_sort) }}
-            {{ render_field(form.default_comment_sort) }}
-            {{ render_field(form.default_filter) }}
-            {{ render_field(form.page_length) }}
+
+            <section id="email" aria-labelledby="email-heading">
+            <h2 class="h5" id="email-heading">{{ _('Email') }}</h2>
+            {{ render_field(form.newsletter) }}
+            {{ render_field(form.email_unread) }}
+            </section>
+            <hr>
+
+            <section id="time" aria-labelledby="time-heading">
+            <h2 class="h5" id="time-heading">{{ _('Time limits') }}</h2>
             {{ render_field(form.max_hours_per_day) }}
             <small class="field_hint d-none d-md-block">{{ _('You can have different values on each device.') }}</small>
             {{ render_field(form.max_hours_change_restriction) }}
-            {{ render_field(form.federate_votes) }}
-            <small class="field_hint d-md-none">{{ _('Long press to vote differently.') }}</small>
-            <small class="field_hint d-none d-md-block">{{ _('Hold down the mouse button to vote differently.') }}</small>
-            {{ render_field(form.microblog_feed) }}
-            <small class="field_hint">{{ _('What Mastodon and other microblog apps show of you. Followers-only posts always reach your followers.') }}</small>
-            {{ render_field(form.microblog_privacy) }}
-            <small class="field_hint">{{ _('The default for your new microblog posts; you can choose for each post too. A private post is not sent to other servers, and only people signed in here can see it. Posts you have already made keep their setting.') }}</small>
-            <hr>
-            <h5>{{ _('Feeds') }}</h5>
-            {{ render_field(form.feed_auto_follow) }}
-            {{ render_field(form.feed_auto_leave) }}
-            <small class="field_hint">{{ _('Communities joined outside of a feed will not be auto unsubscribed.') }}</small>
+            </section>
+            <p class="mt-3 small">{{ _('Passkeys, authorised apps, account aliases and import and export are on their own pages, in the menu above.') }}</p>
             <br>
             <a href="/protocol_handler" style="float: right;" class="d-none d-md-inline">{{ _('Set up web+ap links') }}</a>
             {{ render_field(form.submit) }}
