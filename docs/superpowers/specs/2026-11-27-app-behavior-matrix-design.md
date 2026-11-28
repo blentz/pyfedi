@@ -79,3 +79,27 @@ wording is written to be printed there.
    moderates) is seeded in `conftest.py`'s `world`, before the baseline snapshot.
 3. Where a step shows PieFed lacks an API an app uses, the driver raises `Unsupported` and the gap is listed for a
    decision (fix in PieFed, or leave documented).
+
+## 4. Findings so far (2026-11-28)
+
+PieFed defects the drivers exposed, each fixed with a test that failed first:
+
+- Pixelfed's app showed an empty profile grid for a member with a page of text posts: `_pe=1` account statuses now
+  ask for media alone (`fix(mastodon): Pixelfed's profile grid asks for media alone`).
+- The API's community search did not match a local community's own name (`fix(api): a community search matches the
+  community's own name`).
+- A hashtag's Mastodon timeline left out microblog posts, where most hashtags are written (`fix(mastodon): a tag's
+  timeline has the microblog posts carrying it`).
+
+Gaps, recorded as `unsupported` and left for the owner to decide on: the Mastodon API's polls on a status, direct
+statuses (PieFed's private messages are its chat) and reports (`POST /api/v1/reports`); unserved besides, and not yet
+reached by a step: `GET /api/v1/bookmarks`, `/favourites`, `/conversations`, `/tags/:name` and `/polls`.
+
+The harness itself: alice was user 1, whom PieFed takes for the admin, so the apps showed her an admin's screens. The
+seed now makes `admin` first and ages its members a month (a new account may send no private messages).
+
+## 5. Status
+
+The web apps are driven through nearly every step (Photon 35 of 37 pass, the other two inapplicable; Voyager 26;
+Elk 24; Phanpy 24; Blorp 21). Two web steps still fail on how the driver enters text (Phanpy's media description,
+Elk's edit). The Android apps run their first steps only; `APPS_EXPLORE=1` has captured their screens for the drivers.
