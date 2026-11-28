@@ -260,6 +260,21 @@ class TestSearch:
         assert listed(built) == ['first']
         assert built.fast is None
 
+    @pytest.mark.parametrize('search_type', ['Posts', 'Url'])
+    def test_a_search_reaches_communities_not_on_the_front_page(self, world, search_type):
+        """A search is not the front page: a microblogs community (show_all off) holds most of a member's short
+        posts, and a search for one found nothing while the home timeline showed it."""
+        world.here.show_all = False
+        world.posts['first'].body = 'a needle in here'
+        world.posts['first'].url = 'https://example.test/needle'
+        world.posts['first'].indexable = True
+        db.session.commit()
+        built = build(Listing(query='needle' if search_type == 'Posts' else 'example.test', search_type=search_type))
+        assert listed(built) == ['first']
+        if built.fast is not None:
+            assert fast_listed(built) == ['first']
+        assert listed(build(Listing(sort='New'))) == []   # still not on the front page
+
 
 # ----------------------------------------------------------- viewer filters
 

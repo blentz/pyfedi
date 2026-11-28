@@ -277,6 +277,11 @@ def _scope(b: _Builder, user_id, restrictions: Restrictions, listing: Listing, n
         authors = Post.user_id == listing.person_id if listing.person_id else Post.user_id.in_(listing.person_ids)
         b.posts = Post.query.filter(*published, community, domain, instance, authors). \
             join(Community, Community.id == Post.community_id).filter(community_instance)
+    elif listing.query:
+        # a search is not the front page: every community the reader may read, a microblogs community (not on the
+        # front page) included, where most of a member's short posts are
+        b.posts = in_communities()
+        content_filters = user_filters_home(user_id) if user_id else {}
     else:
         b.posts = in_communities(Community.show_all == True)
         b.sql('show_all is true')
