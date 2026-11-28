@@ -1,5 +1,7 @@
 """What admins change, written to the modlog for admins only (usability D7, D12).
 
+Rows: `row_snapshot()` and `row_changes()` do the same for one row, for an instance's or a CMS page's edit.
+
 Settings: a page takes `settings_snapshot()` before it saves and passes it to `log_settings_changes()` after, which
 writes one entry naming each value that changed, old → new. A snapshot reads the rows settings live in (the site,
 each domain's configuration and row, the stored settings, the defederation subscriptions) as plain values, so it
@@ -80,7 +82,7 @@ def setting_changes(before: dict, after: dict) -> list[str]:
         if key in IGNORED or old_value == new_value or (_blank(old_value) and _blank(new_value)):
             continue   # a setting stored for the first time as blank was blank before
         where, name = key
-        label = name if where in ('site', 'first domain', 'setting', 'federation') else f'{where} {name}'
+        label = name if where in ('site', 'first domain', 'setting', 'federation', 'row') else f'{where} {name}'
         old, new = _shown(name, old_value), _shown(name, new_value)
         if any(word in name.lower() for word in NOT_SHOWN) or not old or not new:
             changes.append(_('%(name)s changed', name=label))
@@ -96,6 +98,19 @@ def log_settings_changes(actor: User, page: str, link: str, before: dict, site_d
         add_to_modlog('edit_settings', actor=actor, reason='; '.join(changes), link=link, link_text=page,
                       site_domain_id=site_domain_id)
     return changes
+
+
+def row_snapshot(obj) -> dict:
+    """One row's values, keyed for `row_changes`."""
+    return {('row', name): value for name, value in _row(obj).items()}
+
+
+def row_changes(before: dict, obj, ignored=()) -> list[str]:
+    """What changed on `obj` since `row_snapshot` took `before`, as `setting_changes` says it; `ignored` columns
+    (bookkeeping, or a copy of another column) are left out."""
+    after = row_snapshot(obj)
+    return [change for change in setting_changes(before, after)
+            if change.split(':')[0].removesuffix(' changed') not in ignored]
 
 
 def parse_list(text: str) -> dict[str, str]:

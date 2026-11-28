@@ -63,12 +63,12 @@ from app.admin.roles_routes import user_grants_panel
 from app.domain_config import effective, own_config
 from app.admin.scope import SESSION_KEY, creatable_domains, scope_for
 from app.admin.settings_form import NO, YES, Setting, load, offer_inheritance, save, sister_form
-from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes, settings_snapshot, \
-    sync_allowlist, sync_blocklist
+from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes, row_changes, row_snapshot, \
+    settings_snapshot, sync_allowlist, sync_blocklist
 from app.admin.tenant import may_edit_branding, tenant_for
 from app.roles import grant_role
 from app.oauth_server import admin_scopes
-from app.permissions import domains_for, holds_any_grant, may_act_on_user
+from app.permissions import domains_for, holds_any_grant, home_domain_id, may_act_on_user
 from app.federation_urls import object_base
 from app.complimentary import complimentary_of
 from app.models import FIRST_DEFAULTS, AllowedInstances, BannedInstances, ActivityPubLog, CronJobLog, utcnow, Site, Community, \
@@ -2933,6 +2933,8 @@ def admin_approve_registrations_approve(user_id):
         registration.approved_at = utcnow()
         registration.approved_by = current_user.id
         db.session.commit()
+        add_to_modlog('approve_registration', actor=current_user, target_user=user, link=f'u/{user.link()}',
+                      link_text=user.user_name)
         if user.verified:
             finalize_user_setup(user)
             send_registration_approved_email(user)   # renders under the applicant's home domain
@@ -2951,6 +2953,9 @@ def admin_approve_registrations_denied(user_id):
         return redirect(url_for('auth.permission_denied'))
     registration = UserRegistration.query.filter_by(status=0, user_id=user_id).first()
     if registration:
+        # the account is deleted below, so the entry names it rather than pointing at it
+        add_to_modlog('deny_registration', actor=current_user, link_text=user.user_name,
+                      site_domain_id=home_domain_id(user))
         # remove the registration attempt
         db.session.delete(registration)
 
@@ -3395,6 +3400,7 @@ def admin_instance_edit(instance_id):
     if instance.software != 'piefed':
         del form.hide
     if form.validate_on_submit():
+        before = row_snapshot(instance)
         if form.silenced.data and not instance.silenced:
             switch_to_silenced(instance_id)
         if not form.silenced.data and instance.silenced:
@@ -3416,6 +3422,10 @@ def admin_instance_edit(instance_id):
         db.session.commit()
 
         cache.delete_memoized(trusted_instance_ids)
+        changes = row_changes(before, instance)
+        if changes:
+            add_to_modlog('edit_instance', actor=current_user, reason='; '.join(changes),
+                          link=f'admin/instance/{instance.id}/edit', link_text=instance.domain)
 
         flash(_('Saved'))
         return redirect(url_for('admin.admin_instances'))
@@ -3700,6 +3710,7 @@ def admin_cms_page_add():
                        show_sidebar=form.show_sidebar.data, members_only=form.members_only.data)
         db.session.add(page)
         db.session.commit()
+        add_to_modlog('add_cms_page', actor=current_user, link=f'admin/pages/{page.id}/edit', link_text=page.title)
         cms_nav_links_changed()
         flash(_('Page saved.'))
         return redirect(url_for('admin.admin_cms_pages'))
@@ -3716,6 +3727,7 @@ def admin_cms_page_edit(page_id):
     form = CmsPageForm(original_page=page, obj=page)
 
     if form.validate_on_submit():
+        before = row_snapshot(page)
         page.url = form.url.data
         page.title = form.title.data
         page.body = canonicalise_text(form.body.data)
@@ -3727,6 +3739,10 @@ def admin_cms_page_edit(page_id):
         page.show_sidebar = form.show_sidebar.data
         page.members_only = form.members_only.data
         db.session.commit()
+        changes = row_changes(before, page, ignored=('body_html', 'edited_at', 'last_edited_by'))
+        if changes:
+            add_to_modlog('edit_cms_page', actor=current_user, reason='; '.join(changes),
+                          link=f'admin/pages/{page.id}/edit', link_text=page.title)
         cms_nav_links_changed()
         flash(_('Page saved.'))
         return redirect(url_for('admin.admin_cms_pages'))
@@ -3740,6 +3756,7 @@ def admin_cms_page_edit(page_id):
 @permission_required('edit cms pages')
 def admin_cms_page_delete(page_id):
     page = db.session.get(CmsPage, page_id) or abort(404)
+    add_to_modlog('delete_cms_page', actor=current_user, link_text=page.title, reason=page.url)
     db.session.delete(page)
     db.session.commit()
     cms_nav_links_changed()

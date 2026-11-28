@@ -327,3 +327,94 @@ def test_closing_the_instance_is_logged(app, db_session, redis_double):
     assert entry.link_text == 'Close the instance'
     assert 'registration_mode: Open → Closed' in entry.reason.split('; ')
     assert 'announcement: (blank) → we are closing' in entry.reason.split('; ')
+
+
+# --------------------------------------------------------------------------
+# D7: instance edits, registration decisions and CMS pages
+# --------------------------------------------------------------------------
+
+@pytest.fixture
+def staff(admin):
+    from tests.factories import grant_permission
+    for permission in ('manage remote instances', 'edit cms pages', 'approve registrations'):
+        grant_permission(admin.user, permission)
+    return admin
+
+
+def _post_as(staff, path, **data):
+    with patch('app.admin.routes.render_template', return_value='rendered'):
+        response = staff.client.post(path, data={'csrf_token': staff.token, **data})
+    db.session.expire_all()
+    return response
+
+
+def test_an_instance_edit_logs_what_it_changed(staff):
+    from tests.factories import make_instance
+    remote = make_instance('remote.example')
+    remote.inbox = 'https://remote.example/inbox'
+    db.session.commit()
+    form = {'inbox': 'https://remote.example/inbox', 'posting_warning': '', 'admin_note': '', 'popular': 'y'}
+
+    assert _post_as(staff, f'/admin/instance/{remote.id}/edit', trusted='y', admin_note='slow to answer',
+                    **{k: v for k, v in form.items() if k != 'admin_note'}).status_code == 302
+
+    (entry,) = _entries('edit_instance')
+    assert (entry.link, entry.link_text) == (f'admin/instance/{remote.id}/edit', 'remote.example')
+    assert entry.reason.split('; ') == ['admin_note: (blank) → slow to answer', 'trusted: false → true']
+
+    _post_as(staff, f'/admin/instance/{remote.id}/edit', trusted='y', **{**form, 'admin_note': 'slow to answer'})
+    assert len(_entries('edit_instance')) == 1, 'a save that changes nothing writes no entry'
+
+
+def _applicant(name):
+    from app.models import UserRegistration
+    from app.models import Instance
+    from tests.factories import make_user
+    local = Instance.query.filter_by(domain='test.piefed.local').one()   # the fixture's
+    user = make_user(local, name, local=True)
+    user.verified = False
+    db.session.add(UserRegistration(user_id=user.id, answer='because', status=0))
+    db.session.commit()
+    return user
+
+
+def test_approving_a_registration_is_logged(staff):
+    applicant = _applicant('newcomer')
+    _post_as(staff, f'/admin/approve_registrations/{applicant.id}/approve')
+    (entry,) = _entries('approve_registration')
+    assert (entry.target_user_id, entry.link_text, entry.public) == (applicant.id, 'newcomer', False)
+    assert entry.link == f'u/{applicant.link()}'
+
+
+def test_denying_a_registration_is_logged_by_name(staff):
+    applicant = _applicant('refused')
+    applicant_id = applicant.id
+    _post_as(staff, f'/admin/approve_registrations/{applicant_id}/deny')
+    (entry,) = _entries('deny_registration')
+    assert (entry.target_user_id, entry.link_text, entry.link) == (None, 'refused', '')
+    from app.models import User
+    assert db.session.get(User, applicant_id) is None
+
+
+def test_cms_pages_added_edited_and_deleted_are_logged(staff):
+    from app.models import CmsPage
+    with patch('app.cms.cache.delete_memoized'):
+        _post_as(staff, '/admin/pages/add', url='/rules', title='The rules', body='be kind')
+        page = CmsPage.query.filter_by(url='/rules').one()
+        _post_as(staff, f'/admin/pages/{page.id}/edit', url='/rules', title='House rules', body='be kind',
+                 in_footer='y')
+        _post_as(staff, f'/admin/pages/{page.id}/edit', url='/rules', title='House rules', body='be kind',
+                 in_footer='y')
+        _post_as(staff, f'/admin/pages/{page.id}/edit', url='/rules', title='House rules', body='be very kind',
+                 in_footer='y')
+        _post_as(staff, f'/admin/pages/{page.id}/delete')
+
+    (added,) = _entries('add_cms_page')
+    assert (added.link, added.link_text) == (f'admin/pages/{page.id}/edit', 'The rules')
+    edits = _entries('edit_cms_page')
+    assert [entry.reason.split('; ') for entry in edits] == [
+        ['in_footer: false → true', 'title: The rules → House rules'],
+        ['body: be kind → be very kind'],
+    ], 'an unchanged save is not logged; the rendered body, edit time and editor are not changes of their own'
+    (deleted,) = _entries('delete_cms_page')
+    assert (deleted.link_text, deleted.reason) == ('House rules', '/rules')

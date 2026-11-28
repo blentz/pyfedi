@@ -6156,6 +6156,12 @@ class ModLog(db.Model):
         'edit_defederation': _l('Changed the reason for defederating from'),
         'allow_instance': _l('Allowed federation with'),
         'disallow_instance': _l('Removed from the allowlist'),
+        'edit_instance': _l('Edited instance'),
+        'approve_registration': _l('Approved registration'),
+        'deny_registration': _l('Denied registration'),
+        'add_cms_page': _l('Added page'),
+        'edit_cms_page': _l('Edited page'),
+        'delete_cms_page': _l('Deleted page'),
     }
 
     # Actions recorded for admins only, whatever the public_modlog setting (D942). Role changes are among them: a
@@ -6169,7 +6175,8 @@ class ModLog(db.Model):
                           'resolve_report', 'ignore_report',
                           # the audit of admin settings and federation lists (app.admin.audit, D7 and D12)
                           'edit_settings', 'defederate', 'undo_defederate', 'edit_defederation', 'allow_instance',
-                          'disallow_instance'}
+                          'disallow_instance', 'edit_instance', 'approve_registration', 'deny_registration',
+                          'add_cms_page', 'edit_cms_page', 'delete_cms_page'}
 
     def action_to_str(self):
         if self.action in self.action_map:
