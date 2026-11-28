@@ -63,7 +63,6 @@ document.addEventListener("DOMContentLoaded", function () {
         setupPolls,
         setupShowElementLinks,
         setupPostTeaserHandler,
-        setupPostTypeSwitcher,
         setupCommunityPicker,
         setupSelectNavigation,
         setupUserPopup,
@@ -212,37 +211,7 @@ function setupPostTeaserHandler() {
     });
 }
 
-function setupPostTypeSwitcher() {
-    // the community picker's links (_community_picker.html) reopen the form for another community, so they carry it too
-    document.querySelectorAll('#type_of_post a, form #community_picker a').forEach(a => {
-        a.onclick = function() {
-            setCookie('post_title', document.getElementById('title').value, 0.1);
-            setCookie('post_description', document.getElementById('body').value, 0.1);
-            setCookie('post_tags', document.getElementById('tags').value, 0.1);
-            setCookie('post_community', document.getElementById('communities').value, 0.1);
-        };
-    });
-
-    var typeSwitcher = document.getElementById('type_of_post');
-    var title = document.getElementById('title');
-    var body = document.getElementById('body');
-    var tags = document.getElementById('tags');
-    var community = document.getElementById('communities');
-    if(typeSwitcher && title && body && tags && community) {
-        var cookie_title = getCookie('post_title');
-        var cookie_description = getCookie('post_description');
-        var cookie_tags = getCookie('post_tags');
-        var cookie_community = getCookie('post_community');
-        if(cookie_title)
-            title.value = cookie_title;
-        if(cookie_description)
-            body.value = cookie_description;
-        if(cookie_tags)
-            tags.value = cookie_tags;
-        if(cookie_community)
-            community.value = cookie_community;
-    }
-}
+// setupPostTypeSwitcher, which carried the composer across a post-type switch in cookies, is compose_drafts.js now.
 
 function setupSelectNavigation() {
     document.querySelectorAll("select.navigate_on_change").forEach(select => {

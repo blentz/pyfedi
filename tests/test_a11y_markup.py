@@ -18,6 +18,7 @@ from unittest.mock import patch
 from app import db
 from app.models import Site
 from app.utils import CaptchaField
+from tests.conftest import forget_login
 from tests.factories import make_community, make_instance, make_post, make_post_reply, make_user
 
 pytestmark = pytest.mark.usefixtures('site')
@@ -37,6 +38,7 @@ def open_site(app, db_session):
 
 
 def _logged_in(app, user):
+    forget_login()   # flask-login caches current_user in the session-wide app context
     client = app.test_client()
     with client.session_transaction() as session:
         session['_user_id'] = str(user.id)
@@ -144,3 +146,14 @@ def test_the_mobile_settings_menu_announces_its_own_names(app, open_site, monkey
     for wrong in ('Trending now', 'Latest posts', 'Recently commented on', 'Trending in niche communities'):
         assert wrong not in menu
     assert '>Settings</option>' in menu
+
+
+def test_the_drafts_script_loads_for_members_only(app, open_site):
+    """compose_drafts.js keeps unsent posts and comments, and carries the composer across a post-type switch; a
+    visitor writes nothing, so it is not sent to one."""
+    local, founder = open_site
+    script = re.compile(r'<script type="module" src="/static/js/compose_drafts\.js\?changed=[^"]+" nonce="[^"]+"></script>')
+
+    assert not script.search(app.test_client().get('/').get_data(as_text=True))
+    forget_login()   # the session-wide app context would answer the next client as the first
+    assert script.search(_logged_in(app, founder).get('/').get_data(as_text=True))
