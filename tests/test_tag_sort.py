@@ -14,6 +14,7 @@ from flask import g
 from app import db
 from app.models import Site, Tag, post_tag
 from app.utils import utcnow
+from tests.conftest import forget_login
 from tests.factories import make_community, make_community_member, make_post, make_user_block
 
 
@@ -75,6 +76,7 @@ class TestTagSort:
 
     def test_an_anonymous_reader_gets_hot(self, app):
         from app.tag.routes import tag_sort
+        forget_login()   # an earlier test's user, cached in the session-wide app context, is not this reader
         with app.test_request_context():
             assert tag_sort(None) == 'hot'
             assert tag_sort('sideways') == 'hot'
