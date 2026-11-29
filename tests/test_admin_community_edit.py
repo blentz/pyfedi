@@ -500,3 +500,23 @@ def test_the_page_needs_the_permission(app, api_baseline):
 
     assert response.status_code in (302, 401, 403)
     assert db.session.get(Community, community.id).title == 'probeland'
+
+
+
+# --------------------------------------------------------------------------
+# While an admin's deletion waits (usability D8)
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize('ticked', [False, True])
+def test_while_a_deletion_waits_the_banned_box_is_what_a_restore_puts_back(env, ticked):
+    """The community stays hidden whatever the box says: only Restore unhides it. The box, pre-filled from and saved
+    to the waiting deletion, is what the restore will put back."""
+    from app.admin.community_deletion import schedule_deletion
+    from app.models import CommunityDeletion
+    schedule_deletion(env.community, env.baseline.user1, 'closing it')
+    assert _captured_form(env).banned.data is False   # what it was before, not the hiding
+    response = _edit(env, banned='y' if ticked else None)
+    assert response.status_code == 302
+    db.session.expire_all()
+    assert db.session.get(Community, env.community.id).banned is True
+    assert db.session.get(CommunityDeletion, env.community.id).was_banned is ticked

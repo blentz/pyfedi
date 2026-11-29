@@ -154,7 +154,8 @@ def subscribe_user(person_id: int, subscribe, src, auth=None):
         return render_template('user/_notification_toggle.html', user=person)
 
 
-def ban_user(input, src, auth=None):
+def ban_user(input, src, auth=None, quiet=False):
+    """`quiet`: no flash per account, for a bulk ban that sums them up itself (usability D19)."""
     if src == SRC_API:
         user = authorise_api_user(auth, return_type='model')
         to_ban: User = db.session.get(User, input['person_id'])
@@ -175,9 +176,10 @@ def ban_user(input, src, auth=None):
     to_ban.banned = True
     db.session.commit()
 
+    flashing = src == SRC_WEB and not quiet
     # Purge content
     if purge_content:
-        if src == SRC_WEB:
+        if flashing:
             if to_ban.is_instance_admin():
                 flash(_('Purged user was a remote instance admin.'), 'warning')
             if holds_any_grant(to_ban.id):
@@ -186,12 +188,12 @@ def ban_user(input, src, auth=None):
         # federate deletion
         if to_ban.is_local():
             purge_user_then_delete(to_ban.id, flush=flush_cdn)
-            if src == SRC_WEB:
+            if flashing:
                 flash(_('%(actor)s has been banned, deleted and all their content deleted. This might take a few minutes.',
                         actor=to_ban.display_name()))
         else:
             purge_remote_user_then_delete(to_ban.id, flush=flush_cdn)
-            if src == SRC_WEB:
+            if flashing:
                 flash(_('%(actor)s has been banned, deleted and all their content deleted.', actor=to_ban.display_name()))
 
         add_to_modlog('delete_user', actor=user, target_user=to_ban, reason=reason,
@@ -200,7 +202,7 @@ def ban_user(input, src, auth=None):
         add_to_modlog('ban_user', actor=user, target_user=to_ban, reason=reason,
                       link_text=to_ban.display_name(), link=to_ban.link())
 
-        if src == SRC_WEB:
+        if flashing:
             if to_ban.is_instance_admin():
                 flash(_('Banned user was a remote instance admin.'), 'warning')
             if holds_any_grant(to_ban.id):

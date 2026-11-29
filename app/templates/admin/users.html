@@ -59,7 +59,7 @@
             {%- endif %}
             <input type="hidden" name="sort_by" value="{{ sort_by }}">
         </form>
-        {{ bulk.bar('bulk-users', url_for('admin.admin_users_bulk'), [('delete', _('Delete'))]) }}
+        {{ bulk.bar('bulk-users', url_for('admin.admin_users_bulk'), [('delete', _('Delete')), ('ban', _('Ban')), ('verify', _('Mark email verified'))]) }}
         <table class="table table-striped mt-1">
             <tr>
                <th><span class="visually-hidden">{{ _('Select') }}</span></th>

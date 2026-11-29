@@ -775,3 +775,21 @@ class TestDeletingACommunity:
         assert 'permission_denied' in response.headers['Location']
         db.session.expunge_all()
         assert Community.query.filter_by(id=community_id).count() == 1
+
+
+
+class TestNothingElseUnhidesAWaitingDeletion:
+    """While an admin's deletion waits, only Restore unhides the community (usability D8, found by the security
+    review): the owner's own restore is refused. The admin edit form's half is in tests/test_admin_community_edit.py."""
+
+    def test_the_owners_restore_is_refused(self, env, monkeypatch):
+        from app.constants import SRC_WEB
+        from app.shared.community import restore_community
+        community = db.session.get(Community, TestDeletingACommunity.schedule(TestDeletingACommunity(), env,
+                                                                            'ownerland'))
+        monkeypatch.setattr('app.shared.community.current_user', env.admin)
+        monkeypatch.setattr(Community, 'is_owner', lambda self, user=None: True)
+        with pytest.raises(Exception, match='Deleted by an admin'):
+            restore_community(community.id, SRC_WEB)
+        db.session.expire_all()
+        assert db.session.get(Community, community.id).banned is True

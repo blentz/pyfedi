@@ -38,7 +38,7 @@ from app.activitypub.routes import process_inbox_request, process_delete_request
 from app.activitypub.signature import post_request, default_context, RsaKeys
 from app.activitypub.util import extract_domain_and_actor, cross_origin_delete_delay, LD_SIGNED_LOG_PREFIX, \
     hosted_inbox_hosts
-from app.admin.community_deletion import GRACE_DAYS, pending_deletions, restore, schedule_deletion
+from app.admin.community_deletion import GRACE_DAYS, deletion_pending, pending_deletions, restore, schedule_deletion
 from app.admin.constants import ReportTypes
 from app.payments.offers import offers_on
 from app.payments.status import FILTERS as SUBSCRIPTION_FILTERS, subscription_filter, subscription_statuses
@@ -2380,7 +2380,11 @@ def admin_community_edit(community_id):
         community.rules = canonicalise_text(form.rules.data, link_base)
         community.nsfw = form.nsfw.data
         community.ai_generated = form.ai_generated.data
-        community.banned = form.banned.data
+        pending = deletion_pending(community.id)
+        if pending is None:
+            community.banned = form.banned.data
+        else:   # hidden until restored or deleted (usability D8): the box is what a restore puts back
+            pending.was_banned = form.banned.data
         community.local_only = form.local_only.data
         community.restricted_to_mods = form.restricted_to_mods.data
         community.new_mods_wanted = form.new_mods_wanted.data
@@ -2454,7 +2458,8 @@ def admin_community_edit(community_id):
         form.rules.data = community.rules
         form.nsfw.data = community.nsfw
         form.ai_generated.data = community.ai_generated
-        form.banned.data = community.banned
+        pending = deletion_pending(community.id)
+        form.banned.data = pending.was_banned if pending else community.banned
         form.local_only.data = community.local_only
         form.new_mods_wanted.data = community.new_mods_wanted
         form.restricted_to_mods.data = community.restricted_to_mods

@@ -789,6 +789,9 @@ def restore_community(community_id: int, src, auth=None):
         raise Exception('incorrect_login')
     if not community.is_local():
         raise Exception('Only local communities can be restored')
+    from app.admin.community_deletion import deletion_pending
+    if deletion_pending(community.id) is not None:   # an admin deleted it: only an admin's restore brings it back (D8)
+        raise Exception('Deleted by an admin: an admin can restore it from the Communities list')
 
     """
     same comments as in delete_community

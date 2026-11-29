@@ -26,6 +26,14 @@
             {% for row_id in ids -%}
             <input type="hidden" name="ids" value="{{ row_id }}">
             {% endfor -%}
+            {% if reason_label -%}
+            <div class="mb-3">
+                <label class="form-label" for="bulk-reason">{{ reason_label }}</label>
+                <input type="text" class="form-control{{ ' is-invalid' if reason_missing }}" id="bulk-reason" name="reason"
+                       maxlength="400" required value="{{ reason }}"{% if reason_missing %} aria-invalid="true" aria-describedby="bulk-reason-error"{% endif %}>
+                {% if reason_missing %}<div class="invalid-feedback" id="bulk-reason-error">{{ _('Give a reason: it goes to the modlog.') }}</div>{% endif %}
+            </div>
+            {%- endif %}
             <button type="submit" class="btn {{ 'btn-danger' if destructive else 'btn-primary' }}">{{ button }}</button>
             <a href="{{ back }}" class="btn btn-outline-secondary">{{ _('Cancel') }}</a>
         </form>

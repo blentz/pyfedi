@@ -46,6 +46,13 @@ def restore(community: Community, actor) -> bool:
     return True
 
 
+def deletion_pending(community_id: int) -> CommunityDeletion | None:
+    """The deletion `community_id` waits for, if any. While one waits the community stays hidden: only restore()
+    unhides it, so no other path may clear `banned` (the admin edit form records the choice in `was_banned`, for
+    the restore; the owner's restore is refused)."""
+    return db.session.get(CommunityDeletion, community_id)
+
+
 def pending_deletions(community_ids) -> dict[int, CommunityDeletion]:
     """The scheduled deletions among `community_ids`, by community id."""
     ids = list(community_ids)

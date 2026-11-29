@@ -5,6 +5,7 @@
 {% endif -%}
 {% from 'bootstrap5/form.html' import render_form %}
 {% from "_macros.html" import render_communityname %}
+{% import 'admin/_bulk.html' as bulk with context %}
 {% set active_child = 'admin_communities' %}
 
 {% block app_content %}
@@ -34,8 +35,10 @@
         </div>
 
         <div class="table-responsive-md mt-4">
+            {{ bulk.bar('bulk-communities', url_for('admin.admin_communities_bulk'), [('delete', _('Delete'))]) }}
             <table class="communities_table table table-striped table-hover w-100">
                 <tr>
+                   <th><span class="visually-hidden">{{ _('Select') }}</span></th>
                    <th>
                        <button form="searchCommunities" name="sort_by" value="title{{' DESC' if sort_by == 'title ASC' else ' ASC' }}" class="btn" title="{{ _('Sort by name') }}">
                            {{ _('Community') }}
@@ -96,6 +99,7 @@
                 {% for community in communities.items %}
                     <tr>
                         {%- set deletion = deletions.get(community.id) %}
+                        <td>{% if not deletion %}{{ bulk.box('bulk-communities', community.id, _('Select %(name)s', name=community.display_name())) }}{% endif %}</td>
                         <td>{{ render_communityname(community, add_domain=False) }}{% if deletion %} <span class="badge text-bg-danger">{{ _('Deleted on %(date)s', date=deletion.due_at.strftime('%Y-%m-%d')) }}</span>{% elif community.banned %} (banned){% endif %}<br />
                         !<a href="/c/{{ community.link() }}">{{ community.name }}</a><wbr />@<a href="{{ community.ap_profile_id }}">{{ community.ap_domain }}</a></td>
                         <td><span title="{{ _('Topic') }}">{{ community.topic.name  }}</span></td>

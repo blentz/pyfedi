@@ -1,4 +1,4 @@
-"""Bulk actions in the registration queue, the report queue and the users list (usability D19).
+"""Bulk actions in the registration queue, the report queue, the users list and the communities list (usability D19).
 
 Each list has a box per row and an action for the rows ticked. The first POST shows one confirmation with the count
 and the names, and changes nothing; the second, with `confirmed=1`, acts on each row through the same function and
@@ -324,3 +324,136 @@ def test_the_confirmation_names_no_account_the_actor_may_not_delete(admin, monke
     other = make_user(local, 'notmine', local=True)
     monkeypatch.setattr('app.admin.bulk_routes.may_act_on_user', lambda *args: False)
     assert '<li>notmine</li>' not in _post(client, '/admin/users/bulk', [other.id], 'delete').get_data(as_text=True)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Users: ban and mark verified
+
+def test_the_users_bar_offers_ban_and_verify(admin):
+    client, _local = admin
+    html = client.get('/admin/users').get_data(as_text=True)
+    assert '<option value="ban">Ban</option>' in html and '<option value="verify">Mark email verified</option>' in html
+
+
+def test_banning_several_asks_one_reason_and_logs_each(admin):
+    client, local = admin
+    users = [make_user(local, f'troll{n}', local=True) for n in range(2)]
+    already = make_user(local, 'already', local=True)
+    already.banned = True
+    db.session.commit()
+    ids = [user.id for user in users] + [already.id, 1]
+
+    html = _post(client, '/admin/users/bulk', ids, 'ban').get_data(as_text=True)
+    assert 'Ban 4 accounts?' in html and 'id="bulk-reason"' in html and 'required' in html
+    assert re.findall(r'<li>(.*?)</li>', re.search(r'<ul id="bulk-names">(.*?)</ul>', html, re.S).group(1)) == \
+        [user.link() for user in users]   # only those who may be banned now are named
+
+    html = _post(client, '/admin/users/bulk', ids, 'ban', True, reason='  ').get_data(as_text=True)
+    assert 'Give a reason: it goes to the modlog.' in html and 'aria-invalid="true"' in html
+    db.session.expire_all()
+    assert not any(db.session.get(User, user.id).banned for user in users), 'no reason, no ban'
+
+    _post(client, '/admin/users/bulk', ids, 'ban', True, reason='spam wave')
+    db.session.expire_all()
+    assert all(db.session.get(User, user.id).banned for user in users)
+    assert not db.session.get(User, 1).banned
+    entries = ModLog.query.filter_by(action='ban_user').all()
+    assert sorted(entry.target_user_id for entry in entries) == sorted(user.id for user in users)
+    assert {entry.reason for entry in entries} == {'spam wave'}
+    assert _flashes(client) == ['2 accounts banned. 2 were skipped: they were no longer waiting, or are not yours '
+                                'to act on.']
+
+
+def test_a_bulk_ban_purges_nothing(admin, monkeypatch):
+    client, local = admin
+    user = make_user(local, 'keepposts', local=True)
+    purged = []
+    monkeypatch.setattr('app.shared.user.purge_user_then_delete', lambda *a, **k: purged.append(a))
+    _post(client, '/admin/users/bulk', [user.id], 'ban', True, reason='rude')
+    db.session.expire_all()
+    assert db.session.get(User, user.id).banned and not db.session.get(User, user.id).deleted
+    assert purged == []
+
+
+def test_a_bulk_ban_skips_the_actor_and_the_ban_exempt(admin, monkeypatch):
+    client, local = admin
+    user = make_user(local, 'exempt', local=True)
+    monkeypatch.setattr(User, 'is_ban_exempt', lambda self: self.id == user.id)
+    _post(client, '/admin/users/bulk', [user.id], 'ban', True, reason='x')
+    db.session.expire_all()
+    assert not db.session.get(User, user.id).banned
+
+
+def test_marking_several_verified(admin, monkeypatch):
+    client, local = admin
+    pending = [make_user(local, f'new{n}', local=True) for n in range(2)]
+    for user in pending:
+        user.verified = False
+    done = make_user(local, 'done', local=True)
+    done.verified = True
+    db.session.commit()
+    finalized = []
+    monkeypatch.setattr('app.admin.bulk_routes.finalize_user_setup', lambda user: finalized.append(user.id))
+
+    html = _post(client, '/admin/users/bulk', [u.id for u in pending] + [done.id], 'verify').get_data(as_text=True)
+    assert "Mark 3 accounts&#39; email addresses verified?" in html and 'btn btn-primary">Mark 3 verified' in html
+    assert 'id="bulk-reason"' not in html
+
+    _post(client, '/admin/users/bulk', [u.id for u in pending] + [done.id], 'verify', True)
+    db.session.expire_all()
+    assert all(db.session.get(User, user.id).verified for user in pending)
+    assert sorted(finalized) == sorted(user.id for user in pending)
+    assert _flashes(client) == ['2 accounts marked verified. 1 was skipped: it was no longer waiting, or is not '
+                                'yours to act on.']
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Communities: delete, with the grace period (D8)
+
+def test_the_communities_list_has_boxes_and_the_bar(admin):
+    from tests.factories import make_community
+    client, _local = admin
+    community = make_community('boxland')
+    db.session.commit()
+    html = client.get('/admin/communities').get_data(as_text=True)
+    assert 'id="bulk-communities"' in html and f'name="ids" value="{community.id}" form="bulk-communities"' in html
+
+
+def test_deleting_several_communities_schedules_each(admin):
+    from app.models import Community, CommunityDeletion
+    from tests.factories import make_community
+    client, _local = admin
+    first, second = make_community('spamone'), make_community('spamtwo')
+    db.session.commit()
+    ids = [first.id, second.id, 999999]
+
+    html = _post(client, '/admin/communities/bulk', ids, 'delete').get_data(as_text=True)
+    assert 'Delete 3 communities? They are hidden now, and deleted for good after 7 days unless restored.' in html
+    assert 'id="bulk-reason"' in html
+    _post(client, '/admin/communities/bulk', ids, 'delete', True, reason='spam')
+    db.session.expire_all()
+    assert all(db.session.get(Community, cid).banned for cid in ids[:2])
+    assert {row.community_id: row.reason for row in CommunityDeletion.query} == {first.id: 'spam', second.id: 'spam'}
+    assert _flashes(client) == ['2 communities hidden, and to be deleted in 7 days. 1 was skipped: it was no longer '
+                                'waiting, or is not yours to act on.']
+    html = client.get('/admin/communities').get_data(as_text=True)
+    assert f'name="ids" value="{first.id}" form="bulk-communities"' not in html, 'no box while it waits'
+    _post(client, '/admin/communities/bulk', [first.id], 'delete', True, reason='again')
+    assert db.session.get(CommunityDeletion, first.id).reason == 'spam', 'a waiting one is skipped'
+
+
+def test_a_community_the_actor_may_not_administer_is_skipped(admin, monkeypatch):
+    from app.models import CommunityDeletion
+    from tests.factories import make_community
+    client, _local = admin
+    community = make_community('notmine')
+    db.session.commit()
+    monkeypatch.setattr('app.admin.bulk_routes.user_access', lambda *args, **kwargs: False)
+    _post(client, '/admin/communities/bulk', [community.id], 'delete', True, reason='x')
+    assert CommunityDeletion.query.count() == 0
+
+
+@pytest.mark.parametrize('path', ['/admin/communities/bulk', '/admin/users/bulk'])
+def test_an_unknown_bulk_action_is_refused(admin, path):
+    client, _local = admin
+    assert _post(client, path, [1], 'explode').status_code == 400
