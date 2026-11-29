@@ -80,8 +80,24 @@ def test_a_checkbox_too(app):
 
 
 def test_a_radio_group_names_its_error_and_hint(app):
-    assert 'id="choice-hint"' in _render(app, '{{ render_field(form.choice) }}')
-    assert 'id="choice-error"' in _render(app, '{{ render_field(form.choice) }}', {'choice': ['Pick one.']})
+    html = _render(app, '{{ render_field(form.choice) }}')
+    radios = re.findall(r'<input[^>]*name="choice"[^>]*>', html)
+    assert 'id="choice-hint"' in html and len(radios) == 2
+    assert all('aria-describedby="choice-hint"' in radio and 'aria-invalid' not in radio for radio in radios)
+    html = _render(app, '{{ render_field(form.choice) }}', {'choice': ['Pick one.']})
+    radios = re.findall(r'<input[^>]*name="choice"[^>]*>', html)
+    assert 'id="choice-error"' in html
+    assert all('aria-describedby="choice-error"' in radio and 'aria-invalid="true"' in radio for radio in radios)
+
+
+def test_a_radio_group_with_neither_names_nothing(app):
+    class Bare(Sample):
+        bare = RadioField('Bare', choices=select_choices([('x', 'X')]))
+    with app.test_request_context():
+        html = render_template_string("{% from 'bootstrap5/form.html' import render_field %}{{ render_field(f.bare) }}",
+                                      f=Bare(meta={'csrf': False}))
+    radio = re.search(r'<input[^>]*name="bare"[^>]*>', html).group(0)
+    assert 'aria-describedby' not in radio and 'aria-invalid' not in radio
 
 
 def test_the_horizontal_layout(app):
@@ -147,4 +163,5 @@ def test_the_file_is_otherwise_the_release_it_shadows():
     ours = re.sub(r'[ ]*<div id="\{\{ error_id \}\}">\n', '', ours)
     ours = re.sub(r'\n[ ]*</div>(?=\n[ ]*\{%- elif field\.description)', '', ours)
     ours = ours.replace(' id="{{ hint_id }}"', '')
+    ours = ours.replace(', **radio_kwargs', '')
     assert ours == SHIPPED.read_text()
