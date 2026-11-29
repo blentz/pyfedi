@@ -100,3 +100,12 @@ lemmy.ml {
 	respond /nodeinfo/2.0.json `{"version":"2.0","software":{"name":"lemmy","version":"0.19.11"},"protocols":["activitypub"],"usage":{"users":{"total":0,"activeHalfyear":0,"activeMonth":0},"localPosts":0,"localComments":0},"openRegistrations":false}` 200
 	respond 404
 }
+
+# Android's connectivity check, which the emulator is pointed at (apps/android/boot.sh): a network whose check fails is
+# "No internet" to Android, and apps hold back on it (AntennaPod's feed refresh, which WorkManager runs only on a
+# validated network, so its gpodder sync never got past "Waiting for subscriptions refresh"; the PeerTube app's
+# greyed-out buttons). Answered as Google's own: 204, over plain HTTP and HTTPS.
+http://connectivity.test, https://connectivity.test {
+	respond /generate_204 204
+	respond 404
+}

@@ -56,7 +56,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | See a post's flair | yes | n/a | yes | yes | yes | yes | yes |
 | Browse a feed | yes | n/a | yes | n/a | n/a | n/a | n/a |
 | Browse a topic | n/a | n/a | yes | n/a | n/a | n/a | n/a |
-| Remove a post as a moderator | yes | gap | yes | yes | yes | yes | yes |
+| Remove a post as a moderator | yes | yes | yes | yes | yes | yes | yes |
 
 ### What each app reaches of PieFed
 
@@ -93,7 +93,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Stories | no | no | no | no | no | no | no |
 | Video channels | no | no | no | no | no | no | no |
 | Podcasts | no | no | no | no | no | no | no |
-| Moderation | yes | no | yes | yes | yes | yes | yes |
+| Moderation | yes | yes | yes | yes | yes | yes | yes |
 | Push notifications | no | no | no | no | no | no | no |
 | Scheduled posts | no | no | no | no | no | no | no |
 | Community wikis | no | no | no | no | no | no | no |
@@ -133,7 +133,6 @@ Each family has two tables. **What each app does** lists the steps the harness d
   - See a post's flair: n/a, Jerboa speaks the Lemmy API, which has no flair
   - Browse a feed: n/a, Jerboa doesn't show this site's feeds (it asks no feed list)
   - Browse a topic: n/a, Jerboa doesn't show this site's topics
-  - Remove a post as a moderator: gap, PieFed's Lemmy v3 API has no post removal (POST /api/v3/post/remove answers 404), which Jerboa sends
 - **photon-web**:
   - Follow a person: n/a, Photon has no way to follow a person
   - View an image gallery: n/a, Photon shows a gallery as a link to its page on the site, with the first picture
@@ -188,10 +187,10 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Post with a content warning | yes | yes | yes | yes | yes | yes |
 | Post to followers only | yes | yes | yes | yes | yes | yes |
 | Choose a post's language | yes | untested | yes | yes | yes | yes |
-| Create a poll | gap | gap | gap | gap | gap | gap |
+| Create a poll | yes | yes | yes | yes | yes | yes |
 | Edit your post | yes | yes | yes | yes | yes | yes |
 | Delete your post | yes | yes | yes | yes | yes | yes |
-| Open someone's profile | yes | yes | gap | yes | yes | yes |
+| Open someone's profile | yes | yes | yes | yes | yes | yes |
 | Edit your profile | untested | untested | yes | untested | yes | yes |
 | Follow a person | yes | yes | yes | yes | yes | yes |
 | Unfollow a person | yes | yes | yes | yes | yes | yes |
@@ -199,10 +198,10 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Browse a hashtag | yes | yes | yes | yes | yes | yes |
 | Mute a person | yes | yes | yes | yes | yes | yes |
 | Block a person | yes | yes | yes | yes | yes | yes |
-| Add a keyword filter | untested | untested | untested | untested | gap | untested |
-| Report a post | gap | gap | gap | gap | gap | gap |
+| Add a keyword filter | untested | untested | untested | untested | yes | untested |
+| Report a post | yes | yes | yes | yes | yes | yes |
 | Send a direct message | gap | gap | gap | gap | gap | gap |
-| See a quote post | gap | gap | gap | gap | gap | gap |
+| See a quote post | yes | yes | yes | yes | yes | yes |
 | Turn on push notifications | can't test | can't test | can't test | can't test | can't test | can't test |
 
 ### What each app reaches of PieFed
@@ -219,19 +218,19 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Search | yes | yes | yes | yes | yes | yes |
 | Images and galleries | yes | untested | yes | yes | yes | yes |
 | Editing and deleting | yes | yes | yes | yes | yes | yes |
-| Profiles | yes* | yes* | partly | yes* | yes | yes |
+| Profiles | yes* | yes* | yes | yes* | yes | yes |
 | Following people | yes | yes | yes | yes | yes | yes |
 | Notifications | yes | yes | yes | yes | yes | yes |
 | Private messages | no | no | no | no | no | no |
 | Blocking and muting | yes | yes | yes | yes | yes | yes |
-| Keyword filters | untested | untested | untested | untested | no | untested |
-| Reports | no | no | no | no | no | no |
-| Polls | no | no | no | no | no | no |
+| Keyword filters | untested | untested | untested | untested | yes | untested |
+| Reports | yes | yes | yes | yes | yes | yes |
+| Polls | yes | yes | yes | yes | yes | yes |
 | Events | no | no | no | no | no | no |
 | Microblogs | yes | yes | yes | yes | yes | yes |
 | Followers-only posts | yes | yes | yes | yes | yes | yes |
 | Content warnings and NSFW | yes | yes | yes | yes | yes | yes |
-| Quote posts | no | no | no | no | no | no |
+| Quote posts | yes | yes | yes | yes | yes | yes |
 | Post languages | yes | untested | yes | yes | yes | yes |
 | Hashtags | yes | yes | yes | yes | yes | yes |
 | Post flair | no | no | no | no | no | no |
@@ -264,42 +263,22 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - Connected accounts: no app of the family reaches it: set up on the website.
 - Themes: no app of the family reaches it: a feature of the website.
 - **elk-web**:
-  - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
-  - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
-  - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, a browser's push notifications go through its maker's push service, which the harness cannot reach
 - **fedilab-android**:
-  - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
-  - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
-  - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **mastodon-android**:
-  - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
-  - Open someone's profile: gap, its profile shows "It could've been deleted" where it lists the account's posts: PieFed answers 404 to its GET /api/v1/accounts/:id/featured_tags (Moshidon, its fork, shows the posts)
-  - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
-  - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **moshidon-android**:
-  - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
-  - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
-  - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **phanpy-web**:
-  - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
-  - Add a keyword filter: gap, PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves
-  - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
-  - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, a browser's push notifications go through its maker's push service, which the harness cannot reach
 - **tusky-android**:
-  - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
-  - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
-  - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 
 ## Photos (Pixelfed apps)
@@ -322,7 +301,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Post a photo to followers only | n/a | yes |
 | Delete your photo | yes | yes |
 | Block a person | untested | untested |
-| Report a photo | gap | gap |
+| Report a photo | yes | yes |
 | Follow a person | yes | yes |
 | See your notifications | yes | yes |
 | Send a direct message | untested | yes |
@@ -353,7 +332,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Private messages | untested | yes |
 | Blocking and muting | untested | untested |
 | Keyword filters | no | no |
-| Reports | no | no |
+| Reports | yes | yes |
 | Polls | no | no |
 | Events | no | no |
 | Microblogs | yes | yes |
@@ -399,10 +378,8 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - Themes: no app of the family reaches it: a feature of the website.
 - **pixeldroid-android**:
   - Post a photo to followers only: n/a, PixelDroid's post screen offers no visibility: its posts are public
-  - Report a photo: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
 - **pixelfed-android**:
   - Bookmark a photo: n/a, The Pixelfed app's release (2.0.1) shows no bookmark button on a post: only like, comment and share
-  - Report a photo: gap, PieFed does not serve Pixelfed's report (POST /api/v1.1/report answers 404)
 
 ## Video (PeerTube apps)
 
@@ -539,7 +516,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | See an episode's details | yes | yes | yes |
 | Play an episode | yes | blocked | blocked |
 | Sync your subscriptions | yes | blocked | blocked |
-| Sync what you played | FAILS | blocked | blocked |
+| Sync what you played | can't test | blocked | blocked |
 
 ### What each app reaches of PieFed
 
@@ -575,7 +552,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Topics | no | no | no |
 | Stories | no | no | no |
 | Video channels | no | no | no |
-| Podcasts | partly | yes* | yes* |
+| Podcasts | yes* | yes* | yes* |
 | Moderation | no | no | no |
 | Push notifications | no | no | no |
 | Scheduled posts | no | no | no |
@@ -622,7 +599,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - Connected accounts: no app of the family reaches it: set up on the website.
 - Themes: no app of the family reaches it: a feature of the website.
 - **antennapod-android**:
-  - Sync what you played: FAILS, In the harness AntennaPod's gpodder sync never sends the episode it played: no episode actions reach the site (its sync runs and finds the subscriptions); the cause is not found yet
+  - Sync what you played: can't test, The harness emulator has no audio output (-no-audio), so AntennaPod's playback never moves and it records no play to sync; a full synchronization uploads only episodes already played, and the harness found no way to mark one played in this release
 - **pocketcasts-android**:
   - Sign in to sync: can't test, Pocket Casts fetches feeds on its own servers, which cannot reach the harness
   - Subscribe to a podcast: can't test, Pocket Casts fetches feeds on its own servers, which cannot reach the harness

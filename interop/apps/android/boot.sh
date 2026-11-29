@@ -100,6 +100,25 @@ adb shell "set -e
     restorecon -R /data/misc/user/0/cacerts-added
     echo '_ --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line
     chmod 644 /data/local/tmp/chrome-command-line"
+# Android's connectivity check, pointed at the harness (connectivity.test, Caddyfile) so the network is validated, not
+# "No internet": apps hold back on an unvalidated one (WorkManager's network constraints among them). Wi-Fi off and on
+# again has it checked anew.
+adb shell "set -e
+    settings put global captive_portal_https_url https://connectivity.test/generate_204
+    settings put global captive_portal_http_url http://connectivity.test/generate_204
+    settings put global captive_portal_fallback_url http://connectivity.test/generate_204
+    settings put global captive_portal_other_fallback_urls http://connectivity.test/generate_204
+    svc data disable"
+# Wi-Fi alone (mobile data off: apps that sync on Wi-Fi only wait on a cellular one), checked anew by turning it off
+# and on and joining the emulator's open network (AndroidWifi) again; again until it is up and validated
+validated() { adb shell dumpsys connectivity | grep -E 'Transports: WIFI.*VALIDATED' > /dev/null; }
+for attempt in 1 2 3 4; do
+    adb shell "svc wifi disable; sleep 2; svc wifi enable; sleep 3; cmd wifi connect-network AndroidWifi open" \
+        > /dev/null 2>&1 || true
+    for _ in $(seq 20); do validated && break; sleep 2; done
+    validated && break
+done
+validated && echo "boot: Wi-Fi is up and validated" || echo "boot: Wi-Fi is not validated (apps may hold back)" >&2
 echo "boot: $(adb shell dumpsys webviewupdate | grep -m1 'Current WebView package' | tr -d '\r')"
 echo "boot: ready (harness CA $hash.0)"
 touch /tmp/ready

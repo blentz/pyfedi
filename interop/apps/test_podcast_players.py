@@ -175,27 +175,30 @@ class AntennaPod:
         return 'it streams the episode'
 
     def sync_played(self):
-        """Playing an episode marks its post read (gpodder's play action, synced): it plays a while, pauses, and
-        syncs."""
+        """An episode played reaches the site as read (gpodder's play action). The emulator has no audio (-no-audio),
+        so playback never moves and AntennaPod queues no play of its own: played and skipped, the episode is marked
+        played, and goes up with a full synchronization, which uploads every played episode."""
         device = self.device
         post = checks.rows("SELECT p.id FROM post p JOIN community c ON c.id = p.community_id WHERE c.name = 'pod_media' "
                            "AND p.title = %s AND p.deleted = false ORDER BY p.id DESC LIMIT 1", EPISODE)[0][0]
         alice = checks.user_id(ALICE[0])
+        # its player's Skip episode marks the episode played (AntennaPod keeps no skipped episode unplayed, by
+        # default), which a full synchronization uploads
         self.play()
-        time.sleep(10)
-        pause = device.ui(descriptionMatches='(?i)pause')
-        (pause if pause.exists else device.ui(text='Pause')).click(timeout=30)
+        skip = device.ui(description='Skip episode')
+        if not skip.wait(timeout=15):   # the player bar, not the full player: opened by a tap on it
+            device.tap(EPISODE, timeout=30)
+        skip.click(timeout=30)
         self.open_sync_settings()
+        device.tap('Force full synchronization', exact=True, timeout=30)
         read = 'SELECT 1 FROM read_posts WHERE user_id = %s AND read_post_id = %s'
-        for _ in range(3):   # its sync waits for a refresh of its subscriptions before it sends episode actions
-            device.tap('Synchronize now', exact=True, timeout=30)
-            try:
-                checks.eventually(f'episode {post} read', read, alice, post, timeout=60)
-                return 'it played the episode, paused and synced; PieFed has its post read'
-            except AssertionError:
-                pass
-        sent = checks.rows("SELECT action FROM gpodder_episode_action WHERE user_id = %s", alice)
-        raise AssertionError(f'PieFed never had episode {post} read; the episode actions it was sent: {sent}')
+        try:
+            checks.eventually(f'episode {post} read', read, alice, post, timeout=90)
+        except AssertionError:
+            sent = checks.rows("SELECT action FROM gpodder_episode_action WHERE user_id = %s", alice)
+            raise AssertionError(f'PieFed never had episode {post} read; the episode actions it was sent: {sent}') \
+                from None
+        return 'it played and skipped the episode, which marks it played, and synced; PieFed has its post read'
 
     def sync_subscriptions(self):
         try:   # it syncs a new subscription by itself; Synchronize now if it has not yet

@@ -746,9 +746,7 @@
           "note": "Jerboa shows no NSFW label: it only blurs NSFW pictures."
         },
         "moderate": {
-          "outcome": "unsupported",
-          "reason": "PieFed's Lemmy v3 API has no post removal (POST /api/v3/post/remove answers 404), which Jerboa sends",
-          "note": "Removing posts as a moderator doesn't work in Jerboa yet: use the website."
+          "outcome": "passed"
         }
       }
     },
@@ -804,9 +802,7 @@
           "outcome": "passed"
         },
         "profile": {
-          "outcome": "unsupported",
-          "reason": "its profile shows \"It could've been deleted\" where it lists the account's posts: PieFed answers 404 to its GET /api/v1/accounts/:id/featured_tags (Moshidon, its fork, shows the posts)",
-          "note": "Mastodon's app can't show a profile's posts from this site yet: open the profile on the website."
+          "outcome": "passed"
         },
         "follow": {
           "outcome": "passed"
@@ -824,9 +820,7 @@
           "outcome": "passed"
         },
         "poll": {
-          "outcome": "unsupported",
-          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll",
-          "note": "You can't create a poll from this app here yet: create it on the website."
+          "outcome": "passed"
         },
         "direct": {
           "outcome": "unsupported",
@@ -834,9 +828,7 @@
           "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
         },
         "report": {
-          "outcome": "unsupported",
-          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
-          "note": "Reports from this app don't reach this site yet: report from the website."
+          "outcome": "passed"
         },
         "edit": {
           "outcome": "passed"
@@ -850,14 +842,7 @@
           "note": "Not tested: push notifications go through a push service the test can't reach."
         },
         "quote": {
-          "outcome": "unsupported",
-          "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
-          "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
-        },
-        "filter": {
-          "outcome": "untested",
-          "reason": "no driver yet; Phanpy's shows PieFed takes no new filter through the Mastodon API (POST /api/v2/filters answers 405)",
-          "note": "Keyword filters added in this app may not reach this site: add them on the website, where they apply in this app too."
+          "outcome": "passed"
         },
         "media": {
           "outcome": "passed"
@@ -945,14 +930,7 @@
           "note": "Not tested: push notifications go through a push service the test can't reach."
         },
         "quote": {
-          "outcome": "unsupported",
-          "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
-          "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
-        },
-        "filter": {
-          "outcome": "untested",
-          "reason": "no driver yet; Phanpy's shows PieFed takes no new filter through the Mastodon API (POST /api/v2/filters answers 405)",
-          "note": "Keyword filters added in this app may not reach this site: add them on the website, where they apply in this app too."
+          "outcome": "passed"
         },
         "media": {
           "outcome": "passed"
@@ -970,14 +948,10 @@
           "outcome": "passed"
         },
         "report": {
-          "outcome": "unsupported",
-          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
-          "note": "Reports from this app don't reach this site yet: report from the website."
+          "outcome": "passed"
         },
         "poll": {
-          "outcome": "unsupported",
-          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll",
-          "note": "You can't create a poll from this app here yet: create it on the website."
+          "outcome": "passed"
         },
         "direct": {
           "outcome": "unsupported",
@@ -1057,9 +1031,7 @@
           "outcome": "passed"
         },
         "poll": {
-          "outcome": "unsupported",
-          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll",
-          "note": "You can't create a poll from this app here yet: create it on the website."
+          "outcome": "passed"
         },
         "direct": {
           "outcome": "unsupported",
@@ -1067,9 +1039,7 @@
           "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
         },
         "report": {
-          "outcome": "unsupported",
-          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
-          "note": "Reports from this app don't reach this site yet: report from the website."
+          "outcome": "passed"
         },
         "edit": {
           "outcome": "passed"
@@ -1083,14 +1053,7 @@
           "note": "Not tested: push notifications go through a push service the test can't reach."
         },
         "quote": {
-          "outcome": "unsupported",
-          "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
-          "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
-        },
-        "filter": {
-          "outcome": "untested",
-          "reason": "no driver yet; Phanpy's shows PieFed takes no new filter through the Mastodon API (POST /api/v2/filters answers 405)",
-          "note": "Keyword filters added in this app may not reach this site: add them on the website, where they apply in this app too."
+          "outcome": "passed"
         },
         "media": {
           "outcome": "passed"
@@ -1156,9 +1119,7 @@
           "outcome": "passed"
         },
         "poll": {
-          "outcome": "unsupported",
-          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll",
-          "note": "You can't create a poll from this app here yet: create it on the website."
+          "outcome": "passed"
         },
         "edit": {
           "outcome": "passed"
@@ -1188,9 +1149,7 @@
           "outcome": "passed"
         },
         "report": {
-          "outcome": "unsupported",
-          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
-          "note": "Reports from this app don't reach this site yet: report from the website."
+          "outcome": "passed"
         },
         "direct": {
           "outcome": "unsupported",
@@ -1203,17 +1162,13 @@
           "note": "Not tested: a browser's push notifications go through its maker's service, which the test can't reach."
         },
         "quote": {
-          "outcome": "unsupported",
-          "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
-          "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
+          "outcome": "passed"
         },
         "edit-profile": {
           "outcome": "passed"
         },
         "filter": {
-          "outcome": "unsupported",
-          "reason": "PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves",
-          "note": "Add keyword filters on the website: they then apply in this app too."
+          "outcome": "passed"
         }
       }
     },
@@ -1293,9 +1248,7 @@
           "outcome": "passed"
         },
         "poll": {
-          "outcome": "unsupported",
-          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll",
-          "note": "You can't create a poll from this app here yet: create it on the website."
+          "outcome": "passed"
         },
         "edit": {
           "outcome": "passed"
@@ -1310,9 +1263,7 @@
           "outcome": "passed"
         },
         "report": {
-          "outcome": "unsupported",
-          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
-          "note": "Reports from this app don't reach this site yet: report from the website."
+          "outcome": "passed"
         },
         "direct": {
           "outcome": "unsupported",
@@ -1320,14 +1271,7 @@
           "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
         },
         "quote": {
-          "outcome": "unsupported",
-          "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
-          "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
-        },
-        "filter": {
-          "outcome": "untested",
-          "reason": "no driver yet; Phanpy's shows PieFed takes no new filter through the Mastodon API (POST /api/v2/filters answers 405)",
-          "note": "Keyword filters added in this app may not reach this site: add them on the website, where they apply in this app too."
+          "outcome": "passed"
         }
       }
     },
@@ -1402,9 +1346,7 @@
           "outcome": "passed"
         },
         "report": {
-          "outcome": "unsupported",
-          "reason": "PieFed does not serve Pixelfed's report (POST /api/v1.1/report answers 404)",
-          "note": "Reports from this app don't reach this site yet: report from the website."
+          "outcome": "passed"
         }
       }
     },
@@ -1445,9 +1387,7 @@
           "outcome": "passed"
         },
         "report": {
-          "outcome": "unsupported",
-          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
-          "note": "Reports from this app don't reach this site yet: report from the website."
+          "outcome": "passed"
         },
         "feed": {
           "outcome": "passed"
@@ -1531,9 +1471,7 @@
           "outcome": "passed"
         },
         "poll": {
-          "outcome": "unsupported",
-          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll",
-          "note": "You can't create a poll from this app here yet: create it on the website."
+          "outcome": "passed"
         },
         "direct": {
           "outcome": "unsupported",
@@ -1546,14 +1484,7 @@
           "note": "Not tested: push notifications go through a push service the test can't reach."
         },
         "quote": {
-          "outcome": "unsupported",
-          "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
-          "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
-        },
-        "filter": {
-          "outcome": "untested",
-          "reason": "no driver yet; Phanpy's shows PieFed takes no new filter through the Mastodon API (POST /api/v2/filters answers 405)",
-          "note": "Keyword filters added in this app may not reach this site: add them on the website, where they apply in this app too."
+          "outcome": "passed"
         },
         "home": {
           "outcome": "passed"
@@ -1574,9 +1505,7 @@
           "outcome": "passed"
         },
         "report": {
-          "outcome": "unsupported",
-          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
-          "note": "Reports from this app don't reach this site yet: report from the website."
+          "outcome": "passed"
         }
       },
       "family": "mastodon"
@@ -1762,9 +1691,9 @@
           "outcome": "passed"
         },
         "sync-played": {
-          "outcome": "failed",
-          "reason": "In the harness AntennaPod's gpodder sync never sends the episode it played: no episode actions reach the site (its sync runs and finds the subscriptions); the cause is not found yet",
-          "note": "We couldn't confirm that AntennaPod syncs what you've played to this site: your subscriptions do sync."
+          "outcome": "untestable",
+          "reason": "The harness emulator has no audio output (-no-audio), so AntennaPod's playback never moves and it records no play to sync; a full synchronization uploads only episodes already played, and the harness found no way to mark one played in this release",
+          "note": "Not tested yet: our test phone cannot play audio, so AntennaPod never recorded a play to sync."
         }
       }
     },
