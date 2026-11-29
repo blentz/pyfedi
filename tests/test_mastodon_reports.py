@@ -98,3 +98,23 @@ def test_a_report_needs_a_token_that_may_write(world, app):
     response = _send(world, '/api/v1/reports', {'account_id': str(world['author'].id)}, token=reader)
     assert response.status_code in (401, 403) and _reports(world) == []
 
+
+
+def test_a_refusal_of_the_shared_report_is_a_422(world):
+    world['author'].reports = -1   # its moderators already assessed the person
+    db.session.commit()
+    response = _send(world, '/api/v1/reports', {'account_id': str(world['author'].id)})
+    assert response.status_code == 422 and response.get_json()['error'] == 'already_assessed'
+
+
+def test_the_shared_report_of_a_person_refuses_oneself_and_someone_banned(world):
+    from app.constants import SRC_API
+    from app.shared.user import report_user
+    from app.utils import Authorised
+    with pytest.raises(Exception, match='cannot_report_self'):
+        report_user(world['me'], 'Other', '', SRC_API, Authorised(world['me']))
+    world['author'].banned = True
+    db.session.commit()
+    with pytest.raises(Exception, match='user_banned'):
+        report_user(world['author'], 'Other', '', SRC_API, Authorised(world['me']))
+    assert _reports(world) == []

@@ -1,5 +1,5 @@
 """The small reads Mastodon apps make at startup and from their menus (plan W1.2; inventory in plan W1.0): lists (M2: a
-community the person joined), custom emojis, preferences, filters, followed tags, read markers, and the trends and
+community the person joined), custom emojis, preferences, followed tags, read markers, and the trends and
 suggestions an Explore screen opens on (Mastodon Android's Posts tab is the trending statuses, and shows an error for a
 404). An app tolerates a
 failure of most of them, but a 404 still costs a logged error or an empty screen, and an answer costs nothing."""
@@ -63,14 +63,6 @@ def preferences():
     return jsonify({'posting:default:visibility': 'public', 'posting:default:sensitive': False,
                     'posting:default:language': None, 'reading:expand:media': 'default',
                     'reading:expand:spoilers': False})
-
-
-@bp.route('/api/v1/filters')
-@bp.route('/api/v2/filters')
-@require_oauth('read:filters')
-def filters():
-    """None: PieFed's keyword filters are applied to the listings themselves, so nothing is left for an app to hide."""
-    return jsonify([])
 
 
 @bp.route('/api/v1/followed_tags')

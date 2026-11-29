@@ -1,0 +1,225 @@
+"""Keyword filters from a Mastodon app (v2: /api/v2/filters and their keywords; v1: /api/v1/filters, one keyword
+each), kept as PieFed's own filters (app.models.Filter), which the listings apply: the web's filter page and an app
+show the same ones, and either may change them."""
+from datetime import date, timedelta
+
+import pytest
+
+from app import db
+from app.models import Filter
+from app.oauth_server import tokens
+from tests.factories import make_user
+
+
+@pytest.fixture
+def world(app, api_baseline):
+    registered, _secret = tokens.register_app('Phanpy', ['https://app.example/cb'], 'read write', None)
+    me, other = make_user(None, 'filterer', local=True), make_user(None, 'otherfilterer', local=True)
+    db.session.commit()
+    access, _refresh = tokens.issue_token(registered, me, 'read write')
+    theirs, _refresh = tokens.issue_token(registered, other, 'read write')
+    return {'me': me, 'other': other, 'token': access, 'theirs': theirs, 'client': app.test_client()}
+
+
+def _call(world, method, path, token=None, **kwargs):
+    return getattr(world['client'], method)(path, headers={'Authorization': f"Bearer {token or world['token']}"},
+                                            **kwargs)
+
+
+def _mine(world):
+    return Filter.query.filter_by(user_id=world['me'].id).all()
+
+
+def test_a_v2_filter_is_made_as_the_sites_own(world):
+    response = _call(world, 'post', '/api/v2/filters', json={
+        'title': 'No spoilers', 'context': ['home', 'public'], 'filter_action': 'hide', 'expires_in': 86400 * 3,
+        'keywords_attributes': [{'keyword': 'finale', 'whole_word': True}, {'keyword': 'Episode 9'}]})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    [made] = _mine(world)
+    assert (made.title, made.filter_home, made.filter_posts, made.filter_replies, made.hide_type) == (
+        'No spoilers', True, True, False, 1)
+    assert made.keywords.splitlines() == ['finale', 'Episode 9'] and made.expire_after == date.today() + timedelta(3)
+    body = response.get_json()
+    assert body['id'] == str(made.id) and body['title'] == 'No spoilers' and body['filter_action'] == 'hide'
+    assert sorted(body['context']) == ['home', 'public'] and body['statuses'] == []
+    assert [k['keyword'] for k in body['keywords']] == ['finale', 'Episode 9']
+    assert body['expires_at'].startswith((date.today() + timedelta(3)).isoformat())
+
+
+def test_a_form_encoded_filter_warns_on_threads(world):
+    """Rails-style form fields (context[], keywords_attributes[][keyword]), as some apps send them; warn and blur
+    are the site's semi-transparent filter."""
+    response = _call(world, 'post', '/api/v2/filters', data={
+        'title': 'Gentle', 'context[]': ['thread'], 'filter_action': 'blur',
+        'keywords_attributes[][keyword]': ['soft', 'quiet']})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    [made] = _mine(world)
+    assert (made.filter_home, made.filter_posts, made.filter_replies, made.hide_type) == (False, False, True, 0)
+    assert made.keywords.splitlines() == ['soft', 'quiet'] and made.expire_after is None
+    assert response.get_json()['filter_action'] == 'warn' and response.get_json()['context'] == ['thread']
+
+
+def test_filters_are_listed_read_changed_and_deleted(world):
+    db.session.add(Filter(title='Web made', filter_home=True, filter_posts=False, filter_replies=False, hide_type=0,
+                          keywords='cats\ndogs', user_id=world['me'].id))
+    db.session.add(Filter(title='Not mine', keywords='x', user_id=world['other'].id))
+    db.session.commit()
+    [listed] = _call(world, 'get', '/api/v2/filters').get_json()
+    assert listed['title'] == 'Web made' and listed['context'] == ['home'] and listed['filter_action'] == 'warn'
+    assert _call(world, 'get', f"/api/v2/filters/{listed['id']}").get_json() == listed
+    changed = _call(world, 'put', f"/api/v2/filters/{listed['id']}", json={
+        'title': 'Renamed', 'context': ['public'], 'filter_action': 'hide',
+        'keywords_attributes': [{'id': listed['keywords'][0]['id'], '_destroy': True}, {'keyword': 'birds'}]})
+    assert changed.status_code == 200, changed.get_data(as_text=True)
+    [row] = _mine(world)
+    assert (row.title, row.filter_home, row.filter_posts, row.hide_type) == ('Renamed', False, True, 1)
+    assert row.keywords.splitlines() == ['dogs', 'birds']
+    assert _call(world, 'delete', f"/api/v2/filters/{listed['id']}").get_json() == {}
+    assert _mine(world) == []
+
+
+def test_a_filters_keywords_are_their_own_resources(world):
+    made = _call(world, 'post', '/api/v2/filters', json={'title': 'Words', 'context': ['home'],
+                                                          'keywords_attributes': [{'keyword': 'alpha'}]}).get_json()
+    added = _call(world, 'post', f"/api/v2/filters/{made['id']}/keywords", json={'keyword': 'beta'})
+    assert added.status_code == 200 and added.get_json()['keyword'] == 'beta'
+    keywords = _call(world, 'get', f"/api/v2/filters/{made['id']}/keywords").get_json()
+    assert [k['keyword'] for k in keywords] == ['alpha', 'beta']
+    assert _call(world, 'get', f"/api/v2/filter_keywords/{keywords[1]['id']}").get_json()['keyword'] == 'beta'
+    renamed = _call(world, 'put', f"/api/v2/filter_keywords/{keywords[0]['id']}", json={'keyword': 'gamma'})
+    assert renamed.get_json()['keyword'] == 'gamma'
+    assert _call(world, 'delete', f"/api/v2/filter_keywords/{keywords[1]['id']}").get_json() == {}
+    assert _mine(world)[0].keywords.splitlines() == ['gamma']
+
+
+def test_v1_filters_are_one_keyword_each(world):
+    made = _call(world, 'post', '/api/v1/filters', json={'phrase': 'politics', 'context': ['home', 'thread'],
+                                                          'irreversible': True, 'expires_in': 3600})
+    assert made.status_code == 200, made.get_data(as_text=True)
+    body = made.get_json()
+    assert body['phrase'] == 'politics' and sorted(body['context']) == ['home', 'thread']
+    assert body['irreversible'] is True and body['whole_word'] is False
+    [row] = _mine(world)
+    assert row.title == 'politics' and row.hide_type == 1 and row.keywords == 'politics'
+    assert row.expire_after == date.today() + timedelta(1)
+    assert [f['phrase'] for f in _call(world, 'get', '/api/v1/filters').get_json()] == ['politics']
+    changed = _call(world, 'put', f"/api/v1/filters/{body['id']}", json={'phrase': 'elections', 'context': ['public'],
+                                                                         'irreversible': False}).get_json()
+    assert changed['phrase'] == 'elections' and changed['context'] == ['public'] and changed['irreversible'] is False
+    assert _call(world, 'get', f"/api/v1/filters/{body['id']}").get_json()['phrase'] == 'elections'
+    assert _call(world, 'delete', f"/api/v1/filters/{body['id']}").get_json() == {} and _mine(world) == []
+
+
+def test_a_v2_filter_of_several_keywords_is_several_v1_filters(world):
+    _call(world, 'post', '/api/v2/filters', json={'title': 'Pair', 'context': ['home'],
+                                                  'keywords_attributes': [{'keyword': 'one'}, {'keyword': 'two'}]})
+    assert [f['phrase'] for f in _call(world, 'get', '/api/v1/filters').get_json()] == ['one', 'two']
+
+
+@pytest.mark.parametrize('method, path, body', [
+    ('post', '/api/v2/filters', {'context': ['home'], 'keywords_attributes': [{'keyword': 'x'}]}),   # no title
+    ('post', '/api/v2/filters', {'title': 'No', 'context': ['home'], 'keywords_attributes': []}),    # too short
+    ('post', '/api/v2/filters', {'title': 'Notes', 'context': ['notifications']}),                   # no such context
+    ('post', '/api/v2/filters', {'title': 'Notes', 'context': ['home'], 'filter_action': 'shout'}),
+    ('post', '/api/v2/filters', {'title': 'Notes', 'context': 'home'}),                               # not a list
+    ('post', '/api/v2/filters', {'title': 'Notes', 'context': ['home'], 'expires_in': 'soon'}),
+    ('post', '/api/v2/filters', {'title': 'Notes', 'context': ['home'],
+                                 'keywords_attributes': [{'keyword': 'x' * 501}]}),                  # too long
+    ('post', '/api/v2/filters', {'title': 'Notes', 'context': ['home'], 'keywords_attributes': [{'keyword': ' '}]}),
+    ('post', '/api/v1/filters', {'context': ['home']}),                                               # no phrase
+    ('post', '/api/v1/filters', {'phrase': 'x', 'context': ['account']}),
+], ids=['no-title', 'short-title', 'context', 'action', 'context-not-a-list', 'expiry', 'long', 'blank-keyword',
+        'no-phrase', 'v1-context'])
+def test_what_cannot_be_a_filter_is_refused(world, method, path, body):
+    response = _call(world, method, path, json=body)
+    assert response.status_code == 422 and 'error' in response.get_json(), response.get_data(as_text=True)
+    assert _mine(world) == []
+
+
+def test_another_persons_filter_is_not_found(world):
+    theirs = Filter(title='Theirs', keywords='secret', user_id=world['other'].id, filter_home=True)
+    db.session.add(theirs)
+    db.session.commit()
+    keyword = str(theirs.id * 1000 + 1)
+    for method, path in [('get', f'/api/v2/filters/{theirs.id}'), ('put', f'/api/v2/filters/{theirs.id}'),
+                         ('delete', f'/api/v2/filters/{theirs.id}'), ('get', f'/api/v2/filters/{theirs.id}/keywords'),
+                         ('post', f'/api/v2/filters/{theirs.id}/keywords'), ('get', f'/api/v2/filter_keywords/{keyword}'),
+                         ('put', f'/api/v2/filter_keywords/{keyword}'), ('delete', f'/api/v2/filter_keywords/{keyword}'),
+                         ('get', f'/api/v1/filters/{keyword}'), ('put', f'/api/v1/filters/{keyword}'),
+                         ('delete', f'/api/v1/filters/{keyword}'), ('get', '/api/v2/filters/99999999999'),
+                         ('get', '/api/v2/filter_keywords/x')]:
+        response = _call(world, method, path, json={'keyword': 'k', 'title': 'Title', 'phrase': 'p'})
+        assert response.status_code == 404, (method, path, response.get_data(as_text=True))
+    assert db.session.get(Filter, theirs.id).keywords == 'secret'
+
+
+def test_a_change_needs_a_token_that_may_write(world):
+    registered, _secret = tokens.register_app('Reader', ['https://app.example/cb'], 'read', None)
+    reader, _refresh = tokens.issue_token(registered, world['me'], 'read')
+    response = _call(world, 'post', '/api/v2/filters', token=reader, json={'title': 'Words', 'context': ['home']})
+    assert response.status_code in (401, 403) and _mine(world) == []
+    assert _call(world, 'get', '/api/v2/filters', token=reader).status_code == 200
+
+
+def test_a_partial_change_keeps_what_it_does_not_name(world):
+    made = _call(world, 'post', '/api/v2/filters', json={
+        'title': 'Kept', 'context': ['home'], 'filter_action': 'hide', 'expires_in': 86400,
+        'keywords_attributes': [{'keyword': 'one'}, {'keyword': 'two'}]}).get_json()
+    first = made['keywords'][0]['id']
+    changed = _call(world, 'put', f"/api/v2/filters/{made['id']}", json={
+        'expires_in': '', 'keywords_attributes': [{'id': first, 'keyword': 'uno'}, {'id': first}]})
+    assert changed.status_code == 200, changed.get_data(as_text=True)
+    [row] = _mine(world)
+    assert (row.title, row.filter_home, row.hide_type, row.expire_after) == ('Kept', True, 1, None)
+    assert row.keywords.splitlines() == ['uno', 'two']
+
+
+@pytest.mark.parametrize('body', [
+    {'keywords_attributes': 'one'}, {'keywords_attributes': ['one']},
+    {'keywords_attributes': [{'id': '1', '_destroy': True}]},           # a keyword of no filter of this one's
+    {'expires_in': -5}, {'keywords_attributes': [{'keyword': 'two\nlines'}]},
+], ids=['attributes-not-a-list', 'attribute-not-an-object', 'foreign-keyword', 'past', 'two-lines'])
+def test_a_change_that_cannot_be_made_changes_nothing(world, body):
+    made = _call(world, 'post', '/api/v2/filters', json={'title': 'Stays', 'context': ['home'],
+                                                          'keywords_attributes': [{'keyword': 'stay'}]}).get_json()
+    response = _call(world, 'put', f"/api/v2/filters/{made['id']}", json=body)
+    assert response.status_code == 422, response.get_data(as_text=True)
+    assert _mine(world)[0].keywords == 'stay'
+
+
+def test_a_v1_change_keeps_what_it_does_not_name_and_a_delete_keeps_the_other_keywords(world):
+    made = _call(world, 'post', '/api/v2/filters', json={'title': 'Pair', 'context': ['home'], 'filter_action': 'hide',
+                                                          'keywords_attributes': [{'keyword': 'one'},
+                                                                                  {'keyword': 'two'}]}).get_json()
+    first, second = (keyword['id'] for keyword in made['keywords'])
+    changed = _call(world, 'put', f'/api/v1/filters/{second}', json={'expires_in': 86400}).get_json()
+    assert changed['phrase'] == 'two' and changed['irreversible'] is True and changed['context'] == ['home']
+    assert _call(world, 'delete', f'/api/v1/filters/{first}').get_json() == {}
+    [row] = _mine(world)
+    assert row.keywords == 'two' and row.expire_after == date.today() + timedelta(1)
+
+
+def test_a_v1_phrase_too_short_for_a_title_is_still_its_title(world):
+    _call(world, 'post', '/api/v1/filters', json={'phrase': 'ok', 'context': ['home']})
+    assert _mine(world)[0].title == 'ok.'
+
+
+def test_a_form_with_numbered_keyword_attributes(world):
+    response = _call(world, 'post', '/api/v2/filters', data={
+        'title': 'Numbered', 'context[]': 'home', 'keywords_attributes[1][keyword]': 'second',
+        'keywords_attributes[0][keyword]': 'first'})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert _mine(world)[0].keywords.splitlines() == ['first', 'second']
+
+
+def test_a_keyword_id_past_a_filters_lines_or_too_big_is_not_found(world):
+    made = _call(world, 'post', '/api/v2/filters', json={'title': 'Short', 'context': ['home'],
+                                                          'keywords_attributes': [{'keyword': 'only'}]}).get_json()
+    assert _call(world, 'get', f"/api/v2/filter_keywords/{int(made['id']) * 1000 + 2}").status_code == 404
+    assert _call(world, 'get', f'/api/v2/filter_keywords/{2 ** 64}').status_code == 404
+
+
+def test_a_form_filter_without_keywords_and_a_filter_id_too_big(world):
+    response = _call(world, 'post', '/api/v2/filters', data={'title': 'Bare', 'context[]': 'public'})
+    assert response.status_code == 200 and _mine(world)[0].keywords == ''
+    assert _call(world, 'get', f'/api/v2/filters/{2 ** 62}').status_code == 404
