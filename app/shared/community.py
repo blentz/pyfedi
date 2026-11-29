@@ -66,6 +66,9 @@ def join_community(community_id: int, src, auth=None, user_id=None):
             member = CommunityMember(user_id=user_id, community_id=community_id)
             db.session.add(member)
             db.session.commit()
+        # the join task clears these too, but an asynchronous one may run before the row above: a read between the
+        # two cached the list without this community for the memo's lifetime
+        cache.delete_memoized(joined_communities, user_id)
 
     if src == SRC_API:
         return user_id

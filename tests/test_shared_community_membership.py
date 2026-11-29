@@ -225,6 +225,28 @@ def test_join_community_api_send_async_true_inserts_member_and_returns_user_id(
         user_id=s.user.id, community_id=s.community.id).count() == 1
 
 
+def test_join_community_api_leaves_no_stale_joined_list_cached(app, db_session, monkeypatch):
+    """The join task clears the cached joined list, but an asynchronous one can run before the API writes the
+    membership row: a read in between cached the list without the community, and an app that reads its follows
+    (GET /api/alpha/site) right after joining kept seeing it unjoined for the memo's five minutes. The API's own write
+    clears the cache after it."""
+    from cachelib import SimpleCache
+    from app import cache
+    from app.utils import joined_communities
+    monkeypatch.setitem(app.extensions['cache'], cache, SimpleCache())
+    s = _seed_member()
+
+    def task_runs_then_a_read_caches(*args, **kwargs):   # the task's clear, then a read before the row exists
+        cache.delete_memoized(joined_communities, s.user.id)
+        joined_communities(s.user.id)
+        return False
+    monkeypatch.setattr('app.shared.community.task_selector', task_runs_then_a_read_caches)
+
+    join_community(s.community.id, SRC_API, bearer(s.user))
+
+    assert [community.id for community in joined_communities(s.user.id)] == [s.community.id]
+
+
 def test_join_community_web_send_async_false_sync_retval_not_true_skips_insert(
         app, db_session, monkeypatch):
     """`:36`'s `src == SRC_WEB` forces send_async False regardless of debug,
