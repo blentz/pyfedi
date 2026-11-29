@@ -693,11 +693,19 @@ class VoyagerAndroid(AndroidDriver):
         d.ui(descriptionMatches=f'(?s)A {re.escape(name)} .*', clickable=True).click(timeout=60)   # "A <name> 1 Subscriber .."
         d.wait_text('Change sort', timeout=30)
 
+    def _tap_desc(self, label: str):
+        """The first element described `label`, tapped where it is (its WebView re-renders under a held handle)."""
+        box = self.device.ui(description=label).info['bounds']
+        self.device.ui.click((box['left'] + box['right']) // 2, (box['top'] + box['bottom']) // 2)
+
     def _header_menu(self, item: str):
         """The open page's header menu (its More options) > `item`."""
-        d = self.device
-        for _ in range(2):
-            d.ui(description='More options').click(timeout=30)
+        for _ in range(3):
+            try:
+                self._tap_desc('More options')
+            except Exception:   # re-rendered under the handle (StaleObjectException)
+                time.sleep(2)
+                continue
             if self._sheet(item, timeout=15):
                 return
         raise AssertionError(f'its menu never showed {item!r}')
@@ -865,10 +873,13 @@ class VoyagerAndroid(AndroidDriver):
         return f"its inbox shows dora's message {MESSAGE!r}"
 
     def report(self):
-        d = self.device
         self._seed()
-        for _ in range(2):   # a tap while the page still loads opens nothing
-            d.ui(description='More options').click(timeout=30)
+        for _ in range(3):   # a tap while the page still loads opens nothing, or finds the button re-rendered
+            try:
+                self._tap_desc('More options')
+            except Exception:   # uiautomator's StaleObjectException, as an RPC error
+                time.sleep(2)
+                continue
             if self._sheet('Report', timeout=15):
                 break
         else:
