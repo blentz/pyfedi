@@ -823,9 +823,7 @@
           "outcome": "passed"
         },
         "direct": {
-          "outcome": "unsupported",
-          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
-          "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
+          "outcome": "passed"
         },
         "report": {
           "outcome": "passed"
@@ -954,9 +952,7 @@
           "outcome": "passed"
         },
         "direct": {
-          "outcome": "unsupported",
-          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
-          "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
+          "outcome": "passed"
         }
       }
     },
@@ -1034,9 +1030,7 @@
           "outcome": "passed"
         },
         "direct": {
-          "outcome": "unsupported",
-          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
-          "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
+          "outcome": "passed"
         },
         "report": {
           "outcome": "passed"
@@ -1152,9 +1146,7 @@
           "outcome": "passed"
         },
         "direct": {
-          "outcome": "unsupported",
-          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
-          "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
+          "outcome": "passed"
         },
         "push": {
           "outcome": "untestable",
@@ -1266,9 +1258,7 @@
           "outcome": "passed"
         },
         "direct": {
-          "outcome": "unsupported",
-          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
-          "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
+          "outcome": "passed"
         },
         "quote": {
           "outcome": "passed"
@@ -1474,9 +1464,7 @@
           "outcome": "passed"
         },
         "direct": {
-          "outcome": "unsupported",
-          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
-          "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
+          "outcome": "passed"
         },
         "push": {
           "outcome": "untestable",

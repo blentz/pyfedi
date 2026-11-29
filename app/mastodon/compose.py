@@ -8,7 +8,7 @@ Where a status goes (M4):
 
 Each runs through the shared create, edit and delete functions the alpha API and the web use, as the token's person
 (app.utils.Authorised). Mastodon's `spoiler_text` is the content warning, `sensitive` NSFW, `private` visibility
-followers-only (microblogs alone take it); `direct` has no PieFed form. A repeat with the same `Idempotency-Key` within
+followers-only (microblogs alone take it); `direct` is a chat message (app.mastodon.chats). A repeat with the same `Idempotency-Key` within
 an hour answers the status the first one made, as Mastodon's does (Tusky sends one with every status). `media_ids`
 (the person's own uploads, app.mastodon.media) make an image post (one) or a gallery (two to four), and go
 in a comment's body as pictures. A `poll` makes a poll post (app.mastodon.polls)."""
@@ -25,6 +25,7 @@ from app.local_names import local_named
 from app.local_only import hidden_here
 from app.mastodon import bp
 from app.mastodon import ids
+from app.mastodon.chats import DirectRefused, chat_status, delete_chat, find_chat, write_direct
 from app.mastodon.errors import failure
 from app.mastodon.ids import find_status
 from app.mastodon.instance import MAX_CHARACTERS, MAX_MEDIA_ATTACHMENTS   # what apps are told
@@ -32,7 +33,7 @@ from app.mastodon.media import own_uploads
 from app.mastodon.polls import PollRefused, poll_input
 from app.mastodon.statuses import Page
 from app.mastodon.timelines import readable
-from app.models import Community, Language, Post, PostReply
+from app.models import ChatMessage, Community, Language, Post, PostReply
 from app.oauth_server.protect import require_oauth
 from app.shared import post as shared_post
 from app.shared import reply as shared_reply
@@ -86,8 +87,6 @@ def _language_id(code) -> int | None:
 
 def _visibility(fields: dict) -> str:
     wanted = fields.get('visibility') or 'public'
-    if wanted == 'direct':
-        raise _Refused('Validation failed: direct messages are not statuses here')
     if wanted not in _VISIBILITY:
         raise _Refused(f'Validation failed: {wanted!r} is not a visibility')
     return _VISIBILITY[wanted]
@@ -117,6 +116,8 @@ def _title(text: str) -> str:
 
 def _respond(row, status: int = 200):
     db.session.expire(row)
+    if isinstance(row, ChatMessage):
+        return jsonify(chat_status(row, g.oauth_user.id)), status
     entity = Page(g.oauth_user, [row]).statuses([row])[0]
     return jsonify(entity), status
 
@@ -164,6 +165,13 @@ def write_status(fields: dict):
         raise _Refused("Validation failed: Text can't be blank")
     if len(text) > MAX_CHARACTERS:
         raise _Refused(f'Validation failed: Text is longer than {MAX_CHARACTERS} characters')
+    if fields.get('visibility') == 'direct':   # a chat message (app.mastodon.chats)
+        if fields.get('poll') is not None:
+            raise _Refused('Validation failed: a direct message has no poll')
+        try:
+            return write_direct(text, files, fields.get('in_reply_to_id'))
+        except DirectRefused as refusal:
+            raise _Refused(str(refusal), refusal.status) from None
     warning = _text(fields, 'spoiler_text').strip() or None
     language_id = _language_id(fields.get('language'))
     visibility = _visibility(fields)
@@ -209,14 +217,15 @@ def create_status():
     key = request.headers.get('Idempotency-Key', '').strip()
     cache_key = f'mastodon:idempotency:{g.oauth_user.id}:{key}'[:250] if key else None
     if cache_key and (made := cache.get(cache_key)):
-        row = find_status(made)
+        row = find_status(made) or find_chat(made)
         if row is not None and not row.deleted:
             return _respond(row)
 
     def write():
         row = write_status(_fields())
         if cache_key:
-            cache.set(cache_key, ids.status_id(row), timeout=IDEMPOTENCY_SECONDS)
+            made = str(row.id) if isinstance(row, ChatMessage) else ids.status_id(row)
+            cache.set(cache_key, made, timeout=IDEMPOTENCY_SECONDS)
         return _respond(row)
     return guarded(write)
 
@@ -235,6 +244,13 @@ def _own(status: str):
 @require_oauth('write:statuses')
 def delete_status(status_id):
     def write():
+        if (message := find_chat(status_id)) is not None:   # one's own chat message
+            if message.deleted:
+                raise _Refused('Record not found', 404)
+            try:
+                return jsonify(delete_chat(message, g.oauth_user.id))
+            except DirectRefused as refusal:
+                raise _Refused(str(refusal), refusal.status) from None
         row = _own(status_id)
         entity = Page(g.oauth_user, [row]).statuses([row])[0]
         entity['text'] = row.body or ''

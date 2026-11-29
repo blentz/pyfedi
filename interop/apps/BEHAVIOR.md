@@ -200,7 +200,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Block a person | yes | yes | yes | yes | yes | yes |
 | Add a keyword filter | untested | untested | untested | untested | yes | untested |
 | Report a post | yes | yes | yes | yes | yes | yes |
-| Send a direct message | gap | gap | gap | gap | gap | gap |
+| Send a direct message | yes | yes | yes | yes | yes | yes |
 | See a quote post | yes | yes | yes | yes | yes | yes |
 | Turn on push notifications | can't test | can't test | can't test | can't test | can't test | can't test |
 
@@ -221,7 +221,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Profiles | yes* | yes* | yes | yes* | yes | yes |
 | Following people | yes | yes | yes | yes | yes | yes |
 | Notifications | yes | yes | yes | yes | yes | yes |
-| Private messages | no | no | no | no | no | no |
+| Private messages | yes | yes | yes | yes | yes | yes |
 | Blocking and muting | yes | yes | yes | yes | yes | yes |
 | Keyword filters | untested | untested | untested | untested | yes | untested |
 | Reports | yes | yes | yes | yes | yes | yes |
@@ -263,22 +263,16 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - Connected accounts: no app of the family reaches it: set up on the website.
 - Themes: no app of the family reaches it: a feature of the website.
 - **elk-web**:
-  - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - Turn on push notifications: can't test, a browser's push notifications go through its maker's push service, which the harness cannot reach
 - **fedilab-android**:
-  - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **mastodon-android**:
-  - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **moshidon-android**:
-  - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **phanpy-web**:
-  - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - Turn on push notifications: can't test, a browser's push notifications go through its maker's push service, which the harness cannot reach
 - **tusky-android**:
-  - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 
 ## Photos (Pixelfed apps)

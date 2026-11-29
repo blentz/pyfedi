@@ -1,0 +1,274 @@
+"""Direct messages from a Mastodon app, bridged to PieFed's chat (the owner's choice, 2026-11-29). Mastodon's apps write
+a private message as a status of `direct` visibility naming its recipient, and read one back as a status; PieFed's
+private messages are its chat (Conversation, ChatMessage), one-to-one. So:
+
+- a `direct` status naming one person (other than its author) is a chat message to them, in the conversation the two
+  have, or one started (as a request of theirs unless they follow the sender), sent through the web chat's own send
+  (app.chat.util.send_message): notified, federated and shown on the web as one sent there. Its leading mentions are
+  how the app addresses it, not its text, and are left out. A `direct` reply to a chat message goes into that chat.
+  Who may message whom is Pixelfed's direct messages' rule (app.mastodon.direct.may_message).
+- a chat message reads as a `direct` status, to the conversation's members alone: its id is the message's own, below
+  2**32, where no post's or comment's is (app.mastodon.ids); it replies to the message before it, and its thread is its
+  conversation. One's own is deleted as the web deletes it.
+- /api/v1/conversations lists the person's chats (as the web lists them: joined, holding a message, not hidden), and
+  reads and hides one; a message to them is a `mention` notification (app.mastodon.kinds).
+
+A group (two recipients or more) is refused, as PieFed's chat is one-to-one."""
+import re
+
+from flask import g, jsonify, request
+from sqlalchemy import and_, func, select
+
+from app import db
+from app.chat import membership
+from app.chat.util import send_message
+from app.constants import NOTIF_MESSAGE, SRC_API
+from app.local_only import found_here, without_hidden_conversations, without_local_only_actors
+from app.mastodon import bp
+from app.mastodon.direct import may_message
+from app.mastodon.entities import account, timestamp
+from app.mastodon.statuses import attachment
+from app.models import ChatMessage, Conversation, Notification, User, conversation_member
+from app.oauth_server.protect import require_oauth
+from app.reads import users as reads_users
+from app.shared.tasks import task_selector
+
+CHAT_ID_LIMIT = 2 ** 31   # a message's id; every post's and comment's status id is at least 2**32
+MAX_CONTEXT = 40          # messages either side of one in its thread
+MAX_CONVERSATIONS = 40
+MENTION = re.compile(r'(?<![\w@])@([A-Za-z0-9_.-]+)(?:@([A-Za-z0-9.-]+\.[A-Za-z]{2,}))?')
+LEADING_MENTIONS = re.compile(r'^(?:\s*@[A-Za-z0-9_.-]+(?:@[A-Za-z0-9.-]+\.[A-Za-z]{2,})?)+\s*')
+
+
+class DirectRefused(Exception):
+    def __init__(self, message: str, status: int = 422):
+        super().__init__(message)
+        self.status = status
+
+
+# ------------------------------------------------------------------------------------------------- reading them
+
+
+def find_chat(raw) -> ChatMessage | None:
+    """The chat message a status id names (any id below 2**31), deleted or not, or None."""
+    raw = str(raw or '')
+    if not raw.isdigit() or len(raw) > 10 or not 0 < int(raw) < CHAT_ID_LIMIT:
+        return None
+    return db.session.get(ChatMessage, int(raw))
+
+
+def _in(conversation_id: int, viewer_id: int) -> bool:
+    found = membership.member(conversation_id, viewer_id)
+    if found is None or not found.joined:
+        return False
+    return without_hidden_conversations(Conversation.query.filter(Conversation.id == conversation_id),
+                                        Conversation.id).first() is not None
+
+
+def readable_chat(message: ChatMessage | None, viewer_id: int | None) -> bool:
+    """Whether the viewer may read the message: theirs or to them, in a conversation they are in and that is not
+    hidden here, not deleted."""
+    return message is not None and not message.deleted and message.recipient_id is not None and \
+        viewer_id in (message.sender_id, message.recipient_id) and _in(message.conversation_id, viewer_id)
+
+
+def _messages(conversation_id: int):
+    return ChatMessage.query.filter(ChatMessage.conversation_id == conversation_id, ChatMessage.deleted.is_(False),
+                                    ChatMessage.recipient_id.isnot(None))
+
+
+def _before(message: ChatMessage):
+    return _messages(message.conversation_id).filter(ChatMessage.id < message.id).order_by(ChatMessage.id.desc())
+
+
+def chat_status(message: ChatMessage, viewer_id: int) -> dict:
+    """The message as Mastodon's Status (direct), as its conversation's member `viewer_id` is shown it."""
+    sender = db.session.get(User, message.sender_id)
+    conversation = db.session.get(Conversation, message.conversation_id)
+    others = [person for person in conversation.members if person.id != message.sender_id]
+    previous = _before(message).first()
+    entity = {
+        'id': str(message.id), 'uri': message.ap_id or '', 'url': None,
+        'created_at': timestamp(message.created_at), 'edited_at': None,
+        'account': account(sender, viewer_id), 'content': message.body_html or '', 'visibility': 'direct',
+        'sensitive': False, 'spoiler_text': '',
+        'media_attachments': [attachment(file) for file in message.files if file.view_url()],
+        'application': None,
+        'mentions': [{'id': str(person.id), 'username': person.user_name, 'acct': account(person, viewer_id)['acct'],
+                      'url': account(person, viewer_id)['url']} for person in others],
+        'tags': [], 'emojis': [], 'reblogs_count': 0, 'favourites_count': 0, 'replies_count': 0,
+        'in_reply_to_id': str(previous.id) if previous else None,
+        'in_reply_to_account_id': str(previous.sender_id) if previous else None,
+        'reblog': None, 'poll': None, 'card': None, 'quote': None, 'language': None, 'text': None,
+        'favourited': False, 'reblogged': False, 'muted': False, 'bookmarked': False, 'pinned': False,
+    }
+    return entity
+
+
+def chat_context(message: ChatMessage, viewer_id: int) -> dict:
+    """Its conversation either side of it, oldest first: ancestors before it, descendants after."""
+    before = list(reversed(_before(message).limit(MAX_CONTEXT).all()))
+    after = _messages(message.conversation_id).filter(ChatMessage.id > message.id).order_by(ChatMessage.id) \
+        .limit(MAX_CONTEXT).all()
+    return {'ancestors': [chat_status(row, viewer_id) for row in before],
+            'descendants': [chat_status(row, viewer_id) for row in after]}
+
+
+def delete_chat(message: ChatMessage, viewer_id: int) -> dict:
+    """One's own message, deleted as the web and Pixelfed's app delete one, and federated; its status as it was."""
+    if message.sender_id != viewer_id:
+        raise DirectRefused('Record not found', 404)
+    entity = chat_status(message, viewer_id)
+    entity['text'] = message.body or ''
+    message.deleted = True
+    db.session.commit()
+    task_selector('delete_pm', message_id=message.id)
+    return entity
+
+
+# ------------------------------------------------------------------------------------------------- writing them
+
+
+def _person(name: str, host: str | None) -> User | None:
+    remote_named = and_(func.lower(User.user_name) == name.lower(), func.lower(User.ap_domain) == host.lower()) \
+        if host else None
+    try:
+        person = reads_users.person_named(name.lower(), host.lower() if host else None, remote_named)
+        reads_users.refuse_hidden_person(person, True)
+    except Exception:   # nobody by that name, or one hidden here: one answer
+        return None
+    return without_local_only_actors(User.query.filter(User.id == person.id, User.deleted.is_(False)), User,
+                                     True).first()
+
+
+def _recipient(text: str, sender: User) -> User:
+    named = {(name.lower(), (host or '').lower()) for name, host in MENTION.findall(text)}
+    people, nobody = [], False
+    for name, host in named:
+        person = _person(name, host or None)
+        if person is None:
+            nobody = True
+        elif person.id != sender.id and person.id not in [found.id for found in people]:
+            people.append(person)
+    if nobody and not people:
+        raise DirectRefused('Record not found', 404)
+    if not people:
+        raise DirectRefused('Validation failed: a direct message names the one person it is to')
+    if len(people) > 1 or nobody:
+        raise DirectRefused('Validation failed: a conversation here is with one person: group chats are not '
+                            'supported')
+    return people[0]
+
+
+def write_direct(text: str, files: list, reply_to) -> ChatMessage:
+    """The chat message a `direct` status is; refusals are DirectRefused."""
+    me = g.oauth_user
+    if reply_to:
+        parent = find_chat(reply_to)
+        if not readable_chat(parent, me.id):
+            raise DirectRefused('Record not found', 404)
+        conversation = db.session.get(Conversation, parent.conversation_id)
+    else:
+        recipient = _recipient(text, me)
+        refusal = may_message(me, recipient)
+        if refusal:
+            raise DirectRefused(refusal[0].get_json()['error'], refusal[1])
+        conversation = Conversation.find_existing_conversation(recipient=recipient, sender=me) or \
+            membership.start_conversation(me, recipient)
+    for other in conversation.members:
+        refusal = None if other.id == me.id else may_message(me, other)
+        if refusal:
+            raise DirectRefused(refusal[0].get_json()['error'], refusal[1])
+    body = LEADING_MENTIONS.sub('', text, count=1).strip()
+    if not body and not files:
+        raise DirectRefused("Validation failed: Text can't be blank")
+    for person in conversation.members:
+        membership.update_member(conversation.id, person.id, joined=True)
+    return send_message(body, conversation.id, user=me, src=SRC_API, files=files)
+
+
+# ---------------------------------------------------------------------------------------------- conversations
+
+
+def _conversation(raw) -> Conversation | None:
+    raw = str(raw)
+    if not raw.isdigit() or len(raw) > 10 or int(raw) >= CHAT_ID_LIMIT:
+        return None
+    conversation = found_here(Conversation, int(raw))
+    return conversation if conversation is not None and _in(conversation.id, g.oauth_user.id) else None
+
+
+def _unread(conversation: Conversation, viewer_id: int):
+    return _messages(conversation.id).filter(ChatMessage.recipient_id == viewer_id, ChatMessage.read.is_(False))
+
+
+def conversation_entity(conversation: Conversation) -> dict:
+    viewer_id = g.oauth_user.id
+    last = _messages(conversation.id).order_by(ChatMessage.id.desc()).first()
+    return {'id': str(conversation.id), 'unread': _unread(conversation, viewer_id).first() is not None,
+            'accounts': [account(person, viewer_id) for person in conversation.members if person.id != viewer_id],
+            'last_status': chat_status(last, viewer_id) if last else None}
+
+
+def _not_found():
+    return jsonify({'error': 'Record not found'}), 404
+
+
+@bp.route('/api/v1/conversations')
+@require_oauth('read:statuses')
+def conversations():
+    """The person's chats, newest first (as the web lists them): joined, not hidden, holding a message; `max_id` a
+    conversation's id, for the next page."""
+    member = conversation_member.c
+    query = Conversation.query.join(conversation_member, and_(member.conversation_id == Conversation.id,
+                                                              member.user_id == g.oauth_user.id)) \
+        .filter(member.joined.is_(True), member.hidden.is_(False),
+                select(ChatMessage.id).where(ChatMessage.conversation_id == Conversation.id,
+                                             ChatMessage.deleted.is_(False)).exists())
+    query = without_hidden_conversations(query, Conversation.id)
+    max_id = request.args.get('max_id', '')
+    if max_id.isdigit() and int(max_id) < CHAT_ID_LIMIT and (bound := db.session.get(Conversation, int(max_id))):
+        stamp = bound.updated_at or bound.created_at
+        query = query.filter((func.coalesce(Conversation.updated_at, Conversation.created_at) < stamp) |
+                             ((func.coalesce(Conversation.updated_at, Conversation.created_at) == stamp) &
+                              (Conversation.id < bound.id)))
+    limit = request.args.get('limit', '')
+    limit = min(max(int(limit), 1), MAX_CONVERSATIONS) if limit.isdigit() else 20
+    rows = query.order_by(func.coalesce(Conversation.updated_at, Conversation.created_at).desc(),
+                          Conversation.id.desc()).limit(limit).all()
+    response = jsonify([conversation_entity(row) for row in rows])
+    if len(rows) == limit:
+        response.headers['Link'] = f'<{request.base_url}?max_id={rows[-1].id}&limit={limit}>; rel="next"'
+    return response
+
+
+@bp.route('/api/v1/conversations/<raw>/read', methods=['POST'])
+@require_oauth('write:conversations')
+def read_conversation(raw):
+    """Its messages to the viewer read, with their notifications (as Pixelfed's app reads one)."""
+    conversation = _conversation(raw)
+    if conversation is None:
+        return _not_found()
+    me = g.oauth_user
+    read_ids = set()
+    for message in _unread(conversation, me.id).all():
+        message.read = True
+        read_ids.add(message.id)
+    for notification in Notification.query.filter_by(user_id=me.id, notif_type=NOTIF_MESSAGE,
+                                                      subtype='chat_message', read=False):
+        if (notification.targets or {}).get('message_id') in read_ids:
+            notification.read = True
+            me.unread_notifications = max((me.unread_notifications or 0) - 1, 0)
+    db.session.commit()
+    return jsonify(conversation_entity(conversation))
+
+
+@bp.route('/api/v1/conversations/<raw>', methods=['DELETE'])
+@require_oauth('write:conversations')
+def hide_conversation(raw):
+    """Out of the viewer's list, as the web hides one: its messages stay, and a new one brings it back."""
+    conversation = _conversation(raw)
+    if conversation is None:
+        return _not_found()
+    membership.update_member(conversation.id, g.oauth_user.id, hidden=True)
+    return jsonify({})
