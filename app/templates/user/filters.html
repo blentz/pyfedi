@@ -62,7 +62,7 @@
                         <td>{{ filter.expire_after if filter.expire_after }}</td>
                         <td>
                             <a href="{{ url_for('user.user_settings_filters_edit', filter_id=filter.id) }}">{{ _('Edit') }}</a> |
-                            <a href='#' data-url="{{ url_for('user.user_settings_filters_delete', filter_id=filter.id) }}" class="confirm_first send_post">{{ _('Delete') }}</a>
+                            <a href='#' data-url="{{ url_for('user.user_settings_filters_delete', filter_id=filter.id) }}" class="confirm_first send_post" data-confirm="{{ _('Delete the filter %(title)s?', title=filter.title) }}">{{ _('Delete') }}</a>
                         </td>
                     </tr>
                 {% endfor %}
@@ -103,7 +103,7 @@
                 {% for user in blocked_users %}
                     <tr>
                         <td><a href="{{ url_for('activitypub.user_profile', actor=user.link()) }}">{{ user.display_name() }}</a></td>
-                        <td><a class="no-underline confirm_first send_post" role="button" aria-label="{{ _('Unblock @%(user_name)s', user_name=user.display_name) }}" hx-post="/u/{{ user.link() }}/unblock" hx-trigger="click throttle:1s"><span class="fe fe-delete"></span> {{ _('Unblock %(user_name)s', user_name=user.display_name()) }}</a></td>
+                        <td><a class="no-underline confirm_first send_post" data-confirm="{{ _('Unblock %(name)s?', name=user.display_name()) }}" role="button" aria-label="{{ _('Unblock @%(user_name)s', user_name=user.display_name()) }}" hx-post="/u/{{ user.link() }}/unblock" hx-trigger="click throttle:1s"><span class="fe fe-delete"></span> {{ _('Unblock %(user_name)s', user_name=user.display_name()) }}</a></td>
                     </tr>
                 {% endfor %}
                 </table>
@@ -124,7 +124,7 @@
                 {% for community in blocked_communities %}
                     <tr>
                         <td><a href="{{ url_for('activitypub.community_profile', actor=community_href(community)) }}">{{ community.title }}</a></td>
-                        <td><a class="no-underline confirm_first" role="button" aria-label="{{ _('Unblock %(community_title)s', community_title=community.title) }}" hx-post="/user/community/{{ community.id }}/unblock" hx-trigger="click throttle:1s"><span class="fe fe-delete"></span> {{ _('Unblock %(community_title)s', community_title=community.title) }}</a></td>
+                        <td><a class="no-underline confirm_first" data-confirm="{{ _('Unblock %(name)s?', name=community.title) }}" role="button" aria-label="{{ _('Unblock %(community_title)s', community_title=community.title) }}" hx-post="/user/community/{{ community.id }}/unblock" hx-trigger="click throttle:1s"><span class="fe fe-delete"></span> {{ _('Unblock %(community_title)s', community_title=community.title) }}</a></td>
                     </tr>
                 {% endfor %}
                 </table>
@@ -145,7 +145,7 @@
                 {% for domain in blocked_domains %}
                     <tr>
                         <td><a href="{{ url_for('domain.show_domain', domain_id=domain.id) }}">{{ domain.name }}</a></td>
-                        <td><a class="no-underline confirm_first" role="button" aria-label="{{ _('Unblock') }}" hx-post="/d/{{ domain.id }}/unblock" hx-trigger="click throttle:1s"tabindex="0"><span class="fe fe-delete"></span> {{ _('Unblock') }}</a></td>
+                        <td><a class="no-underline confirm_first" data-confirm="{{ _('Unblock %(name)s?', name=domain.name) }}" role="button" aria-label="{{ _('Unblock') }}" hx-post="/d/{{ domain.id }}/unblock" hx-trigger="click throttle:1s"tabindex="0"><span class="fe fe-delete"></span> {{ _('Unblock') }}</a></td>
                     </tr>
                 {% endfor %}
                 </table>
@@ -166,7 +166,7 @@
                 {% for instance in blocked_instances %}
                     <tr>
                         <td><a href="https://{{ instance.domain }}">{{ instance.domain }}</a></td>
-                        <td><a class="no-underline confirm_first" role="button" aria-label="{{ _('Unblock') }}" hx-post="/instance/{{ instance.id }}/unblock" hx-trigger="click throttle:1s"tabindex="0"><span class="fe fe-delete"></span> {{ _('Unblock') }}</a></td>
+                        <td><a class="no-underline confirm_first" data-confirm="{{ _('Unblock everyone from %(instance)s?', instance=instance.domain) }}" role="button" aria-label="{{ _('Unblock') }}" hx-post="/instance/{{ instance.id }}/unblock" hx-trigger="click throttle:1s"tabindex="0"><span class="fe fe-delete"></span> {{ _('Unblock') }}</a></td>
                     </tr>
                 {% endfor %}
                 </table>
@@ -186,7 +186,7 @@
                     <tr>
                         <td>{{ flair.flair }}</td>
                         <td><a href="{{ url_for('activitypub.community_profile', actor=community_href(flair.community)) }}">{{ flair.community.title }}</a></td>
-                        <td><a class="no-underline confirm_first send_post" role="button" aria-label="{{ _('Unblock %(flair)s', flair=flair.flair) }}" hx-post="/user/flair/{{ flair.id }}/unblock" hx-trigger="click throttle:1s"tabindex="0"><span class="fe fe-delete"></span> {{ _('Unblock') }}</a></td>
+                        <td><a class="no-underline confirm_first send_post" data-confirm="{{ _('Unblock the flair %(flair)s?', flair=flair.flair) }}" role="button" aria-label="{{ _('Unblock %(flair)s', flair=flair.flair) }}" hx-post="/user/flair/{{ flair.id }}/unblock" hx-trigger="click throttle:1s"tabindex="0"><span class="fe fe-delete"></span> {{ _('Unblock') }}</a></td>
                     </tr>
                 {% endfor %}
                 </table>

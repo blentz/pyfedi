@@ -68,11 +68,11 @@
                         {% if user_access('manage blocklists', current_user.id) %}
                             {% if tag.banned %}
                                 <div class="col-8">
-                                    <a class="w-100 btn btn-primary confirm_first send_post" href='#' data-url="/tag/{{ tag.name }}/unban">{{ _('Unban') }}</a>
+                                    <a class="w-100 btn btn-primary confirm_first send_post" data-confirm="{{ _('Unban the tag %(tag)s?', tag=tag.name) }}" href='#' data-url="/tag/{{ tag.name }}/unban">{{ _('Unban') }}</a>
                                 </div>
                             {% else %}
                                 <div class="col-8">
-                                    <a class="w-100 btn btn-primary confirm_first send_post" href='#' data-url="/tag/{{ tag.name }}/ban">{{ _('Ban instance-wide') }}</a>
+                                    <a class="w-100 btn btn-primary confirm_first send_post" data-confirm="{{ _('Ban the tag %(tag)s across the whole site?', tag=tag.name) }}" href='#' data-url="/tag/{{ tag.name }}/ban">{{ _('Ban instance-wide') }}</a>
                                 </div>
                             {% endif %}
                         {% endif %}

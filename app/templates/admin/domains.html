@@ -55,7 +55,7 @@
                             <a href="{{ url_for('admin.admin_domain_connections', domain_id=row.id) }}">{{ _('Connected accounts') }}</a>
                             {%- if can_manage %} |
                             <a href="{{ url_for('admin.admin_misc', domain=row.id) }}">{{ _('Settings') }}</a> |
-                            <a href="#" data-url="{{ url_for('admin.admin_domains_delete', domain_id=row.id) }}" class="confirm_first send_post">{{ _('Delete') }}</a>
+                            <a href="#" data-url="{{ url_for('admin.admin_domains_delete', domain_id=row.id) }}" class="confirm_first send_post" data-confirm="{{ _('Delete the domain %(domain)s? This cannot be undone.', domain=row.domain) }}">{{ _('Delete') }}</a>
                             {%- endif %}
                             {% endif %}
                         </td>

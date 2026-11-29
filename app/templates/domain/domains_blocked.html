@@ -37,7 +37,7 @@
                    <th>{{ _('Domain') }}</th>
                    {% if user_access('manage blocklists', current_user.id) %}
                     <th>{{ _('Actions') }}
-                        <a class="btn btn-primary btn-sm confirm_first send_post float-right" href="#" data-url="{{ url_for('domain.unban_all') }}">{{ _('Unban all') }}</a>
+                        <a class="btn btn-primary btn-sm confirm_first send_post float-right" data-confirm="{{ _('Unban every banned domain?') }}" href="#" data-url="{{ url_for('domain.unban_all') }}">{{ _('Unban all') }}</a>
                     </th>
                    {% endif %}
                 </tr>

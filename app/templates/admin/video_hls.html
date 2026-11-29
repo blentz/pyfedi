@@ -30,7 +30,7 @@
         </form>
         <form method="post" class="d-inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" name="action" value="delete" class="btn btn-outline-danger confirm_first">{{ _('Delete every HLS copy') }}</button>
+            <button type="submit" name="action" value="delete" class="btn btn-outline-danger confirm_first" data-confirm="{{ _('Delete the HLS copies of every video?') }}">{{ _('Delete every HLS copy') }}</button>
         </form>
         <p class="small field_hint mt-2">{{ _('Both run in the background. Deleting frees the storage; while HLS is on, new uploads still get copies, and making them again for earlier videos is the button beside it.') }}</p>
     </div>

@@ -105,7 +105,7 @@
                             {% endif -%}
                         {% endif -%}
                         {% if app.own -%}
-                            <button type="submit" name="action" value="remove" class="btn btn-sm btn-outline-danger confirm_first mt-2">{{ _("Use the instance's instead") }}</button>
+                            <button type="submit" name="action" value="remove" class="btn btn-sm btn-outline-danger confirm_first mt-2" data-confirm="{{ _("Stop using this domain's own app, and use the instance's instead?") }}">{{ _("Use the instance's instead") }}</button>
                         {% endif -%}
                     </form>
                     {% endif -%}

@@ -39,7 +39,7 @@
                         <td>{{ emoji.instance_id }}</td>
                         <td>
                             <a href="{{ url_for('admin.admin_emoji_edit', emoji_id=emoji.id) }}">{{ _('Edit') }}</a>
-                            <a href='#' data-url="{{ url_for('admin.admin_emoji_delete', emoji_id=emoji.id) }}" class="confirm_first send_post">{{ _('Delete') }}</a>
+                            <a href='#' data-url="{{ url_for('admin.admin_emoji_delete', emoji_id=emoji.id) }}" class="confirm_first send_post" data-confirm="{{ _('Delete the emoji %(token)s? This cannot be undone.', token=emoji.token) }}">{{ _('Delete') }}</a>
                         </td>
                     </tr>
                     {% endfor %}

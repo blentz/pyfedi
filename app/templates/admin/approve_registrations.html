@@ -63,7 +63,7 @@
                     </td>
                     <td>
                         <a href="#" data-url="{{ url_for('admin.admin_approve_registrations_approve', user_id=registration.user.id) }}" class="btn btn-sm btn-primary send_post">{{ _('Approve') }}</a>
-                        <a href="#" data-url="{{ url_for('admin.admin_approve_registrations_denied', user_id=registration.user.id) }}" class="btn btn-sm btn-danger confirm_first send_post">{{ _('Deny') }}</a>
+                        <a href="#" data-url="{{ url_for('admin.admin_approve_registrations_denied', user_id=registration.user.id) }}" class="btn btn-sm btn-danger confirm_first send_post" data-confirm="{{ _("Deny %(name)s's sign-up? Their account is deleted.", name=registration.user.user_name) }}">{{ _('Deny') }}</a>
                     </td>
                 </tr>
             {% endfor %}

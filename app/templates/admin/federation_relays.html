@@ -35,7 +35,7 @@
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <input type="hidden" name="relay_id" value="{{ relay.id }}">
                         <input type="submit" name="relay_retry" value="{{ _('Retry') }}" class="btn btn-sm btn-secondary">
-                        <input type="submit" name="relay_remove" value="{{ _('Remove') }}" class="btn btn-sm btn-danger confirm_first">
+                        <input type="submit" name="relay_remove" value="{{ _('Remove') }}" class="btn btn-sm btn-danger confirm_first" data-confirm="{{ _('Stop using the relay %(url)s?', url=relay.url) }}">
                     </form>
                 </td>
             </tr>

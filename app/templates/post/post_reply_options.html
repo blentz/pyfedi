@@ -43,14 +43,14 @@
         {# Special restore permissions for deleted replies #}
         {% if post.community.is_moderator() or post.community.is_owner() or user_access('remove and restore content', current_user.get_id(), on=post_reply) -%}
             <li>
-                <a href='#' data-url="{{ url_for('post.post_reply_restore', post_id=post.id, comment_id=post_reply.id) }}" class="confirm_first send_post dropdown-item no-underline" rel="nofollow">
+                <a href='#' data-url="{{ url_for('post.post_reply_restore', post_id=post.id, comment_id=post_reply.id) }}" class="confirm_first send_post dropdown-item no-underline" data-confirm="{{ _('Restore this comment?') }}" rel="nofollow">
                     <span class="fe fe-arrow-up"></span>
                     {{ _('Restore') }}
                 </a>
             </li>
         {% elif post_reply.user_id == current_user.id and post_reply.deleted_by == post_reply.user_id -%}
             <li>
-                <a href='#' data-url="{{ url_for('post.post_reply_restore', post_id=post.id, comment_id=post_reply.id) }}" class="confirm_first send_post dropdown-item no-underline" rel="nofollow">
+                <a href='#' data-url="{{ url_for('post.post_reply_restore', post_id=post.id, comment_id=post_reply.id) }}" class="confirm_first send_post dropdown-item no-underline" data-confirm="{{ _('Restore this comment?') }}" rel="nofollow">
                     <span class="fe fe-arrow-up"></span>
                     {{ _('Restore') }}
                 </a>
@@ -61,7 +61,7 @@
         {% if not post_reply.has_replies() -%}
             {% if post.community.is_moderator() or (post_reply.user_id == current_user.id and post_reply.deleted_by == post_reply.user_id) or user_access('remove and restore content', current_user.get_id(), on=post_reply) -%}
                 <li>
-                    <a href='#' data-url="{{ url_for('post.post_reply_purge', post_id=post.id, comment_id=post_reply.id) }}" class="confirm_first send_post dropdown-item no-underline" rel="nofollow">
+                    <a href='#' data-url="{{ url_for('post.post_reply_purge', post_id=post.id, comment_id=post_reply.id) }}" class="confirm_first send_post dropdown-item no-underline" data-confirm="{{ _('Purge this comment? It is gone for good and cannot be restored.') }}" rel="nofollow">
                         <span class="fe fe-delete red"></span>
                         {{ _('Purge') }}
                     </a>

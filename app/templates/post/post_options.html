@@ -10,13 +10,13 @@
     {% if post.user_id == current_user.id or post.community.is_moderator() or post.community.is_owner() or user_access('remove and restore content', current_user.get_id(), on=post) -%}
         {% if post.deleted -%}
             <li>
-                <a href="#" data-url="{{ url_for('post.post_restore', post_id=post.id) }}" style="white-space: normal" class="dropdown-item no-underline confirm_first send_post" rel="nofollow noindex">
+                <a href="#" data-url="{{ url_for('post.post_restore', post_id=post.id) }}" style="white-space: normal" class="dropdown-item no-underline confirm_first send_post" data-confirm="{{ _('Restore this post?') }}" rel="nofollow noindex">
                     <span class="fe fe-arrow-up"></span>
                     {{ _('Restore') }}
                 </a>
             </li>
             <li>
-                <a href="#" data-url="{{ url_for('post.post_purge', post_id=post.id) }}" style="white-space: normal" class="dropdown-item no-underline confirm_first send_post" rel="nofollow noindex">
+                <a href="#" data-url="{{ url_for('post.post_purge', post_id=post.id) }}" style="white-space: normal" class="dropdown-item no-underline confirm_first send_post" data-confirm="{{ _('Purge this post? It is gone for good and cannot be restored.') }}" rel="nofollow noindex">
                     <span class="fe fe-delete red"></span>
                     {{ _('Purge') }}
                 </a>
@@ -190,7 +190,7 @@
         </li>
         {% if post.community.is_moderator() or user_access('moderate all communities', current_user.get_id(), on=post) -%}
             <li>
-                <a href='#' data-url="{{ url_for('community.community_ban_user', community_id=post.community.id, user_id=post.author.id) }}" style="white-space: normal" class="send_post confirm_first dropdown-item no-underline">
+                <a href='#' data-url="{{ url_for('community.community_ban_user', community_id=post.community.id, user_id=post.author.id) }}" style="white-space: normal" class="send_post confirm_first dropdown-item no-underline" data-confirm="{{ _('Ban @%(author)s from %(community)s?', author=post.author.user_name, community=post.community.title) }}">
                     <span class="fe fe-block red"></span>
                     {{ _('Ban post author @%(author_name)s from %(community_name)s', author_name=post.author.user_name, community_name=post.community.title) }}
                 </a>

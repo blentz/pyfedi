@@ -61,7 +61,7 @@
                             </form>
                             <form method="post" action="{{ url_for('admin.admin_domain_theme_delete', domain_id=row.id, theme_id=own.id) }}" class="d-inline">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <button type="submit" class="btn btn-sm btn-outline-danger confirm_first">{{ _('Delete') }}</button>
+                                <button type="submit" class="btn btn-sm btn-outline-danger confirm_first" data-confirm="{{ _('Delete the theme %(name)s? This cannot be undone.', name=own.name) }}">{{ _('Delete') }}</button>
                             </form>
                         </td>
                     </tr>

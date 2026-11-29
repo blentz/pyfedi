@@ -112,7 +112,7 @@
                                 </form>
                                 <form method="post" action="{{ url_for('user.user_bluesky_turn_off', connection_id=connection.id) }}">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                    <button type="submit" class="btn btn-sm btn-outline-secondary confirm_first">{{ _('Turn off') }}</button>
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary confirm_first" data-confirm="{{ _('Turn off this Bluesky account?') }}">{{ _('Turn off') }}</button>
                                 </form>
                                 <form method="post" class="d-flex gap-1" action="{{ url_for('user.user_bluesky_handle', connection_id=connection.id) }}">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -129,7 +129,8 @@
                         {% endif -%}
                         <form method="post" action="{{ url_for('user.user_connection_disconnect', connection_id=connection.id) }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="btn btn-sm btn-outline-danger confirm_first">
+                            <button type="submit" class="btn btn-sm btn-outline-danger confirm_first"
+                                    data-confirm="{{ _('Delete this Bluesky account? This cannot be undone.') if is_hosted and hosted.has_account(connection) else (_('Leave the waiting list?') if is_hosted else _('Disconnect this account?')) }}">
                                 {%- if is_hosted and hosted.has_account(connection) %}{{ _('Delete this Bluesky account') }}
                                 {%- elif is_hosted %}{{ _('Leave the waiting list') }}
                                 {%- else %}{{ _('Disconnect') }}{% endif %}</button>

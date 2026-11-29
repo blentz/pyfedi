@@ -25,7 +25,7 @@
         <td>
             {% if current_user.id == feed.user_id %}
                 <a href="/feed/{{ feed.id }}/edit?next=/u/{{ current_user.link() }}/myfeeds">{{ _('Edit') }}</a> |
-                <a href="#" data-url="/feed/{{ feed.id }}/delete?user_id={{ current_user.id }}" class="confirm_first send_post">{{ _('Delete') }}</a>
+                <a href="#" data-url="/feed/{{ feed.id }}/delete?user_id={{ current_user.id }}" class="confirm_first send_post" data-confirm="{{ _('Delete the feed %(title)s?', title=feed.title) }}">{{ _('Delete') }}</a>
             {% elif feed.subscribed(current_user.id) >= 1 %}
                 <a href="/feed/{{ feed.id }}/copy">{{ _('Copy') }}</a> | <form method="post" action="{{ url_for('feed.feed_unsubscribe', actor=feed.link()) }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-link p-0 border-0 align-baseline">{{ _('Unsubscribe') }}</button></form>
             {% endif %}

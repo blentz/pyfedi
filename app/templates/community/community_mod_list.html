@@ -81,7 +81,7 @@
                             <ul class="list-unstyled my-0">
                                 {% if (is_owner and not community.is_owner(moderator)) or (user_access('moderate all communities', current_user.get_id(), on=community) and not community.is_owner(moderator)) %}
                                     <li>
-                                        <a class="no-underline confirm_first send_post" 
+                                        <a class="no-underline confirm_first send_post" data-confirm="{{ _('Remove %(name)s as a moderator?', name=moderator.user_name) }}" 
                                                 href="#"
                                                 data-url="{{ url_for('community.community_remove_moderator', community_id=community.id, user_id=moderator.id) }}"
                                                 rel="nofollow">
@@ -91,7 +91,7 @@
                                 {% endif %}
                                 {% if not community.is_owner(moderator) and ((is_owner and moderator.id != current_user.id) or user_access('moderate all communities', current_user.get_id(), on=community)) %}
                                     <li>
-                                        <a class="no-underline confirm_first send_post"
+                                        <a class="no-underline confirm_first send_post" data-confirm="{{ _('Make %(name)s an owner of this community?', name=moderator.user_name) }}"
                                                 href="#"
                                                 data-url="{{ url_for('community.community_make_owner', community_id=community.id, user_id=moderator.id)}}"
                                                 rel="nofollow">
@@ -101,7 +101,7 @@
                                 {% endif %}
                                 {% if (user_access('moderate all communities', current_user.get_id(), on=community) and community.is_owner(moderator)) or (is_owner and moderator.id == current_user.id) %}
                                     <li>
-                                        <a class="no-underline confirm_first send_post"
+                                        <a class="no-underline confirm_first send_post" data-confirm="{{ _('Remove %(name)s as an owner?', name=moderator.user_name) }}"
                                                 href="#"
                                                 data-url="{{ url_for('community.community_remove_owner', community_id=community.id, user_id=moderator.id)}}"
                                                 rel="nofollow">

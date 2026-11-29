@@ -88,7 +88,7 @@
                                 {% if user.is_local() %}<li><a class="dropdown-item" href="/chat/{{ user.id }}/new">{{ _('Send Message') }}</a></li>{% endif %}
                                 <li><a class="dropdown-item" href="/u/{{ user.link() }}/report">{{ _('Report') }}</a></li>
                                 <div class="dropdown-divider"></div>
-                                <li><a class="dropdown-item" href="{{ url_for('community.community_ban_user', community_id=community.id, user_id=user.id) }}" class="confirm_first">{{ _('Ban') }}</a></li>
+                                <li><a class="dropdown-item" href="{{ url_for('community.community_ban_user', community_id=community.id, user_id=user.id) }}">{{ _('Ban') }}</a></li>
                               </ul>
                             </div>
                         </td>
@@ -146,7 +146,7 @@
                                 <li><a class="dropdown-item" href="{{ user.ap_profile_id }}">{{ _('View remote') }}</a></li>
                             {% endif %}
                                 <div class="dropdown-divider"></div>
-                                <li><a class="dropdown-item confirm_first send_post" href="#" rel="nofollow"
+                                <li><a class="dropdown-item confirm_first send_post" data-confirm="{{ _('Unban %(name)s from this community?', name=user.user_name) }}" href="#" rel="nofollow"
                                        data-url="{{ url_for('community.community_unban_user', community_id=community.id, user_id=user.id) }}">{{ _('Unban') }}</a></li>
                               </ul>
                             </div>

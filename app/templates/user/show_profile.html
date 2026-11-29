@@ -133,14 +133,14 @@
                         <li><a class="dropdown-item" role="button" aria-label="{{ _('Unblock @%(user_name)s', user_name=user.display_name) }}"
                           hx-post="/u/{{ user.link() }}/unblock" hx-trigger="click throttle:1s">{{ _('Unblock %(user_name)s', user_name=user.display_name()) }}</a></li>
                     {% else -%}
-                        <li><a class="dropdown-item confirm_first" role="button" aria-label="{{ _('Block @%(user_name)s', user_name=user.display_name) }}"
+                        <li><a class="dropdown-item confirm_first" data-confirm="{{ _('Block %(name)s?', name=user.display_name()) }}" role="button" aria-label="{{ _('Block @%(user_name)s', user_name=user.display_name) }}"
                           hx-post="/u/{{ user.link() }}/block" hx-trigger="click throttle:1s">{{ _('Block %(user_name)s', user_name=user.display_name()) }}</a></li>
                     {% endif -%}
                     {% if not user.is_local() -%}
                         {% if current_user.has_blocked_instance(user.instance_id) -%}
                             <li><a class="dropdown-item send_post" href='#' data-url="{{ url_for('instance.instance_unblock', instance_id=user.instance_id, redirect='/u/' + user.link()) }}" rel="nofollow">{{ _('Unblock %(instance_name)s', instance_name=user.ap_domain) }}</a></li>
                         {% else %}
-                          <li><a class="dropdown-item confirm_first" role="button" aria-label="{{ _('Block everyone from %(instance_name)s', instance_name=user.ap_domain) }}"
+                          <li><a class="dropdown-item confirm_first" data-confirm="{{ _('Block everyone from %(instance)s?', instance=user.ap_domain) }}" role="button" aria-label="{{ _('Block everyone from %(instance_name)s', instance_name=user.ap_domain) }}"
                             hx-post="/u/{{ user.link() }}/block_instance" hx-trigger="click throttle:1s">{{ _('Block everyone from %(instance_name)s', instance_name=user.ap_domain) }}</a></li>
                         {% endif -%}
                     {% endif -%}
@@ -431,7 +431,7 @@
                         {% if may_ban(current_user, user) %}
                             {% if user.banned %}
                                 <div class="col-4">
-                                    <a class="w-100 btn btn-primary confirm_first send_post" href='#' data-url="/u/{{ user.link() }}/unban">{{ _('Unban') }}</a>
+                                    <a class="w-100 btn btn-primary confirm_first send_post" data-confirm="{{ _('Unban %(name)s?', name=user.display_name()) }}" href='#' data-url="/u/{{ user.link() }}/unban">{{ _('Unban') }}</a>
                                 </div>
                             {% else %}
                                 <div class="col-4">
@@ -440,7 +440,7 @@
                                 {% if bot_challenge is none %}
                                     {% if not user.bot and not user.bot_override and not user.reposter and not user.reposter_override %}
                                     <div class="col-4">
-                                        <a class="w-100 btn btn-primary confirm_first send_post" href="#" data-url="/u/{{ user.link() }}/bot_challenge">{{ _('Ask if reposter') }}</a>
+                                        <a class="w-100 btn btn-primary confirm_first send_post" data-confirm="{{ _('Ask %(name)s whether this account is a reposter?', name=user.display_name()) }}" href="#" data-url="/u/{{ user.link() }}/bot_challenge">{{ _('Ask if reposter') }}</a>
                                     </div>
                                     {% endif %}
                                 {% else %}

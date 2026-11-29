@@ -50,7 +50,7 @@
             </p>
             <form method="post" action="{{ url_for('user.user_referrals_generate') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="btn btn-warning confirm_first">{{ _('Regenerate referral code') }}</button>
+                <button type="submit" class="btn btn-warning confirm_first" data-confirm="{{ _('Make a new referral code? The old one stops working.') }}">{{ _('Regenerate referral code') }}</button>
                 <p class="small text-muted mt-2">{{ _('Your current link and QR code will stop working.') }}</p>
             </form>
         {% else -%}
@@ -89,7 +89,7 @@
                 {% if item.deletable -%}
                 <form method="post" action="{{ url_for('user.user_assigned_code_delete', code_id=row.id) }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn btn-outline-danger confirm_first">{{ _('Delete this code') }}</button>
+                    <button type="submit" class="btn btn-outline-danger confirm_first" data-confirm="{{ _('Delete this code? This cannot be undone.') }}">{{ _('Delete this code') }}</button>
                     <p class="small text-muted mt-2">{{ _('It stops working at once, and its link and QR code with it. Whoever has used it keeps what it gave them.') }}</p>
                 </form>
                 {% endif -%}

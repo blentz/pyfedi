@@ -36,7 +36,7 @@
                     <td class="nowrap"><p>{{ passkey.device }}</p></td>
                     <td class="nowrap"><p>{{ passkey.used.strftime('%e %b %Y') if passkey.used else '' }}</p></td>
                     <td class="nowrap"><p>{{ passkey.counter }}</p></td>
-                    <td class="nowrap text-center"><p><a aria-label="{{ _('Delete passkey') }}" href="#" data-url="{{ url_for('user.user_passkey_delete', passkey_id=passkey.id) }}" class="confirm_first send_post"><span class="fe fe-delete" aria-hidden="true"></span></a></p></td>
+                    <td class="nowrap text-center"><p><a aria-label="{{ _('Delete passkey') }}" href="#" data-url="{{ url_for('user.user_passkey_delete', passkey_id=passkey.id) }}" class="confirm_first send_post" data-confirm="{{ _('Delete this passkey? You will no longer be able to log in with it.') }}"><span class="fe fe-delete" aria-hidden="true"></span></a></p></td>
                 </tr>
                 {% endfor %}
             </table>
