@@ -130,3 +130,16 @@ def test_a_filled_field_keeps_them_open(member):
     html = _profile(member)
     assert re.search(r'<details class="mt-2 mb-3" id="extra_fields" open>', html)
     assert '<summary>Profile fields</summary>' in html
+
+
+def test_a_find_a_setting_box_the_script_shows(member):
+    """settings_search.js narrows the page as one types. The box is drawn hidden, has no name, so nothing extra is
+    sent with the form, and its status line is read out."""
+    html = member[0].get('/user/settings').get_data(as_text=True)
+    box = re.search(r'<div class="mb-3 settings_search" hidden>(.*?)</div>', html, re.S).group(1)
+    assert '<label class="form-label" for="settings-search">Find a setting</label>' in box
+    field = re.search(r'<input type="search"[^>]*>', box).group(0)
+    assert 'id="settings-search"' in field and 'name=' not in field
+    assert 'aria-live="polite"' in box and 'data-many="{n} settings match."' in box
+    assert 'js/settings_search.js' in html
+    assert html.index('settings_search" hidden') < html.index('<section id="privacy"')
