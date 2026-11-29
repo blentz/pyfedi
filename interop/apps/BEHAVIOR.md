@@ -39,7 +39,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Delete your comment | yes | yes | yes | yes | yes | yes | yes |
 | Find a community with search | yes | yes | yes | yes | yes | yes | yes |
 | Join a community | yes | yes | yes | yes | yes | yes | yes |
-| Leave a community | yes | yes | yes | FAILS | yes | yes | yes |
+| Leave a community | yes | yes | yes | yes | yes | yes | yes |
 | Open someone's profile | yes | yes | yes | yes | yes | yes | yes |
 | Edit your profile | yes | untested | yes | untested | untested | n/a | n/a |
 | Follow a person | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
@@ -63,7 +63,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Feature | blorp-web | jerboa-android | photon-web | summit-android | thunder-android | voyager-android | voyager-web |
 |---|---|---|---|---|---|---|---|
 | Your account | yes | yes | yes | yes | yes | yes | yes |
-| Communities | yes | yes | yes | partly | yes | yes | yes |
+| Communities | yes | yes | yes | yes | yes | yes | yes |
 | Posts | yes | yes | yes | yes | yes | yes* | yes |
 | Comments | yes | yes | yes | yes | yes | yes | yes |
 | Votes and likes | yes | yes | yes | yes | yes | yes | yes |
@@ -138,7 +138,6 @@ Each family has two tables. **What each app does** lists the steps the harness d
   - Follow a person: n/a, Photon has no way to follow a person
   - View an image gallery: n/a, Photon shows a gallery as a link to its page on the site, with the first picture
 - **summit-android**:
-  - Leave a community: FAILS, Summit takes a community's subscription from its account's cached list, which a community joined in Summit does not reach: its page keeps offering Subscribe, so it cannot leave (Summit's CommunityFragment, accountInfoManager.subscribedCommunities)
   - Follow a person: n/a, Summit has no way to follow a person
   - Vote in a poll: n/a, Summit shows a poll as an ordinary post, with no way to vote
   - Browse a feed: n/a, Summit doesn't show this site's feeds (it asks no feed list)

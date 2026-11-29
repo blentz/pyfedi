@@ -570,9 +570,7 @@
           "outcome": "passed"
         },
         "leave": {
-          "outcome": "failed",
-          "reason": "Summit takes a community's subscription from its account's cached list, which a community joined in Summit does not reach: its page keeps offering Subscribe, so it cannot leave (Summit's CommunityFragment, accountInfoManager.subscribedCommunities)",
-          "note": "Summit may not let you leave a community you joined in it: leave it on the website."
+          "outcome": "passed"
         },
         "report": {
           "outcome": "passed"
@@ -1632,11 +1630,6 @@
           "outcome": "passed"
         },
         "subscribe": {
-          "outcome": "untestable",
-          "reason": "The app's search finds videos only, and the harness's channel to subscribe to (Tube more) has none to find it by",
-          "note": "Not tested yet: the app's search finds videos only, so our tests could not reach a channel without videos."
-        },
-        "unsubscribe": {
           "outcome": "untestable",
           "reason": "The app's search finds videos only, and the harness's channel to subscribe to (Tube more) has none to find it by",
           "note": "Not tested yet: the app's search finds videos only, so our tests could not reach a channel without videos."

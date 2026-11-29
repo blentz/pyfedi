@@ -101,6 +101,8 @@ PieFed defects the drivers exposed, each fixed with a test that failed first:
 - The site document's `my_user` (what the reader follows and blocks) came from `user_view`'s ten-minute memo,
   which no join, leave or block clears: it is now built afresh (`fix(api): the site document's my_user is never a
   memo from before a join, leave or block`).
+  Summit, which takes its subscriptions from the same list, could not leave a community it had just joined; that was
+  first put down to Summit's own cache, and passes since this fix.
 
 Gaps, recorded as `unsupported` and left for the owner to decide on: the Mastodon API's polls on a status, direct
 statuses (PieFed's private messages are its chat), reports (`POST /api/v1/reports`), quotes (a status carries no
@@ -119,9 +121,10 @@ seed now makes `admin` first and ages its members a month (a new account may sen
 
 ## 5. Status
 
-Every family is driven through its app's own screens; the last full run (2026-11-28) had 312 of 571 step results
-passing, 57 inapplicable (each backed by the app's source: Jerboa has no polls, Voyager no feeds), 21 unsupported,
-10 untestable (push on an offline emulator) and 108 still untested. Photon (35 of 37) and NewPipe are complete;
-the Lemmy Android apps, the Mastodon apps and the Pixelfed apps are most of the way; the PeerTube apps and
-Voyager's Android build are the thinnest. Failures left are the drivers' own (a selector, a timing), fixed run by
-run.
+The last full run (2026-11-29) passes the gate with no problems: of 571 step results, 398 pass,
+29 are PieFed gaps (unsupported), 60 are features the app lacks (each from the app's
+source or screens), 17 cannot be driven in the harness (each with its reason), 12 are blocked by a
+step they need, 1 fails as a known problem (AntennaPod's played sync), and 54 have no driver yet. The
+untested steps are mostly Voyager Android's and the Lemmy apps' composing (images, languages, profile edits),
+Pixelfed's and PixelDroid's albums, hashtags and messages, P2Play's channel steps, Fedilab's media and the Mastodon
+apps' lists. The whole web log is kept with each run, and no call was answered with a server error.
