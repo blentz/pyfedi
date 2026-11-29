@@ -1,6 +1,7 @@
-"""A quote post's status in the Mastodon API (Mastodon 4.5's `quote`): the post it quotes, as the web decides the viewer
-sees it (app.quotes.quote_state). Shown, it is `accepted` with the quoted status; not shown to the viewer,
-`unauthorized`; not here or deleted, `deleted`. The quoted status's own quote is shallow (its id), as Mastodon's."""
+"""A quote post's status in the Mastodon API (Mastodon 4.5's `quote`): the post it quotes, shown when the web shows it
+the viewer (app.quotes.quote_state) and the API would let them read it, `accepted` with the quoted status; otherwise
+`unauthorized`, one answer for hidden, deleted and not here, so a quote reveals no post the viewer may not see. The
+quoted status's own quote is shallow (its id), as Mastodon's."""
 from itertools import count
 
 import pytest
@@ -55,13 +56,13 @@ def test_a_quote_of_a_quote_is_shallow(world):
     assert inner == {'state': 'accepted', 'quoted_status_id': ids.status_id(first)}
 
 
-def test_a_quote_not_here_or_deleted_is_deleted(world):
+def test_a_quote_not_here_or_deleted_is_unauthorized_as_a_hidden_one_is(world):
     unknown = _remote_post(world['community'], world['author'], quote='https://elsewhere.example/note/1')
-    assert _status(world, unknown)['quote'] == {'state': 'deleted', 'quoted_status': None}
+    assert _status(world, unknown)['quote'] == {'state': 'unauthorized', 'quoted_status': None}
     gone = _remote_post(world['community'], world['author'])
     gone.deleted = True
     quoting = _remote_post(world['community'], world['author'], quote=gone.ap_id)
-    assert _status(world, quoting)['quote'] == {'state': 'deleted', 'quoted_status': None}
+    assert _status(world, quoting)['quote'] == {'state': 'unauthorized', 'quoted_status': None}
 
 
 def test_a_quote_the_viewer_may_not_see_is_unauthorized(world):
@@ -76,14 +77,14 @@ def test_a_post_that_quotes_nothing_has_no_quote(world):
     assert _status(world, _remote_post(world['community'], world['author']))['quote'] is None
 
 
-def test_a_quoted_comment_whose_post_is_deleted_is_deleted_and_a_hidden_inner_quote_is_shallow(world):
+def test_a_quoted_comment_whose_post_is_deleted_is_unauthorized_and_a_hidden_inner_quote_is_shallow(world):
     from tests.factories import make_post_reply
     post = _remote_post(world['community'], world['author'])
     comment = make_post_reply(post, world['author'])
     comment.ap_id = f'https://far.example/comment/{next(_SERIAL)}'
     post.deleted = True
     quoting = _remote_post(world['community'], world['author'], quote=comment.ap_id)
-    assert _status(world, quoting)['quote'] == {'state': 'deleted', 'quoted_status': None}
+    assert _status(world, quoting)['quote'] == {'state': 'unauthorized', 'quoted_status': None}
     private = make_community('quotesprivate2')
     private.private = True
     hidden = _remote_post(private, world['author'])
@@ -91,3 +92,13 @@ def test_a_quoted_comment_whose_post_is_deleted_is_deleted_and_a_hidden_inner_qu
     outer = _remote_post(world['community'], world['author'], quote=middle.ap_id)
     inner = _status(world, outer)['quote']['quoted_status']['quote']
     assert inner == {'state': 'unauthorized', 'quoted_status_id': None}
+
+
+def test_a_quoted_post_the_api_would_not_let_the_viewer_read_is_not_embedded(world, monkeypatch):
+    """The web's card rules and the API's read check both gate it: here the API's refuses."""
+    quoted = _remote_post(world['community'], world['author'])
+    quoting = _remote_post(world['community'], world['author'], quote=quoted.ap_id)
+    import app.mastodon.timelines as timelines
+    real = timelines.readable
+    monkeypatch.setattr(timelines, 'readable', lambda row, viewer_id: row.id != quoted.id and real(row, viewer_id))
+    assert _status(world, quoting)['quote'] == {'state': 'unauthorized', 'quoted_status': None}

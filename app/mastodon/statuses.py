@@ -23,7 +23,7 @@ from app.mastodon.entities import absolute, account, timestamp
 from app.mastodon.ids import status_id
 from app.mastodon.polls import poll_entity
 from app.models import Post, PostBoost, PostBookmark, PostReply, PostReplyBookmark, PostReplyVote, PostVote, User
-from app.quotes import quote_state, quote_target
+from app.quotes import quote_state
 from app.reads.users import listable_counts
 from app.storefront import current_storefront, domain_base_url
 from app.utils import html_to_text, is_local_microblogs
@@ -147,21 +147,21 @@ def _parent(reply: PostReply):
 
 
 def _quote(row: Post | PostReply, page: Page, nested: bool) -> dict | None:
-    """Mastodon's quote (4.5): what `row` quotes, as the web shows it the viewer (app.quotes.quote_state). Shown, it is
-    accepted, with the quoted status (or, within a quoted status, its id alone: a ShallowQuote); not shown to the
-    viewer, unauthorized; not here or deleted, deleted."""
+    """Mastodon's quote (4.5): what `row` quotes, shown when the web shows it the viewer (app.quotes.quote_state) and
+    this API would let them read it (timelines.readable): accepted, with the quoted status (or, within a quoted status,
+    its id alone: a ShallowQuote). Otherwise unauthorized, one answer whether the quoted row is hidden from the viewer,
+    deleted or not here at all, so a quote tells nobody that a post they may not see exists."""
+    from app.mastodon.timelines import readable   # here: timelines reads this module
     if not getattr(row, 'quote_ap_id', None):
         return None
     state = quote_state(row, page.viewer if page.viewer is not None else AnonymousUserMixin())
-    if state['kind'] == 'card':
-        quoted = state['target']
-        if nested:
-            return {'state': 'accepted', 'quoted_status_id': status_id(quoted)}
-        return {'state': 'accepted', 'quoted_status': status(quoted, Page(page.viewer, [quoted]), nested=True)}
-    target = quote_target(row)
-    gone = target is None or target.deleted or (isinstance(target, PostReply) and target.post.deleted)
-    answer = 'deleted' if gone else 'unauthorized'
-    return {'state': answer, 'quoted_status_id': None} if nested else {'state': answer, 'quoted_status': None}
+    quoted = state['target'] if state['kind'] == 'card' else None
+    if quoted is None or not readable(quoted, page.viewer_id):
+        return {'state': 'unauthorized', 'quoted_status_id': None} if nested else \
+            {'state': 'unauthorized', 'quoted_status': None}
+    if nested:
+        return {'state': 'accepted', 'quoted_status_id': status_id(quoted)}
+    return {'state': 'accepted', 'quoted_status': status(quoted, Page(page.viewer, [quoted]), nested=True)}
 
 
 def status(row: Post | PostReply, page: Page, nested: bool = False) -> dict:
