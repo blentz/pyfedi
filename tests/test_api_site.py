@@ -80,6 +80,25 @@ class TestTheSiteItself:
         assert res['my_user']['local_user_view']['person']['id'] == \
             env.reader.id
 
+    def test_a_readers_follows_and_blocks_are_never_from_before_a_change(self, env, monkeypatch):
+        """my_user names what the reader follows and blocks: an app reads it again right after joining (Blorp shows
+        Join or Joined from it), so it is never a memo from before the join."""
+        from cachelib import SimpleCache
+        from flask import current_app
+        from app import cache
+        from app.constants import SRC_API
+        from app.shared.community import join_community
+        from tests.factories import make_community
+        monkeypatch.setitem(current_app.extensions['cache'], cache, SimpleCache())
+        monkeypatch.setattr('app.shared.community.task_selector', lambda *args, **kwargs: False)
+        community = make_community('justjoined')
+        db.session.commit()
+        before = get_site(token(env.reader))['my_user']['follows']
+        assert 'justjoined' not in [row['community']['name'] for row in before]
+        join_community(community.id, SRC_API, token(env.reader))
+        after = get_site(token(env.reader))['my_user']['follows']
+        assert 'justjoined' in [row['community']['name'] for row in after]
+
     def test_the_version_on_its_own(self, env):
         assert get_site_version(None) == {'version': VERSION}
 

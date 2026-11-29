@@ -1565,7 +1565,8 @@ def site_view(user) -> dict:
         if not hidden_here(admin, user is not None):   # no local-only account to a logged-out caller, nor off its domain
             v1['admins'].append(user_view(user=admin, variant=2))
     if user:
-        v1['my_user'] = user_view(user=user, variant=6)
+        # never the memo: it names what the reader follows and blocks, which an app reads again right after a change
+        v1['my_user'] = user_view.uncached(user=user, variant=6)
 
     return v1
 
