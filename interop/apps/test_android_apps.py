@@ -299,9 +299,7 @@ class Summit(AndroidDriver):
         if field.wait(timeout=10):
             d.type_into(field, 'Removed by the interop harness')
             d.hide_keyboard()
-        self._confirm()
-        if not checks.rows('SELECT 1 FROM post WHERE id = %s AND deleted = true', self.world['mod_post']['id']):
-            d.tap('Remove', 'Remove post', 'OK', exact=True, timeout=15)
+        d.ui(resourceId=self.id('positive_button')).click(timeout=15)   # its Remove post (the title says it too)
         checks.post_gone(self.world['mod_post']['id'])
         return f"removed dora's post from {MOD_COMMUNITY} as its moderator; PieFed has removed it"
 
@@ -608,7 +606,12 @@ class VoyagerAndroid(AndroidDriver):
                      if pattern.fullmatch((node.get('text') or node.get('content-desc') or '').strip())
                      and re.match(r'(action-sheet|alert)-button', node.get('resource-id') or '')]
             if found:
-                left, top, right, bottom = max(found, key=lambda box: box[1])
+                time.sleep(1.5)   # it slides up: read again once it has settled, and tap where it now is
+                settled = [tuple(map(int, re.findall(r'\d+', node.get('bounds'))))
+                           for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
+                           if pattern.fullmatch((node.get('text') or node.get('content-desc') or '').strip())
+                           and re.match(r'(action-sheet|alert)-button', node.get('resource-id') or '')] or found
+                left, top, right, bottom = max(settled, key=lambda box: box[1])
                 d.ui.click((left + right) // 2, (top + bottom) // 2)
                 return True
             time.sleep(2)
@@ -835,11 +838,15 @@ class Thunder(AndroidDriver):
         self._confirm()
 
     def _confirm(self):
+        """Its confirming dialog's button, when one comes (it takes a moment to show)."""
         d = self.device
-        for label in ('Confirm', 'Delete', 'Block', 'Report', 'Submit', 'OK', 'Yes'):
-            if d.ui(description=label).exists or d.ui(text=label).exists:
-                (d.ui(description=label) if d.ui(description=label).exists else d.ui(text=label)).click()
-                return
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            for label in ('Confirm', 'Delete', 'Block', 'Report', 'Submit', 'OK', 'Yes'):
+                if d.ui(description=label).exists or d.ui(text=label).exists:
+                    (d.ui(description=label) if d.ui(description=label).exists else d.ui(text=label)).click()
+                    return
+            time.sleep(1)
 
     def _comment_sheet(self, text: str):
         """A comment's actions: a long press on it opens its sheet."""
@@ -936,7 +943,8 @@ class Thunder(AndroidDriver):
         self._results(title, 'Posts')
         d.wait_text(title, timeout=60)
         d.ui(description='Actions').click(timeout=30)   # the one result's
-        d.tap(kind, exact=True, timeout=30)
+        entry = d.ui(descriptionStartsWith=f'{kind}\n')   # "User\ngus@piefed.test", "Community\napps_join · ..."
+        (entry if entry.wait(timeout=15) else d.ui(description=kind)).click(timeout=15)
         self._sheet(item)
 
     def join(self):
@@ -1267,7 +1275,7 @@ class Tusky(AndroidDriver):
             d.type_into(d.ui(resourceId=self.id('composeContentWarningField')), warning)
         if visibility:   # its bottom bar rides above the keyboard: a back for it would close the composer
             d.ui(description='Post visibility').click(timeout=15)
-            d.tap(visibility, timeout=15)
+            d.ui(textStartsWith=visibility).click(timeout=15)   # its option (the composed text may hold the word too)
         d.ui(resourceId=self.id('composeTootButton')).click(timeout=30)
 
     def compose(self):
@@ -1370,8 +1378,8 @@ class Tusky(AndroidDriver):
         post = checks.post_with(text, self.world['alice_id'])[0]
         self._own(text)
         d.tap('Delete', exact=True, timeout=30)
-        if d.ui(resourceId='android:id/button1').wait(timeout=10):
-            d.ui(resourceId='android:id/button1').click()
+        d.wait_text('Delete this post?', timeout=15)
+        d.tap('OK', exact=True, timeout=15)
         checks.post_gone(post)
         return 'deleted its post; PieFed has removed it'
 
@@ -1380,6 +1388,8 @@ class Tusky(AndroidDriver):
         self._thread()
         self._press('more')
         d.tap('Report', timeout=30)
+        d.ui(resourceId=self.id('reportCategory'), textStartsWith="It's spam").click(timeout=60)   # its reason
+        d.ui(resourceId=self.id('buttonContinue')).click(timeout=30)
         d.ui(resourceId=self.id('buttonContinue')).click(timeout=60)   # past the posts, the seeded one picked
         d.type_into(d.ui(resourceId=self.id('editNote')), 'Reported by the interop harness')
         d.hide_keyboard()
@@ -1591,8 +1601,11 @@ class MastodonAppSteps:
                 raise AssertionError(f'its alt text screen never opened; on screen: {d.screen_text()[:400]}')
             field = d.ui(className='android.widget.EditText', instance=0)
             d.type_into(field, alt)
-            d.hide_keyboard()
+            # back to the composer: one back, or two when the first only closed the keyboard (a back more would
+            # ask to discard the draft)
             d.ui.press('back')
+            if not d.ui(resourceId=self.id('toot_text')).wait(timeout=5):
+                d.ui.press('back')
             d.ui(resourceId=self.id('toot_text')).wait(timeout=30)
         if language:   # its language button (Moshidon's, in its toolbar, names the language) > the language
             d.hide_keyboard()
@@ -2572,7 +2585,8 @@ class Jerboa(AndroidDriver):
         d.ui.press('enter')
         d.hide_keyboard()
 
-    TITLES = {'apps': 'Interop apps', JOIN_COMMUNITY: 'Interop apps to join', MORE: 'Harness more'}
+    TITLES = {'apps': 'Interop apps', JOIN_COMMUNITY: 'Interop apps to join', MORE: 'Harness more',
+              MOD_COMMUNITY: 'Interop apps alice moderates'}
 
     def _community(self, name: str):
         """Its search's result for `name`, a row showing the community's title (the search field shows the name)."""
@@ -2734,6 +2748,64 @@ class Jerboa(AndroidDriver):
             else d.tap('Submit', 'Report', exact=True)
         checks.reported_post(self.world['alice_id'], self.world['seed']['id'])
         return 'reported the seeded post; its moderators have the report'
+
+    def search(self):
+        self._search(QUERY)
+        self.device.wait_text(SEED_TITLE, timeout=60)
+        return 'its search finds the seeded post'
+
+    def profile(self):
+        d = self.device
+        self._seed()
+        d.tap('dora', exact=True, timeout=30)   # its author
+        d.reveal(PHOTO_TITLE, swipes=6)
+        return "dora's profile, opened from her post, shows her photo"
+
+    def send_message(self):
+        d, text = self.device, marker('jerboa-android-message')
+        self._seed()
+        d.tap('dora', exact=True, timeout=30)
+        d.tap('Send a message', timeout=60)
+        field = d.ui(className='android.widget.EditText', instance=0)
+        field.wait(timeout=30)
+        d.type_into(field, text)
+        d.hide_keyboard()
+        d.ui(descriptionMatches='(?i)^send.*').click(timeout=15)
+        checks.message_to(self.world['alice_id'], self.world['dora_id'], text)
+        return f'messaged dora {text!r} from her profile; she has it'
+
+    def block_community(self):
+        self._community(JOIN_COMMUNITY)
+        self._row_of(JOIN_TITLE, 'More options')
+        self._menu_item('Block')
+        if self.device.ui(textContains=JOIN_COMMUNITY).wait(timeout=10):   # it asks whom: dora or the community
+            self.device.tap(JOIN_COMMUNITY, timeout=15)
+        checks.blocks_community(self.world['alice_id'], self.world['join_community']['id'])
+        return f"blocked {JOIN_COMMUNITY} from its post's menu; PieFed has the block"
+
+    def nsfw(self):
+        d = self.device
+        self._community(MORE)
+        d.reveal(NSFW_TITLE, swipes=6)
+        assert d.ui(textMatches='(?i)^nsfw$').exists or d.ui(descriptionMatches='(?i).*nsfw.*').exists, \
+            'the NSFW post is not marked NSFW'
+        d.tap(NSFW_TITLE)
+        d.ui(description='Reply to post').wait(timeout=30)
+        return 'the NSFW post is marked NSFW in its community, and opens'
+
+    def moderate(self):
+        d = self.device
+        title = checks.rows('SELECT title FROM post WHERE id = %s', self.world['mod_post']['id'])[0][0]
+        self._community(MOD_COMMUNITY)
+        self._row_of(title, 'More options')
+        self._menu_item('Remove post')
+        field = d.ui(className='android.widget.EditText', instance=0)
+        if field.wait(timeout=10):
+            d.type_into(field, 'Removed by the interop harness')
+            d.hide_keyboard()
+        d.tap('Remove post', 'Remove', 'OK', exact=True, timeout=30)
+        checks.post_gone(self.world['mod_post']['id'])
+        return f"removed dora's post from {MOD_COMMUNITY} as its moderator; PieFed has removed it"
 
     def block_user(self):
         self._community(MORE)

@@ -699,6 +699,24 @@
         "flair": {
           "outcome": "inapplicable",
           "reason": "Jerboa speaks the Lemmy API, which has no flair"
+        },
+        "search": {
+          "outcome": "passed"
+        },
+        "profile": {
+          "outcome": "passed"
+        },
+        "send-message": {
+          "outcome": "passed"
+        },
+        "block-community": {
+          "outcome": "passed"
+        },
+        "nsfw": {
+          "outcome": "passed"
+        },
+        "moderate": {
+          "outcome": "passed"
         }
       }
     },
