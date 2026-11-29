@@ -4,6 +4,8 @@ app.shared.reply.report_reply), so its community's moderators are told as they a
 with no status is a report on the person (app.shared.user.report_user), for the site's user administrators.
 
 What may be reported is what the reporter may read: a status they cannot see is refused as if it were not there."""
+import re
+
 from flask import g, jsonify, request
 
 from app.constants import SRC_API
@@ -37,6 +39,17 @@ def _person(raw) -> User | None:
         return None
     person = found_here(User, int(raw))
     return person if person is not None and not person.deleted else None
+
+
+# PixelDroid declares its report's status_ids a List<Status>, so Retrofit sends each as the Kotlin data class's text
+KOTLIN_STATUS = re.compile(r'Status\(id=(\d+)[,)]')
+
+
+def _status_id(raw) -> str:
+    """A status id as an app sends it: the id itself, or PixelDroid's "Status(id=..., ...)"."""
+    raw = str(raw)
+    found = KOTLIN_STATUS.match(raw)
+    return found.group(1) if found else raw
 
 
 def _report_statuses(rows, reasons: str, description: str, forward: bool):
@@ -77,7 +90,7 @@ def create_report():
     comment = str(one('comment') or '')
     forward = str(one('forward')).lower() in ('true', '1')
     # the account's own statuses among those named, as Mastodon keeps them; any other is left out
-    rows = [row for row in (ids.find_status(str(raw)) for raw in status_ids)
+    rows = [row for row in (ids.find_status(_status_id(raw)) for raw in status_ids)
             if row is not None and readable(row, g.oauth_user.id) and row.user_id == person.id]
     try:
         report = _report_statuses(rows, CATEGORIES[category], comment, forward) if rows else \

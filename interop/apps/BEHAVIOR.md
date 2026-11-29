@@ -201,7 +201,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Add a keyword filter | untested | untested | untested | untested | yes | untested |
 | Report a post | yes | yes | yes | yes | yes | yes |
 | Send a direct message | yes | yes | yes | yes | yes | yes |
-| See a quote post | yes | yes | yes | yes | yes | yes |
+| See a quote post | yes | yes | yes | n/a | yes | yes |
 | Turn on push notifications | can't test | can't test | can't test | can't test | can't test | can't test |
 
 ### What each app reaches of PieFed
@@ -230,7 +230,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Microblogs | yes | yes | yes | yes | yes | yes |
 | Followers-only posts | yes | yes | yes | yes | yes | yes |
 | Content warnings and NSFW | yes | yes | yes | yes | yes | yes |
-| Quote posts | yes | yes | yes | yes | yes | yes |
+| Quote posts | yes | yes | yes | no | yes | yes |
 | Post languages | yes | untested | yes | yes | yes | yes |
 | Hashtags | yes | yes | yes | yes | yes | yes |
 | Post flair | no | no | no | no | no | no |
@@ -269,6 +269,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - **mastodon-android**:
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **moshidon-android**:
+  - See a quote post: n/a, Moshidon (2.3.0, a fork of an earlier Mastodon app) shows a quote post without the post it quotes, where the Mastodon app, Tusky, Phanpy and Elk show it from the same answer
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **phanpy-web**:
   - Turn on push notifications: can't test, a browser's push notifications go through its maker's push service, which the harness cannot reach

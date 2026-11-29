@@ -1047,7 +1047,9 @@
           "note": "Not tested: push notifications go through a push service the test can't reach."
         },
         "quote": {
-          "outcome": "passed"
+          "outcome": "inapplicable",
+          "reason": "Moshidon (2.3.0, a fork of an earlier Mastodon app) shows a quote post without the post it quotes, where the Mastodon app, Tusky, Phanpy and Elk show it from the same answer",
+          "note": "Moshidon doesn't show the post a quote post quotes: open it on the website."
         },
         "media": {
           "outcome": "passed"
