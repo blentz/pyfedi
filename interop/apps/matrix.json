@@ -718,7 +718,9 @@
           "note": "Jerboa shows no NSFW label: it only blurs NSFW pictures."
         },
         "moderate": {
-          "outcome": "passed"
+          "outcome": "unsupported",
+          "reason": "PieFed's Lemmy v3 API has no post removal (POST /api/v3/post/remove answers 404), which Jerboa sends",
+          "note": "Removing posts as a moderator doesn't work in Jerboa yet: use the website."
         }
       }
     },
@@ -1372,7 +1374,9 @@
           "outcome": "passed"
         },
         "report": {
-          "outcome": "passed"
+          "outcome": "unsupported",
+          "reason": "PieFed does not serve Pixelfed's report (POST /api/v1.1/report answers 404)",
+          "note": "Reports from this app don't reach this site yet: report from the website."
         }
       }
     },
@@ -1424,6 +1428,21 @@
           "outcome": "passed"
         },
         "notifications": {
+          "outcome": "passed"
+        },
+        "follow": {
+          "outcome": "passed"
+        },
+        "block": {
+          "outcome": "passed"
+        },
+        "delete": {
+          "outcome": "passed"
+        },
+        "sensitive": {
+          "outcome": "passed"
+        },
+        "followers-only": {
           "outcome": "passed"
         }
       }

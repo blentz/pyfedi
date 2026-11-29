@@ -2058,7 +2058,7 @@ class P2Play(AndroidDriver):
         # its top bar's search icon has no label: the top bar's rightmost control
         top = [node for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node') if node.get('clickable') == 'true']
         boxes = [tuple(map(int, re.findall(r'\d+', node.get('bounds')))) for node in top]
-        boxes = [box for box in boxes if box[1] < 420 and box[3] - box[1] < 200]
+        boxes = [box for box in boxes if box[1] < 260 and box[3] - box[1] < 200]   # its top bar, above the tabs
         left, upper, right, lower = max(boxes, key=lambda box: box[2])
         d.ui.click((left + right) // 2, (upper + lower) // 2)
         field = d.ui(className='android.widget.EditText', instance=0)
@@ -2811,7 +2811,9 @@ class Jerboa(AndroidDriver):
             d.type_into(field, 'Removed by the interop harness')
             d.hide_keyboard()
         d.ui(description='Submit').click(timeout=30)   # its form's send (its title says Remove post)
-        checks.post_gone(self.world['mod_post']['id'])
+        if self._absent('SELECT 1 FROM post WHERE id = %s AND deleted = true', self.world['mod_post']['id']):
+            raise steps.Unsupported("a moderator's removal: PieFed's Lemmy v3 API has no POST /api/v3/post/remove "
+                                    "(404), which Jerboa sends")
         return f"removed dora's post from {MOD_COMMUNITY} as its moderator; PieFed has removed it"
 
     def block_user(self):
@@ -2984,7 +2986,7 @@ class PixelfedApp(AndroidDriver):
 
     def followers_only(self):
         text = marker('pixelfed-android-followers')
-        found = self._post_photo(text, scope='Only followers can see')
+        found = self._post_photo(text, scope='followers')
         visibility = checks.rows('SELECT visibility FROM post WHERE id = %s', found)[0][0]
         assert visibility == 'followers', f'PieFed has it as {visibility!r}'
         return f'posted a photo to followers only; PieFed has post {found} as followers-only'
@@ -3000,8 +3002,7 @@ class PixelfedApp(AndroidDriver):
         d.tap_until(lambda: d.ui.click(width // 6, tabs_bottom + width // 6), text[:20], wait=20)   # its newest
         self._post_menu()
         d.tap('Delete', exact=True, timeout=30)
-        if d.ui(text='Delete').wait(timeout=10):   # its confirmation's own Delete
-            d.ui(text='Delete').click()
+        d.ui(textMatches='(?i)^delete$', clickable=True).click(timeout=15)   # its confirmation's DELETE
         checks.post_gone(post)
         return 'deleted its photo post; PieFed has removed it'
 
@@ -3086,27 +3087,13 @@ class PixelfedApp(AndroidDriver):
         time.sleep(1)
         d.type_focused(text)   # not to be seen in the hierarchy while the keyboard shows: PieFed's post says it
         time.sleep(1)
-        if sensitive or scope:
+        if sensitive or scope:   # its New Post form: a Visibility row, then a Mark as sensitive switch
             d.hide_keyboard()
-            label = d.ui(text='Anyone can view')   # its visibility, a button that steps through the three
-            label.wait(timeout=30)
-            if sensitive:   # the eye beside it: the glyph just left of the visibility's row
-                box = label.info['bounds']
-                middle = (box['top'] + box['bottom']) // 2
-                glyphs = [tuple(map(int, re.findall(r'\d+', node.get('bounds'))))
-                          for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
-                          if len(node.get('content-desc') or node.get('text') or '') == 1]
-                row = [g for g in glyphs if g[1] <= middle <= g[3] and g[2] <= box['left']]
-                assert row, 'no sensitive toggle beside its visibility'
-                left, top, right, bottom = max(row, key=lambda g: g[2])
-                d.ui.click((left + right) // 2, (top + bottom) // 2)
+            if sensitive:
+                d.ui(text='Mark as sensitive').click(timeout=30)
             if scope:
-                for _ in range(3):
-                    if d.ui(text=scope).exists:
-                        break
-                    d.ui(textMatches='Anyone can view|Unlisted from feeds|Only followers can see').click()
-                    time.sleep(1)
-                assert d.ui(text=scope).exists, f'its visibility never said {scope!r}'
+                d.ui(descriptionContains='Visibility').click(timeout=30)
+                d.ui(textMatches=f'(?i).*({scope}).*').click(timeout=30)
         d.tap('Share', exact=True)   # in the header, above the keyboard
         alice = self.world['alice']
         found = find_post(alice, alice.microblogs_id(), text, timeout=90)['post']
@@ -3337,6 +3324,87 @@ class PixelDroid(AndroidDriver):
         d.ui(descriptionContains='Photo taken').click(timeout=60)
         if d.ui(textStartsWith='Add').wait(timeout=5):   # a picker that takes several confirms the one
             d.ui(textStartsWith='Add').click()
+
+    def _account(self, name: str):
+        """`name`'s profile, from its search's Accounts (the photo step's way)."""
+        d = self.device
+        d.tap_tab('Search')
+        d.ui(resourceId=self.id('search')).click(timeout=30)
+        d.type_focused(name)
+        d.ui.press('enter')
+        d.tap('ACCOUNTS', exact=True, timeout=60)
+        d.tap(f'@{name}', exact=True, timeout=60)
+
+    def follow(self):
+        d = self.device
+        self._account('dora')
+        d.ui(textMatches='(?i)^follow$').click(timeout=60)
+        checks.follows(self.world['alice_id'], self.world['dora_id'])
+        return 'followed dora from her profile; PieFed has the follow'
+
+    def block(self):
+        d = self.device
+        self._account('gus')
+        d.ui(description='More options').click(timeout=60)
+        d.ui(textMatches='(?i)^block.*').click(timeout=30)
+        for label in ('(?i)^block$', '(?i)^ok$', '(?i)^yes$'):   # its confirmation
+            if d.ui(textMatches=label, clickable=True).wait(timeout=5):
+                d.ui(textMatches=label, clickable=True).click()
+                break
+        checks.blocks_user(self.world['alice_id'], self.world['gus_id'])
+        return 'blocked gus from his profile; PieFed has the block'
+
+    def delete(self):
+        """Its own photo post, from its profile's grid (its newest tile) > its menu > Delete > its confirmation."""
+        d = self.device
+        text = marker('pixeldroid-android')
+        post = checks.post_with(text, self.world['alice_id'])[0]
+        d.tap_tab('Profile') if d.ui(text='Profile').exists else d.ui(description='Profile').click(timeout=30)
+        d.ui(resourceId=self.id('postPreview')).click(timeout=60)
+        d.ui(resourceId=self.id('status_more')).click(timeout=60)
+        d.tap('Delete', exact=True, timeout=30)
+        for label in ('(?i)^delete$', '(?i)^ok$', '(?i)^yes$'):
+            if d.ui(textMatches=label, clickable=True).wait(timeout=5):
+                d.ui(textMatches=label, clickable=True).click()
+                break
+        checks.post_gone(post)
+        return 'deleted its photo post; PieFed has removed it'
+
+    def _post(self, text: str, sensitive: bool = False, visibility: str = '') -> int:
+        """A photo post through its Create tab, with its post screen's sensitive switch and visibility as asked."""
+        d, alice = self.device, self.world['alice']
+        self._pick_photo(text)
+        d.ui(resourceId=self.id('post_creation_next_button')).click(timeout=60)
+        d.type_into(d.ui(resourceId=self.id('new_post_description_input_field')), text)
+        d.hide_keyboard()
+        if sensitive:
+            toggle = d.ui(textMatches='(?i).*(sensitive|nsfw).*')
+            if not toggle.exists and d.ui(scrollable=True).exists:
+                d.ui(scrollable=True).scroll.to(textMatches='(?i).*(sensitive|nsfw).*')
+            toggle.click(timeout=30)
+        if visibility:
+            current = d.ui(textMatches='(?i)^public.*')
+            if not current.exists and d.ui(scrollable=True).exists:
+                d.ui(scrollable=True).scroll.to(textMatches='(?i)^public.*')
+            current.click(timeout=30)
+            d.ui(textMatches=f'(?i)^{visibility}.*').click(timeout=30)
+        d.ui(resourceId=self.id('post_submission_send_button')).click(timeout=60)
+        found = find_post(alice, alice.microblogs_id(), text, timeout=90)['post']
+        wait_for(lambda: alice.get_post(found['id'])['post']['post_type'] == 'Image', timeout=120, interval=3)
+        return found['id']
+
+    def sensitive(self):
+        text = marker('pixeldroid-android-sensitive')
+        found = self._post(text, sensitive=True)
+        assert checks.rows('SELECT nsfw FROM post WHERE id = %s', found)[0][0], 'PieFed has it without a warning'
+        return f'posted a photo marked sensitive; PieFed has post {found} behind a warning (NSFW)'
+
+    def followers_only(self):
+        text = marker('pixeldroid-android-followers')
+        found = self._post(text, visibility='followers')
+        visibility = checks.rows('SELECT visibility FROM post WHERE id = %s', found)[0][0]
+        assert visibility == 'followers', f'PieFed has it as {visibility!r}'
+        return f'posted a photo to followers only; PieFed has post {found} as followers-only'
 
     def post_photo(self):
         """A photo post (/api/v2/media, then /api/v1/statuses) through its Create tab; PieFed has it as alice's image

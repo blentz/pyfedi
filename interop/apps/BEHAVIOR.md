@@ -56,7 +56,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | See a post's flair | yes | n/a | yes | yes | yes | untested | yes |
 | Browse a feed | yes | n/a | yes | n/a | n/a | n/a | n/a |
 | Browse a topic | n/a | n/a | yes | n/a | n/a | n/a | n/a |
-| Remove a post as a moderator | yes | yes | yes | yes | yes | untested | yes |
+| Remove a post as a moderator | yes | gap | yes | yes | yes | untested | yes |
 
 ### What each app reaches of PieFed
 
@@ -93,7 +93,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Stories | no | no | no | no | no | no | no |
 | Video channels | no | no | no | no | no | no | no |
 | Podcasts | no | no | no | no | no | no | no |
-| Moderation | yes | yes | yes | yes | yes | untested | yes |
+| Moderation | yes | no | yes | yes | yes | untested | yes |
 | Push notifications | no | no | no | no | no | no | no |
 | Scheduled posts | no | no | no | no | no | no | no |
 | Community wikis | no | no | no | no | no | no | no |
@@ -133,6 +133,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
   - See a post's flair: n/a, Jerboa speaks the Lemmy API, which has no flair
   - Browse a feed: n/a, Jerboa doesn't show this site's feeds (it asks no feed list)
   - Browse a topic: n/a, Jerboa doesn't show this site's topics
+  - Remove a post as a moderator: gap, PieFed's Lemmy v3 API has no post removal (POST /api/v3/post/remove answers 404), which Jerboa sends
 - **photon-web**:
   - Follow a person: n/a, Photon has no way to follow a person
   - View an image gallery: n/a, Photon shows a gallery as a link to its page on the site, with the first picture
@@ -318,17 +319,17 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | See photos from people you follow | yes | yes |
 | Post a photo | yes | yes |
 | Post several photos at once | untested | untested |
-| Post a sensitive photo | untested | yes |
+| Post a sensitive photo | yes | yes |
 | Like a photo | yes | yes |
 | Comment on a photo | yes | yes |
 | Bookmark a photo | yes | n/a |
 | Share a photo | yes | yes |
 | Browse a hashtag | untested | untested |
-| Post a photo to followers only | untested | yes |
-| Delete your photo | untested | yes |
-| Block a person | untested | untested |
-| Report a photo | gap | yes |
-| Follow a person | untested | yes |
+| Post a photo to followers only | yes | yes |
+| Delete your photo | yes | yes |
+| Block a person | yes | untested |
+| Report a photo | gap | gap |
+| Follow a person | yes | yes |
 | See your notifications | yes | yes |
 | Send a direct message | untested | yes |
 | Read a reply | blocked | yes |
@@ -351,19 +352,19 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Saved posts and bookmarks | yes | no |
 | Search | yes | yes |
 | Images and galleries | yes* | yes* |
-| Editing and deleting | untested | yes |
+| Editing and deleting | yes | yes |
 | Profiles | yes* | yes* |
-| Following people | yes* | yes |
+| Following people | yes | yes |
 | Notifications | yes | yes |
 | Private messages | untested | yes |
-| Blocking and muting | untested | untested |
+| Blocking and muting | yes | untested |
 | Keyword filters | no | no |
-| Reports | no | yes |
+| Reports | no | no |
 | Polls | no | no |
 | Events | no | no |
 | Microblogs | yes | yes |
-| Followers-only posts | untested | yes |
-| Content warnings and NSFW | untested | yes |
+| Followers-only posts | yes | yes |
+| Content warnings and NSFW | yes | yes |
 | Quote posts | no | no |
 | Post languages | no | no |
 | Hashtags | untested | untested |
@@ -406,6 +407,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
   - Report a photo: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
 - **pixelfed-android**:
   - Bookmark a photo: n/a, The Pixelfed app's release (2.0.1) shows no bookmark button on a post: only like, comment and share
+  - Report a photo: gap, PieFed does not serve Pixelfed's report (POST /api/v1.1/report answers 404)
 
 ## Video (PeerTube apps)
 
