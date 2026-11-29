@@ -125,7 +125,7 @@ class SettingsForm(FlaskForm):
                      ]
     default_comment_sort = SelectField(_l('Default comment sort'), choices=select_choices(comment_sorts), validators=[DataRequired()], coerce=str,
                                render_kw={'class': 'form-select'})
-    filters = [('subscribed', _l('Subscribed')),
+    filters = [('subscribed', _l('Joined')),
                ('moderating', _l('Moderating')),
                ('local', _l('Local')),
                ('popular', _l('Popular')),

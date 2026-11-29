@@ -5,6 +5,8 @@ aria-label: touch readers never saw them, and an aria-label that replaces an opt
 (label in name). Now the current icon choice shows its name beside the icon from the sm breakpoint up, a caption
 under the home and tag navs says the current choices in words on every screen ("Showing: Local (Posts on this
 instance) · Hot (Trending now)"), the options are named by their own words, and "Scaled" is called "Niche".
+The community, topic and feed pages get the caption too, their desktop icons say what each sort shows rather than
+"Sort by hot", and the "Subscribed" view filter is "Joined", the word the Join button uses (M9).
 """
 import re
 from pathlib import Path
@@ -13,6 +15,7 @@ import pytest
 from bs4 import BeautifulSoup
 from flask import render_template_string
 
+from app import db
 from tests.conftest import forget_login
 from tests.test_tag_sort import tagged  # noqa: F401 (fixture)
 
@@ -131,7 +134,7 @@ def test_a_signed_in_reader_sees_subscribed_in_words(front_page_view_filters_env
         session['_user_id'] = str(front_page_view_filters_env.reader.id)
         session['_fresh'] = True
     caption = page(client, '/home/new/subscribed').find('p', id='feed_caption')
-    assert caption.get_text() == 'Showing: Subscribed (Posts from joined communities) · New (Latest posts)'
+    assert caption.get_text() == 'Showing: Joined (Posts from joined communities) · New (Latest posts)'
 
 
 def test_the_sort_options_are_named_by_their_own_words(home):
@@ -165,3 +168,84 @@ def test_the_default_sort_setting_says_niche_too(app):
     with app.test_request_context():
         choices = {choice.value: str(choice.label) for choice in SettingsForm(meta={'csrf': False}).default_sort.choices}
     assert choices['scaled'] == 'Niche'
+
+
+# --- the community, topic and feed pages (M10, M9) ---
+
+from tests.test_community_show import url  # noqa: E402
+
+
+def community_soup(app, client, community, query=''):
+    path = url(app, 'activitypub.community_profile', actor=community.name) + query
+    return BeautifulSoup(client.get(path).get_data(as_text=True), 'html.parser')
+
+
+@pytest.mark.parametrize('query, caption', [('', 'Showing: Hot (Trending now)'),
+                                            ('?sort=new', 'Showing: New (Latest posts)'),
+                                            ('?sort=top_1w', 'Showing: Top (Most upvotes in the last week)')])
+def test_a_community_says_its_sort_in_words(app, community_show_env, query, caption):
+    client, community, _author = community_show_env
+    forget_login()
+    assert community_soup(app, client, community, query).find('p', id='feed_caption').get_text() == caption
+
+
+def test_a_communitys_comment_list_has_no_post_sort_caption(app, community_show_env):
+    client, community, _author = community_show_env
+    forget_login()
+    assert community_soup(app, client, community, '?content_type=comments').find('p', id='feed_caption') is None
+
+
+def test_the_community_icons_say_what_each_sort_shows(app, community_show_env):
+    client, community, _author = community_show_env
+    forget_login()
+    soup = community_soup(app, client, community)
+    nav = soup.find('nav', attrs={'aria-label': 'Sort posts'})
+    titles = [a['title'] for a in nav.find_all('a', recursive=False)]
+    assert titles == ['Trending now', 'Latest posts', 'Oldest posts', 'Recently commented on']
+    assert nav.find('details').summary['title'] == 'Most upvotes, over a time you choose'
+    assert 'Sort by ' not in str(soup)   # the aria-labels that only repeated "Hot" as "Sort by hot" are gone
+
+
+def test_a_topic_says_its_sort_in_words(app, db_session, site):
+    from tests.factories import make_community, make_community_member, make_instance, make_post, make_user
+    from tests.test_feed_cache import login, make_topic
+    site.private_instance = False
+    db.session.commit()
+    make_instance('topicwords.example')
+    viewer = make_user(None, 'topicwordsviewer', local=True)
+    viewer.default_sort = 'active'
+    community = make_community('topicwordscomm')
+    make_community_member(viewer, community)
+    make_post(community, viewer, 'https://topicwords.example/posts/1')
+    topic = make_topic(community, name='topicwords')
+    forget_login()
+    client = app.test_client()
+    login(client, viewer)
+    soup = BeautifulSoup(client.get(f'/topic/{topic.machine_name}').get_data(as_text=True), 'html.parser')
+    assert soup.find('p', id='feed_caption').get_text() == 'Showing: Active (Recently commented on)'
+
+
+def test_a_feed_says_its_sort_in_words(app, db_session, site):
+    from app.models import Feed
+    from tests.factories import make_instance, make_user
+    site.private_instance = False
+    db.session.commit()
+    make_instance('test.piefed.local', software='piefed')
+    viewer = make_user(None, 'feedwordsviewer', local=True)
+    feed = Feed(user_id=viewer.id, title='news', name='news', machine_name='news', instance_id=1, public=True,
+                ap_profile_id='https://test.piefed.local/f/news', ap_public_url='https://test.piefed.local/f/news')
+    db.session.add(feed)
+    db.session.commit()
+    forget_login()
+    soup = page(app.test_client(), '/f/news?sort=old')
+    assert soup.find('p', id='feed_caption').get_text() == 'Showing: Old (Oldest posts)'
+    assert 'Sort by ' not in str(soup.find('main') or soup)
+
+
+def test_the_view_filter_says_joined(app):
+    from app.user.forms import SettingsForm
+    with app.test_request_context():
+        choices = {choice.value: str(choice.label) for choice in SettingsForm(meta={'csrf': False}).default_filter.choices}
+    assert choices['subscribed'] == 'Joined'
+    dillo = (ROOT / 'app' / 'templates' / 'themes' / 'dillo' / '_view_filter_nav.html').read_text()
+    assert "_('Subscribed')" not in dillo and "_('Joined')" in dillo

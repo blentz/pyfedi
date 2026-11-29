@@ -2,7 +2,7 @@
     {{ _('Post filters: ') }}
     {% if not current_user.is_anonymous %}
         <a href="/home/{{ sort }}/subscribed" class="btn {{ 'btn-primary' if view_filter == 'subscribed' else 'btn-outline-secondary' }}" rel="nofollow noindex" title="{{ _('Posts from joined communities') }}">
-            {{ _('Subscribed') }}
+            {{ _('Joined') }}
         </a> |
     {% endif %}
     <a href="/home/{{ sort }}/local" class="btn {{ 'btn-primary' if view_filter == 'local' else 'btn-outline-secondary' }}" rel="nofollow noindex" title="{{ _('Posts on this instance') }}">

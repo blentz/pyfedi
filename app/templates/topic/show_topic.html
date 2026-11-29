@@ -40,6 +40,7 @@
         {% endif %}
 
         {% include "community/_community_nav.html" %}
+        {% if content_type == 'posts' %}{% include "_home_caption.html" %}{% endif %}
         {% if content_type == 'posts' and (post_layout == 'masonry' or post_layout == 'masonry_wide') %}
              <div class="masonry" id="masonry">
               <!-- Masonry columns will be added here -->

@@ -124,6 +124,7 @@
             {% if instance_details_shown() -%}<p class="text-muted">{{ community.lemmy_link() }}</p>{% endif -%}
         {% endif -%}
         {% include "community/_community_nav.html" -%}
+        {% if content_type == 'posts' %}{% include "_home_caption.html" %}{% endif -%}
         {% if community.private and (current_user.is_anonymous or not community.is_member(current_user)) -%}
             <p class="mt-4">{{ _('You need to be a member to see the contents of this private community.') }}</p>
         {% else %}

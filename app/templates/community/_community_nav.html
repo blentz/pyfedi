@@ -9,22 +9,22 @@
                     </button>
                     <ul class="dropdown-menu">
                         <li>
-                            <a href="?sort=hot&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" aria-label="{{ _('Sort by hot') }}" class="dropdown-item {{ 'active' if sort == '' or sort == 'hot' }}" rel="nofollow noindex">
+                            <a href="?sort=hot&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" class="dropdown-item {{ 'active' if sort == '' or sort == 'hot' }}" rel="nofollow noindex">
                                 {{ _('Hot') }}
                             </a>
                         </li>
                         <li>
-                            <a href="?sort=new&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" aria-label="{{ _('Sort by new') }}" class="dropdown-item {{ 'active' if sort == 'new' }}" rel="nofollow noindex">
+                            <a href="?sort=new&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" class="dropdown-item {{ 'active' if sort == 'new' }}" rel="nofollow noindex">
                                 {{ _('New') }}
                             </a>
                         </li>
                         <li>
-                            <a href="?sort=old&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" aria-label="{{ _('Sort by old') }}" class="dropdown-item {{ 'active' if sort == 'old'  }}" rel="nofollow noindex">
+                            <a href="?sort=old&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" class="dropdown-item {{ 'active' if sort == 'old'  }}" rel="nofollow noindex">
                                 {{ _('Old') }}
                             </a>
                         </li>
                         <li>
-                            <a href="?sort=active&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" aria-label="{{ _('Sort by active') }}" class="dropdown-item {{ 'active' if sort == 'active' }}" rel="nofollow noindex">
+                            <a href="?sort=active&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" class="dropdown-item {{ 'active' if sort == 'active' }}" rel="nofollow noindex">
                                 {{ _('Active') }}
                             </a>
                         </li>
@@ -70,7 +70,7 @@
             </div>
             <div class="d-none d-sm-block d-xl-none">
                 <div class="btn-group">
-                    <a href="?sort=hot&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" aria-label="{{ _('Sort by hot') }}" class="btn {{ 'btn-primary' if sort == '' or sort == 'hot' else 'btn-outline-secondary' }}" rel="nofollow noindex">
+                    <a href="?sort=hot&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" class="btn {{ 'btn-primary' if sort == '' or sort == 'hot' else 'btn-outline-secondary' }}" rel="nofollow noindex">
                         {{ _('Hot') }}
                     </a>
                     <div class="btn-group" role="group">
@@ -110,13 +110,13 @@
                             </li>
                         </ul>
                     </div>
-                    <a href="?sort=new&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" aria-label="{{ _('Sort by new') }}" class="btn {{ 'btn-primary' if sort == 'new' else 'btn-outline-secondary' }}" rel="nofollow noindex">
+                    <a href="?sort=new&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" class="btn {{ 'btn-primary' if sort == 'new' else 'btn-outline-secondary' }}" rel="nofollow noindex">
                         {{ _('New') }}
                     </a>
-                    <a href="?sort=old&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" aria-label="{{ _('Sort by old') }}" class="btn {{ 'btn-primary' if sort == 'old' else 'btn-outline-secondary' }}" rel="nofollow noindex">
+                    <a href="?sort=old&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" class="btn {{ 'btn-primary' if sort == 'old' else 'btn-outline-secondary' }}" rel="nofollow noindex">
                         {{ _('Old') }}
                     </a>
-                    <a href="?sort=active&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" aria-label="{{ _('Sort by active') }}" class="btn {{ 'btn-primary' if sort == 'active' else 'btn-outline-secondary' }}" rel="nofollow noindex">
+                    <a href="?sort=active&layout={{ post_layout }}&content_type={{ content_type }}&flair={{ flair }}" class="btn {{ 'btn-primary' if sort == 'active' else 'btn-outline-secondary' }}" rel="nofollow noindex">
                         {{ _('Active') }}
                     </a>
                     {% if live_button -%}
@@ -274,22 +274,22 @@
                     </button>
                     <ul class="dropdown-menu">
                         <li>
-                            <a href="?sort=hot&layout={{ post_layout }}&content_type={{ content_type }}" aria-label="{{ _('Sort by hot') }}" class="dropdown-item {{ 'active' if sort == '' or sort == 'hot' }}" rel="nofollow noindex">
+                            <a href="?sort=hot&layout={{ post_layout }}&content_type={{ content_type }}" class="dropdown-item {{ 'active' if sort == '' or sort == 'hot' }}" rel="nofollow noindex">
                                 {{ _('Hot') }}
                             </a>
                         </li>
                         <li>
-                            <a href="?sort=new&layout={{ post_layout }}&content_type={{ content_type }}" aria-label="{{ _('Sort by new') }}" class="dropdown-item {{ 'active' if sort == 'new' }}" rel="nofollow noindex">
+                            <a href="?sort=new&layout={{ post_layout }}&content_type={{ content_type }}" class="dropdown-item {{ 'active' if sort == 'new' }}" rel="nofollow noindex">
                                 {{ _('New') }}
                             </a>
                         </li>
                         <li>
-                            <a href="?sort=old&layout={{ post_layout }}&content_type={{ content_type }}" aria-label="{{ _('Sort by old') }}" class="dropdown-item {{ 'active' if sort == 'old'  }}" rel="nofollow noindex">
+                            <a href="?sort=old&layout={{ post_layout }}&content_type={{ content_type }}" class="dropdown-item {{ 'active' if sort == 'old'  }}" rel="nofollow noindex">
                                 {{ _('Old') }}
                             </a>
                         </li>
                         <li>
-                            <a href="?sort=active&layout={{ post_layout }}&content_type={{ content_type }}" aria-label="{{ _('Sort by active') }}" class="dropdown-item {{ 'active' if sort == 'active' }}" rel="nofollow noindex">
+                            <a href="?sort=active&layout={{ post_layout }}&content_type={{ content_type }}" class="dropdown-item {{ 'active' if sort == 'active' }}" rel="nofollow noindex">
                                 {{ _('Active') }}
                             </a>
                         </li>
@@ -335,7 +335,7 @@
             </div>
             <div class="d-none d-sm-block d-xl-none">
                 <div class="btn-group">
-                    <a href="?sort=hot&layout={{ post_layout }}&content_type={{ content_type }}" aria-label="{{ _('Sort by hot') }}" class="btn {{ 'btn-primary' if sort == '' or sort == 'hot' else 'btn-outline-secondary' }}" rel="nofollow noindex">
+                    <a href="?sort=hot&layout={{ post_layout }}&content_type={{ content_type }}" class="btn {{ 'btn-primary' if sort == '' or sort == 'hot' else 'btn-outline-secondary' }}" rel="nofollow noindex">
                         {{ _('Hot') }}
                     </a>
                     <div class="btn-group" role="group">
@@ -375,13 +375,13 @@
                             </li>
                         </ul>
                     </div>
-                    <a href="?sort=new&layout={{ post_layout }}&content_type={{ content_type }}" aria-label="{{ _('Sort by new') }}" class="btn {{ 'btn-primary' if sort == 'new' else 'btn-outline-secondary' }}" rel="nofollow noindex">
+                    <a href="?sort=new&layout={{ post_layout }}&content_type={{ content_type }}" class="btn {{ 'btn-primary' if sort == 'new' else 'btn-outline-secondary' }}" rel="nofollow noindex">
                         {{ _('New') }}
                     </a>
-                    <a href="?sort=old&layout={{ post_layout }}&content_type={{ content_type }}" aria-label="{{ _('Sort by old') }}" class="btn {{ 'btn-primary' if sort == 'old' else 'btn-outline-secondary' }}" rel="nofollow noindex">
+                    <a href="?sort=old&layout={{ post_layout }}&content_type={{ content_type }}" class="btn {{ 'btn-primary' if sort == 'old' else 'btn-outline-secondary' }}" rel="nofollow noindex">
                         {{ _('Old') }}
                     </a>
-                    <a href="?sort=active&layout={{ post_layout }}&content_type={{ content_type }}" aria-label="{{ _('Sort by active') }}" class="btn {{ 'btn-primary' if sort == 'active' else 'btn-outline-secondary' }}" rel="nofollow noindex">
+                    <a href="?sort=active&layout={{ post_layout }}&content_type={{ content_type }}" class="btn {{ 'btn-primary' if sort == 'active' else 'btn-outline-secondary' }}" rel="nofollow noindex">
                         {{ _('Active') }}
                     </a>
                     {% if live_button -%}
@@ -465,16 +465,17 @@
 <div class="d-xl-flex justify-content-between d-none my-1"><!-- desktop -->
     {#- Icons with hover text and screen-reader names, every choice a link (spec 2026-10-30 G4) #}
     {%- from '_filter_nav.html' import filter_link, filter_menu, filter_nav %}
+    {%- from '_home_sorts.html' import home_sorts with context %}
     {%- set keep = '&layout=' ~ post_layout ~ '&content_type=' ~ content_type ~ '&flair=' ~ flair ~ '&microblog_mode=' ~ microblog_mode %}
     <nav class="btn-group filter_nav me-lg-1" aria-label="{{ _('Sort posts') }}">
-        {{ filter_link('?sort=hot' ~ keep, 'popular', _('Hot'), _('Sort by hot'), sort == '' or sort == 'hot') }}
-        {{ filter_menu('star', _('Top'), _('Sort by top'), sort.startswith('top'), [
+        {{ filter_link('?sort=hot' ~ keep, 'popular', _('Hot'), home_sorts['hot'][1], sort == '' or sort == 'hot') }}
+        {{ filter_menu('star', _('Top'), _('Most upvotes, over a time you choose'), sort.startswith('top'), [
             ('?sort=top_12h' ~ keep, _('12 hours'), sort == 'top_12h'), ('?sort=top' ~ keep, _('Day'), sort == 'top'),
             ('?sort=top_1w' ~ keep, _('Week'), sort == 'top_1w'), ('?sort=top_1m' ~ keep, _('Month'), sort == 'top_1m'),
             ('?sort=top_1y' ~ keep, _('Year'), sort == 'top_1y'), ('?sort=top_all' ~ keep, _('All Time'), sort == 'top_all')]) }}
-        {{ filter_link('?sort=new' ~ keep, 'plus', _('New'), _('Sort by new'), sort == 'new') }}
-        {{ filter_link('?sort=old' ~ keep, 'calendar', _('Old'), _('Sort by old'), sort == 'old') }}
-        {{ filter_link('?sort=active' ~ keep, 'activity', _('Active'), _('Sort by active'), sort == 'active') }}
+        {{ filter_link('?sort=new' ~ keep, 'plus', _('New'), home_sorts['new'][1], sort == 'new') }}
+        {{ filter_link('?sort=old' ~ keep, 'calendar', _('Old'), home_sorts['old'][1], sort == 'old') }}
+        {{ filter_link('?sort=active' ~ keep, 'activity', _('Active'), home_sorts['active'][1], sort == 'active') }}
         {%- if live_button %}
         {{ filter_link('?sort=live', 'refresh-cw', _('Live'), _('Live feed of new posts'), sort == 'live') }}
         {%- endif %}

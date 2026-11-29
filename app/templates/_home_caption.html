@@ -3,5 +3,6 @@
 {%- from '_home_sorts.html' import home_sorts, home_views with context -%}
 {%- set parts = [] -%}
 {%- if view_filter in home_views %}{% set appended = parts.append(home_views[view_filter]) %}{% endif -%}
-{%- if sort in home_sorts %}{% set appended = parts.append(home_sorts[sort]) %}{% endif -%}
+{%- set shown_sort = sort or 'hot' -%}   {#- a community's, topic's or feed's empty sort is Hot, as its nav marks #}
+{%- if shown_sort in home_sorts %}{% set appended = parts.append(home_sorts[shown_sort]) %}{% endif -%}
 {%- if parts %}{{ filter_caption(parts, 'feed_caption') }}{% endif -%}
