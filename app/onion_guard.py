@@ -51,6 +51,7 @@ from app.utils import authorise_api_user, captcha_store, get_setting, registrati
 # (tests/test_onion_guard_limits.py finds the decorators by parsing app/ and fails on one in neither).
 ONION_SESSION_ENDPOINTS: frozenset[str] = frozenset({
     'auth.login',
+    'auth.new_captcha',
     'auth.onion_wait',
     'auth.register',
     'auth.resend_email',

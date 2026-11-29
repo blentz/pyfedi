@@ -280,3 +280,53 @@ def test_every_domain_config_column_migration_is_undone_and_redone_by_the_schema
     adding = {path.name for path in (ROOT / 'migrations' / 'versions').glob('*.py')
               if "add_column('domain_config'" in path.read_text() or "create_table('domain_config'" in path.read_text()}
     assert adding <= covered, adding - covered
+
+
+# --- the image's "New code" button (A11) ---
+
+def test_the_image_comes_with_a_new_code_button_the_script_shows(web):
+    client, *_ = web
+    set_setting('captcha_kind', 'image')
+    soup = page(client)
+    button = soup.find('button', id='captcha-refresh-button')
+    assert button.has_attr('hidden') and button.get_text(strip=True) == 'New code'
+    assert button['data-url'] == '/auth/captcha' and button['data-done'] and button['data-failed']
+    assert soup.find(id='captcha-status')['aria-live'] == 'polite'
+    assert any('js/captcha_refresh.js' in script['src'] for script in soup.find_all('script', src=True))
+
+
+def test_a_new_code_is_answered_like_the_first(web):
+    client, *_ = web
+    set_setting('captcha_kind', 'image')
+    response = client.get('/auth/captcha')
+    assert response.status_code == 200 and response.headers['Cache-Control'] == 'no-store'
+    body = response.get_json()
+    assert set(body) == {'uuid', 'image', 'audio'} and len(body['uuid']) == 24
+    assert body['image'].startswith('data:image/jpeg;base64,') and body['audio'].startswith('data:audio/wav;base64,')
+    from app.utils import captcha_store, decode_captcha
+    code = captcha_store().get('captcha_' + body['uuid'])
+    with app_request(client):
+        assert decode_captcha(body['uuid'], code)
+
+
+def app_request(client):
+    return client.application.test_request_context('/')
+
+
+@pytest.mark.parametrize('kind, enabled', [('proof', True), ('image', False)])
+def test_no_new_code_where_no_image_is_asked(web, kind, enabled):
+    client, *_ = web
+    set_setting('captcha_kind', kind)
+    set_setting('captcha_enabled', enabled)
+    assert client.get('/auth/captcha').status_code == 404
+
+
+def test_no_new_code_for_someone_logged_in(web):
+    client, *_ = web
+    set_setting('captcha_kind', 'image')
+    local = make_instance('test.piefed.local', software='piefed')
+    user = make_user(local, 'already', local=True)
+    with client.session_transaction() as stored:
+        stored['_user_id'] = str(user.id)
+        stored['_fresh'] = True
+    assert client.get('/auth/captcha').status_code == 404

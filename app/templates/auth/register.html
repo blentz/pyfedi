@@ -91,6 +91,8 @@
                                     <div id="registration_captcha">
                                         {{ render_field(form.captcha) }}
                                     </div>
+                                    {#- the "New code" button, shown and run by the script (usability A11) #}
+                                    <script type="module" src="{{ url_for('static', filename='js/captcha_refresh.js', changed=getmtime('js/captcha_refresh.js')) }}" nonce="{{ nonce }}"></script>
                                 {% endif -%}
                                 {{ render_field(form.timezone) }}
                                 {% include 'auth/_onion_proof.html' %}

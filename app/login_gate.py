@@ -19,7 +19,7 @@ OPEN = frozenset({
     'static', 'bootstrap.static', 'onion_media.onion_media',
     'custom_themes.stylesheet', 'custom_themes.script', 'custom_themes.theme_file',   # the login page's own theme, as static files are
     'auth.login', 'auth.logout', 'auth.register', 'auth.resend_email', 'auth.reset_password_request', 'auth.reset_password',
-    'auth.verify_email', 'auth.check_email', 'auth.please_wait', 'auth.not_trustworthy', 'auth.onion_wait',
+    'auth.verify_email', 'auth.check_email', 'auth.please_wait', 'auth.not_trustworthy', 'auth.onion_wait', 'auth.new_captcha',
     'auth.validation_required', 'auth.permission_denied', 'auth.passkey_options', 'auth.passkey_verification',
     'auth.google_login', 'auth.google_authorize', 'auth.mastodon_login', 'auth.mastodon_authorize', 'auth.discord_login',
     'auth.discord_authorize', 'auth.onboarding_instance_chooser',

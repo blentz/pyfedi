@@ -6298,9 +6298,13 @@ class CaptchaField(StringField):
         return Markup("""<input type="hidden" name="captcha_uuid" value="{uuid}" id="captcha-uuid">
                          <img src="{image}" class="border mb-2" id="captcha-image" alt="{alt}">
                          <audio src="{audio}" type="audio/wav" controls aria-label="{audio_label}"></audio>
-                         <!--<button type="button" id="captcha-refresh-button">Refresh</button>-->
+                         <button type="button" class="btn btn-outline-secondary btn-sm mb-2" id="captcha-refresh-button"
+                                 data-url="{refresh_url}" data-done="{done}" data-failed="{failed}" hidden>{refresh}</button>
+                         <span class="visually-hidden" id="captcha-status" aria-live="polite"></span>
                          <br />
                       """).format(uuid=captcha["uuid"], image=captcha["image"], audio=captcha["audio"],
+                                  refresh_url=url_for('auth.new_captcha'), refresh=_('New code'), done=_('New code shown.'),
+                                  failed=_('Could not get a new code. Reload the page to try again.'),
                                   alt=_('Captcha: distorted characters to type in the box below. The audio player '
                                         'reads them out.'),
                                   audio_label=_('Captcha, read aloud')) + input_field_html

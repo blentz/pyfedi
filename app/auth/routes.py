@@ -1,7 +1,7 @@
 from functools import wraps
 from datetime import datetime
 
-from flask import abort, flash, g, make_response, redirect, request, url_for, current_app, session
+from flask import abort, flash, g, jsonify, make_response, redirect, request, url_for, current_app, session
 from flask_babel import _
 from flask_login import current_user, login_user, logout_user
 from sqlalchemy import func
@@ -41,7 +41,9 @@ from app.onion import clearnet_only, is_onion_request
 from app.onion_guard import WAIT_MIN_AGE, onion_proof_refused, onion_wait_form, onion_wait_target, proof_asked
 from app.shared.tasks import task_selector
 from app.utils import (
+    create_captcha,
     finalize_user_setup,
+    registration_check,
     render_template,
     login_required,
     ip_address,
@@ -129,6 +131,18 @@ def onion_wait():
         abort(404)
     return render_template('auth/onion_wait.html', title=_('One moment'), target=onion_wait_target(),
                            seconds=WAIT_MIN_AGE)
+
+
+@bp.route('/captcha', methods=['GET'])
+@limiter.limit("300 per day;10 per 5 minutes", methods=["GET"])
+def new_captcha():
+    """A fresh registration captcha for the form's "New code" button (usability A11): its uuid, image and audio as
+    data URIs, not cached. 404 wherever registration asks for no image."""
+    if current_user.is_authenticated or registration_check() != 'image':
+        abort(404)
+    response = jsonify(create_captcha())
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @bp.route('/please_wait', methods=['GET'])
