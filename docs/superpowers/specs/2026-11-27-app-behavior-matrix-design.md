@@ -120,6 +120,30 @@ besides those, it lists `/api/v1/announcements`, `/conversations`, `/accounts/fa
 The harness itself: alice was user 1, whom PieFed takes for the admin, so the apps showed her an admin's screens. The
 seed now makes `admin` first and ages its members a month (a new account may send no private messages).
 
+## 4a. Gaps closed (2026-11-29)
+
+The owner asked for the gaps to be closed once the matrix was complete:
+
+- Reports: Mastodon's POST /api/v1/reports, through the shared report of a post or comment, or a new shared report of
+  a person (`report_user`); Pixelfed's report read a post's row id where its app sends the status id, so every report
+  from the app was a 404.
+- Lemmy v3: a moderator removes, locks and features posts and removes comments (Jerboa's menu).
+- Keyword filters: Mastodon's v1 and v2 filters are PieFed's own (`app.mastodon.filters`).
+- Polls: a status written with a poll is a poll post; a poll post's status carries its Poll; votes by index.
+- Quotes: a quote post's status carries Mastodon 4.5's `quote`, as the web shows it and the API lets the viewer read
+  it, and one answer for any quote not shown.
+- Direct messages (the owner's choice: a full chat bridge): a direct status is a chat message, a chat message reads
+  as a direct status, /api/v1/conversations lists chats (`app.mastodon.chats`).
+- The unserved reads: accounts by id, account search, followers and following (as the person's profile setting
+  shows them), familiar followers, featured tags, identity proofs, announcements, the notification policy, a hashtag,
+  the instance's rules; PeerTube's quota used.
+- The harness: Android's connectivity check is answered by the harness, so the emulator's Wi-Fi is validated, not
+  "No internet" (AntennaPod's sync had waited on it). AntennaPod's played sync stays untestable: the emulator has no
+  audio, so its player records no play.
+
+Left, as not gaps: /api/v4/site (apps probing for Lemmy 1.0's API, falling back to v3) and socket.io (Lemmy's old
+realtime channel).
+
 ## 5. Status
 
 The last full run (2026-11-29) passes the gate with no problems: of 571 step results, 398 pass,
