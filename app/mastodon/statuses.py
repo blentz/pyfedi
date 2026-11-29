@@ -22,6 +22,7 @@ from app.constants import POST_TYPE_GALLERY, POST_TYPE_IMAGE, POST_TYPE_LINK, PO
 from app.mastodon.entities import absolute, account, timestamp
 from app.mastodon.ids import status_id
 from app.mastodon.polls import poll_entity
+from app.mastodon import timelines   # its readable, looked up at the call: timelines imports this module
 from app.models import Post, PostBoost, PostBookmark, PostReply, PostReplyBookmark, PostReplyVote, PostVote, User
 from app.quotes import quote_state
 from app.reads.users import listable_counts
@@ -151,12 +152,11 @@ def _quote(row: Post | PostReply, page: Page, nested: bool) -> dict | None:
     this API would let them read it (timelines.readable): accepted, with the quoted status (or, within a quoted status,
     its id alone: a ShallowQuote). Otherwise unauthorized, one answer whether the quoted row is hidden from the viewer,
     deleted or not here at all, so a quote tells nobody that a post they may not see exists."""
-    from app.mastodon.timelines import readable   # here: timelines reads this module
     if not getattr(row, 'quote_ap_id', None):
         return None
     state = quote_state(row, page.viewer if page.viewer is not None else AnonymousUserMixin())
     quoted = state['target'] if state['kind'] == 'card' else None
-    if quoted is None or not readable(quoted, page.viewer_id):
+    if quoted is None or not timelines.readable(quoted, page.viewer_id):
         return {'state': 'unauthorized', 'quoted_status_id': None} if nested else \
             {'state': 'unauthorized', 'quoted_status': None}
     if nested:

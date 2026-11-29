@@ -228,10 +228,10 @@ def filters_v2():
     return jsonify([_v2(row) for row in _mine()])
 
 
-@bp.route('/api/v2/filters/<raw>')
+@bp.route('/api/v2/filters/<filter_id>')
 @require_oauth('read:filters')
-def filter_v2(raw):
-    row = _filter(raw)
+def filter_v2(filter_id):
+    row = _filter(filter_id)
     return jsonify(_v2(row)) if row else _not_found()
 
 
@@ -247,10 +247,10 @@ def create_filter_v2():
     return _answer(build)
 
 
-@bp.route('/api/v2/filters/<raw>', methods=['PUT'])
+@bp.route('/api/v2/filters/<filter_id>', methods=['PUT'])
 @require_oauth('write:filters')
-def update_filter_v2(raw):
-    row = _filter(raw)
+def update_filter_v2(filter_id):
+    row = _filter(filter_id)
     if row is None:
         return _not_found()
 
@@ -261,10 +261,10 @@ def update_filter_v2(raw):
     return _answer(build)
 
 
-@bp.route('/api/v2/filters/<raw>', methods=['DELETE'])
+@bp.route('/api/v2/filters/<filter_id>', methods=['DELETE'])
 @require_oauth('write:filters')
-def delete_filter_v2(raw):
-    row = _filter(raw)
+def delete_filter_v2(filter_id):
+    row = _filter(filter_id)
     if row is None:
         return _not_found()
     db.session.delete(row)
@@ -272,19 +272,19 @@ def delete_filter_v2(raw):
     return jsonify({})
 
 
-@bp.route('/api/v2/filters/<raw>/keywords')
+@bp.route('/api/v2/filters/<filter_id>/keywords')
 @require_oauth('read:filters')
-def filter_keywords(raw):
-    row = _filter(raw)
+def filter_keywords(filter_id):
+    row = _filter(filter_id)
     if row is None:
         return _not_found()
     return jsonify([_keyword_entity(row, line, keyword) for line, keyword in enumerate(_keywords(row), 1)])
 
 
-@bp.route('/api/v2/filters/<raw>/keywords', methods=['POST'])
+@bp.route('/api/v2/filters/<filter_id>/keywords', methods=['POST'])
 @require_oauth('write:filters')
-def add_filter_keyword(raw):
-    row = _filter(raw)
+def add_filter_keyword(filter_id):
+    row = _filter(filter_id)
     if row is None:
         return _not_found()
 
@@ -296,20 +296,20 @@ def add_filter_keyword(raw):
     return _answer(build)
 
 
-@bp.route('/api/v2/filter_keywords/<raw>')
+@bp.route('/api/v2/filter_keywords/<keyword_id>')
 @require_oauth('read:filters')
-def filter_keyword(raw):
-    found = _keyword_of(raw)
+def filter_keyword(keyword_id):
+    found = _keyword_of(keyword_id)
     if found is None:
         return _not_found()
     row, line = found
     return jsonify(_keyword_entity(row, line, _keywords(row)[line - 1]))
 
 
-@bp.route('/api/v2/filter_keywords/<raw>', methods=['PUT'])
+@bp.route('/api/v2/filter_keywords/<keyword_id>', methods=['PUT'])
 @require_oauth('write:filters')
-def update_filter_keyword(raw):
-    found = _keyword_of(raw)
+def update_filter_keyword(keyword_id):
+    found = _keyword_of(keyword_id)
     if found is None:
         return _not_found()
     row, line = found
@@ -323,10 +323,10 @@ def update_filter_keyword(raw):
     return _answer(build)
 
 
-@bp.route('/api/v2/filter_keywords/<raw>', methods=['DELETE'])
+@bp.route('/api/v2/filter_keywords/<keyword_id>', methods=['DELETE'])
 @require_oauth('write:filters')
-def delete_filter_keyword(raw):
-    found = _keyword_of(raw)
+def delete_filter_keyword(keyword_id):
+    found = _keyword_of(keyword_id)
     if found is None:
         return _not_found()
     row, line = found
@@ -365,10 +365,10 @@ def filters_v1():
     return jsonify([_v1(row, line, keyword) for row in _mine() for line, keyword in enumerate(_keywords(row), 1)])
 
 
-@bp.route('/api/v1/filters/<raw>')
+@bp.route('/api/v1/filters/<keyword_id>')
 @require_oauth('read:filters')
-def filter_v1(raw):
-    found = _keyword_of(raw)
+def filter_v1(keyword_id):
+    found = _keyword_of(keyword_id)
     if found is None:
         return _not_found()
     row, line = found
@@ -387,10 +387,10 @@ def create_filter_v1():
     return _answer(build)
 
 
-@bp.route('/api/v1/filters/<raw>', methods=['PUT'])
+@bp.route('/api/v1/filters/<keyword_id>', methods=['PUT'])
 @require_oauth('write:filters')
-def update_filter_v1(raw):
-    found = _keyword_of(raw)
+def update_filter_v1(keyword_id):
+    found = _keyword_of(keyword_id)
     if found is None:
         return _not_found()
     row, line = found
@@ -402,11 +402,11 @@ def update_filter_v1(raw):
     return _answer(build)
 
 
-@bp.route('/api/v1/filters/<raw>', methods=['DELETE'])
+@bp.route('/api/v1/filters/<keyword_id>', methods=['DELETE'])
 @require_oauth('write:filters')
-def delete_filter_v1(raw):
+def delete_filter_v1(keyword_id):
     """One keyword of its filter; the filter itself once it has none left."""
-    found = _keyword_of(raw)
+    found = _keyword_of(keyword_id)
     if found is None:
         return _not_found()
     row, line = found

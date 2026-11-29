@@ -17,6 +17,7 @@ from app import db
 from app.constants import POST_TYPE_GALLERY, POST_TYPE_IMAGE
 from app.local_only import hidden_here
 from app.mastodon import bp
+from app.mastodon.chats import chat_context, chat_status, find_chat, readable_chat
 from app.mastodon.ids import find_status
 from app.microblog_feed import feed_posts_clause, feed_replies_clause
 from app.mastodon.paging import Source, link_header, page, window
@@ -181,7 +182,6 @@ def _status_row(raw: str):
 @bp.route('/api/v1/statuses/<status_id>')
 @require_oauth('read:statuses', optional=True)
 def get_status(status_id):
-    from app.mastodon.chats import chat_status, find_chat, readable_chat   # here: chats reads statuses, as this does
     if (message := find_chat(status_id)) is not None:
         if not readable_chat(message, _viewer_id()):
             return _not_found()
@@ -217,7 +217,6 @@ def _ancestors(reply: PostReply, viewer_id) -> list:
 def status_context(status_id):
     """Ancestors from the post down, descendants in thread order: the comments the viewer may read whose every parent
     they may read too (a reply to one they cannot see would hang from nothing)."""
-    from app.mastodon.chats import chat_context, find_chat, readable_chat
     if (message := find_chat(status_id)) is not None:   # a chat message: its conversation either side of it
         if not readable_chat(message, _viewer_id()):
             return _not_found()

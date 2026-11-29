@@ -12,6 +12,7 @@ from flask import g, jsonify, request
 from app import db
 from app.constants import POST_TYPE_POLL, SRC_API
 from app.mastodon import bp
+from app.mastodon import timelines   # its readable, looked up at the call: timelines imports this module
 from app.mastodon.errors import failure
 from app.models import Poll, PollChoice, PollChoiceVote, Post, utcnow
 from app.oauth_server.protect import require_oauth
@@ -84,11 +85,11 @@ def poll_input(fields: dict) -> dict | None:
 
 
 def _poll_post(raw: str) -> Post | None:
-    from app.mastodon.timelines import readable   # here: timelines reads statuses, which read this module
     if not raw.isdigit() or int(raw) > _PG_INT_MAX:
         return None
     post = db.session.get(Post, int(raw))
-    if post is None or post.type != POST_TYPE_POLL or not readable(post, g.oauth_user.id if g.oauth_user else None):
+    if post is None or post.type != POST_TYPE_POLL or \
+            not timelines.readable(post, g.oauth_user.id if g.oauth_user else None):
         return None
     return post
 
@@ -97,19 +98,19 @@ def _not_found():
     return jsonify({'error': 'Record not found'}), 404
 
 
-@bp.route('/api/v1/polls/<raw>')
+@bp.route('/api/v1/polls/<poll_id>')
 @require_oauth('read:statuses', optional=True)
-def get_poll(raw):
-    post = _poll_post(raw)
+def get_poll(poll_id):
+    post = _poll_post(poll_id)
     if post is None:
         return _not_found()
     return jsonify(poll_entity(post, g.oauth_user.id if g.oauth_user else None))
 
 
-@bp.route('/api/v1/polls/<raw>/votes', methods=['POST'])
+@bp.route('/api/v1/polls/<poll_id>/votes', methods=['POST'])
 @require_oauth('write:statuses')
-def vote(raw):
-    post = _poll_post(raw)
+def vote(poll_id):
+    post = _poll_post(poll_id)
     if post is None:
         return _not_found()
     fields = request.get_json(silent=True)

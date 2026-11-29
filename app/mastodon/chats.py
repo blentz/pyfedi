@@ -242,11 +242,11 @@ def conversations():
     return response
 
 
-@bp.route('/api/v1/conversations/<raw>/read', methods=['POST'])
+@bp.route('/api/v1/conversations/<int:conversation_id>/read', methods=['POST'])
 @require_oauth('write:conversations')
-def read_conversation(raw):
+def read_conversation(conversation_id):
     """Its messages to the viewer read, with their notifications (as Pixelfed's app reads one)."""
-    conversation = _conversation(raw)
+    conversation = _conversation(conversation_id)
     if conversation is None:
         return _not_found()
     me = g.oauth_user
@@ -263,11 +263,11 @@ def read_conversation(raw):
     return jsonify(conversation_entity(conversation))
 
 
-@bp.route('/api/v1/conversations/<raw>', methods=['DELETE'])
+@bp.route('/api/v1/conversations/<int:conversation_id>', methods=['DELETE'])
 @require_oauth('write:conversations')
-def hide_conversation(raw):
+def hide_conversation(conversation_id):
     """Out of the viewer's list, as the web hides one: its messages stay, and a new one brings it back."""
-    conversation = _conversation(raw)
+    conversation = _conversation(conversation_id)
     if conversation is None:
         return _not_found()
     membership.update_member(conversation.id, g.oauth_user.id, hidden=True)

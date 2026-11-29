@@ -496,17 +496,17 @@ def report_user(person: User, reasons: str, description: str, src, auth=None) ->
     if person.reports == -1:
         raise Exception('already_assessed')
     source_instance = db.session.get(Instance, person.instance_id) if person.instance_id else None
-    targets = {'gen': '0', 'suspect_user_id': person.id, 'suspect_user_user_name': person.stored_link(),
+    targets_data = {'gen': '0', 'suspect_user_id': person.id, 'suspect_user_user_name': person.stored_link(),
                'source_instance_id': person.instance_id,
                'source_instance_domain': source_instance.domain if source_instance else None,
                'reporter_id': reporter.id, 'reporter_user_name': reporter.stored_link(),
                'reasons': reasons, 'description': description}
     report = Report(reasons=reasons[:255], description=description[:255], type=REPORT_TYPE_USER,
                     reporter_id=reporter.id, suspect_user_id=person.id, source_instance_id=reporter.instance_id,
-                    targets=targets)
+                    targets=targets_data)
     db.session.add(report)
     db.session.commit()   # its id, for the targets
-    report.targets = {**targets, 'report_id': report.id}
+    report.targets = {**targets_data, 'report_id': report.id}
     for admin in recipients_for('administer all users', on=person):
         db.session.add(Notification(title='Reported user', url='/admin/reports', user_id=admin.id,
                                     author_id=reporter.id, notif_type=NOTIF_REPORT, subtype='user_reported',

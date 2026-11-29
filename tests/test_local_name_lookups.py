@@ -29,6 +29,8 @@ ALLOWED = {
                                                  'local_named',
     ('app/mastodon/routes.py', 'lookup_account'): 'scoped by ap_domain: the remote arm, as get_user; a local name '
                                                   'goes through local_named (reads.users.person_named)',
+    ('app/mastodon/chats.py', '_person'): 'scoped by ap_domain: the remote arm, a person a direct status names with '
+                                          'their host; a local name goes through local_named (reads.users.person_named)',
     ('app/mastodon/compose.py', '_mentioned_community'): 'scoped by ap_domain: the remote arm, a community a status '
                                                          'names with its host; a hosted one goes through local_named',
     ('app/user/routes.py', 'edit_user_note'): 'deliberately every domain and instance: "apply to all" notes every '

@@ -129,6 +129,11 @@ NON_OBJECT_ARGUMENTS = {
     # their routes answer a hidden one as one nobody holds themselves (app.mastodon.timelines.readable, _joined)
     'status_id': ('/api/v1/statuses/',), 'list_id': ('/api/v1/timelines/list/', '/api/v1/lists/'),
     'media_id': ('/api/v1/media/',),   # the viewer's own upload: anyone else's is answered as one nobody holds
+    # a poll is its post's (answered as nobody's when the viewer may not read it: app.mastodon.polls); a filter's
+    # keywords are the viewer's own (anyone else's as nobody's: app.mastodon.filters); the site's announcement and a
+    # hashtag name nobody's row
+    'poll_id': ('/api/v1/polls/',),
+    'keyword_id': ('/api/v2/filter_keywords/', '/api/v1/filters/'), 'announcement_id': ('/api/v1/announcements/',),
     # PeerTube's API (plans W2.1, W2.2): a video id names a post, a thread id a comment of it, a handle a person or a
     # community; their routes answer a hidden one as one nobody holds (app.peertube.entities.find_video, actors,
     # subscriptions._named)
@@ -150,7 +155,7 @@ NON_OBJECT_ARGUMENTS = {
     'id': ('/activity_result/', '/activities/'),
     'filename': ('/static/', '/bootstrap/static/', '/theme/'),   # a static file, or a custom theme's image or font
     # a domain's custom themes (custom themes spec): a theme, a shipped theme's name and what to do to one
-    'theme_id': ('/admin/domains/', '/theme/'), 'name': ('/admin/domains/',), 'change': ('/admin/domains/',),
+    'theme_id': ('/admin/domains/', '/theme/'), 'name': ('/admin/domains/', '/api/v1/tags/'), 'change': ('/admin/domains/',),
 }
 
 # Routes that answer every id alike, so they tell nothing, and that an onion account must still reach wherever the link
