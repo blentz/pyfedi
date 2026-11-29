@@ -5583,6 +5583,20 @@ class CommunityBlock(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow)
 
 
+class CommunityDeletion(db.Model):
+    """An admin's deletion of a community, waiting out its grace period (usability D8): the community is hidden
+    (banned) meanwhile, and an admin may restore it until `due_at`, when the daily job deletes it for good.
+    `was_banned` is what `banned` was before, so a restore puts it back as it was."""
+    community_id = db.Column(db.Integer, db.ForeignKey('community.id', ondelete='CASCADE'), primary_key=True)
+    requested_by = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), index=True)
+    reason = db.Column(db.Text, nullable=False, default='', server_default='')
+    was_banned = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    due_at = db.Column(db.DateTime, nullable=False, index=True)
+
+    community = db.relationship('Community', lazy='joined')
+
+
 class CommunityMember(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), primary_key=True)
     community_id = db.Column(db.Integer, db.ForeignKey('community.id'), primary_key=True)
@@ -6125,6 +6139,7 @@ class ModLog(db.Model):
         'delete_post_reply': _l('Deleted comment'),
         'restore_post_reply': _l('Un-deleted comment'),
         'delete_community': _l('Deleted community'),
+        'restore_community': _l('Restored community'),
         'delete_user': _l('Deleted account'),
         'undelete_user': _l('Restored account'),
         'ban_user': _l('Banned account'),

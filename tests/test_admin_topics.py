@@ -28,6 +28,7 @@ from flask import g
 
 from app import cache, db
 from app.models import Community, CommunityMember, Site, Topic, User
+from tests.conftest import forget_login
 from tests.factories import (COMMUNITY_ADMINISTRATION, grant_permissions, grant_permission, make_community,
                              make_community_member, make_user)
 
@@ -531,11 +532,22 @@ class TestDeletingATopic:
         assert 'music' not in [t.machine_name for t in menu_topics()]
 
 
+def finish_due_deletions():
+    """The daily job, once the grace period is over (usability D8): every scheduled deletion falls due."""
+    from app.admin.community_deletion import delete_due_communities
+    from app.models import CommunityDeletion
+    from app.utils import utcnow
+    for pending in CommunityDeletion.query.all():
+        pending.due_at = utcnow()
+    db.session.commit()
+    return delete_due_communities()
+
+
 class TestDeletingACommunity:
-    def test_it_is_banned_first_and_then_gone(self, env):
-        """The route bans the community before handing it to the task, because
-        unsubscribing everyone can take a while and a banned community is
-        hidden from the UI meanwhile."""
+    def test_it_is_hidden_first_and_gone_after_the_grace_period(self, env):
+        """The route hides (bans) the community and schedules its deletion; the daily job deletes it once the grace
+        period is over."""
+        from app.models import CommunityDeletion
         community = make_community('probeland')
         db.session.commit()
         community_id = community.id
@@ -544,7 +556,12 @@ class TestDeletingACommunity:
                               'reason': 'closing it'})
         assert response.status_code == 302
         db.session.expunge_all()
+        assert db.session.get(Community, community_id).banned is True
+        assert db.session.get(CommunityDeletion, community_id) is not None
+        assert finish_due_deletions() == 1
+        db.session.expunge_all()
         assert Community.query.filter_by(id=community_id).count() == 0
+        assert CommunityDeletion.query.count() == 0
 
     def test_a_remote_community_with_members(self, env):
         community = make_community('remoteland')
@@ -556,6 +573,7 @@ class TestDeletingACommunity:
         env.client.post(f'/admin/community/{community_id}/delete',
                         data={'csrf_token': env.token, 'confirm_name': 'remoteland',
                               'reason': 'closing it'})
+        finish_due_deletions()
         db.session.expunge_all()
         assert Community.query.filter_by(id=community_id).count() == 0
         assert CommunityMember.query.filter_by(
@@ -573,6 +591,7 @@ class TestDeletingACommunity:
         env.client.post(f'/admin/community/{community.id}/delete',
                         data={'csrf_token': env.token, 'confirm_name': 'probeland',
                               'reason': 'closing it'})
+        finish_due_deletions()
         db.session.expunge_all()
         assert Post.query.filter_by(id=post_id).count() == 0
 
@@ -584,7 +603,7 @@ class TestDeletingACommunity:
 
         body = env.client.get(f'/admin/community/{community.id}/delete').get_data(as_text=True)
 
-        assert 'This cannot be undone.' in body
+        assert 'It is hidden at once, and deleted for good in 7 days.' in body
         assert '12 posts and 345 comments are deleted here.' in body
         assert '6 members here lose it.' in body
         assert '<code>countland</code>' in body
@@ -595,12 +614,12 @@ class TestDeletingACommunity:
         community = make_community('typoland')
         db.session.commit()
 
-        with patch('app.admin.routes.unsubscribe_everyone_then_delete') as dispatch:
-            response = env.client.post(f'/admin/community/{community.id}/delete',
-                                       data={'csrf_token': env.token, 'confirm_name': typed, 'reason': reason})
+        from app.models import CommunityDeletion
+        response = env.client.post(f'/admin/community/{community.id}/delete',
+                                   data={'csrf_token': env.token, 'confirm_name': typed, 'reason': reason})
 
         assert response.status_code == 200
-        assert dispatch.call_count == 0
+        assert CommunityDeletion.query.count() == 0
         db.session.expire_all()
         assert db.session.get(Community, community.id).banned is not True
         if typed == 'wrongname':
@@ -610,28 +629,30 @@ class TestDeletingACommunity:
         community = make_community('caseland')
         db.session.commit()
 
-        with patch('app.admin.routes.unsubscribe_everyone_then_delete') as dispatch:
-            response = env.client.post(f'/admin/community/{community.id}/delete',
-                                       data={'csrf_token': env.token, 'confirm_name': '  CaseLand ',
-                                             'reason': 'closing it'})
+        from app.models import CommunityDeletion
+        response = env.client.post(f'/admin/community/{community.id}/delete',
+                                   data={'csrf_token': env.token, 'confirm_name': '  CaseLand ',
+                                         'reason': 'closing it'})
 
         assert response.status_code == 302
-        assert dispatch.call_args.args == (community.id,)
+        assert db.session.get(CommunityDeletion, community.id).reason == 'closing it'
 
     def test_the_deletion_is_logged_with_its_reason(self, env):
         from app.models import ModLog
         community = make_community('logland')
         db.session.commit()
 
-        with patch('app.admin.routes.unsubscribe_everyone_then_delete'), \
-                patch('app.admin.routes.flash') as flashed:
+        with patch('app.admin.routes.flash') as flashed:
             env.client.post(f'/admin/community/{community.id}/delete',
                             data={'csrf_token': env.token, 'confirm_name': 'logland', 'reason': 'abandoned spam'})
 
         entry = ModLog.query.filter_by(action='delete_community').one()
         assert (entry.reason, entry.community_id, entry.link_text) == ('abandoned spam', community.id,
                                                                          community.display_name())
-        assert flashed.call_args.args[0] == f'{community.display_name()} is hidden now and is being deleted in the background.'
+        from app.models import CommunityDeletion
+        due = db.session.get(CommunityDeletion, community.id).due_at.strftime('%Y-%m-%d')
+        assert flashed.call_args.args[0] == (f'{community.display_name()} is hidden now, and will be deleted on {due}. '
+                                             'Until then it can be restored from this list.')
 
     def test_the_log_entry_outlives_the_community(self, env):
         from app.models import ModLog
@@ -641,12 +662,94 @@ class TestDeletingACommunity:
 
         env.client.post(f'/admin/community/{community_id}/delete',
                         data={'csrf_token': env.token, 'confirm_name': 'outlived', 'reason': 'gone'})
+        finish_due_deletions()
 
         db.session.expunge_all()
         assert Community.query.filter_by(id=community_id).count() == 0
         entry = ModLog.query.filter_by(action='delete_community').one()
         assert (entry.community_id, entry.reason) == (None, 'gone')
         assert entry.link_text
+
+    def schedule(self, env, name, banned=False):
+        community = make_community(name)
+        community.banned = banned
+        db.session.commit()
+        env.client.post(f'/admin/community/{community.id}/delete',
+                        data={'csrf_token': env.token, 'confirm_name': name, 'reason': 'closing it'})
+        return community.id
+
+    def test_it_waits_seven_days(self, env):
+        from datetime import timedelta
+        from app.models import CommunityDeletion
+        from app.utils import utcnow
+        before = utcnow()
+        community_id = self.schedule(env, 'waitland')
+        pending = db.session.get(CommunityDeletion, community_id)
+        assert before + timedelta(days=7) <= pending.due_at <= utcnow() + timedelta(days=7)
+        assert (pending.requested_by, pending.was_banned) == (env.admin.id, False)
+        from app.admin.community_deletion import delete_due_communities
+        assert delete_due_communities() == 0, 'nothing is due before the grace period is over'
+        assert db.session.get(Community, community_id) is not None
+
+    def test_the_list_says_when_and_offers_restore(self, env):
+        community_id = self.schedule(env, 'listland')
+        body = env.client.get('/admin/communities').get_data(as_text=True)
+        assert 'Deleted on ' in body
+        assert f'action="/admin/community/{community_id}/restore"' in body
+        assert f'<a href="/admin/community/{community_id}/delete">Delete</a>' not in body
+
+    @pytest.mark.parametrize('banned', [False, True])
+    def test_a_restore_puts_it_back_as_it_was_and_is_logged(self, env, banned):
+        from app.models import CommunityDeletion, ModLog
+        community_id = self.schedule(env, 'backland', banned=banned)
+        with patch('app.admin.routes.flash') as flashed:
+            response = env.client.post(f'/admin/community/{community_id}/restore', data={'csrf_token': env.token})
+        assert response.status_code == 302 and response.headers['Location'].endswith('/admin/communities')
+        db.session.expire_all()
+        community = db.session.get(Community, community_id)
+        assert community.banned is banned
+        assert db.session.get(CommunityDeletion, community_id) is None
+        assert ModLog.query.filter_by(action='restore_community', community_id=community_id).count() == 1
+        assert flashed.call_args.args[0] == f'{community.display_name()} is restored, and will not be deleted.'
+        assert finish_due_deletions() == 0
+        assert db.session.get(Community, community_id) is not None
+
+    def test_restoring_one_not_waiting(self, env):
+        community = make_community('neverland')
+        db.session.commit()
+        with patch('app.admin.routes.flash') as flashed:
+            env.client.post(f'/admin/community/{community.id}/restore', data={'csrf_token': env.token})
+        assert flashed.call_args.args == (f'{community.display_name()} was not waiting to be deleted.', 'warning')
+
+    def test_a_restore_needs_the_permission_and_a_token(self, env):
+        from app.models import CommunityDeletion
+        community_id = self.schedule(env, 'guardland')
+        assert env.client.post(f'/admin/community/{community_id}/restore', data={}).status_code == 400
+        assert env.client.post('/admin/community/999999/restore', data={'csrf_token': env.token}).status_code == 404
+        somebody_else(env)
+        forget_login()
+        response = env.client.post(f'/admin/community/{community_id}/restore', data={'csrf_token': env.token})
+        assert 'permission_denied' in response.headers['Location']
+        assert db.session.get(CommunityDeletion, community_id) is not None
+
+    def test_asking_twice_keeps_the_first_date_and_one_log_entry(self, env):
+        from app.models import CommunityDeletion, ModLog
+        from app.admin.community_deletion import schedule_deletion
+        community_id = self.schedule(env, 'twiceland')
+        first = db.session.get(CommunityDeletion, community_id).due_at
+        schedule_deletion(db.session.get(Community, community_id), env.admin, 'again')
+        pending = db.session.get(CommunityDeletion, community_id)
+        assert (pending.due_at, pending.reason) == (first, 'closing it')
+        assert ModLog.query.filter_by(action='delete_community').count() == 1
+
+    def test_a_community_gone_another_way_is_skipped(self, env):
+        from app.admin.routes import unsubscribe_everyone_then_delete_task
+        unsubscribe_everyone_then_delete_task(999999)   # nothing to delete, and nothing raised
+
+    def test_the_daily_jobs_run_it(self):
+        from pathlib import Path
+        cli = (Path(__file__).resolve().parent.parent / 'app' / 'cli.py').read_text()
+        assert cli.count('delete_due_communities()') == 2 and cli.count('delete_due_communities_task.delay()') == 1
 
     def test_the_list_links_to_the_confirm_page(self, env):
         community = make_community('listedland')

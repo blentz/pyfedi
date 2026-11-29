@@ -47,6 +47,7 @@ from app.onion_media import DEFAULT_CACHE_BYTES, evict
 from app.payments.btc_price import fix_today
 from app.payments.credentials import generate_key
 from app.payments.registration import remove_unpaid_registrations
+from app.admin.community_deletion import delete_due_communities, delete_due_communities_task
 from app.payments.retention import end_expired_subscriptions, pseudonymise_settled
 from app.cms import DONATE_BODY, DONATE_BODY_HTML, DONATE_TITLE, DONATE_URL
 from app.roles import remove_expired_grants, seed_default_roles
@@ -937,6 +938,7 @@ def register(app):
                 pseudonymise_settled()
                 clear_old_ip_addresses()
                 remove_unpaid_registrations()
+                delete_due_communities()
                 end_expired_subscriptions()
                 unban_expired_users()
                 sync_defederation_subscriptions()
@@ -967,6 +969,7 @@ def register(app):
                 pseudonymise_settled.delay()
                 clear_old_ip_addresses.delay()
                 remove_unpaid_registrations.delay()
+                delete_due_communities_task.delay()
                 end_expired_subscriptions.delay()
                 unban_expired_users.delay()
                 sync_defederation_subscriptions.delay()
@@ -1018,6 +1021,7 @@ def register(app):
         pseudonymise_settled()
         clear_old_ip_addresses()
         remove_unpaid_registrations()
+        delete_due_communities()
         end_expired_subscriptions()
         print(f'10 {datetime.now()}')
         unban_expired_users()

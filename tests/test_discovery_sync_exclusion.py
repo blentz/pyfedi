@@ -193,20 +193,24 @@ def test_a_local_community_with_a_server_url_profile_records_nothing(app, undone
     assert DiscoveryExclusion.query.count() == 0
 
 
-def test_the_admin_click_excludes_both_urls_and_unfollows_before_the_task_runs(app, db_session, undone):
+def test_the_admin_click_leaves_the_sync_alone_until_the_deletion_is_due(app, db_session, undone):
+    """The click only schedules the deletion (usability D8): a restore in the grace period must find the community
+    still followed and not excluded, so the unfollow and the exclusion wait for the task, which forgets the community
+    before its row goes (the next test)."""
     from app.admin.routes import admin_community_delete
+    from app.models import CommunityDeletion
     community = remote_community()
     synced(community)
 
     with app.test_request_context(method='POST', data={'confirm_name': community.name, 'reason': 'gone'}), \
             patch('app.admin.routes.unsubscribe_everyone_then_delete') as queued, \
             patch('app.admin.routes.current_user', new=SimpleNamespace(get_id=lambda: 1, id=1)), \
-            patch('app.admin.routes.add_to_modlog'), \
+            patch('app.utils.add_to_modlog'), \
             patch('app.admin.routes.flash'):   # user 1: the route asks about the community itself (RBAC step 8)
         inspect.unwrap(admin_community_delete)(community.id)
 
-    assert queued.called and undone == [TARGET]
-    assert excluded() == {community.ap_profile_id.lower(), TARGET.lower()}
+    assert not queued.called and undone == [] and excluded() == set()
+    assert db.session.get(CommunityDeletion, community.id) is not None
 
 
 def spy(seen):

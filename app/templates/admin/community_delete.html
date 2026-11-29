@@ -12,7 +12,8 @@
         <div class="col col-lg-8">
             <h1>{{ _('Delete %(name)s', name=community.display_name()) }}</h1>
             <div class="alert alert-danger" role="alert">
-                <p class="mb-2"><strong>{{ _('This cannot be undone.') }}</strong></p>
+                <p class="mb-2"><strong>{{ ngettext('It is hidden at once, and deleted for good in %(num)d day. Until then, it can be restored from the Communities list.', 'It is hidden at once, and deleted for good in %(num)d days. Until then, it can be restored from the Communities list.', grace_days) }}</strong></p>
+                <p class="mb-2">{{ _('Then:') }}</p>
                 <ul class="mb-0">
                     <li>{{ ngettext('%(num)d post and', '%(num)d posts and', community.post_count or 0) }} {{ ngettext('%(num)d comment are deleted here.', '%(num)d comments are deleted here.', community.post_reply_count or 0) }}</li>
                     <li>{{ ngettext('%(num)d member here loses it.', '%(num)d members here lose it.', community.subscriptions_count or 0) }}</li>

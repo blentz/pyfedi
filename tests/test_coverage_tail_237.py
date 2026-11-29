@@ -238,32 +238,27 @@ class TestDeletingACommunity:
         env.member = member
         return env
 
-    def test_the_route_bans_the_community_before_queueing_the_slow_half(self, seeded):
-        """The ban is not incidental: unsubscribing every member of a large community takes
-        long enough that the community would otherwise stay listed, and joinable, while it
-        is being torn down. It is committed BEFORE the task is dispatched."""
-        banned_when_dispatched = []
+    def test_the_route_bans_the_community_and_leaves_the_slow_half_for_later(self, seeded):
+        """The ban is not incidental: the community stays hidden, and not joinable, through the grace period
+        (usability D8) and while it is torn down. It is committed by the click, which dispatches nothing: the daily
+        job does once the deletion is due."""
+        from sqlalchemy import text
+        from app.models import CommunityDeletion
 
-        def observe(community_id):
-            # Read through a SEPARATE connection: the route's own session would report the
-            # attribute whether or not it had been committed, and what this row is about is
-            # that the ban is durable before the slow half starts.
-            from sqlalchemy import text
-
-            with db.engine.connect() as connection:
-                banned_when_dispatched.append(connection.execute(
-                    text('SELECT banned FROM community WHERE id = :id'),
-                    {'id': community_id}).scalar_one())
-
-        with patch('app.admin.routes.unsubscribe_everyone_then_delete',
-                   side_effect=observe):
+        with patch('app.admin.routes.unsubscribe_everyone_then_delete') as dispatch:
             response = seeded.client.post(
                 f'/admin/community/{seeded.remote.id}/delete',
                 data={'csrf_token': csrf(seeded.app, seeded.client), 'confirm_name': seeded.remote.name,
                       'reason': 'closing it'})
 
         assert response.status_code == 302
-        assert banned_when_dispatched == [True]
+        assert dispatch.call_count == 0
+        # Read through a SEPARATE connection: the route's own session would report the attribute whether or not it
+        # had been committed
+        with db.engine.connect() as connection:
+            assert connection.execute(text('SELECT banned FROM community WHERE id = :id'),
+                                      {'id': seeded.remote.id}).scalar_one() is True
+        assert db.session.get(CommunityDeletion, seeded.remote.id) is not None
 
     def test_a_community_that_does_not_exist_is_a_404(self, seeded):
         with patch('app.admin.routes.unsubscribe_everyone_then_delete') as dispatch:

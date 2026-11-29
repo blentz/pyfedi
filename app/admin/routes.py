@@ -38,6 +38,7 @@ from app.activitypub.routes import process_inbox_request, process_delete_request
 from app.activitypub.signature import post_request, default_context, RsaKeys
 from app.activitypub.util import extract_domain_and_actor, cross_origin_delete_delay, LD_SIGNED_LOG_PREFIX, \
     hosted_inbox_hosts
+from app.admin.community_deletion import GRACE_DAYS, pending_deletions, restore, schedule_deletion
 from app.admin.constants import ReportTypes
 from app.payments.offers import offers_on
 from app.payments.status import FILTERS as SUBSCRIPTION_FILTERS, subscription_filter, subscription_statuses
@@ -2262,7 +2263,7 @@ def admin_communities():
                        sort_by=sort_by) if communities.has_prev and page != 1 else None
 
     return render_template('admin/communities.html', title=_('Communities'), next_url=next_url, prev_url=prev_url,
-                           communities=communities,
+                           communities=communities, deletions=pending_deletions(c.id for c in communities.items),
                            search=search, sort_by=sort_by, roles_with=roles_with('administer communities pages')
                            )
 
@@ -2490,23 +2491,31 @@ def admin_community_delete(community_id):
         if form.confirm_name.data.strip().lower() != community.name.lower():
             form.confirm_name.errors.append(_('That is not the name of this community.'))
         else:
-            name = community.display_name()
-            # Logged now, by the admin who asked: the task that deletes the row runs later, and keeps the entry
-            # (Community.delete_dependencies clears the entry's community, so the name is kept in its text)
-            add_to_modlog('delete_community', actor=current_user, reason=form.reason.data, community=community,
-                          link_text=name)
-            community.banned = True  # Unsubscribing everyone could take a long time so until that is completed hide this community from the UI by banning it.
-            community.last_active = utcnow()
-            db.session.commit()
-            discovery_sync.forget_synced_community(community)   # now, so a reconcile before the task cannot drop the row first
-
-            unsubscribe_everyone_then_delete(community.id)
-
-            flash(_('%(name)s is hidden now and is being deleted in the background.', name=name))
+            # Hidden now and deleted for good after the grace period, unless an admin restores it (usability D8).
+            # Logged now, by the admin who asked (Community.delete_dependencies later clears the entry's community, so
+            # the name is kept in its text).
+            pending = schedule_deletion(community, current_user, form.reason.data)
+            flash(_('%(name)s is hidden now, and will be deleted on %(date)s. Until then it can be restored from '
+                    'this list.', name=community.display_name(), date=pending.due_at.strftime('%Y-%m-%d')))
             return redirect(url_for('admin.admin_communities'))
 
     return render_template('admin/community_delete.html', title=_('Delete %(name)s', name=community.display_name()),
-                           community=community, form=form)
+                           community=community, form=form, grace_days=GRACE_DAYS)
+
+
+@bp.route('/community/<int:community_id>/restore', methods=['POST'])
+@login_required
+@permission_held_anywhere('administer communities pages')
+def admin_community_restore(community_id):
+    """Call off a community's scheduled deletion (usability D8)."""
+    community = db.session.get(Community, community_id) or abort(404)
+    if not user_access('administer communities pages', current_user.get_id(), on=community):
+        return redirect(url_for('auth.permission_denied'))
+    if restore(community, current_user):
+        flash(_('%(name)s is restored, and will not be deleted.', name=community.display_name()))
+    else:
+        flash(_('%(name)s was not waiting to be deleted.', name=community.display_name()), 'warning')
+    return redirect(url_for('admin.admin_communities'))
 
 
 def unsubscribe_everyone_then_delete(community_id):
@@ -2523,6 +2532,8 @@ def unsubscribe_everyone_then_delete_task(community_id):
         try:
             with patch_db_session(session):
                 community = session.get(Community, community_id)
+                if community is None:   # gone already: deleted another way while it waited
+                    return
                 if not community.is_local():
                     members = session.query(CommunityMember).filter_by(community_id=community_id).all()
                     for member in members:
