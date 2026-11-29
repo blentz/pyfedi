@@ -143,3 +143,24 @@ def test_peertubes_quota_used_is_none_of_an_unlimited_quota(world):
                                    headers={'Authorization': f"Bearer {world['token']}"})
     assert response.status_code == 200, response.get_data(as_text=True)
     assert response.get_json() == {'videoQuotaUsed': 0, 'videoQuotaUsedDaily': 0}
+
+
+def test_a_follower_list_names_whom_the_follower_count_counts(world):
+    """A remote follower (an inward row) is listed; a banned or deleted one, and one the person blocked, are not."""
+    from app.models import UserBlock
+    from tests.factories import make_instance
+    alex, blair, casey = world['alex'], world['blair'], world['casey']
+    remote = make_user(make_instance('far.example'), 'farfollower')
+    gone = make_user(None, 'gonefollower', local=True)
+    make_follow(alex, remote, is_inward=True)   # remote follows alex
+    for follower in (blair, casey, gone):
+        make_follow(follower, alex)
+    blair.banned, gone.deleted = True, True
+    db.session.add(UserBlock(blocker_id=alex.id, blocked_id=casey.id))
+    db.session.commit()
+    assert _ids(_get(world, f'/api/v1/accounts/{alex.id}/followers')) == [str(remote.id)]
+    make_follow(world['me'], remote)
+    make_follow(world['me'], casey)
+    db.session.commit()
+    [familiar] = _get(world, '/api/v1/accounts/familiar_followers', **{'id[]': str(alex.id)}).get_json()
+    assert [friend['id'] for friend in familiar['accounts']] == [str(remote.id)]

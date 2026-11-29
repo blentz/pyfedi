@@ -4,11 +4,13 @@ id, account search, an account's followers and following, and familiar followers
 profile, when its featured tags fail).
 
 Followers are shown as the person's own profile setting says (app.profile_privacy: a list, a count or nothing; only a
-list names anyone), and familiar followers, who are some of them, the same. Whom a person follows has no setting, and
+list names anyone), and familiar followers, who are some of them, the same. A list names the accounts the person's
+follower count counts (user_followers_count): none banned, deleted, hidden on this domain or blocked by the person. Whom a person follows has no setting, and
 PieFed's own ActivityPub collection answers only its count, so it is listed to the person (and their staff) alone."""
 from urllib.parse import urlencode
 
 from flask import g, jsonify, request
+from sqlalchemy import or_
 from sqlalchemy.exc import NoResultFound
 
 from app import db
@@ -18,7 +20,8 @@ from app.mastodon.entities import account
 from app.mastodon.paging import DEFAULT_LIMIT, MAX_LIMIT
 from app.mastodon.search import _accounts
 from app.mastodon.statuses import Page
-from app.models import User, UserFollower
+from app.local_only import without_hidden_here
+from app.models import User, UserBlock, UserFollower
 from app.oauth_server.protect import require_oauth
 from app.reads import users as reads_users
 
@@ -75,25 +78,36 @@ def search_accounts():
                              Page(g.oauth_user, [])))
 
 
-def _follow_page(person: User, rows_query, who):
-    """A page of `rows_query` (UserFollower rows, newest first, `max_id` a row's id), each answered as `who(row)`,
-    with Mastodon's Link to the next page."""
+def _people(person: User):
+    """The accounts a list may name: not banned, not deleted, not hidden on this domain, and none `person` blocked
+    (as user_followers_count counts them)."""
+    blocked = db.session.query(UserBlock.blocked_id).filter(UserBlock.blocker_id == person.id)
+    query = User.query.filter(User.banned.is_(False), User.deleted.is_(False), User.id.notin_(blocked))
+    return without_hidden_here(query, User, g.oauth_user is not None)
+
+
+def _followers_of(person: User):
+    """Accepted followers: a local one's own (outward) follow, a remote one's inward row on the person."""
+    outward = db.session.query(UserFollower.local_user_id).filter(
+        UserFollower.remote_user_id == person.id, UserFollower.is_inward.is_(False),
+        UserFollower.is_accepted.is_(True))
+    inward = db.session.query(UserFollower.remote_user_id).filter(
+        UserFollower.local_user_id == person.id, UserFollower.is_inward.is_(True), UserFollower.is_accepted.is_(True))
+    return _people(person).filter(or_(User.id.in_(outward), User.id.in_(inward)))
+
+
+def _page(people_query):
+    """A page of people, newest id first (`max_id` an account id), with Mastodon's Link to the next page."""
     limit = _limit()
     max_id = request.args.get('max_id', '')
-    if max_id.isdigit():
-        rows_query = rows_query.filter(UserFollower.id < int(max_id))
-    rows = rows_query.order_by(UserFollower.id.desc()).limit(limit).all()
-    people = [account(person_row, _viewer_id()) for person_row in
-              (db.session.get(User, who(row)) for row in rows) if person_row is not None and not person_row.deleted]
-    response = jsonify(people)
-    if len(rows) == limit:
-        query = urlencode({'max_id': rows[-1].id, 'limit': limit})
+    if max_id.isdigit() and int(max_id) <= _PG_INT_MAX:
+        people_query = people_query.filter(User.id < int(max_id))
+    people = people_query.order_by(User.id.desc()).limit(limit).all()
+    response = jsonify([account(person, _viewer_id()) for person in people])
+    if len(people) == limit:
+        query = urlencode({'max_id': people[-1].id, 'limit': limit})
         response.headers['Link'] = f'<{request.base_url}?{query}>; rel="next"'
     return response
-
-
-def _accepted():
-    return UserFollower.query.filter(UserFollower.is_inward.is_(False), UserFollower.is_accepted.is_(True))
 
 
 @bp.route('/api/v1/accounts/<int:account_id>/followers')
@@ -104,8 +118,7 @@ def account_followers(account_id):
         return _not_found()
     if profile_privacy.followers_shown(person, _viewer_id()) != profile_privacy.FOLLOWERS_LIST:
         return jsonify([])
-    return _follow_page(person, _accepted().filter(UserFollower.remote_user_id == person.id),
-                        lambda row: row.local_user_id)
+    return _page(_followers_of(person))
 
 
 @bp.route('/api/v1/accounts/<int:account_id>/following')
@@ -114,10 +127,12 @@ def account_following(account_id):
     person = _person(account_id)
     if person is None:
         return _not_found()
-    if not profile_privacy.exempt(person, _viewer_id()) or not person.is_local():
+    if not person.is_local() or not profile_privacy.exempt(person, _viewer_id()):
         return jsonify([])
-    return _follow_page(person, _accepted().filter(UserFollower.local_user_id == person.id),
-                        lambda row: row.remote_user_id)
+    followed = db.session.query(UserFollower.remote_user_id).filter(
+        UserFollower.local_user_id == person.id, UserFollower.is_inward.is_(False),
+        UserFollower.is_accepted.is_(True))
+    return _page(_people(person).filter(User.id.in_(followed)))
 
 
 @bp.route('/api/v1/accounts/familiar_followers')
@@ -134,11 +149,7 @@ def familiar_followers():
             continue
         people = []
         if profile_privacy.followers_shown(person, g.oauth_user.id) == profile_privacy.FOLLOWERS_LIST:
-            theirs = db.session.query(UserFollower.local_user_id).filter(
-                UserFollower.remote_user_id == person.id, UserFollower.is_inward.is_(False),
-                UserFollower.is_accepted.is_(True))
-            people = User.query.filter(User.id.in_(mine), User.id.in_(theirs), User.deleted.is_(False)). \
-                order_by(User.id).limit(MAX_LIMIT).all()
+            people = _followers_of(person).filter(User.id.in_(mine)).order_by(User.id).limit(MAX_LIMIT).all()
         answer.append({'id': str(person.id), 'accounts': [account(friend, g.oauth_user.id) for friend in people]})
     return jsonify(answer)
 
