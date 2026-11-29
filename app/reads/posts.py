@@ -190,6 +190,9 @@ def post_listing(user: User | None, restrictions: Restrictions, listing: Listing
     return PostListing(b.posts, boosted, sticky_columns, content_filters, read_post_ids, fast)
 
 
+SCOPES_WITH_INSTANCE_STICKIES = ('Local', 'Popular', 'Subscribed', 'ModeratorView', 'Moderating')
+
+
 def _scope(b: _Builder, user_id, restrictions: Restrictions, listing: Listing, named_community) -> tuple[dict, bool]:
     """The listing's scope: the base query, its blocks and its raw-SQL criteria. Answers the viewer's keyword filters
     for the views (none for a scope that has none), and whether it is an author's listing (a profile listing)."""
@@ -231,13 +234,12 @@ def _scope(b: _Builder, user_id, restrictions: Restrictions, listing: Listing, n
     content_filters, profile_listing = {}, False
     # a community named is the listing whatever the scope, as in Lemmy: its apps ask a community's page with their
     # current scope (Jerboa: type_=Subscribed&community_id=...), and were answered with the reader's subscriptions
-    if listing.community_name:
+    if listing.community_name or listing.community_id:
         b.narrowed()
-        b.posts = in_communities(named_community)
-        content_filters = user_filters_posts(user_id) if user_id else {}
-    elif listing.community_id:
-        b.narrowed()
-        b.posts = in_communities(Community.id == listing.community_id)
+        # the order the scope gave before a named community narrowed it: a scope's listing (Local, Subscribed, ...)
+        # still puts the instance stickies after the community's own
+        b.instance_stickies = listing.type in SCOPES_WITH_INSTANCE_STICKIES
+        b.posts = in_communities(named_community if listing.community_name else Community.id == listing.community_id)
         content_filters = user_filters_posts(user_id) if user_id else {}
     elif listing.type == 'Local':
         storefront = current_storefront()
