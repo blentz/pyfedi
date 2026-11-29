@@ -296,7 +296,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Post a photo to followers only | n/a | yes |
 | Delete your photo | yes | yes |
 | Block a person | untested | untested |
-| Report a photo | yes | yes |
+| Report a photo | FAILS | yes |
 | Follow a person | yes | yes |
 | See your notifications | yes | yes |
 | Send a direct message | untested | yes |
@@ -327,7 +327,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Private messages | untested | yes |
 | Blocking and muting | untested | untested |
 | Keyword filters | no | no |
-| Reports | yes | yes |
+| Reports | no | yes |
 | Polls | no | no |
 | Events | no | no |
 | Microblogs | yes | yes |
@@ -373,6 +373,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - Themes: no app of the family reaches it: a feature of the website.
 - **pixeldroid-android**:
   - Post a photo to followers only: n/a, PixelDroid's post screen offers no visibility: its posts are public
+  - Report a photo: FAILS, PixelDroid sends the post it reports as the object's default text (its report's status_ids are a List<Status> of a class with no toString: 'Status@1a2b3c'), so no server can tell which post: the site takes it, as Mastodon does, as a report of the person
 - **pixelfed-android**:
   - Bookmark a photo: n/a, The Pixelfed app's release (2.0.1) shows no bookmark button on a post: only like, comment and share
 

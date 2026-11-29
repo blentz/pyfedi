@@ -140,14 +140,3 @@ def test_statuses_not_the_accounts_are_left_out_as_mastodon_leaves_them(world):
     [report] = _reports(world)
     assert report.type == REPORT_TYPE_USER and response.get_json()['status_ids'] == []
 
-
-def test_pixeldroids_statuses_sent_as_their_kotlin_text_are_read(world):
-    """PixelDroid declares its report's status_ids a List<Status>, so Retrofit sends each as the data class's text,
-    "Status(id=..., uri=...)": its id is read from it."""
-    response = world['client'].post('/api/v1/reports', headers={'Authorization': f"Bearer {world['token']}"}, data={
-        'account_id': str(world['author'].id),
-        'status_ids': f"Status(id={ids.status_id(world['post'])}, uri=https://example.com/1, created_at=2026)",
-        'comment': 'From PixelDroid', 'forward': 'true'})
-    assert response.status_code == 200, response.get_data(as_text=True)
-    [report] = _reports(world)
-    assert report.type == REPORT_TYPE_POST and report.suspect_post_id == world['post'].id

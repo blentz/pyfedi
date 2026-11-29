@@ -1379,7 +1379,9 @@
           "outcome": "passed"
         },
         "report": {
-          "outcome": "passed"
+          "outcome": "failed",
+          "reason": "PixelDroid sends the post it reports as the object's default text (its report's status_ids are a List<Status> of a class with no toString: 'Status@1a2b3c'), so no server can tell which post: the site takes it, as Mastodon does, as a report of the person",
+          "note": "Reports from PixelDroid reach this site's moderators as reports of the person, not of the post: to report a post, use the website."
         },
         "feed": {
           "outcome": "passed"
