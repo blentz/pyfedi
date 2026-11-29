@@ -249,3 +249,13 @@ def test_the_view_filter_says_joined(app):
     assert choices['subscribed'] == 'Joined'
     dillo = (ROOT / 'app' / 'templates' / 'themes' / 'dillo' / '_view_filter_nav.html').read_text()
     assert "_('Subscribed')" not in dillo and "_('Joined')" in dillo
+
+
+def test_on_a_phone_the_sort_and_the_filters_take_a_line_each(home):
+    """Side by side below md, a signed-in reader's five or six filter buttons ran off a phone's screen."""
+    soup = page(home, '/home/hot/local')
+    row = soup.find('div', class_='home_navs')
+    sort_col, filter_col = row.find_all('div', recursive=False)
+    assert sort_col['class'] == ['col-12', 'col-md-6', 'col-xl-auto', 'pe-md-1']
+    assert filter_col['class'] == ['col-12', 'col-md-6', 'col-xl-auto', 'ms-xl-auto', 'ps-md-1']
+    assert filter_col.find('nav', class_='view_filter') is not None
