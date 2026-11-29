@@ -4501,9 +4501,27 @@ body.compact-max .post_teaser .post_utilities_bar .voting_buttons_new .upvote_bu
 }
 .filter_menu > summary {
   list-style: none;
+  /* a summary is a list-item, whose marker Firefox still draws with list-style alone: as a centred flex row it has
+     no marker and lines up with the buttons beside it */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* the links beside it stretch to the row; a summary inside details does not, and an icon alone is shorter than a
+     line of text: it takes a text button's height */
+  min-height: calc(1.5em + var(--bs-btn-padding-y) * 2 + var(--bs-btn-border-width) * 2);
 }
 .filter_menu > summary::-webkit-details-marker {
   display: none;
+}
+.filter_menu > summary::marker {
+  content: "";
+}
+/* .fe-star is also the favourite star beside a community's name, nudged up, right and larger to sit by the title;
+   as Top's icon in a filter nav it sits in its button like the other icons */
+.filter_nav .fe-star, .filter_menu .fe-star {
+  top: 0;
+  left: 0;
+  font-size: inherit;
 }
 .filter_menu[open] > .dropdown-menu {
   display: block;

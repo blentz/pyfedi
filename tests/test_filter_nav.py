@@ -116,3 +116,17 @@ def test_the_top_menu_sits_level_with_the_other_buttons():
     for name in ('styles.scss', 'styles.css'):
         rule = re.search(r'\n\.filter_menu\s*\{([^}]*)\}', (static / name).read_text())
         assert rule and 'margin-bottom: 0;' in rule.group(1), name
+
+
+def test_tops_icon_sits_in_its_button_in_every_browser():
+    """Top's summary is a centred flex row (Firefox drew the list-item marker before the icon), as tall as a text
+    button, and its star drops the nudge the favourite star by a community's name has."""
+    from pathlib import Path
+    static = Path(__file__).resolve().parent.parent / 'app' / 'static'
+    for name in ('styles.scss', 'styles.css'):
+        css = (static / name).read_text()
+        summary = re.search(r'\n\.filter_menu > summary\s*\{([^}]*)\}', css).group(1)
+        assert 'display: flex;' in summary and 'align-items: center;' in summary and 'min-height: calc(' in summary
+        assert re.search(r'\n\.filter_menu > summary::marker\s*\{\s*content: "";\s*\}', css), name
+        star = re.search(r'\n\.filter_nav \.fe-star, \.filter_menu \.fe-star\s*\{([^}]*)\}', css).group(1)
+        assert 'top: 0;' in star and 'left: 0;' in star and 'font-size: inherit;' in star, name
