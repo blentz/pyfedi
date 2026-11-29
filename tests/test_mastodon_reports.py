@@ -1,0 +1,100 @@
+"""Reports from a Mastodon app (POST /api/v1/reports; Pixelfed's: tests/test_pixelfed_routes.py): each reported
+status is a report on its post or comment, as the web's and the alpha API's are (app.shared.post.report_post,
+app.shared.reply.report_reply); an account reported with no status is a report on the person
+(app.shared.user.report_user)."""
+from itertools import count
+
+import pytest
+
+from app import db
+from app.constants import REPORT_TYPE_POST, REPORT_TYPE_REPLY, REPORT_TYPE_USER
+from app.mastodon import ids
+from app.models import Report
+from app.oauth_server import tokens
+from tests.factories import make_community, make_post, make_post_reply, make_user
+
+_SERIAL = count(1)
+
+
+@pytest.fixture
+def world(app, api_baseline):
+    registered, _secret = tokens.register_app('Tusky', ['https://app.example/cb'], 'read write follow', None)
+    me = make_user(None, 'reporter', local=True)
+    author = make_user(None, 'reported', local=True)
+    community = make_community('reportable')
+    post = make_post(community, author, ap_id=f'https://test.piefed.local/post/r{next(_SERIAL)}')
+    reply = make_post_reply(post, author)
+    db.session.commit()
+    access, _refresh = tokens.issue_token(registered, me, 'read write follow')
+    return {'me': me, 'author': author, 'post': post, 'reply': reply, 'token': access, 'client': app.test_client()}
+
+
+def _send(world, path, body, token=None):
+    return world['client'].post(path, json=body, headers={'Authorization': f"Bearer {token or world['token']}"})
+
+
+def _reports(world):
+    return Report.query.filter_by(reporter_id=world['me'].id).order_by(Report.id).all()
+
+
+def test_a_reported_status_is_a_report_on_its_post(world):
+    response = _send(world, '/api/v1/reports', {
+        'account_id': str(world['author'].id), 'status_ids': [ids.status_id(world['post'])],
+        'comment': 'Selling things', 'category': 'spam', 'forward': False})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    [report] = _reports(world)
+    assert (report.type, report.suspect_post_id, report.suspect_user_id) == (REPORT_TYPE_POST, world['post'].id,
+                                                                            world['author'].id)
+    assert report.reasons == 'Spam' and report.description == 'Selling things'
+    body = response.get_json()
+    assert body['id'] == str(report.id) and body['category'] == 'spam' and body['comment'] == 'Selling things'
+    assert body['status_ids'] == [ids.status_id(world['post'])] and body['action_taken'] is False
+    assert body['target_account']['id'] == str(world['author'].id) and body['forwarded'] is False
+
+
+def test_each_reported_status_is_reported_a_comment_on_its_comment(world):
+    response = _send(world, '/api/v1/reports', {
+        'account_id': str(world['author'].id), 'category': 'violation',
+        'status_ids': [ids.status_id(world['post']), ids.status_id(world['reply'])]})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    post_report, reply_report = _reports(world)
+    assert post_report.type == REPORT_TYPE_POST and reply_report.type == REPORT_TYPE_REPLY
+    assert reply_report.suspect_post_reply_id == world['reply'].id and reply_report.reasons == 'Breaks the rules'
+    assert response.get_json()['id'] == str(post_report.id)
+
+
+def test_an_account_reported_without_a_status_is_a_report_on_the_person(world):
+    response = _send(world, '/api/v1/reports', {'account_id': str(world['author'].id), 'comment': 'Harassing me'})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    [report] = _reports(world)
+    assert (report.type, report.suspect_user_id) == (REPORT_TYPE_USER, world['author'].id)
+    assert report.reasons == 'Other' and report.description == 'Harassing me'
+    assert world['author'].reports == 1
+    assert response.get_json()['status_ids'] == [] and response.get_json()['category'] == 'other'
+
+
+@pytest.mark.parametrize('body, status', [
+    ({}, 422),                                                    # no account
+    ({'account_id': '999999999'}, 404),                           # nobody
+    ({'account_id': 'x'}, 404),                                   # not an id
+    ({'account_id': 'SELF'}, 422),                                # oneself
+    ({'account_id': 'AUTHOR', 'status_ids': ['12345']}, 422),     # not a status
+    ({'account_id': 'SELF', 'status_ids': ['POST']}, 422),        # a status of someone else's
+    ({'account_id': 'AUTHOR', 'status_ids': 'POST'}, 422),        # not a list
+    ({'account_id': 'AUTHOR', 'category': 'nonsense'}, 422),      # no such category
+], ids=['no-account', 'nobody', 'not-an-id', 'oneself', 'not-a-status', 'not-theirs', 'not-a-list', 'category'])
+def test_what_cannot_be_reported_is_refused_and_reports_nothing(world, body, status):
+    names = {'SELF': str(world['me'].id), 'AUTHOR': str(world['author'].id), 'POST': ids.status_id(world['post'])}
+    body = {key: ([names.get(item, item) for item in value] if isinstance(value, list) else names.get(value, value))
+            for key, value in body.items()}
+    response = _send(world, '/api/v1/reports', body)
+    assert response.status_code == status, response.get_data(as_text=True)
+    assert 'error' in response.get_json() and _reports(world) == []
+
+
+def test_a_report_needs_a_token_that_may_write(world, app):
+    registered, _secret = tokens.register_app('Reader', ['https://app.example/cb'], 'read', None)
+    reader, _refresh = tokens.issue_token(registered, world['me'], 'read')
+    response = _send(world, '/api/v1/reports', {'account_id': str(world['author'].id)}, token=reader)
+    assert response.status_code in (401, 403) and _reports(world) == []
+

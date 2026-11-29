@@ -12,10 +12,11 @@ from app.constants import *
 from app.local_only import REMOTE_CONTACT_REFUSAL, found_here, hidden_here, refuses_remote_contact
 from app.onion import has_real_ip
 from app.models import UserBlock, NotificationSubscription, User, IpBan, UserFollower, Notification, BotChallenge, \
-    Conversation, UserMute, utcnow
+    Conversation, UserMute, utcnow, Instance, Report
 from app.shared.tasks import task_selector
 from app.user.utils import purge_user_then_delete, purge_remote_user_then_delete
-from app.utils import authorise_api_user, blocked_users, render_template, add_to_modlog, gibberish, user_access
+from app.utils import authorise_api_user, blocked_users, render_template, add_to_modlog, gibberish, user_access, \
+    recipients_for
 from app.permissions import holds_any_grant, may_ban
 import app.activitypub.signature as ap_signature   # the modules: app.activitypub.util reaches this one (cycle)
 import app.activitypub.util as ap_util
@@ -481,3 +482,36 @@ def unmute_user(person_id: int, src, auth=None):
     UserMute.query.filter_by(muter_id=user_id, muted_id=person_id).delete()
     db.session.commit()
     return user_id
+
+
+def report_user(person: User, reasons: str, description: str, src, auth=None) -> Report:
+    """A report on `person` (not on a post or comment of theirs) from an app, as the web's report form makes one
+    (app.user.routes.report_profile): the site's user administrators are told. Refused: oneself, someone banned, and
+    someone the moderators already assessed (their `reports` is -1)."""
+    reporter = authorise_api_user(auth, return_type='model')
+    if person.id == reporter.id:
+        raise Exception('cannot_report_self')
+    if person.banned:
+        raise Exception('user_banned')
+    if person.reports == -1:
+        raise Exception('already_assessed')
+    source_instance = db.session.get(Instance, person.instance_id) if person.instance_id else None
+    targets = {'gen': '0', 'suspect_user_id': person.id, 'suspect_user_user_name': person.stored_link(),
+               'source_instance_id': person.instance_id,
+               'source_instance_domain': source_instance.domain if source_instance else None,
+               'reporter_id': reporter.id, 'reporter_user_name': reporter.stored_link(),
+               'reasons': reasons, 'description': description}
+    report = Report(reasons=reasons[:255], description=description[:255], type=REPORT_TYPE_USER,
+                    reporter_id=reporter.id, suspect_user_id=person.id, source_instance_id=reporter.instance_id,
+                    targets=targets)
+    db.session.add(report)
+    db.session.commit()   # its id, for the targets
+    report.targets = {**targets, 'report_id': report.id}
+    for admin in recipients_for('administer all users', on=person):
+        db.session.add(Notification(title='Reported user', url='/admin/reports', user_id=admin.id,
+                                    author_id=reporter.id, notif_type=NOTIF_REPORT, subtype='user_reported',
+                                    targets=report.targets))
+        admin.unread_notifications += 1
+    person.reports += 1
+    db.session.commit()
+    return report

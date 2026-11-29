@@ -8,7 +8,8 @@ from flask import current_app, g, jsonify, request
 from app import db
 from app.constants import POST_TYPE_GALLERY, POST_TYPE_IMAGE, POST_TYPE_VIDEO, SRC_API
 from app.chat.util import MAX_MESSAGE_PICTURES
-from app.mastodon import bp
+from app.local_only import found_here
+from app.mastodon import bp, ids
 from app.mastodon.entities import account
 from app.mastodon.instance import IMAGE_TYPES, MAX_CHARACTERS, VIDEO_TYPES
 from app.mastodon.pixelfed_config import MAX_ALT_TEXT, MAX_BIO, pixelfed_configuration
@@ -19,7 +20,7 @@ from app.oauth_server.protect import require_oauth
 from app.reads import users as reads_users
 from app.reads.posts import KEYSET_PAGES, Listing, post_listing
 from app.reads.viewer import Restrictions
-from app.shared import post as shared_post
+from app.shared import post as shared_post, reply as shared_reply, user as shared_user
 from app.client_identity import PIXELFED_VERSION
 from app.utils import Authorised, max_album_images
 
@@ -131,26 +132,43 @@ def mutual_followers(account_id):
     return jsonify([account(person, g.oauth_user.id) for person in people])
 
 
+# Pixelfed's report types (pixelfed-rn src/lib/reportTypes.ts), as the report's reasons say them
+REPORT_TYPES = {'spam': 'Spam', 'sensitive': 'Sensitive content', 'abusive': 'Abusive or harmful',
+                'underage': 'Underage account', 'violence': 'Violence', 'copyright': 'Copyright infringement',
+                'impersonation': 'Impersonation', 'scam': 'Scam or fraud', 'terrorism': 'Terrorism'}
+
+
 @bp.route('/api/v1.1/report', methods=['POST'])
 @require_oauth('write')
 def report():
-    """A report of a post, through PieFed's report (app.shared.post). An account is reported on the web, by one of
-    its posts here."""
+    """A report of a post (object_type post: its status id, as this API gave it) through PieFed's report of a post or
+    comment, or of a profile (object_type user: an account id) through its report of a person."""
     fields = request.get_json(silent=True)
     fields = fields if isinstance(fields, dict) else {}
-    if fields.get('object_type') != 'post':
-        return jsonify({'error': 'Report one of the account\'s posts, or report the account on the web',
-                        'error_code': 'ERROR_INVALID_OBJECT_TYPE'}), 400
-    raw = str(fields.get('object_id') or '')
-    post = db.session.get(Post, int(raw)) if raw.isdigit() and len(raw) <= 10 else None
-    if post is None or not readable(post, g.oauth_user.id):
-        return jsonify({'error': 'Record not found'}), 404
-    if post.user_id == g.oauth_user.id:
+    kind, raw = fields.get('object_type'), str(fields.get('object_id') or '')
+    if kind not in ('post', 'user'):
+        return jsonify({'error': 'Report a post or a profile', 'error_code': 'ERROR_INVALID_OBJECT_TYPE'}), 400
+    kind_of_report = str(fields.get('report_type') or 'other')
+    reason = REPORT_TYPES.get(kind_of_report, kind_of_report)[:255]
+    if kind == 'post':
+        row = ids.find_status(raw)
+        if row is None or not readable(row, g.oauth_user.id):
+            return jsonify({'error': 'Record not found'}), 404
+        target_id = row.user_id
+    else:
+        person = found_here(User, int(raw)) if raw.isdigit() and int(raw) < 2 ** 31 else None
+        if person is None or person.deleted:
+            return jsonify({'error': 'Record not found'}), 404
+        target_id = person.id
+    if target_id == g.oauth_user.id:
         return jsonify({'error': 'Cannot self report', 'error_code': 'ERROR_NO_SELF_REPORTS'}), 400
-    reason = str(fields.get('report_type') or 'other')[:255]
     try:
-        shared_post.report_post(post, {'reason': reason, 'description': '', 'report_remote': True}, SRC_API,
-                                Authorised(g.oauth_user))
+        if kind == 'user':
+            shared_user.report_user(person, reason, '', SRC_API, Authorised(g.oauth_user))
+        else:
+            report_on = shared_post.report_post if isinstance(row, Post) else shared_reply.report_reply
+            report_on(row, {'reason': reason, 'description': '', 'report_remote': True}, SRC_API,
+                      Authorised(g.oauth_user))
     except Exception as error:   # a duplicate or another refusal of the shared report
         db.session.rollback()
         return jsonify({'error': str(error)}), 400

@@ -8,10 +8,11 @@ from datetime import datetime
 import pytest
 
 from app import db
-from app.constants import POST_TYPE_IMAGE
+from app.constants import POST_TYPE_IMAGE, REPORT_TYPE_USER
+from app.mastodon import ids
 from app.models import File, Report, UserFollower
 from app.oauth_server import tokens
-from tests.factories import make_community, make_file, make_instance, make_post, make_user
+from tests.factories import make_community, make_file, make_instance, make_post, make_post_reply, make_user
 from tests import test_login_gate as gate_tests
 
 
@@ -109,25 +110,41 @@ def _report(world, **fields):
     return world['client'].post('/api/v1.1/report', headers=world['headers'], json=fields)
 
 
-def test_a_post_is_reported(world):
+def test_a_post_is_reported_by_the_status_id_its_app_was_given(world):
+    """The app reports a post by the id this API gave its status (ids.status_id), not by the post's row."""
     post = _photo(world)
-    response = _report(world, object_id=str(post.id), object_type='post', report_type='spam')
+    response = _report(world, object_id=ids.status_id(post), object_type='post', report_type='sensitive')
     assert response.status_code == 200 and response.get_json()['code'] == 200
-    assert Report.query.filter_by(reporter_id=world['me'].id, suspect_post_id=post.id).count() == 1
+    [report] = Report.query.filter_by(reporter_id=world['me'].id, suspect_post_id=post.id).all()
+    assert report.reasons == 'Sensitive content'
 
 
-def test_reports_that_are_not_of_a_post_or_not_to_be_had(world, monkeypatch):
-    assert _report(world, object_id=str(world['author'].id), object_type='user').status_code == 400
+def test_a_comment_and_a_profile_are_reported(world):
+    reply = make_post_reply(_photo(world), world['author'])
+    assert _report(world, object_id=ids.status_id(reply), object_type='post', report_type='spam').status_code == 200
+    assert Report.query.filter_by(reporter_id=world['me'].id, suspect_post_reply_id=reply.id).count() == 1
+    profile = _report(world, object_id=str(world['author'].id), object_type='user', report_type='impersonation')
+    assert profile.status_code == 200, profile.get_data(as_text=True)
+    [report] = Report.query.filter_by(reporter_id=world['me'].id, type=REPORT_TYPE_USER).all()
+    assert report.suspect_user_id == world['author'].id and report.reasons == 'Impersonation'
+
+
+def test_reports_that_are_not_to_be_had(world, monkeypatch):
+    assert _report(world, object_id=str(world['author'].id), object_type='story').status_code == 400
     assert _report(world, object_id='999999', object_type='post').status_code == 404
     assert _report(world, object_id='x', object_type='post').status_code == 404
+    assert _report(world, object_id='999999999', object_type='user').status_code == 404
+    assert _report(world, object_id='x', object_type='user').status_code == 404
     own = make_post(world['community'], world['me'], ap_id=f'https://test.piefed.local/post/{uuid.uuid4()}')
-    assert _report(world, object_id=str(own.id), object_type='post').get_json()['error_code'] == \
+    assert _report(world, object_id=ids.status_id(own), object_type='post').get_json()['error_code'] == \
+        'ERROR_NO_SELF_REPORTS'
+    assert _report(world, object_id=str(world['me'].id), object_type='user').get_json()['error_code'] == \
         'ERROR_NO_SELF_REPORTS'
 
     def refused(*_args, **_kwargs):
         raise Exception('Already reported')
     monkeypatch.setattr('app.mastodon.pixelfed.shared_post.report_post', refused)
-    response = _report(world, object_id=str(_photo(world).id), object_type='post', report_type='spam')
+    response = _report(world, object_id=ids.status_id(_photo(world)), object_type='post', report_type='spam')
     assert response.status_code == 400 and response.get_json()['error'] == 'Already reported'
 
 
