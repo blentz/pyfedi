@@ -1612,40 +1612,47 @@
         },
         "quality": {
           "outcome": "untestable",
-          "reason": "The app's player shows no labelled controls to the harness, so its quality setting cannot be reached"
+          "reason": "The app's player shows no labelled controls to the harness, so its quality setting cannot be reached",
+          "note": "Not tested yet: our tests could not reach the player's quality setting."
         },
         "search": {
           "outcome": "passed"
         },
         "channel": {
           "outcome": "untestable",
-          "reason": "In the harness the video page's channel block never finishes loading (the app asks the site nothing for it), so its links to the channel and the uploader cannot be reached"
+          "reason": "In the harness the video page's channel block never finishes loading (the app asks the site nothing for it), so its links to the channel and the uploader cannot be reached",
+          "note": "Not tested yet: in our tests the video page's channel section never finished loading."
         },
         "account": {
           "outcome": "untestable",
-          "reason": "In the harness the video page's channel block never finishes loading (the app asks the site nothing for it), so its links to the channel and the uploader cannot be reached"
+          "reason": "In the harness the video page's channel block never finishes loading (the app asks the site nothing for it), so its links to the channel and the uploader cannot be reached",
+          "note": "Not tested yet: in our tests the video page's channel section never finished loading."
         },
         "rate": {
           "outcome": "passed"
         },
         "subscribe": {
           "outcome": "untestable",
-          "reason": "The app's search finds videos only, and the harness's channel to subscribe to (Tube more) has none to find it by"
+          "reason": "The app's search finds videos only, and the harness's channel to subscribe to (Tube more) has none to find it by",
+          "note": "Not tested yet: the app's search finds videos only, so our tests could not reach a channel without videos."
         },
         "unsubscribe": {
           "outcome": "untestable",
-          "reason": "The app's search finds videos only, and the harness's channel to subscribe to (Tube more) has none to find it by"
+          "reason": "The app's search finds videos only, and the harness's channel to subscribe to (Tube more) has none to find it by",
+          "note": "Not tested yet: the app's search finds videos only, so our tests could not reach a channel without videos."
         },
         "history": {
           "outcome": "passed"
         },
         "report": {
           "outcome": "untestable",
-          "reason": "The harness signs the app in as the video's uploader (tess), and the app greys out Report on your own video"
+          "reason": "The harness signs the app in as the video's uploader, and the app greys out Report on your own video",
+          "note": "Not tested yet: our tests could only try this on a video of the signed-in account's own, where the app offers no Report."
         },
         "playlist": {
           "outcome": "untestable",
-          "reason": "In the harness the app shows Add to playlist greyed out on the video page (with Download and Report), so it cannot be used"
+          "reason": "In the harness the app shows Add to playlist greyed out on the video page (with Download and Report), so it cannot be used",
+          "note": "Not tested yet: in our tests the app showed Add to playlist greyed out."
         }
       }
     },
@@ -1726,7 +1733,8 @@
         },
         "history": {
           "outcome": "untestable",
-          "reason": "P2Play reports a view every ten seconds while a video plays, and the harness's video lasts one second, so it never reports one"
+          "reason": "P2Play reports a view every ten seconds while a video plays, and the harness's video lasts one second, so it never reports one",
+          "note": "Not tested yet: P2Play records a view only after ten seconds of playing, longer than our test video."
         },
         "search": {
           "outcome": "passed"
@@ -1761,7 +1769,9 @@
           "outcome": "passed"
         },
         "sync-played": {
-          "outcome": "passed"
+          "outcome": "failed",
+          "reason": "In the harness AntennaPod's gpodder sync never sends the episode it played: no episode actions reach the site (its sync runs and finds the subscriptions); the cause is not found yet",
+          "note": "We couldn't confirm that AntennaPod syncs what you've played to this site: your subscriptions do sync."
         }
       }
     },

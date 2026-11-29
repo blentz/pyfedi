@@ -683,14 +683,14 @@ class VoyagerAndroid(AndroidDriver):
             if field.wait(timeout=8):
                 break
         d.type_into(field, name)
-        d.ui(textStartsWith='Go to User', clickable=True).click(timeout=30)
+        d.ui(descriptionStartsWith='Go to User', clickable=True).click(timeout=30)
         d.wait_text('More options', 'Change sort', timeout=30)
 
     def _community(self, name: str):
         """A community's page, from its search's Communities results."""
         d = self.device
         self._go_search(name, 'Communities')
-        d.ui(textMatches=f'(?s)A {re.escape(name)}.*', clickable=True).click(timeout=60)   # "A <name> 1 Subscriber .."
+        d.ui(descriptionMatches=f'(?s)A {re.escape(name)} .*', clickable=True).click(timeout=60)   # "A <name> 1 Subscriber .."
         d.wait_text('Change sort', timeout=30)
 
     def _header_menu(self, item: str):
@@ -1736,14 +1736,18 @@ class MastodonAppSteps:
             d.type_into(field, alt)
             # back to the composer by its toolbar's arrow (a back key closes the keyboard first, and one too many
             # asks to discard the draft); it hands the alt text back as it closes
-            up = d.ui(descriptionMatches='(?i)^(navigate up|back)$')
-            if up.wait(timeout=5):
-                up.click()
+            d.hide_keyboard()
+            # its toolbar's arrow, at the top (the keyboard's own Back, bottom left, only hides the keyboard)
+            ups = [tuple(map(int, re.findall(r'\d+', node.get('bounds'))))
+                   for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
+                   if re.fullmatch('(?i)navigate up|back', node.get('content-desc') or '')
+                   and int(re.findall(r'\d+', node.get('bounds'))[1]) < 400]
+            if ups:
+                left, top, right, bottom = ups[0]
+                d.ui.click((left + right) // 2, (top + bottom) // 2)
             else:
                 d.ui.press('back')
-            publish = d.ui(descriptionMatches='(?i)^publish$')
-            if not (publish.wait(timeout=15) or d.ui(textMatches='(?i)^publish$').exists):
-                d.ui.press('back')   # that back only closed the keyboard
+            d.ui(resourceId=self.id('btn_media')).wait(timeout=30)   # the composer again
         if language:   # its language button (Moshidon's, in its toolbar, names the language) > the language
             d.hide_keyboard()
             button = d.ui(resourceId=self.id('btn_language'))

@@ -588,8 +588,14 @@ class Blorp(WebDriver):
 
     def leave(self):
         self._community(JOIN_COMMUNITY)
-        self.page.reload(wait_until='networkidle')   # its cache may still show the page from before the join
-        self.page.get_by_role('button', name='Joined', exact=True).click()
+        joined = self.page.get_by_role('button', name='Joined', exact=True)
+        for _ in range(4):   # its cache can show the page from before the join for a while: loaded again until not
+            try:
+                joined.wait_for(timeout=15_000)
+                break
+            except PlaywrightTimeout:
+                self.page.reload(wait_until='networkidle')
+        joined.click()
         self.page.get_by_role('alertdialog').get_by_role('button', name='Leave').click()   # it asks first
         checks.not_member(self.world['alice_id'], self.world['join_community']['id'])
         return f'left {JOIN_COMMUNITY}; PieFed has her membership gone'
@@ -1181,10 +1187,9 @@ class Phanpy(WebDriver):
                 files=[{'name': 'photo.png', 'mimeType': 'image/png', 'buffer': png(320, 240)}])
             # typed key by key, then left: its attachment keeps what its textarea's input events gave it
             description = page.get_by_placeholder('Image description').locator('visible=true').first
-            description.click()
-            description.press_sequentially(f'{text} alt')
-            description.press('Tab')
-            page.wait_for_timeout(1_000)   # it takes a description 250 ms after the last key (a debounce), not at once
+            description.fill(f'{text} alt')   # one input event: its 250 ms debounce then hands the whole text over
+            page.wait_for_timeout(1_500)
+            assert description.input_value() == f'{text} alt', 'its description field lost what was typed'
         if poll:
             page.get_by_role('button', name='Add poll').dispatch_event('click')
             choices = page.get_by_role('textbox', name=re.compile('choice', re.I))

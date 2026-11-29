@@ -532,7 +532,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
   - Open an uploader's account: can't test, In the harness the video page's channel block never finishes loading (the app asks the site nothing for it), so its links to the channel and the uploader cannot be reached
   - Subscribe to a channel: can't test, The app's search finds videos only, and the harness's channel to subscribe to (Tube more) has none to find it by
   - Add a video to a playlist: can't test, In the harness the app shows Add to playlist greyed out on the video page (with Download and Report), so it cannot be used
-  - Report a video: can't test, The harness signs the app in as the video's uploader (tess), and the app greys out Report on your own video
+  - Report a video: can't test, The harness signs the app in as the video's uploader, and the app greys out Report on your own video
 
 ## Podcasts (podcast players)
 
@@ -545,7 +545,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | See an episode's details | yes | yes | yes |
 | Play an episode | yes | blocked | blocked |
 | Sync your subscriptions | yes | blocked | blocked |
-| Sync what you played | yes | blocked | blocked |
+| Sync what you played | FAILS | blocked | blocked |
 
 ### What each app reaches of PieFed
 
@@ -581,7 +581,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Topics | no | no | no |
 | Stories | no | no | no |
 | Video channels | no | no | no |
-| Podcasts | yes | yes* | yes* |
+| Podcasts | partly | yes* | yes* |
 | Moderation | no | no | no |
 | Push notifications | no | no | no |
 | Scheduled posts | no | no | no |
@@ -627,6 +627,8 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - Live view: no app of the family reaches it: a feature of the website's pages.
 - Connected accounts: no app of the family reaches it: set up on the website.
 - Themes: no app of the family reaches it: a feature of the website.
+- **antennapod-android**:
+  - Sync what you played: FAILS, In the harness AntennaPod's gpodder sync never sends the episode it played: no episode actions reach the site (its sync runs and finds the subscriptions); the cause is not found yet
 - **pocketcasts-android**:
   - Sign in to sync: can't test, Pocket Casts fetches feeds on its own servers, which cannot reach the harness
   - Subscribe to a podcast: can't test, Pocket Casts fetches feeds on its own servers, which cannot reach the harness
