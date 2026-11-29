@@ -53,7 +53,11 @@ def _report_statuses(rows, reasons: str, description: str, forward: bool):
 @bp.route('/api/v1/reports', methods=['POST'])
 @require_oauth('write:reports')
 def create_report():
-    fields = request.get_json(silent=True) or request.form.to_dict(flat=False)
+    # a JSON body, a form, or the query string (PixelDroid names its report there), merged
+    fields = {**request.args.to_dict(flat=False), **request.form.to_dict(flat=False)}
+    body = request.get_json(silent=True)
+    if isinstance(body, dict):
+        fields.update(body)
     def one(name):
         value = fields.get(name)
         return value[0] if isinstance(value, list) and value and name not in ('status_ids', 'status_ids[]') else value

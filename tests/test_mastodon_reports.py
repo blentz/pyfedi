@@ -118,3 +118,13 @@ def test_the_shared_report_of_a_person_refuses_oneself_and_someone_banned(world)
     with pytest.raises(Exception, match='user_banned'):
         report_user(world['author'], 'Other', '', SRC_API, Authorised(world['me']))
     assert _reports(world) == []
+
+
+def test_a_report_named_in_the_query_string_as_pixeldroid_sends_it(world):
+    response = world['client'].post('/api/v1/reports', headers={'Authorization': f"Bearer {world['token']}"},
+                                    query_string={'account_id': str(world['author'].id),
+                                                  'status_ids[]': [ids.status_id(world['post'])],
+                                                  'comment': 'Query', 'forward': 'false'})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    [report] = _reports(world)
+    assert report.suspect_post_id == world['post'].id and report.description == 'Query'

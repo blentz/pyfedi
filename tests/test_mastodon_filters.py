@@ -119,7 +119,7 @@ def test_a_v2_filter_of_several_keywords_is_several_v1_filters(world):
 @pytest.mark.parametrize('method, path, body', [
     ('post', '/api/v2/filters', {'context': ['home'], 'keywords_attributes': [{'keyword': 'x'}]}),   # no title
     ('post', '/api/v2/filters', {'title': 'No', 'context': ['home'], 'keywords_attributes': []}),    # too short
-    ('post', '/api/v2/filters', {'title': 'Notes', 'context': ['notifications']}),                   # no such context
+    ('post', '/api/v2/filters', {'title': 'Notes', 'context': ['notifications', 'account']}),         # none of ours
     ('post', '/api/v2/filters', {'title': 'Notes', 'context': ['home'], 'filter_action': 'shout'}),
     ('post', '/api/v2/filters', {'title': 'Notes', 'context': 'home'}),                               # not a list
     ('post', '/api/v2/filters', {'title': 'Notes', 'context': ['home'], 'expires_in': 'soon'}),
@@ -128,8 +128,9 @@ def test_a_v2_filter_of_several_keywords_is_several_v1_filters(world):
     ('post', '/api/v2/filters', {'title': 'Notes', 'context': ['home'], 'keywords_attributes': [{'keyword': ' '}]}),
     ('post', '/api/v1/filters', {'context': ['home']}),                                               # no phrase
     ('post', '/api/v1/filters', {'phrase': 'x', 'context': ['account']}),
+    ('post', '/api/v2/filters', {'title': 'Notes', 'context': ['home', 'elsewhere']}),               # not Mastodon's
 ], ids=['no-title', 'short-title', 'context', 'action', 'context-not-a-list', 'expiry', 'long', 'blank-keyword',
-        'no-phrase', 'v1-context'])
+        'no-phrase', 'v1-context', 'unknown-context'])
 def test_what_cannot_be_a_filter_is_refused(world, method, path, body):
     response = _call(world, method, path, json=body)
     assert response.status_code == 422 and 'error' in response.get_json(), response.get_data(as_text=True)
@@ -223,3 +224,12 @@ def test_a_form_filter_without_keywords_and_a_filter_id_too_big(world):
     response = _call(world, 'post', '/api/v2/filters', data={'title': 'Bare', 'context[]': 'public'})
     assert response.status_code == 200 and _mine(world)[0].keywords == ''
     assert _call(world, 'get', f'/api/v2/filters/{2 ** 62}').status_code == 404
+
+
+def test_contexts_the_site_has_no_counterpart_of_are_left_out(world):
+    """Phanpy ticks every context: notifications and account have no PieFed counterpart, and are left out."""
+    response = _call(world, 'post', '/api/v2/filters', json={
+        'title': 'Everywhere', 'context': ['home', 'notifications', 'public', 'thread', 'account'],
+        'keywords_attributes': [{'keyword': 'all'}]})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert sorted(response.get_json()['context']) == ['home', 'public', 'thread']

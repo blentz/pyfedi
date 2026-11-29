@@ -3,7 +3,7 @@ filter page and an app show and change the same ones.
 
 Mastodon's v2 filter is PieFed's: its title; its contexts home, public and thread are the filter's home feed, posts in
 communities and comments (notifications and account have no PieFed counterpart, and a filter must name one of the
-three); its action hide is PieFed's "hide completely", warn and blur its "semi-transparent"; its keywords are the
+three, and the other two are left out); its action hide is PieFed's "hide completely", warn and blur its "semi-transparent"; its keywords are the
 filter's lines; its expiry is the day the filter ends (PieFed's expiry is a date). A keyword's id is the filter's id
 times 1000 plus its line (from 1). v1's filters are one keyword each, named by that keyword's id; a v1 filter made here
 is a PieFed filter of one keyword titled by it. PieFed matches a keyword anywhere, so whole_word is always false."""
@@ -22,6 +22,7 @@ KEYWORD_SLOTS = 1000   # a keyword's id: its filter's id * KEYWORD_SLOTS + its l
 MAX_KEYWORDS = 500     # PieFed's filter keeps its keywords in 500 characters (KeywordFilterEditForm)
 TITLE_LENGTH = (3, 50)
 CONTEXTS = {'home': 'filter_home', 'public': 'filter_posts', 'thread': 'filter_replies'}
+UNKEPT_CONTEXTS = ('notifications', 'account')   # Mastodon's, with no PieFed counterpart
 ACTIONS = {'warn': 0, 'blur': 0, 'hide': 1}
 _PG_BIGINT_MAX = 2 ** 63 - 1
 
@@ -64,10 +65,13 @@ def _title(value) -> str:
 
 
 def _contexts(value) -> dict:
+    """The filter's contexts: Mastodon's notifications and account have no counterpart here and are left out (apps
+    tick every context), but a filter needs one of home, public and thread, and a context Mastodon has not is refused."""
     if not isinstance(value, list) or not value:
         raise Refused('Validation failed: context is a list')
-    unknown = [context for context in value if context not in CONTEXTS]
-    if unknown:
+    if any(context not in (*CONTEXTS, *UNKEPT_CONTEXTS) for context in value):
+        raise Refused('Validation failed: a context is home, notifications, public, thread or account')
+    if not any(context in CONTEXTS for context in value):
         raise Refused('Validation failed: this site filters home, public and thread only')
     return {column: name in value for name, column in CONTEXTS.items()}
 
