@@ -12,16 +12,18 @@ each loaded once for the whole page."""
 from functools import cached_property
 
 from flask import has_request_context, request
+from flask_login import AnonymousUserMixin
 from markupsafe import escape
 
 from app import db
 from app.activitypub.serializers.microblog import link_hashtags, starts_with_title, web_url
 from app.constants import POST_TYPE_GALLERY, POST_TYPE_IMAGE, POST_TYPE_LINK, POST_TYPE_VIDEO, \
     VISIBILITY_DIRECT, VISIBILITY_FOLLOWERS, VISIBILITY_UNLISTED
-from app.mastodon.polls import poll_entity
 from app.mastodon.entities import absolute, account, timestamp
 from app.mastodon.ids import status_id
+from app.mastodon.polls import poll_entity
 from app.models import Post, PostBoost, PostBookmark, PostReply, PostReplyBookmark, PostReplyVote, PostVote, User
+from app.quotes import quote_state, quote_target
 from app.reads.users import listable_counts
 from app.storefront import current_storefront, domain_base_url
 from app.utils import html_to_text, is_local_microblogs
@@ -144,7 +146,25 @@ def _parent(reply: PostReply):
     return reply.post
 
 
-def status(row: Post | PostReply, page: Page) -> dict:
+def _quote(row: Post | PostReply, page: Page, nested: bool) -> dict | None:
+    """Mastodon's quote (4.5): what `row` quotes, as the web shows it the viewer (app.quotes.quote_state). Shown, it is
+    accepted, with the quoted status (or, within a quoted status, its id alone: a ShallowQuote); not shown to the
+    viewer, unauthorized; not here or deleted, deleted."""
+    if not getattr(row, 'quote_ap_id', None):
+        return None
+    state = quote_state(row, page.viewer if page.viewer is not None else AnonymousUserMixin())
+    if state['kind'] == 'card':
+        quoted = state['target']
+        if nested:
+            return {'state': 'accepted', 'quoted_status_id': status_id(quoted)}
+        return {'state': 'accepted', 'quoted_status': status(quoted, Page(page.viewer, [quoted]), nested=True)}
+    target = quote_target(row)
+    gone = target is None or target.deleted or (isinstance(target, PostReply) and target.post.deleted)
+    answer = 'deleted' if gone else 'unauthorized'
+    return {'state': answer, 'quoted_status_id': None} if nested else {'state': answer, 'quoted_status': None}
+
+
+def status(row: Post | PostReply, page: Page, nested: bool = False) -> dict:
     is_reply = isinstance(row, PostReply)
     parent = _parent(row) if is_reply else None
     if is_reply:
@@ -175,6 +195,7 @@ def status(row: Post | PostReply, page: Page) -> dict:
         'reblog': None, 'poll': None if is_reply else poll_entity(row, page.viewer_id),
         'card': None if is_reply else _card(row),
         'language': row.language_code() if row.language_id else None, 'text': None,
+        'quote': _quote(row, page, nested),
     }
     if page.viewer_id is not None:
         entity.update(favourited=favourited, reblogged=reblogged, muted=False, bookmarked=bookmarked,
