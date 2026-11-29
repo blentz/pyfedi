@@ -318,17 +318,17 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | See photos from people you follow | yes | yes |
 | Post a photo | yes | yes |
 | Post several photos at once | untested | untested |
-| Post a sensitive photo | untested | untested |
+| Post a sensitive photo | untested | yes |
 | Like a photo | yes | yes |
 | Comment on a photo | yes | yes |
 | Bookmark a photo | yes | n/a |
 | Share a photo | yes | yes |
 | Browse a hashtag | untested | untested |
-| Post a photo to followers only | untested | untested |
-| Delete your photo | untested | untested |
+| Post a photo to followers only | untested | yes |
+| Delete your photo | untested | yes |
 | Block a person | untested | untested |
-| Report a photo | gap | untested |
-| Follow a person | untested | untested |
+| Report a photo | gap | yes |
+| Follow a person | untested | yes |
 | See your notifications | yes | yes |
 | Send a direct message | untested | yes |
 | Read a reply | blocked | yes |
@@ -351,19 +351,19 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Saved posts and bookmarks | yes | no |
 | Search | yes | yes |
 | Images and galleries | yes* | yes* |
-| Editing and deleting | untested | untested |
+| Editing and deleting | untested | yes |
 | Profiles | yes* | yes* |
-| Following people | yes* | yes* |
+| Following people | yes* | yes |
 | Notifications | yes | yes |
 | Private messages | untested | yes |
 | Blocking and muting | untested | untested |
 | Keyword filters | no | no |
-| Reports | no | untested |
+| Reports | no | yes |
 | Polls | no | no |
 | Events | no | no |
 | Microblogs | yes | yes |
-| Followers-only posts | untested | untested |
-| Content warnings and NSFW | untested | untested |
+| Followers-only posts | untested | yes |
+| Content warnings and NSFW | untested | yes |
 | Quote posts | no | no |
 | Post languages | no | no |
 | Hashtags | untested | untested |

@@ -1358,6 +1358,21 @@
         },
         "notifications": {
           "outcome": "passed"
+        },
+        "sensitive": {
+          "outcome": "passed"
+        },
+        "followers-only": {
+          "outcome": "passed"
+        },
+        "delete": {
+          "outcome": "passed"
+        },
+        "follow": {
+          "outcome": "passed"
+        },
+        "report": {
+          "outcome": "passed"
         }
       }
     },

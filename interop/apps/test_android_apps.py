@@ -1186,6 +1186,12 @@ class Tusky(AndroidDriver):
     back to oauth2redirect://, which Tusky catches."""
 
 
+    def start(self, step):
+        """Started afresh, and the "Upload failed" a refused post (a direct one) leaves behind dismissed."""
+        super().start(step)
+        if self.device.ui(text='Upload failed').wait(timeout=3):
+            self.device.tap('Dismiss', exact=True)
+
     def login(self):
         d = self.device
         d.type_into(d.ui(resourceId=self.id('domainEditText')), 'piefed.test')
@@ -1391,7 +1397,7 @@ class Tusky(AndroidDriver):
         self._thread()
         self._press('more')
         d.tap('Report', timeout=30)
-        d.ui(resourceId=self.id('reportCategory'), instance=0).click(timeout=60)   # its first reason, spam
+        d.ui(resourceId=self.id('report_category_spam')).click(timeout=60)   # its reason: spam
         d.ui(resourceId=self.id('buttonContinue')).click(timeout=30)
         d.ui(resourceId=self.id('buttonContinue')).click(timeout=60)   # past the posts, the seeded one picked
         d.type_into(d.ui(resourceId=self.id('editNote')), 'Reported by the interop harness')
@@ -1604,19 +1610,16 @@ class MastodonAppSteps:
                 raise AssertionError(f'its alt text screen never opened; on screen: {d.screen_text()[:400]}')
             field = d.ui(className='android.widget.EditText', instance=0)
             d.type_into(field, alt)
-            # back to the composer: one back, or two when the first only closed the keyboard (a back more would
-            # ask to discard the draft)
-            d.ui.press('back')
-            # the composer's bottom bar (its field may have scrolled out of view, past the attachment)
-            def composing():
-                return any(element.exists for element in (d.ui(resourceId=self.id('btn_media')),
-                                                          d.ui(resourceId=self.id('toot_text')),
-                                                          d.ui(description='Add media')))
-            try:
-                wait_for(composing, timeout=6, interval=1)
-            except AssertionError:   # that back only closed the keyboard
+            # back to the composer by its toolbar's arrow (a back key closes the keyboard first, and one too many
+            # asks to discard the draft); it hands the alt text back as it closes
+            up = d.ui(descriptionMatches='(?i)^(navigate up|back)$')
+            if up.wait(timeout=5):
+                up.click()
+            else:
                 d.ui.press('back')
-                wait_for(composing, timeout=30, interval=1)
+            publish = d.ui(descriptionMatches='(?i)^publish$')
+            if not (publish.wait(timeout=15) or d.ui(textMatches='(?i)^publish$').exists):
+                d.ui.press('back')   # that back only closed the keyboard
         if language:   # its language button (Moshidon's, in its toolbar, names the language) > the language
             d.hide_keyboard()
             button = d.ui(resourceId=self.id('btn_language'))
@@ -2051,6 +2054,7 @@ class P2Play(AndroidDriver):
 
     def search(self):
         d = self.device
+        d.wait_text('Videos', timeout=60)   # past its splash screen
         # its top bar's search icon has no label: the top bar's rightmost control
         top = [node for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node') if node.get('clickable') == 'true']
         boxes = [tuple(map(int, re.findall(r'\d+', node.get('bounds')))) for node in top]
@@ -2769,8 +2773,8 @@ class Jerboa(AndroidDriver):
         self._seed()
         d.tap('dora', exact=True, timeout=30)   # its author
         d.tap('Posts', exact=True, timeout=30)   # its tabs: About, Posts, Comments
-        d.reveal(SEED_TITLE, swipes=6)
-        return "dora's profile, opened from her post, lists her posts"
+        d.reveal(PHOTO_TITLE, swipes=6)
+        return "dora's profile, opened from her post, lists her photo"
 
     def send_message(self):
         d, text = self.device, marker('jerboa-android-message')
@@ -2782,7 +2786,7 @@ class Jerboa(AndroidDriver):
         field.wait(timeout=30)
         d.type_into(field, text)
         d.hide_keyboard()
-        d.ui(descriptionMatches='(?i)^send.*').click(timeout=15)
+        d.ui(description='Submit').click(timeout=15)   # its form's send
         checks.message_to(self.world['alice_id'], self.world['dora_id'], text)
         return f'messaged dora {text!r} from her profile; she has it'
 
@@ -2806,7 +2810,7 @@ class Jerboa(AndroidDriver):
         if field.wait(timeout=10):
             d.type_into(field, 'Removed by the interop harness')
             d.hide_keyboard()
-        d.tap('Remove post', 'Remove', 'OK', exact=True, timeout=30)
+        d.ui(description='Submit').click(timeout=30)   # its form's send (its title says Remove post)
         checks.post_gone(self.world['mod_post']['id'])
         return f"removed dora's post from {MOD_COMMUNITY} as its moderator; PieFed has removed it"
 
@@ -2968,11 +2972,93 @@ class PixelfedApp(AndroidDriver):
 
 
     def post_photo(self):
+        text = marker('pixelfed-android')
+        found = self._post_photo(text)
+        return f"posted a photo captioned {text!r} through its camera; PieFed has it as alice's image post {found}"
+
+    def sensitive(self):
+        text = marker('pixelfed-android-sensitive')
+        found = self._post_photo(text, sensitive=True)
+        assert checks.rows('SELECT nsfw FROM post WHERE id = %s', found)[0][0], 'PieFed has it without a warning'
+        return f'posted a photo marked sensitive; PieFed has post {found} behind a warning (NSFW)'
+
+    def followers_only(self):
+        text = marker('pixelfed-android-followers')
+        found = self._post_photo(text, scope='Only followers can see')
+        visibility = checks.rows('SELECT visibility FROM post WHERE id = %s', found)[0][0]
+        assert visibility == 'followers', f'PieFed has it as {visibility!r}'
+        return f'posted a photo to followers only; PieFed has post {found} as followers-only'
+
+    def delete(self):
+        """Its own photo, from its profile's grid > the post's menu (its header's right) > Delete > its confirm."""
+        d = self.device
+        text = marker('pixelfed-android')
+        post = checks.post_with(text, self.world['alice_id'])[0]
+        d.tap_until(lambda: d.tap_tab('Profile'), 'Posts', wait=20)
+        tabs_bottom = d.ui(description='Reposts').info['bounds']['bottom']
+        width = d.ui.info['displayWidth']
+        d.tap_until(lambda: d.ui.click(width // 6, tabs_bottom + width // 6), text[:20], wait=20)   # its newest
+        self._post_menu()
+        d.tap('Delete', exact=True, timeout=30)
+        if d.ui(text='Delete').wait(timeout=10):   # its confirmation's own Delete
+            d.ui(text='Delete').click()
+        checks.post_gone(post)
+        return 'deleted its photo post; PieFed has removed it'
+
+    def _post_menu(self):
+        """The open post's menu: the glyph at its header's right, beside the author's name."""
+        d = self.device
+        glyphs = [node for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
+                  if node.get('clickable') == 'true' and len(node.get('content-desc') or '') == 1]
+        top = [node for node in glyphs if int(re.findall(r'\d+', node.get('bounds'))[1]) < 400]
+        header = max(top, key=lambda node: int(re.findall(r'\d+', node.get('bounds'))[0]))
+        left, upper, right, lower = map(int, re.findall(r'\d+', header.get('bounds')))
+        d.ui.click((left + right) // 2, (upper + lower) // 2)
+
+    def follow(self):
+        """dora's profile, from its search (the photo step's way), and its Follow."""
+        d = self.device
+        field = d.ui(className='android.widget.EditText', instance=0)
+        for _ in range(3):
+            d.tap_tab('Search')
+            if field.wait(timeout=10):
+                break
+        d.type_into(field, 'dora')
+        d.hide_keyboard()
+        d.ui(descriptionStartsWith='dora, @dora').click(timeout=60)
+        follow = d.ui(description='Follow')
+        if not follow.wait(timeout=60):
+            follow = d.ui(text='Follow')
+        follow.click(timeout=15)
+        checks.follows(self.world['alice_id'], self.world['dora_id'])
+        return 'followed dora from her profile; PieFed has the follow'
+
+    def report(self):
+        """dora's photo > its menu > Report > a reason > its submit."""
+        d = self.device
+        self.photo()
+        self._post_menu()
+        d.tap('Report', exact=True, timeout=30)
+        for _ in range(4):   # a reason, then its submit, by whichever the screen shows
+            reason = d.ui(textMatches="(?i)^(spam|it's spam|sensitive content|other)$")
+            if reason.wait(timeout=10):
+                reason.click()
+            submit = d.ui(textMatches='(?i)^(submit|send|report|next)$')
+            if not submit.wait(timeout=10):
+                break
+            submit.click()
+        if self._absent('SELECT 1 FROM report WHERE reporter_id = %s AND suspect_post_id = %s',
+                        self.world['alice_id'], self.world['photo']['id']):
+            raise steps.Unsupported('a report: PieFed took no report from its report screen (results/unserved.txt '
+                                    'lists what it asked)')
+        return "reported dora's photo; its moderators have the report"
+
+    def _post_photo(self, text: str, sensitive: bool = False, scope: str = '') -> int:
         """A photo post through its camera, as its people post: the home screen's camera (top left) > its gallery >
         Android's photo picker on a picture put in Pictures > Add > its Edit screen's Next > a caption > Share. The
         app uploads the photo (/api/v2/media) and posts it (/api/v1/statuses); PieFed has it in alice's microblog as
         an image post."""
-        d, text = self.device, marker('pixelfed-android')
+        d = self.device
         d.adb.sync.push(io.BytesIO(png(320, 240)), f'/sdcard/Pictures/{text}.png')
         d.scan_media()
         d.tap_tab('Home')
@@ -3000,13 +3086,33 @@ class PixelfedApp(AndroidDriver):
         time.sleep(1)
         d.type_focused(text)   # not to be seen in the hierarchy while the keyboard shows: PieFed's post says it
         time.sleep(1)
+        if sensitive or scope:
+            d.hide_keyboard()
+            label = d.ui(text='Anyone can view')   # its visibility, a button that steps through the three
+            label.wait(timeout=30)
+            if sensitive:   # the eye beside it: the glyph just left of the visibility's row
+                box = label.info['bounds']
+                middle = (box['top'] + box['bottom']) // 2
+                glyphs = [tuple(map(int, re.findall(r'\d+', node.get('bounds'))))
+                          for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
+                          if len(node.get('content-desc') or node.get('text') or '') == 1]
+                row = [g for g in glyphs if g[1] <= middle <= g[3] and g[2] <= box['left']]
+                assert row, 'no sensitive toggle beside its visibility'
+                left, top, right, bottom = max(row, key=lambda g: g[2])
+                d.ui.click((left + right) // 2, (top + bottom) // 2)
+            if scope:
+                for _ in range(3):
+                    if d.ui(text=scope).exists:
+                        break
+                    d.ui(textMatches='Anyone can view|Unlisted from feeds|Only followers can see').click()
+                    time.sleep(1)
+                assert d.ui(text=scope).exists, f'its visibility never said {scope!r}'
         d.tap('Share', exact=True)   # in the header, above the keyboard
         alice = self.world['alice']
         found = find_post(alice, alice.microblogs_id(), text, timeout=90)['post']
         # a photo, not words alone: an image post once PieFed's media pipeline has the upload (a link until then)
         wait_for(lambda: alice.get_post(found['id'])['post']['post_type'] == 'Image', timeout=120, interval=3)
-        return f"posted a photo captioned {text!r} through its camera; PieFed has it as alice's image post " \
-               f"{found['id']}"
+        return found['id']
 
     def story_view(self) -> str:
         """A story (W1.4c): a microblog photo of finn's from the last day, while alice follows him (as the world has
