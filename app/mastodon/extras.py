@@ -3,15 +3,16 @@ community the person joined), custom emojis, preferences, followed tags, read ma
 suggestions an Explore screen opens on (Mastodon Android's Posts tab is the trending statuses, and shows an error for a
 404). An app tolerates a
 failure of most of them, but a 404 still costs a logged error or an empty screen, and an answer costs nothing."""
-from flask import g, jsonify
+from flask import g, jsonify, request
 
 from app import db
 from app.local_only import hidden_here
 from app.mastodon import bp
 from app.mastodon.entities import absolute
-from app.models import Community, CommunityMember, Emoji
+from app.models import Community, CommunityMember, Emoji, Tag
 from app.oauth_server.protect import require_oauth
-from app.storefront import DEFAULT_INSTANCE_ID
+from app.storefront import DEFAULT_INSTANCE_ID, current_storefront, domain_base_url
+from app.utils import get_setting
 
 _PG_INT_MAX = 2 ** 31 - 1
 
@@ -94,4 +95,62 @@ def save_markers():
 @require_oauth(user_required=False, optional=True)
 def trends():
     """No trends are computed: an empty list, which an Explore screen shows as nothing trending."""
+    return jsonify([])
+
+
+ANNOUNCEMENT_ID = '1'   # the site's one announcement (its admin's banner)
+
+
+@bp.route('/api/v1/announcements')
+@require_oauth('read', optional=True)
+def announcements():
+    """The site's announcement, the banner its admin sets (as the alpha API's site document carries it), or none."""
+    content = get_setting('announcement_html')
+    if not content:
+        return jsonify([])
+    return jsonify([{'id': ANNOUNCEMENT_ID, 'content': content, 'starts_at': None, 'ends_at': None, 'all_day': False,
+                     'published_at': '1970-01-01T00:00:00.000Z', 'updated_at': '1970-01-01T00:00:00.000Z',
+                     'read': False, 'mentions': [], 'statuses': [], 'tags': [], 'emojis': [], 'reactions': []}])
+
+
+@bp.route('/api/v1/announcements/<announcement_id>/dismiss', methods=['POST'])
+@require_oauth('write:accounts')
+def dismiss_announcement(announcement_id):
+    """Dismissed in the app: the banner itself is the site's, as on the web."""
+    return jsonify({})
+
+
+_SUMMARY = {'pending_requests_count': 0, 'pending_notifications_count': 0}
+
+
+@bp.route('/api/v2/notifications/policy')
+@require_oauth('read:notifications')
+def notification_policy():
+    """PieFed filters no notification into a pending queue: every kind is accepted."""
+    return jsonify({'for_not_following': 'accept', 'for_not_followers': 'accept', 'for_new_accounts': 'accept',
+                    'for_private_mentions': 'accept', 'for_limited_accounts': 'accept', 'summary': _SUMMARY})
+
+
+@bp.route('/api/v1/notifications/policy')
+@require_oauth('read:notifications')
+def notification_policy_v1():
+    return jsonify({'filter_not_following': False, 'filter_not_followers': False, 'filter_new_accounts': False,
+                    'filter_private_mentions': False, 'summary': _SUMMARY})
+
+
+@bp.route('/api/v1/tags/<name>')
+@require_oauth('read', optional=True)
+def hashtag(name):
+    tag = Tag.query.filter(Tag.name == name.lower(), Tag.banned == False).first()
+    if tag is None:
+        return jsonify({'error': 'Record not found'}), 404
+    base = domain_base_url(current_storefront())
+    return jsonify({'name': tag.display_as or tag.name, 'url': f'{base}/tag/{tag.name}', 'history': [],
+                    'following': False})
+
+
+@bp.route('/api/v1/instance/rules')
+@require_oauth('read', optional=True)
+def instance_rules():
+    """The site keeps no rules list of its own (the instance's rules are [] too): its terms are its pages."""
     return jsonify([])

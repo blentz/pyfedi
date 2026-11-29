@@ -92,3 +92,10 @@ def update_me():
     if display_name is not None or description is not None:
         set_profile_text(g.oauth_user, display_name, description)
     return '', 204
+
+
+@bp.route('/api/v1/users/me/video-quota-used')
+@signed_in()
+def video_quota_used():
+    """PieFed meters no uploads (the quota is UNLIMITED), so nothing of it is used."""
+    return jsonify({'videoQuotaUsed': 0, 'videoQuotaUsedDaily': 0})
