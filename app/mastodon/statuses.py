@@ -18,6 +18,7 @@ from app import db
 from app.activitypub.serializers.microblog import link_hashtags, starts_with_title, web_url
 from app.constants import POST_TYPE_GALLERY, POST_TYPE_IMAGE, POST_TYPE_LINK, POST_TYPE_VIDEO, \
     VISIBILITY_DIRECT, VISIBILITY_FOLLOWERS, VISIBILITY_UNLISTED
+from app.mastodon.polls import poll_entity
 from app.mastodon.entities import absolute, account, timestamp
 from app.mastodon.ids import status_id
 from app.models import Post, PostBoost, PostBookmark, PostReply, PostReplyBookmark, PostReplyVote, PostVote, User
@@ -171,7 +172,8 @@ def status(row: Post | PostReply, page: Page) -> dict:
         'reblogs_count': reblogs, 'favourites_count': row.up_votes or 0, 'replies_count': replies,
         'in_reply_to_id': status_id(parent) if parent is not None else None,
         'in_reply_to_account_id': str(parent.user_id) if parent is not None else None,
-        'reblog': None, 'poll': None, 'card': None if is_reply else _card(row),
+        'reblog': None, 'poll': None if is_reply else poll_entity(row, page.viewer_id),
+        'card': None if is_reply else _card(row),
         'language': row.language_code() if row.language_id else None, 'text': None,
     }
     if page.viewer_id is not None:

@@ -11,7 +11,7 @@ Each runs through the shared create, edit and delete functions the alpha API and
 followers-only (microblogs alone take it); `direct` has no PieFed form. A repeat with the same `Idempotency-Key` within
 an hour answers the status the first one made, as Mastodon's does (Tusky sends one with every status). `media_ids`
 (the person's own uploads, app.mastodon.media) make an image post (one) or a gallery (two to four), and go
-in a comment's body as pictures."""
+in a comment's body as pictures. A `poll` makes a poll post (app.mastodon.polls)."""
 import re
 
 from flask import g, jsonify, request
@@ -19,8 +19,8 @@ from sqlalchemy import func
 
 from app import cache, db
 from app.activitypub.util import find_microblogging_community
-from app.constants import POST_TYPE_ARTICLE, POST_TYPE_GALLERY, POST_TYPE_LINK, SRC_API, VISIBILITY_FOLLOWERS, \
-    VISIBILITY_PUBLIC
+from app.constants import POST_TYPE_ARTICLE, POST_TYPE_GALLERY, POST_TYPE_LINK, POST_TYPE_POLL, SRC_API, \
+    VISIBILITY_FOLLOWERS, VISIBILITY_PUBLIC
 from app.local_names import local_named
 from app.local_only import hidden_here
 from app.mastodon import bp
@@ -29,6 +29,7 @@ from app.mastodon.errors import failure
 from app.mastodon.ids import find_status
 from app.mastodon.instance import MAX_CHARACTERS, MAX_MEDIA_ATTACHMENTS   # what apps are told
 from app.mastodon.media import own_uploads
+from app.mastodon.polls import PollRefused, poll_input
 from app.mastodon.statuses import Page
 from app.mastodon.timelines import readable
 from app.models import Community, Language, Post, PostReply
@@ -166,6 +167,12 @@ def write_status(fields: dict):
     warning = _text(fields, 'spoiler_text').strip() or None
     language_id = _language_id(fields.get('language'))
     visibility = _visibility(fields)
+    try:
+        poll = poll_input(fields)
+    except PollRefused as refusal:
+        raise _Refused(str(refusal)) from None
+    if poll and (files or fields.get('in_reply_to_id')):
+        raise _Refused('Validation failed: a poll has no attachments, and a comment no poll')
     auth = Authorised(g.oauth_user)
     if reply_to := fields.get('in_reply_to_id'):
         parent = find_status(str(reply_to))
@@ -184,6 +191,9 @@ def write_status(fields: dict):
     if fields.get('local_only') is not None:   # glitch-soc's name; left out, the author's setting decides
         fields_in['local_only'] = _truthy(fields['local_only'])
     kind, album = POST_TYPE_ARTICLE, None
+    if poll:
+        kind = POST_TYPE_POLL
+        fields_in['poll'] = poll
     if len(files) == 1:   # one picture: a link to it, which edit_post makes an image post, as the alpha API's upload
         kind = POST_TYPE_LINK
         fields_in.update(url=files[0].source_url, image_alt_text=files[0].alt_text or '')
