@@ -173,7 +173,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Step | elk-web | fedilab-android | mastodon-android | moshidon-android | phanpy-web | tusky-android |
 |---|---|---|---|---|---|---|
 | Sign in | yes | yes | yes | yes | yes | yes |
-| See posts from people you follow | yes | untested | yes | yes | yes | yes |
+| See posts from people you follow | yes | yes | yes | yes | yes | yes |
 | Open a community as a list | yes | untested | untested | untested | yes | untested |
 | Find a post with search | yes | yes | yes | yes | yes | yes |
 | Open a post and its replies | yes | yes | yes | yes | yes | yes |
@@ -188,18 +188,18 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Post to followers only | yes | yes | yes | yes | yes | yes |
 | Choose a post's language | yes | untested | yes | yes | yes | yes |
 | Create a poll | gap | gap | gap | gap | gap | gap |
-| Edit your post | yes | untested | yes | yes | yes | yes |
-| Delete your post | yes | untested | yes | yes | yes | yes |
+| Edit your post | yes | yes | yes | yes | yes | yes |
+| Delete your post | yes | yes | yes | yes | yes | yes |
 | Open someone's profile | yes | yes | gap | yes | yes | yes |
 | Edit your profile | untested | untested | yes | untested | yes | yes |
 | Follow a person | yes | yes | yes | yes | yes | yes |
 | Unfollow a person | yes | yes | yes | yes | yes | yes |
-| See your notifications | yes | untested | yes | yes | yes | yes |
+| See your notifications | yes | yes | yes | yes | yes | yes |
 | Browse a hashtag | yes | yes | yes | yes | yes | yes |
-| Mute a person | yes | untested | yes | yes | yes | yes |
-| Block a person | yes | untested | yes | yes | yes | yes |
+| Mute a person | yes | yes | yes | yes | yes | yes |
+| Block a person | yes | yes | yes | yes | yes | yes |
 | Add a keyword filter | gap | gap | gap | gap | gap | gap |
-| Report a post | gap | untested | gap | gap | gap | gap |
+| Report a post | gap | gap | gap | gap | gap | gap |
 | Send a direct message | gap | gap | gap | gap | gap | gap |
 | See a quote post | gap | gap | gap | gap | gap | gap |
 | Turn on push notifications | can't test | can't test | can't test | can't test | can't test | can't test |
@@ -217,17 +217,17 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Saved posts and bookmarks | yes | yes | yes | yes | yes | yes |
 | Search | yes | yes | yes | yes | yes | yes |
 | Images and galleries | yes | untested | yes | yes | yes | yes |
-| Editing and deleting | yes | untested | yes | yes | yes | yes |
+| Editing and deleting | yes | yes | yes | yes | yes | yes |
 | Profiles | yes* | yes* | partly | yes* | yes | yes |
-| Following people | yes | yes* | yes | yes | yes | yes |
-| Notifications | yes | untested | yes | yes | yes | yes |
+| Following people | yes | yes | yes | yes | yes | yes |
+| Notifications | yes | yes | yes | yes | yes | yes |
 | Private messages | no | no | no | no | no | no |
-| Blocking and muting | yes | untested | yes | yes | yes | yes |
+| Blocking and muting | yes | yes | yes | yes | yes | yes |
 | Keyword filters | no | no | no | no | no | no |
-| Reports | no | untested | no | no | no | no |
+| Reports | no | no | no | no | no | no |
 | Polls | no | no | no | no | no | no |
 | Events | no | no | no | no | no | no |
-| Microblogs | yes | yes* | yes | yes | yes | yes |
+| Microblogs | yes | yes | yes | yes | yes | yes |
 | Followers-only posts | yes | yes | yes | yes | yes | yes |
 | Content warnings and NSFW | yes | yes | yes | yes | yes | yes |
 | Quote posts | no | no | no | no | no | no |
@@ -272,6 +272,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - **fedilab-android**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
   - Add a keyword filter: gap, PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves
+  - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
@@ -416,8 +417,8 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Play a video | yes | yes | yes |
 | Choose a video quality | yes | untested | yes |
 | Search for videos | yes | yes | yes |
-| Open a channel | yes | untested | yes |
-| Open an uploader's account | yes | untested | yes |
+| Open a channel | yes | untested | can't test |
+| Open an uploader's account | yes | untested | can't test |
 | Block an account | n/a | untested | untested |
 | Comment on a video | n/a | yes | yes |
 | Like a video | n/a | yes | yes |
@@ -437,7 +438,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Feature | newpipe-android | p2play-android | peertube-android |
 |---|---|---|---|
 | Your account | no | yes | yes |
-| Communities | partly | untested | yes |
+| Communities | partly | untested | yes* |
 | Posts | no | no | no |
 | Comments | no | yes | yes |
 | Votes and likes | no | yes | yes |
@@ -446,7 +447,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Search | yes | yes | yes |
 | Images and galleries | no | no | no |
 | Editing and deleting | no | no | untested |
-| Profiles | yes | untested | yes |
+| Profiles | yes | untested | untested |
 | Following people | no | no | no |
 | Notifications | no | untested | untested |
 | Private messages | no | no | no |
@@ -465,7 +466,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Feeds | no | no | no |
 | Topics | no | no | no |
 | Stories | no | no | no |
-| Video channels | partly | partly | yes |
+| Video channels | partly | partly | yes* |
 | Podcasts | no | no | no |
 | Moderation | no | no | no |
 | Push notifications | no | no | no |
@@ -521,6 +522,9 @@ Each family has two tables. **What each app does** lists the steps the harness d
   - Delete your video: n/a, P2Play cannot upload
   - Set a video's language, tags and NSFW flag: n/a, P2Play cannot upload
   - See your watch history: can't test, P2Play reports a view every ten seconds while a video plays, and the harness's video lasts one second, so it never reports one
+- **peertube-android**:
+  - Open a channel: can't test, In the harness the video page's channel block never finishes loading (the app asks the site nothing for it), so its links to the channel and the uploader cannot be reached
+  - Open an uploader's account: can't test, In the harness the video page's channel block never finishes loading (the app asks the site nothing for it), so its links to the channel and the uploader cannot be reached
 
 ## Podcasts (podcast players)
 

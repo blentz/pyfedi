@@ -1441,6 +1441,29 @@
           "outcome": "unsupported",
           "reason": "PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves",
           "note": "Add keyword filters on the website: they then apply in this app too."
+        },
+        "home": {
+          "outcome": "passed"
+        },
+        "notifications": {
+          "outcome": "passed"
+        },
+        "mute": {
+          "outcome": "passed"
+        },
+        "block": {
+          "outcome": "passed"
+        },
+        "edit": {
+          "outcome": "passed"
+        },
+        "delete": {
+          "outcome": "passed"
+        },
+        "report": {
+          "outcome": "unsupported",
+          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
+          "note": "Reports from this app don't reach this site yet: report from the website."
         }
       },
       "family": "mastodon"
@@ -1479,10 +1502,12 @@
           "outcome": "passed"
         },
         "channel": {
-          "outcome": "passed"
+          "outcome": "untestable",
+          "reason": "In the harness the video page's channel block never finishes loading (the app asks the site nothing for it), so its links to the channel and the uploader cannot be reached"
         },
         "account": {
-          "outcome": "passed"
+          "outcome": "untestable",
+          "reason": "In the harness the video page's channel block never finishes loading (the app asks the site nothing for it), so its links to the channel and the uploader cannot be reached"
         },
         "rate": {
           "outcome": "passed"

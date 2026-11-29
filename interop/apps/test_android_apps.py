@@ -45,6 +45,7 @@ class AndroidDriver:
 
     def start(self, step):
         if step not in self.CONTINUES:
+            self.device.ui.press('home')   # off any other app's screen a step left open (a file picker)
             self.device.launch(self.package)
 
     def recover(self, step):
@@ -52,7 +53,35 @@ class AndroidDriver:
             self.device.stop(self.package)
             self.device.reset(self.device.session_packages)
             self.device.install(self.apk, self.package)
+        self.device.ui.press('home')
         self.device.launch(self.package)
+
+    def _pick_picture(self, name: str):
+        """The picture pushed as `name` (.png in Pictures), from whichever picker the app opened: Android's photo
+        picker (its tiles "Photo taken on ..."), or the Files app's document picker (its rows by file name)."""
+        d = self.device
+        photo, document = d.ui(descriptionContains='Photo taken'), d.ui(textStartsWith=name)
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            if photo.exists:
+                photo.click()
+                if d.ui(textStartsWith='Add (').wait(timeout=5):   # a picker that takes several asks to confirm
+                    d.ui(textStartsWith='Add (').click()
+                return
+            if document.exists:
+                document.click()
+                return
+            time.sleep(1)
+        raise AssertionError(f'no picker showed {name}; on screen: {d.screen_text()[:400]}')
+
+    def _choose_language(self, pattern: str):
+        """A language from an open list of them, scrolled to (its names run alphabetically, French past the
+        screen)."""
+        d = self.device
+        wanted = d.ui(textMatches=f'(?i).*({pattern}).*')
+        if not wanted.exists and d.ui(scrollable=True).exists:
+            d.ui(scrollable=True).scroll.to(textMatches=f'(?i).*({pattern}).*')
+        wanted.click(timeout=30)
 
     def _absent(self, query: str, *args, wait: float = 30) -> bool:
         """Whether `query` still answers no rows after `wait` seconds: what an app sent and PieFed did not take."""
@@ -532,6 +561,14 @@ class VoyagerAndroid(AndroidDriver):
             time.sleep(2)
         return False
 
+    def _sheet_row(self, above_cancel: int):
+        """A row of an open action sheet by its place: some of its sheets (a confirmation, the report's reasons)
+        never reach the accessibility tree. Ionic's rows are 137 px high (at the emulator's 2.625 density), Cancel
+        last, 133 px above the screen's bottom; `above_cancel` counts up from it."""
+        height = self.device.ui.info['displayHeight']
+        time.sleep(2)   # the sheet slides up
+        self.device.ui.click(540, height - 133 - 137 * above_cancel)
+
     def _compose(self, text: str):
         """The open composer: its editor (the WebView's contenteditable), then Post."""
         d = self.device
@@ -614,7 +651,8 @@ class VoyagerAndroid(AndroidDriver):
         self._seed()
         self._options_of(self.commented)
         assert self._sheet('Delete'), 'its comment sheet has no Delete'
-        assert self._sheet('Delete Comment', timeout=30), 'its confirmation never showed'
+        if not self._sheet('Delete Comment', timeout=10):   # its confirming sheet: Delete Comment, Cancel
+            self._sheet_row(1)
         checks.comment_gone(comment)
         return 'deleted its comment; PieFed has removed it'
 
@@ -641,7 +679,8 @@ class VoyagerAndroid(AndroidDriver):
                 break
         else:
             raise AssertionError('its post menu never showed Report')
-        assert self._sheet('Breaks Community Rules'), 'its report sheet never showed its reasons'
+        if not self._sheet('Breaks Community Rules', timeout=10):   # its reasons: Breaks Community Rules, Spam or
+            self._sheet_row(3)                                         # Abuse, Custom Response, Cancel
         checks.reported_post(self.world['alice_id'], self.world['seed']['id'])
         return 'reported the seeded post; its moderators have the report'
 
@@ -1076,9 +1115,7 @@ class Tusky(AndroidDriver):
         if alt:   # its media button's sheet > Add media > the picker; the preview's menu > Set caption > its dialog
             d.ui(resourceId=self.id('composeAddMediaButton')).click(timeout=15)
             d.tap('Add media', exact=True, timeout=15)
-            d.ui(descriptionContains='Photo taken').click(timeout=60)
-            if d.ui(textStartsWith='Add (').wait(timeout=5):
-                d.ui(textStartsWith='Add (').click()
+            self._pick_picture(text)
             preview = d.ui(resourceId=self.id('composeMediaPreviewBar')).child(className='android.widget.ImageView')
             preview.click(timeout=60)
             d.tap('Set caption', exact=True, timeout=30)
@@ -1086,7 +1123,7 @@ class Tusky(AndroidDriver):
             d.ui(resourceId='android:id/button1').click(timeout=15)   # its OK
         if language:   # its language button > the language, by its English or own name
             d.ui(resourceId=self.id('composePostLanguageButton')).click(timeout=15)
-            d.ui(textMatches=f'(?i).*({language}).*').click(timeout=30)
+            self._choose_language(language)
         if warning:
             d.ui(resourceId=self.id('composeContentWarningButton')).click(timeout=15)
             d.type_into(d.ui(resourceId=self.id('composeContentWarningField')), warning)
@@ -1401,22 +1438,25 @@ class MastodonAppSteps:
         if alt:   # Add media > the picker's newest photo; its thumbnail's edit button opens the alt text screen,
             # which hands its text back when it is left
             d.hide_keyboard()
-            d.ui(resourceId=self.id('btn_media')).click(timeout=15)
-            d.ui(descriptionContains='Photo taken').click(timeout=60)
-            if d.ui(textStartsWith='Add (').wait(timeout=5):   # a picker that takes several asks to confirm
-                d.ui(textStartsWith='Add (').click()
-            edit = d.ui(resourceId=self.id('edit'))
-            edit.wait(timeout=90)   # shown once the upload is done
-            edit.click()
+            media = d.ui(resourceId=self.id('btn_media'))
+            (media if media.exists else d.ui(description='Add media')).click(timeout=15)
+            if d.ui(text='Attach file').wait(timeout=5):   # Moshidon's sheet: Attach file or Take picture
+                d.tap('Attach file', exact=True)
+            self._pick_picture(text)
+            # its thumbnail's button cancels while the upload runs: it edits once the title says Add alt text
+            d.ui(text='Add alt text').wait(timeout=90)
+            d.ui(resourceId=self.id('edit')).click(timeout=15)
+            d.wait_text('Add alt text', 'Alt text', timeout=30)
             field = d.ui(className='android.widget.EditText', instance=0)
             d.type_into(field, alt)
             d.hide_keyboard()
             d.ui.press('back')
             d.ui(resourceId=self.id('toot_text')).wait(timeout=30)
-        if language:   # its language button > the language, by its English or own name
+        if language:   # its language button (Moshidon's, in its toolbar, names the language) > the language
             d.hide_keyboard()
-            d.ui(resourceId=self.id('btn_language')).click(timeout=15)
-            d.ui(textMatches=f'(?i).*({language}).*').click(timeout=30)
+            button = d.ui(resourceId=self.id('btn_language'))
+            (button if button.exists else d.ui(text='English', clickable=True)).click(timeout=15)
+            self._choose_language(language)
             if d.showing('OK', exact=True):
                 d.tap('OK', exact=True)
         if warning:
@@ -1553,13 +1593,11 @@ class MastodonAppSteps:
         field.clear_text()
         d.type_into(field, edited)
         d.hide_keyboard()
-        publish = d.ui(resourceId=self.id('publish'))
-        (publish if publish.exists else d.ui(textMatches='(?i)^(save|publish|update)$')).click(timeout=15)
-        if d.ui(text='Language').wait(timeout=5) and d.showing('OK', exact=True):
-            # Moshidon asks the edit's language first, and an OK with none chosen only asks again
-            d.ui(text='English (English)').click(timeout=15)
-            d.tap('OK', exact=True)
-            (publish if publish.exists else d.ui(textMatches='(?i)^(save|publish|update)$')).click(timeout=15)
+        # its Save or Publish, by label: in Moshidon the id publish is the toolbar's language button
+        labelled = d.ui(textMatches='(?i)^(save|publish|update)$')
+        if not labelled.exists:
+            labelled = d.ui(descriptionMatches='(?i)^(save|publish|update)$')
+        (labelled if labelled.exists else d.ui(resourceId=self.id('publish'))).click(timeout=15)
         post = checks.post_with(text, self.world['alice_id'])[0]
         checks.post_body(post, edited)
         return f'edited its post to {edited!r}; PieFed has the new text'
@@ -2091,7 +2129,8 @@ class PeerTubeApp(AndroidDriver):
         d = self.device
         tube_video()
         d.tap_tab('Platforms')
-        d.tap_until(lambda: d.ui.swipe_ext('down', scale=0.6), TUBE_TITLE, wait=15)
+        d.tap_until(lambda: d.ui.swipe_ext('down', scale=0.6), 'Online videos', wait=15)   # loaded again
+        d.reveal(TUBE_TITLE, swipes=6)   # under the newer uploads
         d.tap(TUBE_TITLE)
         d.wait_text('comment', 'Comments', timeout=60)
 
@@ -2127,13 +2166,13 @@ class PeerTubeApp(AndroidDriver):
         return tess, tube_video()['id']
 
     def play(self):
-        d = self.device
+        tess, video = self._ids()
         self._video()
-        playing = d.ui(descriptionMatches='(?i)pause')
-        if not playing.wait(timeout=30):
-            d.ui(descriptionMatches='(?i)^play').click(timeout=15)
-            assert playing.wait(timeout=30), 'its player never played the video'
-        return f'it opens {TUBE_TITLE!r} and its player plays it'
+        # its player (no labels): it plays on opening, and reports the view (POST videos/:id/views), which marks
+        # the post read for tess
+        checks.eventually(f'video {video} watched', 'SELECT 1 FROM read_posts WHERE user_id = %s AND '
+                          'read_post_id = %s', tess, video, timeout=60)
+        return f'it opens {TUBE_TITLE!r} and plays it; PieFed has the view (the post read)'
 
     def quality(self):
         d = self.device
@@ -3145,6 +3184,96 @@ class Fedilab(AndroidDriver):
                                     'private messages are its chat, which Mastodon apps do not speak')
         checks.message_to(self.world['alice_id'], self.world['dora_id'], text)
         return 'wrote a direct post to dora; PieFed has it as a message to her'
+
+    def home(self):
+        d = self.device
+        d.ui(descriptionMatches='(?i)^home$').click(timeout=30) if d.ui(descriptionMatches='(?i)^home$').exists \
+            else None   # its bottom bar's first tab, where it opens
+        d.reveal('Harness microblog', swipes=6)
+        return "its home timeline shows finn's microblog post (alice follows finn)"
+
+    def notifications(self):
+        d = self.device
+        tab = d.ui(descriptionMatches='(?i)^notifications$')
+        (tab if tab.exists else d.ui(textMatches='(?i)^notifications$')).click(timeout=30)
+        d.wait_text('Harness: dora', 'dora', timeout=60)
+        return "its notifications show dora's reply"
+
+    def _more_of(self, title: str):
+        """The More menu of the post titled `title`, found by its search and opened."""
+        d = self.device
+        self.search(title)
+        d.tap(title, timeout=60)
+        d.ui(resourceId=self.id('action_button_reply')).wait(timeout=30)
+        self._first('action_button_more').click(timeout=30)
+
+    def _confirm(self):
+        if self.device.ui(resourceId='android:id/button1').wait(timeout=10):
+            self.device.ui(resourceId='android:id/button1').click()
+
+    def mute(self):
+        d = self.device
+        self._more_of(GUS_TITLE)
+        d.tap('Mute', exact=True, timeout=30)   # its submenu, then the submenu's own Mute
+        if d.ui(text='Mute').wait(timeout=5):
+            d.tap('Mute', exact=True)
+        self._confirm()
+        checks.mutes_user(self.world['alice_id'], self.world['gus_id'])
+        return "muted gus from his post's menu; PieFed has the mute"
+
+    def block(self):
+        d = self.device
+        self._more_of(GUS_TITLE)
+        d.tap('Block', exact=True, timeout=30)
+        if d.ui(text='Block').wait(timeout=5):
+            d.tap('Block', exact=True)
+        self._confirm()
+        checks.blocks_user(self.world['alice_id'], self.world['gus_id'])
+        return "blocked gus from his post's menu; PieFed has the block"
+
+    def report(self):
+        d = self.device
+        self._more_of(SEED_TITLE)
+        d.tap('Report', exact=True, timeout=30)
+        for _ in range(5):   # its report flow: a reason, the posts, a comment, then submit
+            for label in ("It's spam", 'Spam', 'Something else', 'Other'):
+                if d.ui(textStartsWith=label).exists:
+                    d.ui(textStartsWith=label).click()
+                    break
+            nxt = d.ui(textMatches='(?i)^(next|submit|send|continue|done|report)$')
+            if not nxt.wait(timeout=10):
+                break
+            nxt.click()
+        if self._absent('SELECT 1 FROM report WHERE reporter_id = %s AND suspect_post_id = %s',
+                        self.world['alice_id'], self.world['seed']['id']):
+            raise steps.Unsupported('a report: PieFed does not serve POST /api/v1/reports')
+        return 'reported the seeded post; its moderators have the report'
+
+    def edit(self):
+        d = self.device
+        text = marker('fedilab-android-post')
+        edited = text + '-edited'
+        post = checks.post_with(text, self.world['alice_id'])[0]
+        self._more_of(text)
+        d.tap('Edit message', exact=True, timeout=30)
+        field = d.ui(resourceId=self.id('content'))
+        field.wait(timeout=30)
+        field.clear_text()
+        d.type_into(field, edited)
+        d.hide_keyboard()
+        d.ui(resourceId=self.id('button_post')).click(timeout=30)
+        checks.post_body(post, edited)
+        return f'edited its post to {edited!r}; PieFed has the new text'
+
+    def delete(self):
+        d = self.device
+        text = marker('fedilab-android-post')
+        post = checks.post_with(text, self.world['alice_id'])[0]
+        self._more_of(text)
+        d.tap('Delete', exact=True, timeout=30)
+        self._confirm()
+        checks.post_gone(post)
+        return 'deleted its post; PieFed has removed it'
 
     def _profile(self, name: str):
         """dora's profile, from her seeded post's author: its account search asks GET /api/v1/accounts/search, which
