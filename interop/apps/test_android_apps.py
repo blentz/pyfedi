@@ -662,15 +662,6 @@ class VoyagerAndroid(AndroidDriver):
             d.type_focused(text)
         d.tap('Post', exact=True)
 
-    def _community(self, name: str):
-        """A community, from the seeded post's or the search's link to it (its feed's header names it)."""
-        d = self.device
-        d.tap_tab('Search')
-        d.type_into(d.ui(className='android.widget.EditText', instance=0), name)
-        d.tap_until(lambda: d.ui.press('enter'), 'Communities', 'Posts', wait=15)
-        d.tap('Communities', timeout=30)
-        d.tap(name, exact=True, timeout=60)
-
     def _go_search(self, query: str, kind: str):
         """Its Search tab with `query` typed: its suggestions ("Posts with", "Communities with", "Users with") open
         that kind's results."""
@@ -683,11 +674,23 @@ class VoyagerAndroid(AndroidDriver):
         d.type_into(field, query)
         d.tap_until(lambda: d.ui(textStartsWith=f'{kind} with').click(timeout=15), query, wait=20)
 
+    def _go_user(self, name: str):
+        """A person's profile, from its search's suggestion Go to User."""
+        d = self.device
+        field = d.ui(className='android.widget.EditText', instance=0)
+        for _ in range(3):
+            d.tap_tab('Search')
+            if field.wait(timeout=8):
+                break
+        d.type_into(field, name)
+        d.ui(textStartsWith='Go to User', clickable=True).click(timeout=30)
+        d.wait_text('More options', 'Change sort', timeout=30)
+
     def _community(self, name: str):
         """A community's page, from its search's Communities results."""
         d = self.device
         self._go_search(name, 'Communities')
-        d.ui(textMatches=f'.*{re.escape(name)}.*', clickable=True).click(timeout=60)
+        d.ui(textMatches=f'(?s)A {re.escape(name)}.*', clickable=True).click(timeout=60)   # "A <name> 1 Subscriber .."
         d.wait_text('Change sort', timeout=30)
 
     def _header_menu(self, item: str):
@@ -732,15 +735,12 @@ class VoyagerAndroid(AndroidDriver):
 
     def profile(self):
         d = self.device
-        self._go_search('dora', 'Users')
-        d.ui(textMatches='.*dora.*', clickable=True).click(timeout=60)
+        self._go_user('dora')
         d.reveal(PHOTO_TITLE, swipes=6)
         return "dora's profile shows her photo"
 
     def block_user(self):
-        d = self.device
-        self._go_search('gus', 'Users')
-        d.ui(textMatches='.*gus.*', clickable=True).click(timeout=60)
+        self._go_user('gus')
         self._header_menu('Block User')
         self._sheet('Block', timeout=10)
         checks.blocks_user(self.world['alice_id'], self.world['gus_id'])
