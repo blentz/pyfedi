@@ -1494,7 +1494,7 @@ class Tusky(AndroidDriver):
         d.ui(resourceId=self.id('composeTootButton')).click(timeout=30)
         found = checks.post_with(text, self.world['alice_id'])
         if found[1] != 5:   # POST_TYPE_POLL
-            raise steps.Unsupported('PieFed takes the status but not its poll: its /api/v1/statuses reads no poll')
+            raise AssertionError(f'PieFed has the status as a {found[1]}, not a poll post')
         return f'posted a poll; PieFed has it as poll post {found[0]}'
 
     def direct(self):
@@ -1502,8 +1502,7 @@ class Tusky(AndroidDriver):
         self._compose(f'@dora@piefed.test {text}', visibility='Direct')
         if self._absent('SELECT 1 FROM chat_message WHERE body LIKE %s', f'%{text}%') \
                 and not checks.rows('SELECT 1 FROM post WHERE body LIKE %s', f'%{text}%'):
-            raise steps.Unsupported('PieFed refuses a direct status ("direct messages are not statuses here"): its '
-                                    'private messages are its chat, which Mastodon apps do not speak')
+            raise AssertionError('PieFed has the direct status as neither a chat message nor a post')
         checks.message_to(self.world['alice_id'], self.world['dora_id'], text)
         return 'wrote a direct post to dora; PieFed has it as a message to her'
 
@@ -1554,7 +1553,7 @@ class Tusky(AndroidDriver):
         d.ui(resourceId=self.id('buttonReport')).click(timeout=30)
         if self._absent('SELECT 1 FROM report WHERE reporter_id = %s AND suspect_post_id = %s',
                         self.world['alice_id'], self.world['seed']['id']):
-            raise steps.Unsupported('a report: PieFed does not serve POST /api/v1/reports')
+            raise AssertionError(f'PieFed has no report; on screen: {self.device.screen_text()[:500]}')
         return 'reported the seeded post; its moderators have the report'
 
     def edit_profile(self):
@@ -1666,8 +1665,8 @@ class Tusky(AndroidDriver):
         d = self.device
         self.search(QUOTE_TITLE)
         d.tap(QUOTE_TITLE, timeout=60)
-        if not d.ui(textContains=SEED_TITLE[:30]).wait(timeout=20):
-            raise steps.Unsupported("PieFed's Mastodon statuses carry no quote: the quoted post does not show")
+        if not d.ui(textContains=SEED_TITLE[:30]).wait(timeout=30):
+            raise AssertionError(f'the quoted post does not show; on screen: {d.screen_text()[:500]}')
         return 'the quote post shows the post it quotes'
 
 
@@ -1852,7 +1851,7 @@ class MastodonAppSteps:
         (d.ui(description='Publish') if d.ui(description='Publish').exists else d.ui(text='Publish')).click(timeout=15)
         found = checks.post_with(text, self.world['alice_id'])
         if found[1] != 5:   # POST_TYPE_POLL
-            raise steps.Unsupported('PieFed takes the status but not its poll: its /api/v1/statuses reads no poll')
+            raise AssertionError(f'PieFed has the status as a {found[1]}, not a poll post')
         return f'posted a poll; PieFed has it as poll post {found[0]}'
 
     def direct(self):
@@ -1860,8 +1859,7 @@ class MastodonAppSteps:
         self._compose(f'@dora@piefed.test {text}', visibility='Private mention|Only people mentioned|Mentioned|Direct')
         if self._absent('SELECT 1 FROM chat_message WHERE body LIKE %s', f'%{text}%') \
                 and not checks.rows('SELECT 1 FROM post WHERE body LIKE %s', f'%{text}%'):
-            raise steps.Unsupported('PieFed refuses a direct status ("direct messages are not statuses here"): its '
-                                    'private messages are its chat, which Mastodon apps do not speak')
+            raise AssertionError('PieFed has the direct status as neither a chat message nor a post')
         checks.message_to(self.world['alice_id'], self.world['dora_id'], text)
         return 'wrote a direct post to dora; PieFed has it as a message to her'
 
@@ -1884,7 +1882,7 @@ class MastodonAppSteps:
                 break
         if self._absent('SELECT 1 FROM report WHERE reporter_id = %s AND suspect_post_id = %s',
                         self.world['alice_id'], self.world['seed']['id']):
-            raise steps.Unsupported("a report: PieFed does not serve the Mastodon API's POST /api/v1/reports")
+            raise AssertionError(f'PieFed has no report; on screen: {self.device.screen_text()[:500]}')
         return 'reported the seeded post; its moderators have the report'
 
     def _own_status(self, text: str):
@@ -1951,8 +1949,7 @@ class MastodonAppSteps:
         d = self.device
         self._profile('dora')
         if d.ui(textContains='could’ve been deleted').wait(timeout=10):
-            raise steps.Unsupported("its profile shows \"It could've been deleted\" where it lists the posts: PieFed "
-                                    "answers 404 to its GET /api/v1/accounts/:id/featured_tags")
+            raise AssertionError("its profile shows \"It could've been deleted\" where it lists the posts")
         d.reveal(PHOTO_TITLE, swipes=6)   # her posts, under her profile's header
         return "dora's profile shows her photo"
 
@@ -2022,8 +2019,8 @@ class MastodonAppSteps:
         d = self.device
         self.search(QUOTE_TITLE)
         d.tap(QUOTE_TITLE, timeout=60)
-        if not d.ui(textContains=SEED_TITLE[:30]).wait(timeout=20):
-            raise steps.Unsupported("PieFed's Mastodon statuses carry no quote: the quoted post does not show")
+        if not d.ui(textContains=SEED_TITLE[:30]).wait(timeout=30):
+            raise AssertionError(f'the quoted post does not show; on screen: {d.screen_text()[:500]}')
         return 'the quote post shows the post it quotes'
 
 
@@ -2968,8 +2965,7 @@ class Jerboa(AndroidDriver):
             d.hide_keyboard()
         d.ui(description='Submit').click(timeout=30)   # its form's send (its title says Remove post)
         if self._absent('SELECT 1 FROM post WHERE id = %s AND deleted = true', self.world['mod_post']['id']):
-            raise steps.Unsupported("a moderator's removal: PieFed's Lemmy v3 API has no POST /api/v3/post/remove "
-                                    "(404), which Jerboa sends")
+            raise AssertionError(f'PieFed has not removed the post; on screen: {d.screen_text()[:400]}')
         return f"removed dora's post from {MOD_COMMUNITY} as its moderator; PieFed has removed it"
 
     def block_user(self):
@@ -3214,8 +3210,7 @@ class PixelfedApp(AndroidDriver):
             submit.click()
         if self._absent('SELECT 1 FROM report WHERE reporter_id = %s AND suspect_post_id = %s',
                         self.world['alice_id'], self.world['photo']['id']):
-            raise steps.Unsupported('a report: PieFed took no report from its report screen (results/unserved.txt '
-                                    'lists what it asked)')
+            raise AssertionError(f'PieFed has no report; on screen: {self.device.screen_text()[:500]}')
         return "reported dora's photo; its moderators have the report"
 
     def _post_photo(self, text: str, sensitive: bool = False, scope: str = '') -> int:
@@ -3455,7 +3450,7 @@ class PixelDroid(AndroidDriver):
         d.ui(resourceId=self.id('reportButton')).click(timeout=30)
         if self._absent('SELECT 1 FROM report WHERE reporter_id = %s AND suspect_post_id = %s',
                         self.world['alice_id'], self.world['photo']['id']):
-            raise steps.Unsupported("a report: PieFed does not serve the Mastodon API's POST /api/v1/reports")
+            raise AssertionError(f'PieFed has no report; on screen: {self.device.screen_text()[:500]}')
         return "reported dora's photo; its moderators have the report"
 
     def feed(self):
@@ -3611,10 +3606,14 @@ class Fedilab(AndroidDriver):
         piefed_consent(d, self.package)
         # a new install shows its release notes, and a warning that no push distributor is installed (Disable turns
         # push off, so it does not come back), over the home screen, in either order
+        button = d.ui(textMatches='^(Disable|Close)$', clickable=True)
         for _ in range(4):
-            if not d.ui(textMatches='Disable|Close').wait(timeout=20):
+            if not button.wait(timeout=20):
                 break
-            d.tap('Disable' if d.showing('Disable', exact=True) else 'Close', exact=True)
+            try:   # whichever is there as it is tapped: one dialog may give way to the other between look and tap
+                button.click(timeout=5)
+            except Exception:
+                pass
         return 'logged in as alice through OAuth'
 
     def _thread(self):
@@ -3708,7 +3707,7 @@ class Fedilab(AndroidDriver):
         self._compose(text, poll=True)
         found = checks.post_with(text, self.world['alice_id'])
         if found[1] != 5:   # POST_TYPE_POLL
-            raise steps.Unsupported('PieFed takes the status but not its poll: its /api/v1/statuses reads no poll')
+            raise AssertionError(f'PieFed has the status as a {found[1]}, not a poll post')
         return f'posted a poll; PieFed has it as poll post {found[0]}'
 
     def direct(self):
@@ -3718,8 +3717,7 @@ class Fedilab(AndroidDriver):
             time.sleep(15)
         if not checks.rows('SELECT 1 FROM chat_message WHERE body LIKE %s', f'%{text}%') \
                 and not checks.rows('SELECT 1 FROM post WHERE body LIKE %s', f'%{text}%'):
-            raise steps.Unsupported('PieFed refuses a direct status ("direct messages are not statuses here"): its '
-                                    'private messages are its chat, which Mastodon apps do not speak')
+            raise AssertionError('PieFed has the direct status as neither a chat message nor a post')
         checks.message_to(self.world['alice_id'], self.world['dora_id'], text)
         return 'wrote a direct post to dora; PieFed has it as a message to her'
 
@@ -3788,7 +3786,7 @@ class Fedilab(AndroidDriver):
             nxt.click()
         if self._absent('SELECT 1 FROM report WHERE reporter_id = %s AND suspect_post_id = %s',
                         self.world['alice_id'], self.world['seed']['id']):
-            raise steps.Unsupported('a report: PieFed does not serve POST /api/v1/reports')
+            raise AssertionError(f'PieFed has no report; on screen: {self.device.screen_text()[:500]}')
         return 'reported the seeded post; its moderators have the report'
 
     def edit(self):
@@ -3884,8 +3882,8 @@ class Fedilab(AndroidDriver):
         d = self.device
         self.search(QUOTE_TITLE)
         d.tap(QUOTE_TITLE, timeout=60)
-        if not d.ui(textContains=SEED_TITLE[:30]).wait(timeout=20):
-            raise steps.Unsupported("PieFed's Mastodon statuses carry no quote: the quoted post does not show")
+        if not d.ui(textContains=SEED_TITLE[:30]).wait(timeout=30):
+            raise AssertionError(f'the quoted post does not show; on screen: {d.screen_text()[:500]}')
         return 'the quote post shows the post it quotes'
 
 
