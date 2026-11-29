@@ -671,6 +671,107 @@ class VoyagerAndroid(AndroidDriver):
         d.tap('Communities', timeout=30)
         d.tap(name, exact=True, timeout=60)
 
+    def _go_search(self, query: str, kind: str):
+        """Its Search tab with `query` typed: its suggestions ("Posts with", "Communities with", "Users with") open
+        that kind's results."""
+        d = self.device
+        field = d.ui(className='android.widget.EditText', instance=0)
+        for _ in range(3):
+            d.tap_tab('Search')
+            if field.wait(timeout=8):
+                break
+        d.type_into(field, query)
+        d.tap_until(lambda: d.ui(textStartsWith=f'{kind} with').click(timeout=15), query, wait=20)
+
+    def _community(self, name: str):
+        """A community's page, from its search's Communities results."""
+        d = self.device
+        self._go_search(name, 'Communities')
+        d.ui(textMatches=f'.*{re.escape(name)}.*', clickable=True).click(timeout=60)
+        d.wait_text('Change sort', timeout=30)
+
+    def _header_menu(self, item: str):
+        """The open page's header menu (its More options) > `item`."""
+        d = self.device
+        for _ in range(2):
+            d.ui(description='More options').click(timeout=30)
+            if self._sheet(item, timeout=15):
+                return
+        raise AssertionError(f'its menu never showed {item!r}')
+
+    def home(self):
+        d = self.device
+        d.tap_tab('Posts')
+        d.tap('Home', exact=True, timeout=30)
+        d.reveal(SEED_TITLE, swipes=10)
+        return 'its home feed, her subscriptions, shows the seeded post'
+
+    def find_community(self):
+        self._community(JOIN_COMMUNITY)
+        self.device.reveal(JOIN_TITLE, swipes=4)
+        return f'its search finds {JOIN_COMMUNITY}, which opens'
+
+    def join(self):
+        self._community(JOIN_COMMUNITY)
+        self._header_menu('Subscribe')
+        checks.member(self.world['alice_id'], self.world['join_community']['id'])
+        return f'joined {JOIN_COMMUNITY} from its menu; PieFed has alice as a member'
+
+    def leave(self):
+        self._community(JOIN_COMMUNITY)
+        self._header_menu('Unsubscribe')
+        checks.not_member(self.world['alice_id'], self.world['join_community']['id'])
+        return f'left {JOIN_COMMUNITY}; PieFed has her membership gone'
+
+    def block_community(self):
+        self._community(JOIN_COMMUNITY)
+        self._header_menu('Block Community')
+        self._sheet('Block', timeout=10)   # a confirmation, if it asks
+        checks.blocks_community(self.world['alice_id'], self.world['join_community']['id'])
+        return f'blocked {JOIN_COMMUNITY} from its menu; PieFed has the block'
+
+    def profile(self):
+        d = self.device
+        self._go_search('dora', 'Users')
+        d.ui(textMatches='.*dora.*', clickable=True).click(timeout=60)
+        d.reveal(PHOTO_TITLE, swipes=6)
+        return "dora's profile shows her photo"
+
+    def block_user(self):
+        d = self.device
+        self._go_search('gus', 'Users')
+        d.ui(textMatches='.*gus.*', clickable=True).click(timeout=60)
+        self._header_menu('Block User')
+        self._sheet('Block', timeout=10)
+        checks.blocks_user(self.world['alice_id'], self.world['gus_id'])
+        return 'blocked gus from his profile; PieFed has the block'
+
+    def nsfw(self):
+        d = self.device
+        self._community(MORE)
+        d.reveal(NSFW_TITLE, swipes=6)
+        assert d.ui(textMatches='(?i)^nsfw$').exists or d.ui(descriptionMatches='(?i).*nsfw.*').exists, \
+            'the NSFW post is not marked NSFW'
+        return 'the NSFW post is marked NSFW in its community'
+
+    def flair(self):
+        d = self.device
+        self._community(MORE)
+        d.reveal(FLAIR_TITLE, swipes=6)
+        d.tap(FLAIR_TITLE)
+        d.wait_text(FLAIR, timeout=30)
+        return f'the post shows its flair {FLAIR!r}'
+
+    def moderate(self):
+        d = self.device
+        title = checks.rows('SELECT title FROM post WHERE id = %s', self.world['mod_post']['id'])[0][0]
+        self._community(MOD_COMMUNITY)
+        d.reveal(title, swipes=4)
+        d.ui(description='Moderator actions').click(timeout=30)
+        assert self._sheet('Remove'), 'its moderator actions have no Remove'
+        checks.post_gone(self.world['mod_post']['id'])
+        return f"removed dora's post from {MOD_COMMUNITY} as its moderator; PieFed has removed it"
+
     def view(self):
         d = self.device
         self._seed()
@@ -3129,11 +3230,12 @@ class PixelfedApp(AndroidDriver):
                 d.ui(descriptionContains='Visibility').click(timeout=30)
                 d.ui(descriptionMatches=f'(?i).*({scope}).*', clickable=True).click(timeout=30)   # its sheet's row
         d.tap('Share', exact=True)   # in the header, above the keyboard
-        alice = self.world['alice']
-        found = find_post(alice, alice.microblogs_id(), text, timeout=90)['post']
+        # from the database: a community's listing shows public posts only (a followers-only one is not there)
+        found = checks.post_with(text, self.world['alice_id'])[0]
         # a photo, not words alone: an image post once PieFed's media pipeline has the upload (a link until then)
-        wait_for(lambda: alice.get_post(found['id'])['post']['post_type'] == 'Image', timeout=120, interval=3)
-        return found['id']
+        wait_for(lambda: checks.rows('SELECT 1 FROM post WHERE id = %s AND type = 3', found),   # type 3: image
+                 timeout=120, interval=3)
+        return found
 
     def story_view(self) -> str:
         """A story (W1.4c): a microblog photo of finn's from the last day, while alice follows him (as the world has
@@ -3375,23 +3477,6 @@ class PixelDroid(AndroidDriver):
         d.ui(textMatches='(?i)^follow$').click(timeout=60)
         checks.follows(self.world['alice_id'], self.world['dora_id'])
         return 'followed dora from her profile; PieFed has the follow'
-
-    def block(self):
-        d = self.device
-        self._account('gus')
-        d.ui(resourceId=self.id('followButton')).wait(timeout=60)   # his profile
-        more = d.ui(description='More options')
-        if more.exists:
-            more.click()
-        else:
-            d.ui.press('menu')   # its toolbar's overflow, unlabelled
-        d.ui(textMatches='(?i)^block.*').click(timeout=30)
-        for label in ('(?i)^block$', '(?i)^ok$', '(?i)^yes$'):   # its confirmation
-            if d.ui(textMatches=label, clickable=True).wait(timeout=5):
-                d.ui(textMatches=label, clickable=True).click()
-                break
-        checks.blocks_user(self.world['alice_id'], self.world['gus_id'])
-        return 'blocked gus from his profile; PieFed has the block'
 
     def delete(self):
         """Its own photo post, from its profile's grid (its newest tile) > its menu > Delete > its confirmation."""

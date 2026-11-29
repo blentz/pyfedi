@@ -358,6 +358,36 @@
         "edit-profile": {
           "outcome": "inapplicable",
           "reason": "Voyager has no way to edit a profile's bio"
+        },
+        "home": {
+          "outcome": "passed"
+        },
+        "find-community": {
+          "outcome": "passed"
+        },
+        "join": {
+          "outcome": "passed"
+        },
+        "leave": {
+          "outcome": "passed"
+        },
+        "block-community": {
+          "outcome": "passed"
+        },
+        "profile": {
+          "outcome": "passed"
+        },
+        "block-user": {
+          "outcome": "passed"
+        },
+        "nsfw": {
+          "outcome": "passed"
+        },
+        "flair": {
+          "outcome": "passed"
+        },
+        "moderate": {
+          "outcome": "passed"
         }
       }
     },
@@ -1431,9 +1461,6 @@
           "outcome": "passed"
         },
         "follow": {
-          "outcome": "passed"
-        },
-        "block": {
           "outcome": "passed"
         },
         "delete": {

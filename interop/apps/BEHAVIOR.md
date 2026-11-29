@@ -22,7 +22,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 |---|---|---|---|---|---|---|---|
 | Sign in | yes | yes | yes | yes | yes | yes | yes |
 | Open a community and see its posts | yes | yes | yes | yes | yes | yes | yes |
-| See your communities' posts in your home feed | yes | yes | yes | yes | yes | untested | yes |
+| See your communities' posts in your home feed | yes | yes | yes | yes | yes | yes | yes |
 | Find a post with search | yes | yes | yes | yes | yes | yes | yes |
 | Comment on a post | yes | yes | yes | yes | yes | yes | yes |
 | Reply to a comment | yes | yes | yes | yes | yes | yes | yes |
@@ -37,63 +37,63 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Delete your post | yes | yes | yes | yes | yes | blocked | yes |
 | Edit your comment | yes | yes | yes | yes | yes | yes | yes |
 | Delete your comment | yes | yes | yes | yes | yes | yes | yes |
-| Find a community with search | yes | yes | yes | yes | yes | untested | yes |
-| Join a community | yes | yes | yes | yes | yes | untested | yes |
-| Leave a community | yes | yes | yes | FAILS | yes | blocked | yes |
-| Open someone's profile | yes | yes | yes | yes | yes | untested | yes |
+| Find a community with search | yes | yes | yes | yes | yes | yes | yes |
+| Join a community | yes | yes | yes | yes | yes | yes | yes |
+| Leave a community | yes | yes | yes | FAILS | yes | yes | yes |
+| Open someone's profile | yes | yes | yes | yes | yes | yes | yes |
 | Edit your profile | yes | untested | yes | untested | untested | n/a | n/a |
 | Follow a person | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | See replies in your inbox | yes | yes | yes | yes | yes | yes | yes |
 | Read a private message | yes | yes | yes | yes | yes | yes | yes |
 | Send a private message | yes | yes | yes | yes | untested | untested | yes |
-| Block a person | yes | yes | yes | yes | yes | untested | yes |
-| Block a community | yes | yes | yes | yes | yes | untested | yes |
+| Block a person | yes | yes | yes | yes | yes | yes | yes |
+| Block a community | yes | yes | yes | yes | yes | yes | yes |
 | Report a post | yes | yes | yes | yes | yes | yes | yes |
 | Vote in a poll | yes | n/a | yes | n/a | n/a | n/a | n/a |
 | View an image gallery | n/a | n/a | n/a | untested | untested | n/a | n/a |
-| See a post behind its NSFW warning | yes | n/a | yes | yes | yes | untested | yes |
+| See a post behind its NSFW warning | yes | n/a | yes | yes | yes | yes | yes |
 | View an event | n/a | n/a | yes | untested | n/a | n/a | n/a |
-| See a post's flair | yes | n/a | yes | yes | yes | untested | yes |
+| See a post's flair | yes | n/a | yes | yes | yes | yes | yes |
 | Browse a feed | yes | n/a | yes | n/a | n/a | n/a | n/a |
 | Browse a topic | n/a | n/a | yes | n/a | n/a | n/a | n/a |
-| Remove a post as a moderator | yes | gap | yes | yes | yes | untested | yes |
+| Remove a post as a moderator | yes | gap | yes | yes | yes | yes | yes |
 
 ### What each app reaches of PieFed
 
 | Feature | blorp-web | jerboa-android | photon-web | summit-android | thunder-android | voyager-android | voyager-web |
 |---|---|---|---|---|---|---|---|
 | Your account | yes | yes | yes | yes | yes | yes | yes |
-| Communities | yes | yes | yes | partly | yes | yes* | yes |
+| Communities | yes | yes | yes | partly | yes | yes | yes |
 | Posts | yes | yes | yes | yes | yes | yes* | yes |
 | Comments | yes | yes | yes | yes | yes | yes | yes |
 | Votes and likes | yes | yes | yes | yes | yes | yes | yes |
 | Boosts | no | no | no | no | no | no | no |
 | Saved posts and bookmarks | yes | yes | yes | yes | yes | yes | yes |
-| Search | yes | yes | yes | yes | yes | yes* | yes |
+| Search | yes | yes | yes | yes | yes | yes | yes |
 | Images and galleries | partly | no | partly | untested | untested | no | partly |
 | Editing and deleting | yes | yes | yes | yes | yes | yes* | yes |
-| Profiles | yes | yes* | yes | yes* | yes* | no | partly |
+| Profiles | yes | yes* | yes | yes* | yes* | partly | partly |
 | Following people | no | no | no | no | no | no | no |
 | Notifications | yes | yes | yes | yes | yes | yes | yes |
 | Private messages | yes | yes | yes | yes | yes* | yes* | yes |
-| Blocking and muting | yes | yes | yes | yes | yes | untested | yes |
+| Blocking and muting | yes | yes | yes | yes | yes | yes | yes |
 | Keyword filters | no | no | no | no | no | no | no |
 | Reports | yes | yes | yes | yes | yes | yes | yes |
 | Polls | yes | no | yes | no | no | no | no |
 | Events | no | no | yes | untested | no | no | no |
 | Microblogs | no | no | no | no | no | no | no |
 | Followers-only posts | no | no | no | no | no | no | no |
-| Content warnings and NSFW | yes | no | yes | yes | yes | untested | yes |
+| Content warnings and NSFW | yes | no | yes | yes | yes | yes | yes |
 | Quote posts | no | no | no | no | no | no | no |
 | Post languages | no | untested | yes | untested | untested | no | no |
 | Hashtags | no | no | no | no | no | no | no |
-| Post flair | yes | no | yes | yes | yes | untested | yes |
+| Post flair | yes | no | yes | yes | yes | yes | yes |
 | Feeds | yes | no | yes | no | no | no | no |
 | Topics | no | no | yes | no | no | no | no |
 | Stories | no | no | no | no | no | no | no |
 | Video channels | no | no | no | no | no | no | no |
 | Podcasts | no | no | no | no | no | no | no |
-| Moderation | yes | no | yes | yes | yes | untested | yes |
+| Moderation | yes | no | yes | yes | yes | yes | yes |
 | Push notifications | no | no | no | no | no | no | no |
 | Scheduled posts | no | no | no | no | no | no | no |
 | Community wikis | no | no | no | no | no | no | no |
@@ -327,7 +327,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Browse a hashtag | untested | untested |
 | Post a photo to followers only | n/a | yes |
 | Delete your photo | yes | yes |
-| Block a person | yes | untested |
+| Block a person | untested | untested |
 | Report a photo | gap | gap |
 | Follow a person | yes | yes |
 | See your notifications | yes | yes |
@@ -357,7 +357,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Following people | yes | yes |
 | Notifications | yes | yes |
 | Private messages | untested | yes |
-| Blocking and muting | yes | untested |
+| Blocking and muting | untested | untested |
 | Keyword filters | no | no |
 | Reports | no | no |
 | Polls | no | no |
