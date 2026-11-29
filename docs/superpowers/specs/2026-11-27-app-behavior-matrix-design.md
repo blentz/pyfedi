@@ -91,7 +91,8 @@ PieFed defects the drivers exposed, each fixed with a test that failed first:
 - A hashtag's Mastodon timeline left out microblog posts, where most hashtags are written (`fix(mastodon): a tag's
   timeline has the microblog posts carrying it`).
 - A community's post listing gave the viewer's subscriptions instead when an app also sent a scope (`Subscribed`), as
-  Jerboa does: the community now decides before the scope.
+  Jerboa does: the community now decides which posts are listed, and the scope still decides their order (a Local or
+  Subscribed listing keeps the instance stickies after the community's own).
 - Post search never reached a community left off the front page (`show_all` off), so a search found no microblog
   post, in the PieFed API or the Mastodon one.
 - A community joined through the API could stay out of the member's joined list for five minutes: the join task
