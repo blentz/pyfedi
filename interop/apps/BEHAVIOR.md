@@ -183,24 +183,24 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Bookmark a post | yes | yes | yes | yes | yes | yes |
 | Write a microblog post | yes | yes | yes | yes | yes | yes |
 | Post to a community | yes | yes | yes | yes | yes | yes |
-| Post a photo | yes | untested | untested | untested | yes | untested |
+| Post a photo | yes | untested | yes | yes | yes | yes |
 | Post with a content warning | yes | yes | yes | yes | yes | yes |
 | Post to followers only | yes | yes | yes | yes | yes | yes |
-| Choose a post's language | yes | untested | untested | untested | yes | untested |
-| Create a poll | gap | gap | gap | gap | gap | untested |
-| Edit your post | yes | untested | yes | yes | yes | untested |
-| Delete your post | yes | untested | yes | yes | yes | untested |
+| Choose a post's language | yes | untested | yes | yes | yes | yes |
+| Create a poll | gap | gap | gap | gap | gap | gap |
+| Edit your post | yes | untested | yes | yes | yes | yes |
+| Delete your post | yes | untested | yes | yes | yes | yes |
 | Open someone's profile | yes | yes | gap | yes | yes | yes |
-| Edit your profile | untested | untested | untested | untested | yes | untested |
+| Edit your profile | untested | untested | yes | untested | yes | yes |
 | Follow a person | yes | yes | yes | yes | yes | yes |
 | Unfollow a person | yes | yes | yes | yes | yes | yes |
 | See your notifications | yes | untested | yes | yes | yes | yes |
 | Browse a hashtag | yes | yes | yes | yes | yes | yes |
 | Mute a person | yes | untested | yes | yes | yes | yes |
 | Block a person | yes | untested | yes | yes | yes | yes |
-| Add a keyword filter | untested | untested | untested | untested | yes | untested |
-| Report a post | gap | untested | gap | gap | gap | untested |
-| Send a direct message | gap | gap | gap | gap | gap | untested |
+| Add a keyword filter | gap | gap | gap | gap | gap | gap |
+| Report a post | gap | untested | gap | gap | gap | gap |
+| Send a direct message | gap | gap | gap | gap | gap | gap |
 | See a quote post | gap | gap | gap | gap | gap | gap |
 | Turn on push notifications | can't test | can't test | can't test | can't test | can't test | can't test |
 
@@ -216,22 +216,22 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Boosts | yes | yes | yes | yes | yes | yes |
 | Saved posts and bookmarks | yes | yes | yes | yes | yes | yes |
 | Search | yes | yes | yes | yes | yes | yes |
-| Images and galleries | yes | untested | untested | untested | yes | untested |
-| Editing and deleting | yes | untested | yes | yes | yes | untested |
-| Profiles | yes* | yes* | no | yes* | yes | yes* |
+| Images and galleries | yes | untested | yes | yes | yes | yes |
+| Editing and deleting | yes | untested | yes | yes | yes | yes |
+| Profiles | yes* | yes* | partly | yes* | yes | yes |
 | Following people | yes | yes* | yes | yes | yes | yes |
 | Notifications | yes | untested | yes | yes | yes | yes |
-| Private messages | no | no | no | no | no | untested |
+| Private messages | no | no | no | no | no | no |
 | Blocking and muting | yes | untested | yes | yes | yes | yes |
-| Keyword filters | untested | untested | untested | untested | yes | untested |
-| Reports | no | untested | no | no | no | untested |
-| Polls | no | no | no | no | no | untested |
+| Keyword filters | no | no | no | no | no | no |
+| Reports | no | untested | no | no | no | no |
+| Polls | no | no | no | no | no | no |
 | Events | no | no | no | no | no | no |
 | Microblogs | yes | yes* | yes | yes | yes | yes |
 | Followers-only posts | yes | yes | yes | yes | yes | yes |
 | Content warnings and NSFW | yes | yes | yes | yes | yes | yes |
 | Quote posts | no | no | no | no | no | no |
-| Post languages | yes | untested | untested | untested | yes | untested |
+| Post languages | yes | untested | yes | yes | yes | yes |
 | Hashtags | yes | yes | yes | yes | yes | yes |
 | Post flair | no | no | no | no | no | no |
 | Feeds | no | no | no | no | no | no |
@@ -264,35 +264,44 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - Themes: no app of the family reaches it: a feature of the website.
 - **elk-web**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
+  - Add a keyword filter: gap, PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves
   - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, a browser's push notifications go through its maker's push service, which the harness cannot reach
 - **fedilab-android**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
+  - Add a keyword filter: gap, PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **mastodon-android**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
   - Open someone's profile: gap, its profile shows "It could've been deleted" where it lists the account's posts: PieFed answers 404 to its GET /api/v1/accounts/:id/featured_tags (Moshidon, its fork, shows the posts)
+  - Add a keyword filter: gap, PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves
   - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **moshidon-android**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
+  - Add a keyword filter: gap, PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves
   - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **phanpy-web**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
+  - Add a keyword filter: gap, PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves
   - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, a browser's push notifications go through its maker's push service, which the harness cannot reach
 - **tusky-android**:
+  - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
+  - Add a keyword filter: gap, PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves
+  - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
+  - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 

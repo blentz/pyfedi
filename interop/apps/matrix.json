@@ -770,6 +770,20 @@
           "outcome": "unsupported",
           "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
           "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
+        },
+        "filter": {
+          "outcome": "unsupported",
+          "reason": "PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves",
+          "note": "Add keyword filters on the website: they then apply in this app too."
+        },
+        "media": {
+          "outcome": "passed"
+        },
+        "language": {
+          "outcome": "passed"
+        },
+        "edit-profile": {
+          "outcome": "passed"
         }
       }
     },
@@ -851,6 +865,41 @@
           "outcome": "unsupported",
           "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
           "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
+        },
+        "filter": {
+          "outcome": "unsupported",
+          "reason": "PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves",
+          "note": "Add keyword filters on the website: they then apply in this app too."
+        },
+        "media": {
+          "outcome": "passed"
+        },
+        "language": {
+          "outcome": "passed"
+        },
+        "edit": {
+          "outcome": "passed"
+        },
+        "delete": {
+          "outcome": "passed"
+        },
+        "edit-profile": {
+          "outcome": "passed"
+        },
+        "report": {
+          "outcome": "unsupported",
+          "reason": "PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website",
+          "note": "Reports from this app don't reach this site yet: report from the website."
+        },
+        "poll": {
+          "outcome": "unsupported",
+          "reason": "PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll",
+          "note": "You can't create a poll from this app here yet: create it on the website."
+        },
+        "direct": {
+          "outcome": "unsupported",
+          "reason": "PieFed refuses a direct status (\"direct messages are not statuses here\"): its private messages are its chat, which the Mastodon API has no way to reach",
+          "note": "Direct messages from this app don't reach this site's chat: use the website's chat, or a Pixelfed app."
         }
       }
     },
@@ -954,6 +1003,17 @@
           "outcome": "unsupported",
           "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
           "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
+        },
+        "filter": {
+          "outcome": "unsupported",
+          "reason": "PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves",
+          "note": "Add keyword filters on the website: they then apply in this app too."
+        },
+        "media": {
+          "outcome": "passed"
+        },
+        "language": {
+          "outcome": "passed"
         }
       }
     },
@@ -1068,7 +1128,9 @@
           "outcome": "passed"
         },
         "filter": {
-          "outcome": "passed"
+          "outcome": "unsupported",
+          "reason": "PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves",
+          "note": "Add keyword filters on the website: they then apply in this app too."
         }
       }
     },
@@ -1178,6 +1240,11 @@
           "outcome": "unsupported",
           "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
           "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
+        },
+        "filter": {
+          "outcome": "unsupported",
+          "reason": "PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves",
+          "note": "Add keyword filters on the website: they then apply in this app too."
         }
       }
     },
@@ -1369,6 +1436,11 @@
           "outcome": "unsupported",
           "reason": "PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post",
           "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
+        },
+        "filter": {
+          "outcome": "unsupported",
+          "reason": "PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves",
+          "note": "Add keyword filters on the website: they then apply in this app too."
         }
       },
       "family": "mastodon"
