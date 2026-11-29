@@ -12,6 +12,7 @@ A teaser shows our resized copy of a post's image. When there was none it loaded
     images, feeds load the original as before. The post page still shows the image.
 """
 import importlib.util
+import json
 import re
 from pathlib import Path
 from unittest.mock import patch
@@ -122,7 +123,7 @@ def feed(app, db_session, site):
     with client.session_transaction() as session:
         session['_user_id'] = str(viewer.id)
         session['_fresh'] = True
-    return lambda: client.get(f'/c/{community.name}').get_data(as_text=True), post_with
+    return lambda query='': client.get(f'/c/{community.name}{query}').get_data(as_text=True), post_with
 
 
 @pytest.mark.parametrize('post_type', [POST_TYPE_IMAGE, POST_TYPE_LINK, POST_TYPE_ARTICLE])
@@ -176,3 +177,24 @@ def test_every_teaser_image_waits_for_a_preview(teaser):
         if 'fe-magnify' in lines[number + 1]:
             continue
         assert 'post.image.preview_available()' in line, (teaser, number + 1)
+
+
+@pytest.mark.parametrize('post_type', [POST_TYPE_IMAGE, POST_TYPE_LINK, POST_TYPE_ARTICLE])
+def test_the_tile_layout_says_there_is_no_preview_instead_of_loading_the_original(feed, post_type):
+    """Masonry and gallery views are image-first, and loaded the original whatever its size; now a tile says why
+    there is no picture and links to the image, which loads only if the reader asks for it."""
+    page, post_with = feed
+    given_up = post_with(post_type, True, 1)
+    waiting = post_with(post_type, False, 2)
+    page_html = page('?layout=masonry')
+    snippets = re.search(r'const htmlSnippets = \[(.*?)\];', page_html, re.S).group(1)
+    # each tile is a JSON string the page's script lays out
+    html = ''.join(json.loads(found) for found in re.findall(r'"(?:[^"\\]|\\.)*"', snippets))
+    assert f'/post/{given_up.id}' in html
+    assert not re.search(r'<img[^>]*src="https://remote\.test/media/1\.png"', html)
+    tile = re.search(r'<div class="masonry_thumb masonry_no_preview[^"]*">(.*?)</div>', html, re.S).group(1)
+    assert "We couldn't make a preview of this image." in tile
+    target = 'https://remote.test/media/1.png'   # the image, even on a link post, whose url is the article
+    assert re.search(rf'<a href="{re.escape(target)}" rel="nofollow ugc" target="_blank">Open the image</a>', tile)
+    assert re.search(r'<img[^>]*src="https://remote\.test/media/2\.png"', html), 'a pending image still shows'
+    assert waiting.image.preview_available()
