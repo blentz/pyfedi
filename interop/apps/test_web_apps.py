@@ -588,6 +588,7 @@ class Blorp(WebDriver):
 
     def leave(self):
         self._community(JOIN_COMMUNITY)
+        self.page.reload(wait_until='networkidle')   # its cache may still show the page from before the join
         self.page.get_by_role('button', name='Joined', exact=True).click()
         self.page.get_by_role('alertdialog').get_by_role('button', name='Leave').click()   # it asks first
         checks.not_member(self.world['alice_id'], self.world['join_community']['id'])
@@ -738,7 +739,8 @@ class Blorp(WebDriver):
         page = self.page
         page.goto(self.base + '/communities', wait_until='networkidle')
         page.get_by_text('Multi Community Feeds').locator('xpath=../..').get_by_role('link', name='Show more').click()
-        page.get_by_role('link', name=re.compile(FEED)).or_(page.get_by_text(FEED)).locator('visible=true').first.click()
+        expect(page.get_by_text('Feeds', exact=True).locator('visible=true').first).to_be_visible()   # its chip
+        page.locator(f'a[href*="{FEED}"]').locator('visible=true').last.click()
         expect(page.get_by_text(POLL_TITLE).first).to_be_visible()
         return 'the feed apps-feed shows a post of apps_more'
 
@@ -1182,6 +1184,7 @@ class Phanpy(WebDriver):
             description.click()
             description.press_sequentially(f'{text} alt')
             description.press('Tab')
+            page.wait_for_timeout(1_000)   # it takes a description 250 ms after the last key (a debounce), not at once
         if poll:
             page.get_by_role('button', name='Add poll').dispatch_event('click')
             choices = page.get_by_role('textbox', name=re.compile('choice', re.I))

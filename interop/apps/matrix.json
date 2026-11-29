@@ -1223,7 +1223,9 @@
           "outcome": "passed"
         },
         "bookmark": {
-          "outcome": "passed"
+          "outcome": "inapplicable",
+          "reason": "The Pixelfed app's release (2.0.1) shows no bookmark button on a post: only like, comment and share",
+          "note": "The Pixelfed app has no bookmark button: save posts on the website."
         },
         "comment": {
           "outcome": "passed"
@@ -1506,7 +1508,8 @@
           "outcome": "passed"
         },
         "history": {
-          "outcome": "passed"
+          "outcome": "untestable",
+          "reason": "P2Play reports a view every ten seconds while a video plays, and the harness's video lasts one second, so it never reports one"
         },
         "search": {
           "outcome": "passed"

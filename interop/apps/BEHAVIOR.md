@@ -310,7 +310,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Post a sensitive photo | untested | untested |
 | Like a photo | yes | yes |
 | Comment on a photo | yes | yes |
-| Bookmark a photo | yes | yes |
+| Bookmark a photo | yes | n/a |
 | Share a photo | yes | yes |
 | Browse a hashtag | untested | untested |
 | Post a photo to followers only | untested | untested |
@@ -337,7 +337,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Comments | yes | yes |
 | Votes and likes | yes | yes |
 | Boosts | yes | yes |
-| Saved posts and bookmarks | yes | yes |
+| Saved posts and bookmarks | yes | no |
 | Search | yes | yes |
 | Images and galleries | yes* | yes* |
 | Editing and deleting | untested | untested |
@@ -393,6 +393,8 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - Themes: no app of the family reaches it: a feature of the website.
 - **pixeldroid-android**:
   - Report a photo: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
+- **pixelfed-android**:
+  - Bookmark a photo: n/a, The Pixelfed app's release (2.0.1) shows no bookmark button on a post: only like, comment and share
 
 ## Video (PeerTube apps)
 
@@ -417,7 +419,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Delete your video | n/a | n/a | untested |
 | Set a video's language, tags and NSFW flag | n/a | n/a | untested |
 | Add a video to a playlist | n/a | untested | yes |
-| See your watch history | n/a | yes | yes |
+| See your watch history | n/a | can't test | yes |
 | See your notifications | n/a | untested | untested |
 | Report a video | n/a | yes | yes |
 
@@ -509,6 +511,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
   - Edit your video: n/a, P2Play cannot upload
   - Delete your video: n/a, P2Play cannot upload
   - Set a video's language, tags and NSFW flag: n/a, P2Play cannot upload
+  - See your watch history: can't test, P2Play reports a view every ten seconds while a video plays, and the harness's video lasts one second, so it never reports one
 
 ## Podcasts (podcast players)
 

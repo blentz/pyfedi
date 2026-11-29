@@ -512,11 +512,21 @@ class VoyagerAndroid(AndroidDriver):
         left, upper, right, lower = max(above, key=lambda box: box[1])
         d.ui.click((left + right) // 2, (upper + lower) // 2)
 
-    def _sheet(self, item: str):
-        """An item of the open action sheet (the WebView's buttons, by their label in any case)."""
-        found = self.device.ui(textMatches=f'(?i){re.escape(item)}')
-        found.wait(timeout=30)
-        found.click(timeout=10)
+    def _sheet(self, item: str, timeout: float = 30) -> bool:
+        """An item of the open action sheet or alert (the WebView's buttons, by their whole label in any case). Its
+        WebView hands the sheet to the accessibility tree late: the screen is read again until the item is there.
+        False if it never shows."""
+        d = self.device
+        pattern = re.compile(f'(?i){re.escape(item)}')
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node'):
+                if pattern.fullmatch((node.get('text') or node.get('content-desc') or '').strip()):
+                    left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+                    d.ui.click((left + right) // 2, (top + bottom) // 2)
+                    return True
+            time.sleep(2)
+        return False
 
     def _compose(self, text: str):
         """The open composer: its editor (the WebView's contenteditable), then Post."""
@@ -552,21 +562,24 @@ class VoyagerAndroid(AndroidDriver):
         text = marker('voyager-android-reply')
         self._seed()
         self._options_of(DORA_COMMENT)
-        self._sheet('Reply')
+        assert self._sheet('Reply'), 'its sheet has no Reply'
         self._compose(text)
         checks.comment_with(self.world['seed']['id'], text, parent=self.world['dora_comment']['id'])
         return f"replied {text!r} to dora's comment; PieFed has it under it"
 
     def vote_post(self):
         self._seed()
+        voted = 'SELECT 1 FROM post_vote WHERE user_id = %s AND post_id = %s AND effect > 0'
         self.device.ui(text='Upvote').click(timeout=30)
+        if self._absent(voted, self.world['alice_id'], self.world['seed']['id'], wait=15):
+            self.device.ui(text='Upvote').click(timeout=30)   # a tap while the page still settled was lost
         checks.post_vote(self.world['alice_id'], self.world['seed']['id'])
         return 'upvoted the seeded post; PieFed counts it'
 
     def vote_comment(self):
         self._seed()
         self._options_of(DORA_COMMENT)
-        self._sheet('Upvote')
+        assert self._sheet('Upvote'), 'its sheet has no Upvote'
         checks.comment_vote(self.world['alice_id'], self.world['dora_comment']['id'])
         return "upvoted dora's comment from its options; PieFed counts it"
 
@@ -582,7 +595,7 @@ class VoyagerAndroid(AndroidDriver):
         comment = checks.comment_with(self.world['seed']['id'], self.commented)
         self._seed()
         self._options_of(self.commented)
-        self._sheet('Edit')
+        assert self._sheet('Edit'), 'its sheet has no Edit'
         editor = d.ui(className='android.widget.EditText', instance=0)
         editor.wait(timeout=30)
         editor.click()
@@ -593,13 +606,12 @@ class VoyagerAndroid(AndroidDriver):
         return f'edited its comment to {edited!r}; PieFed has the new text'
 
     def delete_comment(self):
-        d = self.device
         comment = checks.comment_with(self.world['seed']['id'], self.commented)
         self._seed()
         self._options_of(self.commented)
-        self._sheet('Delete')
-        if d.ui(textMatches='(?i)^delete$').wait(timeout=10):   # its confirmation
-            d.ui(textMatches='(?i)^delete$').click()
+        assert self._sheet('Delete'), 'its comment sheet has no Delete'
+        if not self._sheet('Delete Comment', timeout=10):   # its confirmation, if any
+            self._sheet('Delete', timeout=5)
         checks.comment_gone(comment)
         return 'deleted its comment; PieFed has removed it'
 
@@ -621,8 +633,8 @@ class VoyagerAndroid(AndroidDriver):
         d = self.device
         self._seed()
         d.ui(description='More options').click(timeout=30)
-        self._sheet('Report')
-        self._sheet('Breaks Community Rules')
+        assert self._sheet('Report'), 'its sheet has no Report'
+        assert self._sheet('Breaks Community Rules'), 'its report sheet never showed its reasons'
         checks.reported_post(self.world['alice_id'], self.world['seed']['id'])
         return 'reported the seeded post; its moderators have the report'
 
@@ -902,13 +914,10 @@ class Thunder(AndroidDriver):
         field = d.ui(className='android.widget.EditText', instance=0)
         field.click()
         d.type_focused('Reported by the interop harness')
-        # its dialog's Report, the lowest "Report" (the title says Report Post): Flutter marks it focusable only
-        labelled = [tuple(map(int, re.findall(r'\d+', node.get('bounds'))))
-                    for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
-                    if (node.get('content-desc') or node.get('text')) == 'Report']
-        assert labelled, f'no Report button; on screen: {d.screen_text()[:400]}'
-        left, top, right, bottom = max(labelled, key=lambda box: box[1])
-        d.ui.click((left + right) // 2, (top + bottom) // 2)
+        # its dialog's Report, which Flutter leaves out of the tree while the keyboard shows: under the message
+        # field, at its right (from the dialog's layout: 127 px below the field, 122 px in from its right edge)
+        box = field.info['bounds']
+        d.ui.click(box['right'] - 122, box['bottom'] + 127)
         checks.reported_post(self.world['alice_id'], self.world['seed']['id'])
         return 'reported the seeded post; its moderators have the report'
 
@@ -1371,6 +1380,9 @@ class MastodonAppSteps:
         d.hide_keyboard()
         publish = d.ui(resourceId=self.id('publish'))
         (publish if publish.exists else d.ui(textMatches='(?i)^(save|publish|update)$')).click(timeout=15)
+        if d.ui(text='Language').wait(timeout=5) and d.showing('OK', exact=True):
+            d.tap('OK', exact=True)   # Moshidon asks the edit's language first (it detected one)
+            (publish if publish.exists else d.ui(textMatches='(?i)^(save|publish|update)$')).click(timeout=15)
         post = checks.post_with(text, self.world['alice_id'])[0]
         checks.post_body(post, edited)
         return f'edited its post to {edited!r}; PieFed has the new text'
@@ -1862,6 +1874,13 @@ class PeerTubeApp(AndroidDriver):
             return
         d.ui.app_start(self.package)   # without stop: to the front, as it was
         time.sleep(2)
+        d.hide_keyboard()   # a search's keyboard, still up, hides the tabs
+        for _ in range(3):   # a video's page (or its player) over the tabs: back to them, staying in the app
+            if d.ui(descriptionContains='Platforms').exists:
+                break
+            d.ui.press('back')
+            time.sleep(1)
+            d.ui.app_start(self.package)
         d.tap_tab('Platforms')
         if d.ui(description='Back to Explore').wait(timeout=5):   # it lost the platform after all: added again
             d.ui(description='Back to Explore').click()
@@ -2449,19 +2468,6 @@ class PixelfedApp(AndroidDriver):
         checks.boosted(self.world['alice_id'], self.world['photo']['id'])
         return "shared dora's photo; PieFed has the boost"
 
-    def bookmark(self):
-        """Its bookmark is the action row's last icon, at the row's right end (no label, and not in the dump)."""
-        d = self.device
-        self.photo()
-        glyphs = [tuple(map(int, re.findall(r'\d+', node.get('bounds'))))
-                  for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
-                  if node.get('clickable') == 'true' and len(node.get('content-desc') or '') == 1]
-        row = [box for box in glyphs if box[1] > 600]   # below the photo: like, comment, share
-        top, bottom = min(box[1] for box in row), max(box[3] for box in row)
-        d.ui.click(d.ui.info['displayWidth'] - 70, (top + bottom) // 2)
-        checks.saved(self.world['alice_id'], self.world['photo']['id'])
-        return "bookmarked dora's photo; it is in her saved posts"
-
     def comment(self):
         d, text = self.device, marker('pixelfed-android-comment')
         self.photo()
@@ -2496,8 +2502,7 @@ class PixelfedApp(AndroidDriver):
 
     def notifications(self):
         d = self.device
-        d.tap_tab('Notifications')
-        d.wait_text('dora', timeout=60)
+        d.tap_until(lambda: d.tap_tab('Notifications'), 'dora', wait=30)
         return "its notifications show dora's activity"
 
 
