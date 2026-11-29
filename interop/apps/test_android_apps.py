@@ -232,8 +232,13 @@ class Summit(AndroidDriver):
         d.hide_keyboard()   # it stays up over the results
         if d.ui(text='Communities').exists:   # its result kind: Communities when the query names one
             d.ui(text='Communities').click()
-        # its results name each community (apps_join, or apps_join@piefed.test once it is joined)
-        d.ui(resourceId=self.id('title'), textMatches=f'{re.escape(name)}(@piefed\\.test)?').click(timeout=60)
+        # its results name each community (apps_join, or apps_join@piefed.test once it is joined); a tap as the list
+        # settles is lost: again, until its page (its Subscribe button) opens
+        result = d.ui(resourceId=self.id('title'), textMatches=f'{re.escape(name)}(@piefed\\.test)?')
+        for _ in range(3):
+            result.click(timeout=60)
+            if d.ui(resourceId=self.id('subscribe')).wait(timeout=10) or not result.exists:
+                break
         del title
 
     def _menu(self, holder_id: str, item: str):
@@ -1869,9 +1874,11 @@ class MastodonAppSteps:
         self._first('more').click(timeout=30)
         d.tap('Report', timeout=30)
         for _ in range(5):   # its report flow: a reason, Next past the posts and the rules, then Submit
-            for label in ("It's spam", 'Spam', 'Something else'):
-                if d.ui(textStartsWith=label).exists:
-                    d.ui(textStartsWith=label).click()
+            # its reasons, by the start of their label (a typographic apostrophe in some: "It’s spam")
+            for label in ("It['’]s spam", 'Spam', 'Something else', 'Other'):
+                reason = d.ui(textMatches=f'(?s){label}.*')
+                if reason.exists:
+                    reason.click()
                     break
             nxt = d.ui(textMatches='(?i)^(next|submit|send|continue|done)$')
             if not nxt.wait(timeout=10):
@@ -2018,7 +2025,11 @@ class MastodonAppSteps:
         none to show."""
         d = self.device
         self.search(QUOTE_TITLE)
-        d.tap(QUOTE_TITLE, timeout=60)
+        suggestion = d.ui(textStartsWith='Posts with')   # its search suggests by kind: the posts', then the post
+        if suggestion.wait(timeout=10):
+            suggestion.click()
+        # the post itself (its text view), not the search field that holds the same words
+        d.ui(resourceIdMatches='.*:id/text', textContains=QUOTE_TITLE).click(timeout=60)
         if not d.ui(textContains=SEED_TITLE[:30]).wait(timeout=30):
             raise AssertionError(f'the quoted post does not show; on screen: {d.screen_text()[:500]}')
         return 'the quote post shows the post it quotes'
@@ -3775,10 +3786,14 @@ class Fedilab(AndroidDriver):
         d = self.device
         self._more_of(SEED_TITLE)
         d.tap('Report', exact=True, timeout=30)
+        if d.ui(text='Block').wait(timeout=5):   # its submenu, titled Report: Block, Report
+            d.ui(text='Report', instance=1).click(timeout=15)
         for _ in range(5):   # its report flow: a reason, the posts, a comment, then submit
-            for label in ("It's spam", 'Spam', 'Something else', 'Other'):
-                if d.ui(textStartsWith=label).exists:
-                    d.ui(textStartsWith=label).click()
+            # its reasons, by the start of their label (a typographic apostrophe in some: "It’s spam")
+            for label in ("It['’]s spam", 'Spam', 'Something else', 'Other'):
+                reason = d.ui(textMatches=f'(?s){label}.*')
+                if reason.exists:
+                    reason.click()
                     break
             nxt = d.ui(textMatches='(?i)^(next|submit|send|continue|done|report)$')
             if not nxt.wait(timeout=10):

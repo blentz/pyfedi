@@ -78,11 +78,9 @@ def test_an_account_reported_without_a_status_is_a_report_on_the_person(world):
     ({'account_id': '999999999'}, 404),                           # nobody
     ({'account_id': 'x'}, 404),                                   # not an id
     ({'account_id': 'SELF'}, 422),                                # oneself
-    ({'account_id': 'AUTHOR', 'status_ids': ['12345']}, 422),     # not a status
-    ({'account_id': 'SELF', 'status_ids': ['POST']}, 422),        # a status of someone else's
     ({'account_id': 'AUTHOR', 'status_ids': 'POST'}, 422),        # not a list
     ({'account_id': 'AUTHOR', 'category': 'nonsense'}, 422),      # no such category
-], ids=['no-account', 'nobody', 'not-an-id', 'oneself', 'not-a-status', 'not-theirs', 'not-a-list', 'category'])
+], ids=['no-account', 'nobody', 'not-an-id', 'oneself', 'not-a-list', 'category'])
 def test_what_cannot_be_reported_is_refused_and_reports_nothing(world, body, status):
     names = {'SELF': str(world['me'].id), 'AUTHOR': str(world['author'].id), 'POST': ids.status_id(world['post'])}
     body = {key: ([names.get(item, item) for item in value] if isinstance(value, list) else names.get(value, value))
@@ -128,3 +126,16 @@ def test_a_report_named_in_the_query_string_as_pixeldroid_sends_it(world):
     assert response.status_code == 200, response.get_data(as_text=True)
     [report] = _reports(world)
     assert report.suspect_post_id == world['post'].id and report.description == 'Query'
+
+
+def test_statuses_not_the_accounts_are_left_out_as_mastodon_leaves_them(world):
+    """Mastodon's report keeps the target account's own statuses among those named, and drops the rest: with none
+    left, it is a report of the account."""
+    other = make_user(None, 'someoneelse', local=True)
+    theirs = make_post(world['post'].community, other, ap_id=f'https://test.piefed.local/post/r{next(_SERIAL)}')
+    db.session.commit()
+    response = _send(world, '/api/v1/reports', {'account_id': str(world['author'].id),
+                                                'status_ids': [ids.status_id(theirs), '12345']})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    [report] = _reports(world)
+    assert report.type == REPORT_TYPE_USER and response.get_json()['status_ids'] == []

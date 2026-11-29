@@ -76,12 +76,9 @@ def create_report():
         return _refused('Validation failed: unknown category')
     comment = str(one('comment') or '')
     forward = str(one('forward')).lower() in ('true', '1')
-    rows = []
-    for raw in status_ids:
-        row = ids.find_status(str(raw))
-        if row is None or not readable(row, g.oauth_user.id) or row.user_id != person.id:
-            return _refused('Validation failed: a status is not that account\'s')
-        rows.append(row)
+    # the account's own statuses among those named, as Mastodon keeps them; any other is left out
+    rows = [row for row in (ids.find_status(str(raw)) for raw in status_ids)
+            if row is not None and readable(row, g.oauth_user.id) and row.user_id == person.id]
     try:
         report = _report_statuses(rows, CATEGORIES[category], comment, forward) if rows else \
             shared_user.report_user(person, CATEGORIES[category], comment, SRC_API, Authorised(g.oauth_user))

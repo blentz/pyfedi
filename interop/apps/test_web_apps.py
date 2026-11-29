@@ -584,6 +584,10 @@ class Blorp(WebDriver):
         self._community(JOIN_COMMUNITY)
         self.page.get_by_role('button', name='Join', exact=True).click()
         checks.member(self.world['alice_id'], self.world['join_community']['id'])
+        # its page says Joined, and it keeps its query cache (persisted, a moment later) to open the next page from:
+        # a step ended sooner left it the page from before the join
+        expect(self.page.get_by_role('button', name='Joined', exact=True)).to_be_visible()
+        self.page.wait_for_timeout(3_000)
         return f'joined {JOIN_COMMUNITY}; PieFed has alice as a member'
 
     def leave(self):
