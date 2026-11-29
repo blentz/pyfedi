@@ -205,7 +205,7 @@ def test_the_admin_click_leaves_the_sync_alone_until_the_deletion_is_due(app, db
     with app.test_request_context(method='POST', data={'confirm_name': community.name, 'reason': 'gone'}), \
             patch('app.admin.routes.unsubscribe_everyone_then_delete') as queued, \
             patch('app.admin.routes.current_user', new=SimpleNamespace(get_id=lambda: 1, id=1)), \
-            patch('app.utils.add_to_modlog'), \
+            patch('app.admin.community_deletion.add_to_modlog'), \
             patch('app.admin.routes.flash'):   # user 1: the route asks about the community itself (RBAC step 8)
         inspect.unwrap(admin_community_delete)(community.id)
 

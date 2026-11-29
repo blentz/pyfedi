@@ -47,7 +47,7 @@ from app.onion_media import DEFAULT_CACHE_BYTES, evict
 from app.payments.btc_price import fix_today
 from app.payments.credentials import generate_key
 from app.payments.registration import remove_unpaid_registrations
-from app.admin.community_deletion import delete_due_communities, delete_due_communities_task
+from app.admin.routes import delete_due_communities, delete_due_communities_task
 from app.payments.retention import end_expired_subscriptions, pseudonymise_settled
 from app.cms import DONATE_BODY, DONATE_BODY_HTML, DONATE_TITLE, DONATE_URL
 from app.roles import remove_expired_grants, seed_default_roles

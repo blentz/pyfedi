@@ -534,7 +534,7 @@ class TestDeletingATopic:
 
 def finish_due_deletions():
     """The daily job, once the grace period is over (usability D8): every scheduled deletion falls due."""
-    from app.admin.community_deletion import delete_due_communities
+    from app.admin.routes import delete_due_communities
     from app.models import CommunityDeletion
     from app.utils import utcnow
     for pending in CommunityDeletion.query.all():
@@ -687,7 +687,7 @@ class TestDeletingACommunity:
         pending = db.session.get(CommunityDeletion, community_id)
         assert before + timedelta(days=7) <= pending.due_at <= utcnow() + timedelta(days=7)
         assert (pending.requested_by, pending.was_banned) == (env.admin.id, False)
-        from app.admin.community_deletion import delete_due_communities
+        from app.admin.routes import delete_due_communities
         assert delete_due_communities() == 0, 'nothing is due before the grace period is over'
         assert db.session.get(Community, community_id) is not None
 
@@ -728,6 +728,15 @@ class TestDeletingACommunity:
         assert env.client.post('/admin/community/999999/restore', data={'csrf_token': env.token}).status_code == 404
         somebody_else(env)
         forget_login()
+        response = env.client.post(f'/admin/community/{community_id}/restore', data={'csrf_token': env.token})
+        assert 'permission_denied' in response.headers['Location']
+        assert db.session.get(CommunityDeletion, community_id) is not None
+
+    def test_a_holder_elsewhere_may_not_restore_this_one(self, env, monkeypatch):
+        """The permission is held, but not on this community's domain (RB6): the route asks about the community."""
+        from app.models import CommunityDeletion
+        community_id = self.schedule(env, 'elsewhereland')
+        monkeypatch.setattr('app.admin.routes.user_access', lambda *args, **kwargs: False)
         response = env.client.post(f'/admin/community/{community_id}/restore', data={'csrf_token': env.token})
         assert 'permission_denied' in response.headers['Location']
         assert db.session.get(CommunityDeletion, community_id) is not None

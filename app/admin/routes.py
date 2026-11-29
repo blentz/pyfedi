@@ -74,7 +74,7 @@ from app.oauth_server import admin_scopes
 from app.permissions import domains_for, holds_any_grant, home_domain_id, may_act_on_user
 from app.federation_urls import object_base
 from app.complimentary import complimentary_of
-from app.models import FIRST_DEFAULTS, AllowedInstances, BannedInstances, ActivityPubLog, CronJobLog, utcnow, Site, Community, \
+from app.models import FIRST_DEFAULTS, AllowedInstances, CommunityDeletion, BannedInstances, ActivityPubLog, CronJobLog, utcnow, Site, Community, \
     CommunityMember, \
     User, Instance, File, Report, Topic, UserRegistration, Role, Post, PostReply, Language, Domain, \
     Tag, DefederationSubscription, BlockedImage, CmsPage, Notification, Emoji, user_file, InstanceRole, Conversation, SiteDomain, instance_row_referenced, DomainConfig, Referral, CustomTheme, CustomThemeTemplate
@@ -2287,7 +2287,7 @@ def admin_communities_no_topic():
 
     return render_template('admin/communities.html', title=_('Communities with no topic'), next_url=next_url,
                            prev_url=prev_url,
-                           communities=communities, roles_with=roles_with('administer communities pages'))
+                           communities=communities, deletions=pending_deletions(c.id for c in communities.items), roles_with=roles_with('administer communities pages'))
 
 
 @bp.route('/communities/low-quality', methods=['GET'])
@@ -2311,7 +2311,7 @@ def admin_communities_low_quality():
 
     return render_template('admin/communities.html', title=_('Communities with low_quality == True'), next_url=next_url,
                            prev_url=prev_url,
-                           communities=communities, roles_with=roles_with('administer communities pages'))
+                           communities=communities, deletions=pending_deletions(c.id for c in communities.items), roles_with=roles_with('administer communities pages'))
 
 
 @bp.route('/communities/un-moderated', methods=['GET'])
@@ -2337,7 +2337,7 @@ def admin_communities_unmoderated():
 
     return render_template('admin/communities.html', title=_('Unmoderated communities'), next_url=next_url,
                            prev_url=prev_url,
-                           communities=communities, roles_with=roles_with('administer communities pages'))
+                           communities=communities, deletions=pending_deletions(c.id for c in communities.items), roles_with=roles_with('administer communities pages'))
 
 
 @bp.route('/community/<int:community_id>/edit', methods=['GET', 'POST'])
@@ -2521,6 +2521,21 @@ def admin_community_restore(community_id):
     else:
         flash(_('%(name)s was not waiting to be deleted.', name=community.display_name()), 'warning')
     return redirect(url_for('admin.admin_communities'))
+
+
+def delete_due_communities() -> int:
+    """The daily job: delete each community whose grace period is over (usability D8). The number handed to the
+    deletion."""
+    due = [row.community_id for row in CommunityDeletion.query.filter(CommunityDeletion.due_at <= utcnow())]
+    for community_id in due:
+        unsubscribe_everyone_then_delete(community_id)
+    return len(due)
+
+
+@celery.task
+def delete_due_communities_task():
+    with current_app.app_context():
+        delete_due_communities()
 
 
 def unsubscribe_everyone_then_delete(community_id):

@@ -24,7 +24,7 @@ from app.messaging.render import Value, overridden
 from app.federation_urls import object_base
 from app.local_only import community_local_only, one_here, user_local_only
 from app.local_names import local_named
-from app.models import CommunityBlock, CommunityMember, Notification, NotificationSubscription, User, Conversation, \
+from app.models import CommunityBlock, CommunityDeletion, CommunityMember, Notification, NotificationSubscription, User, Conversation, \
     Community, Language, File, CommunityFlair, utcnow, CommunityInvitation, CommunityFavorite, \
     CommunityFlairBlock, Topic, Post, _as_url
 from app.shared.tasks import task_selector
@@ -789,8 +789,8 @@ def restore_community(community_id: int, src, auth=None):
         raise Exception('incorrect_login')
     if not community.is_local():
         raise Exception('Only local communities can be restored')
-    from app.admin.community_deletion import deletion_pending
-    if deletion_pending(community.id) is not None:   # an admin deleted it: only an admin's restore brings it back (D8)
+    if db.session.get(CommunityDeletion, community.id) is not None:   # an admin's deletion waits: only an admin's
+        # restore brings it back (usability D8)
         raise Exception('Deleted by an admin: an admin can restore it from the Communities list')
 
     """

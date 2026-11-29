@@ -10,6 +10,7 @@ and counted rather than failing the rest.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Callable
 
 from flask import abort, flash, redirect, request, url_for
@@ -23,9 +24,11 @@ from app.admin.community_deletion import GRACE_DAYS, schedule_deletion
 from app.admin.routes import (REPORT_STATUS_FILTERS, _open_report_in_scope, approve_registration, delete_user_account,
                               deny_registration)
 from app.admin.scope import scope_for
+from app.constants import SRC_WEB
 from app.models import Community, CommunityDeletion, Report, User, UserRegistration
 from app.permissions import may_act_on_user, may_ban, user_access
 from app.shared.report import ignore_report, resolve_report
+from app.shared.user import ban_user
 from app.utils import finalize_user_setup, login_required, permission_held_anywhere, render_template
 
 MAX_ROWS = 500       # more than any page lists; a longer list is refused rather than cut short
@@ -163,7 +166,10 @@ def admin_users_bulk():
     if action not in USER_ACTIONS:
         abort(400)
     ids = selected_ids()
-    eligible, act, question, done, button, destructive, reason_label = USER_ACTIONS[action]
+    fits, act, question, done, button, destructive, reason_label = USER_ACTIONS[action]
+
+    def eligible(user):
+        return user is not None and may_act_on_user(current_user, user, 'administer all users') and fits(user)
 
     def run(user_id):
         user = db.session.get(User, user_id)
@@ -181,9 +187,8 @@ def admin_users_bulk():
 
 
 def _listed(user) -> bool:
-    """An account the users list offers a box for: not user 1, not deleted, one the actor administers."""
-    return user is not None and user.id != 1 and not user.deleted and \
-        may_act_on_user(current_user, user, 'administer all users')
+    """An account the users list offers a box for, the actor's administering it apart: not user 1, not deleted."""
+    return user.id != 1 and not user.deleted
 
 
 def _may_bulk_ban(user) -> bool:
@@ -192,9 +197,6 @@ def _may_bulk_ban(user) -> bool:
 
 
 def _ban(user) -> None:
-    from types import SimpleNamespace
-    from app.constants import SRC_WEB
-    from app.shared.user import ban_user
     no = SimpleNamespace(data=False)
     ban_user(SimpleNamespace(person_id=user.id, reason=SimpleNamespace(data=bulk_reason()), purge=no,
                              ip_address=no, flush=no), SRC_WEB, quiet=True)
