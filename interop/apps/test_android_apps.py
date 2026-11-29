@@ -750,8 +750,8 @@ class VoyagerAndroid(AndroidDriver):
         d = self.device
         self._community(MORE)
         d.reveal(NSFW_TITLE, swipes=6)
-        assert d.ui(textMatches='(?i)^nsfw$').exists or d.ui(descriptionMatches='(?i).*nsfw.*').exists, \
-            'the NSFW post is not marked NSFW'
+        # its tag follows the title in the same text ("Harness NSFWNSFW")
+        assert d.ui(textMatches=f'(?s){re.escape(NSFW_TITLE)}.*NSFW.*').exists, 'the NSFW post is not marked NSFW'
         return 'the NSFW post is marked NSFW in its community'
 
     def flair(self):
@@ -767,7 +767,15 @@ class VoyagerAndroid(AndroidDriver):
         title = checks.rows('SELECT title FROM post WHERE id = %s', self.world['mod_post']['id'])[0][0]
         self._community(MOD_COMMUNITY)
         d.reveal(title, swipes=4)
-        d.ui(description='Moderator actions').click(timeout=30)
+        # the post's own Moderator actions, below its title (the page's header has one too, for the Mod Queue)
+        top = d.ui(textStartsWith=title).info['bounds']['top']
+        actions = [tuple(map(int, re.findall(r'\d+', node.get('bounds'))))
+                   for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
+                   if node.get('content-desc') == 'Moderator actions']
+        below = [box for box in actions if box[1] > top]
+        assert below, 'no Moderator actions under the post'
+        left, upper, right, lower = min(below, key=lambda box: box[1])
+        d.ui.click((left + right) // 2, (upper + lower) // 2)
         assert self._sheet('Remove'), 'its moderator actions have no Remove'
         checks.post_gone(self.world['mod_post']['id'])
         return f"removed dora's post from {MOD_COMMUNITY} as its moderator; PieFed has removed it"
