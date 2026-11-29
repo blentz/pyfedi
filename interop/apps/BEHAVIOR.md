@@ -200,7 +200,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Browse a hashtag | yes | yes | yes | yes | yes | yes |
 | Mute a person | yes | yes | yes | yes | yes | yes |
 | Block a person | yes | yes | yes | yes | yes | yes |
-| Add a keyword filter | gap | gap | gap | gap | gap | gap |
+| Add a keyword filter | untested | untested | untested | untested | gap | untested |
 | Report a post | gap | gap | gap | gap | gap | gap |
 | Send a direct message | gap | gap | gap | gap | gap | gap |
 | See a quote post | gap | gap | gap | gap | gap | gap |
@@ -225,7 +225,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Notifications | yes | yes | yes | yes | yes | yes |
 | Private messages | no | no | no | no | no | no |
 | Blocking and muting | yes | yes | yes | yes | yes | yes |
-| Keyword filters | no | no | no | no | no | no |
+| Keyword filters | untested | untested | untested | untested | no | untested |
 | Reports | no | no | no | no | no | no |
 | Polls | no | no | no | no | no | no |
 | Events | no | no | no | no | no | no |
@@ -266,14 +266,12 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - Themes: no app of the family reaches it: a feature of the website.
 - **elk-web**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
-  - Add a keyword filter: gap, PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves
   - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, a browser's push notifications go through its maker's push service, which the harness cannot reach
 - **fedilab-android**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
-  - Add a keyword filter: gap, PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves
   - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
@@ -281,14 +279,12 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - **mastodon-android**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
   - Open someone's profile: gap, its profile shows "It could've been deleted" where it lists the account's posts: PieFed answers 404 to its GET /api/v1/accounts/:id/featured_tags (Moshidon, its fork, shows the posts)
-  - Add a keyword filter: gap, PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves
   - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
   - Turn on push notifications: can't test, the app's push notifications go through Google's push service or a UnifiedPush distributor, which the harness's offline emulator cannot reach
 - **moshidon-android**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
-  - Add a keyword filter: gap, PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves
   - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post
@@ -302,7 +298,6 @@ Each family has two tables. **What each app does** lists the steps the harness d
   - Turn on push notifications: can't test, a browser's push notifications go through its maker's push service, which the harness cannot reach
 - **tusky-android**:
   - Create a poll: gap, PieFed takes the post but not its poll: its Mastodon API (POST /api/v1/statuses) reads no poll
-  - Add a keyword filter: gap, PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves
   - Report a post: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
   - Send a direct message: gap, PieFed refuses a direct status ("direct messages are not statuses here"): its private messages are its chat, which the Mastodon API has no way to reach
   - See a quote post: gap, PieFed's Mastodon statuses carry no quote (Mastodon's quote field): a quoted post shows as a plain post

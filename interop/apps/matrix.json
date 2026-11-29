@@ -857,9 +857,9 @@
           "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
         },
         "filter": {
-          "outcome": "unsupported",
-          "reason": "PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves",
-          "note": "Add keyword filters on the website: they then apply in this app too."
+          "outcome": "untested",
+          "reason": "no driver yet; Phanpy's shows PieFed takes no new filter through the Mastodon API (POST /api/v2/filters answers 405)",
+          "note": "Keyword filters added in this app may not reach this site: add them on the website, where they apply in this app too."
         },
         "media": {
           "outcome": "passed"
@@ -952,9 +952,9 @@
           "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
         },
         "filter": {
-          "outcome": "unsupported",
-          "reason": "PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves",
-          "note": "Add keyword filters on the website: they then apply in this app too."
+          "outcome": "untested",
+          "reason": "no driver yet; Phanpy's shows PieFed takes no new filter through the Mastodon API (POST /api/v2/filters answers 405)",
+          "note": "Keyword filters added in this app may not reach this site: add them on the website, where they apply in this app too."
         },
         "media": {
           "outcome": "passed"
@@ -1090,9 +1090,9 @@
           "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
         },
         "filter": {
-          "outcome": "unsupported",
-          "reason": "PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves",
-          "note": "Add keyword filters on the website: they then apply in this app too."
+          "outcome": "untested",
+          "reason": "no driver yet; Phanpy's shows PieFed takes no new filter through the Mastodon API (POST /api/v2/filters answers 405)",
+          "note": "Keyword filters added in this app may not reach this site: add them on the website, where they apply in this app too."
         },
         "media": {
           "outcome": "passed"
@@ -1327,9 +1327,9 @@
           "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
         },
         "filter": {
-          "outcome": "unsupported",
-          "reason": "PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves",
-          "note": "Add keyword filters on the website: they then apply in this app too."
+          "outcome": "untested",
+          "reason": "no driver yet; Phanpy's shows PieFed takes no new filter through the Mastodon API (POST /api/v2/filters answers 405)",
+          "note": "Keyword filters added in this app may not reach this site: add them on the website, where they apply in this app too."
         }
       }
     },
@@ -1553,9 +1553,9 @@
           "note": "A quoted post doesn't show inside the post quoting it in this app: open it on the website."
         },
         "filter": {
-          "outcome": "unsupported",
-          "reason": "PieFed takes no new filter through the Mastodon API (POST /api/v1/filters and /api/v2/filters answer 405): its keyword filters are set on the website and applied to the listings themselves",
-          "note": "Add keyword filters on the website: they then apply in this app too."
+          "outcome": "untested",
+          "reason": "no driver yet; Phanpy's shows PieFed takes no new filter through the Mastodon API (POST /api/v2/filters answers 405)",
+          "note": "Keyword filters added in this app may not reach this site: add them on the website, where they apply in this app too."
         },
         "home": {
           "outcome": "passed"

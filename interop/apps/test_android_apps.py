@@ -799,9 +799,15 @@ class VoyagerAndroid(AndroidDriver):
     def vote_post(self):
         self._seed()
         voted = 'SELECT 1 FROM post_vote WHERE user_id = %s AND post_id = %s AND effect > 0'
-        self.device.ui(text='Upvote').click(timeout=30)
-        if self._absent(voted, self.world['alice_id'], self.world['seed']['id'], wait=15):
-            self.device.ui(text='Upvote').click(timeout=30)   # a tap while the page still settled was lost
+        for _ in range(3):   # a tap while the page still settles is lost, or finds the button re-rendered (stale)
+            try:
+                box = self.device.ui(text='Upvote').info['bounds']
+                self.device.ui.click((box['left'] + box['right']) // 2, (box['top'] + box['bottom']) // 2)
+            except Exception:   # uiautomator's StaleObjectException, as an RPC error
+                time.sleep(2)
+                continue
+            if not self._absent(voted, self.world['alice_id'], self.world['seed']['id'], wait=15):
+                break
         checks.post_vote(self.world['alice_id'], self.world['seed']['id'])
         return 'upvoted the seeded post; PieFed counts it'
 

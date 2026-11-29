@@ -94,6 +94,13 @@ PieFed defects the drivers exposed, each fixed with a test that failed first:
   Jerboa does: the community now decides before the scope.
 - Post search never reached a community left off the front page (`show_all` off), so a search found no microblog
   post, in the PieFed API or the Mastodon one.
+- A community joined through the API could stay out of the member's joined list for five minutes: the join task
+  clears that cached list, but run asynchronously it could do so before the API wrote the membership, and a read in
+  between cached the old list. Blorp, which reads its follows from the site endpoint right after joining, kept
+  offering Join (`fix(api): a community joined through the API is in the member's joined list at once`).
+- The site document's `my_user` (what the reader follows and blocks) came from `user_view`'s ten-minute memo,
+  which no join, leave or block clears: it is now built afresh (`fix(api): the site document's my_user is never a
+  memo from before a join, leave or block`).
 
 Gaps, recorded as `unsupported` and left for the owner to decide on: the Mastodon API's polls on a status, direct
 statuses (PieFed's private messages are its chat), reports (`POST /api/v1/reports`), quotes (a status carries no
