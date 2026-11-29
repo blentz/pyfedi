@@ -22,7 +22,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 |---|---|---|---|---|---|---|---|
 | Sign in | yes | yes | yes | yes | yes | yes | yes |
 | Open a community and see its posts | yes | yes | yes | yes | yes | yes | yes |
-| See your communities' posts in your home feed | yes | yes | yes | yes | untested | untested | yes |
+| See your communities' posts in your home feed | yes | yes | yes | yes | yes | untested | yes |
 | Find a post with search | yes | untested | yes | yes | yes | yes | yes |
 | Comment on a post | yes | yes | yes | yes | yes | yes | yes |
 | Reply to a comment | yes | yes | yes | yes | yes | yes | yes |
@@ -38,33 +38,33 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Edit your comment | yes | yes | yes | yes | yes | yes | yes |
 | Delete your comment | yes | yes | yes | yes | yes | yes | yes |
 | Find a community with search | yes | yes | yes | yes | yes | untested | yes |
-| Join a community | yes | yes | yes | yes | untested | untested | yes |
-| Leave a community | yes | yes | yes | FAILS | blocked | blocked | yes |
-| Open someone's profile | yes | untested | yes | yes | untested | untested | yes |
+| Join a community | yes | yes | yes | yes | yes | untested | yes |
+| Leave a community | yes | yes | yes | FAILS | yes | blocked | yes |
+| Open someone's profile | yes | untested | yes | yes | yes | untested | yes |
 | Edit your profile | yes | untested | yes | untested | untested | n/a | n/a |
 | Follow a person | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | See replies in your inbox | yes | yes | yes | yes | yes | yes | yes |
 | Read a private message | yes | yes | yes | yes | yes | yes | yes |
-| Send a private message | yes | untested | yes | untested | untested | untested | yes |
-| Block a person | yes | yes | yes | yes | untested | untested | yes |
-| Block a community | yes | untested | yes | yes | untested | untested | yes |
+| Send a private message | yes | untested | yes | yes | untested | untested | yes |
+| Block a person | yes | yes | yes | yes | yes | untested | yes |
+| Block a community | yes | untested | yes | yes | yes | untested | yes |
 | Report a post | yes | yes | yes | yes | yes | yes | yes |
 | Vote in a poll | yes | n/a | yes | n/a | n/a | n/a | n/a |
 | View an image gallery | n/a | n/a | n/a | untested | untested | n/a | n/a |
-| See a post behind its NSFW warning | yes | untested | yes | yes | untested | untested | yes |
+| See a post behind its NSFW warning | yes | untested | yes | yes | yes | untested | yes |
 | View an event | n/a | n/a | yes | untested | n/a | n/a | n/a |
-| See a post's flair | yes | n/a | yes | yes | untested | untested | yes |
+| See a post's flair | yes | n/a | yes | yes | yes | untested | yes |
 | Browse a feed | yes | n/a | yes | n/a | n/a | n/a | n/a |
 | Browse a topic | n/a | n/a | yes | n/a | n/a | n/a | n/a |
-| Remove a post as a moderator | yes | untested | yes | untested | untested | untested | yes |
+| Remove a post as a moderator | yes | untested | yes | yes | yes | untested | yes |
 
 ### What each app reaches of PieFed
 
 | Feature | blorp-web | jerboa-android | photon-web | summit-android | thunder-android | voyager-android | voyager-web |
 |---|---|---|---|---|---|---|---|
 | Your account | yes | yes | yes | yes | yes | yes | yes |
-| Communities | yes | yes | yes | partly | yes* | yes* | yes |
-| Posts | yes | yes | yes | yes | yes* | yes* | yes |
+| Communities | yes | yes | yes | partly | yes | yes* | yes |
+| Posts | yes | yes | yes | yes | yes | yes* | yes |
 | Comments | yes | yes | yes | yes | yes | yes | yes |
 | Votes and likes | yes | yes | yes | yes | yes | yes | yes |
 | Boosts | no | no | no | no | no | no | no |
@@ -72,28 +72,28 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Search | yes | yes* | yes | yes | yes | yes* | yes |
 | Images and galleries | partly | no | partly | untested | untested | no | partly |
 | Editing and deleting | yes | yes | yes | yes | yes | yes* | yes |
-| Profiles | yes | untested | yes | yes* | untested | no | partly |
+| Profiles | yes | untested | yes | yes* | yes* | no | partly |
 | Following people | no | no | no | no | no | no | no |
 | Notifications | yes | yes | yes | yes | yes | yes | yes |
-| Private messages | yes | yes* | yes | yes* | yes* | yes* | yes |
-| Blocking and muting | yes | yes* | yes | yes | untested | untested | yes |
+| Private messages | yes | yes* | yes | yes | yes* | yes* | yes |
+| Blocking and muting | yes | yes* | yes | yes | yes | untested | yes |
 | Keyword filters | no | no | no | no | no | no | no |
 | Reports | yes | yes | yes | yes | yes | yes | yes |
 | Polls | yes | no | yes | no | no | no | no |
 | Events | no | no | yes | untested | no | no | no |
 | Microblogs | no | no | no | no | no | no | no |
 | Followers-only posts | no | no | no | no | no | no | no |
-| Content warnings and NSFW | yes | untested | yes | yes | untested | untested | yes |
+| Content warnings and NSFW | yes | untested | yes | yes | yes | untested | yes |
 | Quote posts | no | no | no | no | no | no | no |
 | Post languages | no | untested | yes | untested | untested | no | no |
 | Hashtags | no | no | no | no | no | no | no |
-| Post flair | yes | no | yes | yes | untested | untested | yes |
+| Post flair | yes | no | yes | yes | yes | untested | yes |
 | Feeds | yes | no | yes | no | no | no | no |
 | Topics | no | no | yes | no | no | no | no |
 | Stories | no | no | no | no | no | no | no |
 | Video channels | no | no | no | no | no | no | no |
 | Podcasts | no | no | no | no | no | no | no |
-| Moderation | yes | untested | yes | untested | untested | untested | yes |
+| Moderation | yes | untested | yes | yes | yes | untested | yes |
 | Push notifications | no | no | no | no | no | no | no |
 | Scheduled posts | no | no | no | no | no | no | no |
 | Community wikis | no | no | no | no | no | no | no |
@@ -415,35 +415,35 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Add this site and see its videos | yes | yes | yes |
 | Sign in | n/a | yes | yes |
 | Play a video | yes | yes | yes |
-| Choose a video quality | yes | untested | yes |
+| Choose a video quality | yes | untested | can't test |
 | Search for videos | yes | yes | yes |
 | Open a channel | yes | untested | can't test |
 | Open an uploader's account | yes | untested | can't test |
 | Block an account | n/a | untested | untested |
 | Comment on a video | n/a | yes | yes |
 | Like a video | n/a | yes | yes |
-| Subscribe to a channel | n/a | untested | yes |
-| Unsubscribe from a channel | n/a | blocked | yes |
+| Subscribe to a channel | n/a | untested | can't test |
+| Unsubscribe from a channel | n/a | blocked | blocked |
 | Upload a video | n/a | n/a | yes |
 | Edit your video | n/a | n/a | untested |
 | Delete your video | n/a | n/a | untested |
 | Set a video's language, tags and NSFW flag | n/a | n/a | untested |
-| Add a video to a playlist | n/a | untested | yes |
+| Add a video to a playlist | n/a | untested | can't test |
 | See your watch history | n/a | can't test | yes |
 | See your notifications | n/a | untested | untested |
-| Report a video | n/a | yes | yes |
+| Report a video | n/a | yes | can't test |
 
 ### What each app reaches of PieFed
 
 | Feature | newpipe-android | p2play-android | peertube-android |
 |---|---|---|---|
 | Your account | no | yes | yes |
-| Communities | partly | untested | yes* |
+| Communities | partly | untested | untested |
 | Posts | no | no | no |
 | Comments | no | yes | yes |
 | Votes and likes | no | yes | yes |
 | Boosts | no | no | no |
-| Saved posts and bookmarks | no | untested | yes |
+| Saved posts and bookmarks | no | untested | untested |
 | Search | yes | yes | yes |
 | Images and galleries | no | no | no |
 | Editing and deleting | no | no | untested |
@@ -453,7 +453,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Private messages | no | no | no |
 | Blocking and muting | no | untested | untested |
 | Keyword filters | no | no | no |
-| Reports | no | yes | yes |
+| Reports | no | yes | untested |
 | Polls | no | no | no |
 | Events | no | no | no |
 | Microblogs | no | no | no |
@@ -523,8 +523,12 @@ Each family has two tables. **What each app does** lists the steps the harness d
   - Set a video's language, tags and NSFW flag: n/a, P2Play cannot upload
   - See your watch history: can't test, P2Play reports a view every ten seconds while a video plays, and the harness's video lasts one second, so it never reports one
 - **peertube-android**:
+  - Choose a video quality: can't test, The app's player shows no labelled controls to the harness, so its quality setting cannot be reached
   - Open a channel: can't test, In the harness the video page's channel block never finishes loading (the app asks the site nothing for it), so its links to the channel and the uploader cannot be reached
   - Open an uploader's account: can't test, In the harness the video page's channel block never finishes loading (the app asks the site nothing for it), so its links to the channel and the uploader cannot be reached
+  - Subscribe to a channel: can't test, The app's search finds videos only, and the harness's channel to subscribe to (Tube more) has none to find it by
+  - Add a video to a playlist: can't test, In the harness the app shows Add to playlist greyed out on the video page (with Download and Report), so it cannot be used
+  - Report a video: can't test, The harness signs the app in as the video's uploader (tess), and the app greys out Report on your own video
 
 ## Podcasts (podcast players)
 

@@ -20,7 +20,7 @@ import pytest
 
 from interop.apps import apks, steps
 from interop.apps import checks
-from interop.apps.conftest import ALICE, DORA, DORA_COMMENT, QUOTE_TITLE, DORA_REPLY, FLAIR, HASHTAG, FLAIR_TITLE, GUS_TITLE, JOIN_COMMUNITY, JOIN_TITLE, MESSAGE, MORE, \
+from interop.apps.conftest import ALICE, DORA, DORA_COMMENT, MOD_COMMUNITY, QUOTE_TITLE, DORA_REPLY, FLAIR, HASHTAG, FLAIR_TITLE, GUS_TITLE, JOIN_COMMUNITY, JOIN_TITLE, MESSAGE, MORE, \
     NSFW_TITLE, POLL_TITLE, PHOTO_TITLE, SEED_TITLE, TESS, TUBE, TUBE_TITLE, VIDEO_FIXTURE, find_comment, find_post, \
     marker, png, tube_video
 from interop.apps.matrix import RESULTS, load_matrix
@@ -43,9 +43,19 @@ class AndroidDriver:
         self.id = lambda name: f'{package}:id/{name}'
         self.done = {}   # outcomes of steps checked within an earlier step's flow (`_within`, `_from`)
 
+    PICKERS = ('com.google.android.documentsui', 'com.android.documentsui', 'com.google.android.providers.media.module',
+               'com.android.providers.media.module')
+
+    def _close_pickers(self):
+        """A file or photo picker a step left open stays on top of its app's task, even with the app stopped: the
+        next launch would come back to it."""
+        for package in self.PICKERS:
+            self.device.ui.app_stop(package)
+        self.device.ui.press('home')
+
     def start(self, step):
         if step not in self.CONTINUES:
-            self.device.ui.press('home')   # off any other app's screen a step left open (a file picker)
+            self._close_pickers()
             self.device.launch(self.package)
 
     def recover(self, step):
@@ -53,7 +63,7 @@ class AndroidDriver:
             self.device.stop(self.package)
             self.device.reset(self.device.session_packages)
             self.device.install(self.apk, self.package)
-        self.device.ui.press('home')
+        self._close_pickers()
         self.device.launch(self.package)
 
     def _pick_picture(self, name: str):
@@ -61,8 +71,13 @@ class AndroidDriver:
         picker (its tiles "Photo taken on ..."), or the Files app's document picker (its rows by file name)."""
         d = self.device
         photo, document = d.ui(descriptionContains='Photo taken'), d.ui(textStartsWith=name)
-        deadline = time.monotonic() + 60
+        deadline, searched = time.monotonic() + 60, False
         while time.monotonic() < deadline:
+            if not searched and d.ui(textContains='No matches').exists and d.ui(description='Search').exists:
+                d.ui(description='Search').click()   # the Files picker opened on an empty Recent: its own search
+                d.type_focused(name)
+                d.ui.press('enter')
+                searched = True
             if photo.exists:
                 photo.click()
                 if d.ui(textStartsWith='Add (').wait(timeout=5):   # a picker that takes several asks to confirm
@@ -252,6 +267,43 @@ class Summit(AndroidDriver):
         self._inbox('')   # its inbox lists messages with the replies
         self.device.wait_text(MESSAGE, timeout=60)
         return f"its inbox shows dora's message {MESSAGE!r}"
+
+    def send_message(self):
+        """dora's profile > its menu (the floating button) > Send message > the message's field > send."""
+        d, text = self.device, marker('summit-android-message')
+        self._seed()
+        d.tap('@dora', timeout=30)
+        d.wait_text(PHOTO_TITLE, 'dora', timeout=60)
+        d.ui(resourceId=self.id('fab')).click(timeout=30)
+        d.tap('Send message', exact=True, timeout=30)
+        field = d.ui(className='android.widget.EditText', instance=0)
+        field.wait(timeout=30)
+        d.type_into(field, text)
+        d.hide_keyboard()
+        send = d.ui(descriptionMatches='(?i)^send.*')
+        (send if send.exists else d.ui(textMatches='(?i)^send.*')).click(timeout=15)
+        checks.message_to(self.world['alice_id'], self.world['dora_id'], text)
+        return f'messaged dora {text!r} from her profile; she has it'
+
+    def moderate(self):
+        """dora's post in the community alice moderates > its menu > Mod tools > Remove post > a reason."""
+        d = self.device
+        title = checks.rows('SELECT title FROM post WHERE id = %s', self.world['mod_post']['id'])[0][0]
+        self._open_community(MOD_COMMUNITY, 'Interop apps alice moderates')
+        d.tap(title, timeout=60)
+        d.ui(resourceId=self.id('pa_more')).click(timeout=30)
+        d.reveal('Mod tools', swipes=6)
+        d.tap('Mod tools', exact=True, timeout=30)
+        d.tap('Remove post', exact=True, timeout=30)
+        field = d.ui(className='android.widget.EditText', instance=0)
+        if field.wait(timeout=10):
+            d.type_into(field, 'Removed by the interop harness')
+            d.hide_keyboard()
+        self._confirm()
+        if not checks.rows('SELECT 1 FROM post WHERE id = %s AND deleted = true', self.world['mod_post']['id']):
+            d.tap('Remove', 'Remove post', 'OK', exact=True, timeout=15)
+        checks.post_gone(self.world['mod_post']['id'])
+        return f"removed dora's post from {MOD_COMMUNITY} as its moderator; PieFed has removed it"
 
     def profile(self):
         d = self.device
@@ -549,11 +601,12 @@ class VoyagerAndroid(AndroidDriver):
         pattern = re.compile(f'(?i){re.escape(item)}')
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            # the lowest match: the sheet rises from the bottom, over a page whose own buttons (Upvote, Reply) may
-            # carry the same label
+            # a sheet's own button (Ionic's ids: action-sheet-button-<sheet>-<row>, alert-button-...): the page under
+            # it has buttons with the same labels (Upvote, Reply), and the sheet reaches the tree after the page
             found = [tuple(map(int, re.findall(r'\d+', node.get('bounds'))))
                      for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
-                     if pattern.fullmatch((node.get('text') or node.get('content-desc') or '').strip())]
+                     if pattern.fullmatch((node.get('text') or node.get('content-desc') or '').strip())
+                     and re.match(r'(action-sheet|alert)-button', node.get('resource-id') or '')]
             if found:
                 left, top, right, bottom = max(found, key=lambda box: box[1])
                 d.ui.click((left + right) // 2, (top + bottom) // 2)
@@ -868,6 +921,91 @@ class Thunder(AndroidDriver):
         d = self.device
         d.tap_until(lambda: d.ui(descriptionContains='Inbox\nTab').click(timeout=30), 'Replies', 'Messages', wait=10)
 
+    def home(self):
+        """Its feed, switched to Subscriptions from its navigation menu."""
+        d = self.device
+        d.tap_tab('Feed')
+        d.ui(description='Open navigation menu').click(timeout=30)
+        d.tap('Subscriptions', exact=True, timeout=30)
+        d.reveal(SEED_TITLE, swipes=10)
+        return 'its feed of her subscriptions shows the seeded post'
+
+    def _post_actions(self, title: str, kind: str, item: str):
+        """`title`'s search result's Actions > `kind` (Post, User, Community) > `item`, then its confirmation."""
+        d = self.device
+        self._results(title, 'Posts')
+        d.wait_text(title, timeout=60)
+        d.ui(description='Actions').click(timeout=30)   # the one result's
+        d.tap(kind, exact=True, timeout=30)
+        self._sheet(item)
+
+    def join(self):
+        d = self.device
+        self._open_community(JOIN_COMMUNITY, 'Interop apps to join')
+        d.tap('Subscribe', exact=True, timeout=60)
+        checks.member(self.world['alice_id'], self.world['join_community']['id'])
+        return f'joined {JOIN_COMMUNITY}; PieFed has alice as a member'
+
+    def leave(self):
+        d = self.device
+        self._open_community(JOIN_COMMUNITY, 'Interop apps to join')
+        d.tap('Unsubscribe', 'Subscribed', exact=True, timeout=60)
+        self._confirm()
+        checks.not_member(self.world['alice_id'], self.world['join_community']['id'])
+        return f'left {JOIN_COMMUNITY}; PieFed has her membership gone'
+
+    def profile(self):
+        d = self.device
+        self._seed()
+        d.tap('dora', exact=True, timeout=30)   # its author, under the title
+        d.reveal(PHOTO_TITLE, swipes=6)
+        return "dora's profile, opened from her post, shows her photo"
+
+    def block_user(self):
+        self._post_actions(GUS_TITLE, 'User', 'Block User')
+        checks.blocks_user(self.world['alice_id'], self.world['gus_id'])
+        return "blocked gus from his post's actions; PieFed has the block"
+
+    def block_community(self):
+        self._post_actions(JOIN_TITLE, 'Community', 'Block Community')
+        checks.blocks_community(self.world['alice_id'], self.world['join_community']['id'])
+        return f"blocked {JOIN_COMMUNITY} from its post's actions; PieFed has the block"
+
+    def nsfw(self):
+        d = self.device
+        self._open_community(MORE, 'Harness more')
+        d.reveal(NSFW_TITLE, swipes=6)
+        assert d.ui(descriptionContains='NSFW').exists or d.ui(textContains='NSFW').exists, \
+            'the NSFW post is not marked NSFW'
+        d.tap(NSFW_TITLE)
+        self._desc('Reply').wait(timeout=30)
+        return 'the NSFW post is marked NSFW in its community, and opens'
+
+    def flair(self):
+        d = self.device
+        self._open_community(MORE, 'Harness more')
+        d.reveal(FLAIR_TITLE, swipes=6)
+        d.tap(FLAIR_TITLE)
+        d.wait_text(FLAIR, timeout=30)
+        return f'the post shows its flair {FLAIR!r}'
+
+    def moderate(self):
+        """Its moderator's Remove Post, from the post's actions: a reason, then Remove."""
+        d = self.device
+        title = checks.rows('SELECT title FROM post WHERE id = %s', self.world['mod_post']['id'])[0][0]
+        self._results(title, 'Posts')
+        d.wait_text(title, timeout=60)
+        d.ui(description='Actions').click(timeout=30)
+        d.tap('Post', exact=True, timeout=30)
+        d.tap('Remove Post', exact=True, timeout=30)
+        field = d.ui(className='android.widget.EditText', instance=0)
+        if field.wait(timeout=10):
+            field.click()
+            d.type_focused('Removed by the interop harness')
+        d.tap('Remove', exact=True, timeout=30)
+        checks.post_gone(self.world['mod_post']['id'])
+        return f"removed dora's post from {MOD_COMMUNITY} as its moderator; PieFed has removed it"
+
     def view(self):
         self._open_community('apps', 'Interop apps')
         self.device.wait_text(SEED_TITLE, timeout=60)
@@ -1116,8 +1254,8 @@ class Tusky(AndroidDriver):
             d.ui(resourceId=self.id('composeAddMediaButton')).click(timeout=15)
             d.tap('Add media', exact=True, timeout=15)
             self._pick_picture(text)
-            preview = d.ui(resourceId=self.id('composeMediaPreviewBar')).child(className='android.widget.ImageView')
-            preview.click(timeout=60)
+            preview = d.ui(resourceId=self.id('composeMediaPreviewBar')).child(clickable=True)   # its ProgressImageView
+            preview.click(timeout=90)
             d.tap('Set caption', exact=True, timeout=30)
             d.type_into(d.ui(resourceId=self.id('imageDescriptionText')), alt)
             d.ui(resourceId='android:id/button1').click(timeout=15)   # its OK
@@ -1445,8 +1583,12 @@ class MastodonAppSteps:
             self._pick_picture(text)
             # its thumbnail's button cancels while the upload runs: it edits once the title says Add alt text
             d.ui(text='Add alt text').wait(timeout=90)
-            d.ui(resourceId=self.id('edit')).click(timeout=15)
-            d.wait_text('Add alt text', 'Alt text', timeout=30)
+            for target in (d.ui(resourceId=self.id('edit')), d.ui(text='Add alt text')):
+                target.click(timeout=15)   # its alt text screen, which the composer's field is not on
+                if d.ui(resourceId=self.id('toot_text')).wait_gone(timeout=10):
+                    break
+            else:
+                raise AssertionError(f'its alt text screen never opened; on screen: {d.screen_text()[:400]}')
             field = d.ui(className='android.widget.EditText', instance=0)
             d.type_into(field, alt)
             d.hide_keyboard()
@@ -3214,22 +3356,26 @@ class Fedilab(AndroidDriver):
     def mute(self):
         d = self.device
         self._more_of(GUS_TITLE)
-        d.tap('Mute', exact=True, timeout=30)   # its submenu, then the submenu's own Mute
-        if d.ui(text='Mute').wait(timeout=5):
-            d.tap('Mute', exact=True)
+        d.tap('Mute', exact=True, timeout=30)   # its submenu, titled Mute too: its first item, Mute, under the title
+        d.ui(text='Mute conversation').wait(timeout=15)
+        d.ui(text='Mute', instance=1).click(timeout=15)
         self._confirm()
         checks.mutes_user(self.world['alice_id'], self.world['gus_id'])
         return "muted gus from his post's menu; PieFed has the mute"
 
     def block(self):
+        """gus's profile, from his post's avatar (a post's menu offers no Block) > its menu > Block."""
         d = self.device
-        self._more_of(GUS_TITLE)
+        self.search(GUS_TITLE)
+        d.tap(GUS_TITLE, timeout=60)
+        d.ui(resourceId=self.id('action_button_reply')).wait(timeout=30)
+        self._first('avatar').click(timeout=30)
+        d.ui(resourceId=self.id('account_follow')).wait(timeout=60)
+        d.ui(description='More options').click(timeout=30)
         d.tap('Block', exact=True, timeout=30)
-        if d.ui(text='Block').wait(timeout=5):
-            d.tap('Block', exact=True)
         self._confirm()
         checks.blocks_user(self.world['alice_id'], self.world['gus_id'])
-        return "blocked gus from his post's menu; PieFed has the block"
+        return 'blocked gus from his profile; PieFed has the block'
 
     def report(self):
         d = self.device

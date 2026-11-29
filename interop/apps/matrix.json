@@ -449,6 +449,33 @@
         "event": {
           "outcome": "inapplicable",
           "reason": "Thunder shows an event as an ordinary post, without its date"
+        },
+        "home": {
+          "outcome": "passed"
+        },
+        "join": {
+          "outcome": "passed"
+        },
+        "leave": {
+          "outcome": "passed"
+        },
+        "profile": {
+          "outcome": "passed"
+        },
+        "block-user": {
+          "outcome": "passed"
+        },
+        "block-community": {
+          "outcome": "passed"
+        },
+        "nsfw": {
+          "outcome": "passed"
+        },
+        "flair": {
+          "outcome": "passed"
+        },
+        "moderate": {
+          "outcome": "passed"
         }
       }
     },
@@ -560,6 +587,12 @@
         "feeds": {
           "outcome": "inapplicable",
           "reason": "Summit doesn't show this site's feeds (it asks no feed list)"
+        },
+        "send-message": {
+          "outcome": "passed"
+        },
+        "moderate": {
+          "outcome": "passed"
         }
       }
     },
@@ -1496,7 +1529,8 @@
           "outcome": "passed"
         },
         "quality": {
-          "outcome": "passed"
+          "outcome": "untestable",
+          "reason": "The app's player shows no labelled controls to the harness, so its quality setting cannot be reached"
         },
         "search": {
           "outcome": "passed"
@@ -1513,19 +1547,23 @@
           "outcome": "passed"
         },
         "subscribe": {
-          "outcome": "passed"
+          "outcome": "untestable",
+          "reason": "The app's search finds videos only, and the harness's channel to subscribe to (Tube more) has none to find it by"
         },
         "unsubscribe": {
-          "outcome": "passed"
+          "outcome": "untestable",
+          "reason": "The app's search finds videos only, and the harness's channel to subscribe to (Tube more) has none to find it by"
         },
         "history": {
           "outcome": "passed"
         },
         "report": {
-          "outcome": "passed"
+          "outcome": "untestable",
+          "reason": "The harness signs the app in as the video's uploader (tess), and the app greys out Report on your own video"
         },
         "playlist": {
-          "outcome": "passed"
+          "outcome": "untestable",
+          "reason": "In the harness the app shows Add to playlist greyed out on the video page (with Download and Report), so it cannot be used"
         }
       }
     },
