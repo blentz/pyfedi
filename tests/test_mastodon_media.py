@@ -113,6 +113,18 @@ def test_attached_pictures_make_a_gallery_post_in_order(world):
     assert [media['description'] for media in response.get_json()['media_attachments']] == ['two', 'one']
 
 
+def test_a_sensitive_picture_is_an_nsfw_image_post(world, http_mock):
+    """Pixelfed's apps mark a photo sensitive: one picture makes an image post, and it stays NSFW."""
+    _our_picture_is_an_image(http_mock)
+    media = _upload(world).get_json()
+    response = _call(world, 'post', '/api/v1/statuses',
+                     data={'status': 'Hot sauce, close up.', 'media_ids[]': [media['id']], 'sensitive': 'true'})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    post = ids.find_status(response.get_json()['id'])
+    assert post.type == POST_TYPE_IMAGE and post.nsfw is True
+    assert response.get_json()['sensitive'] is True
+
+
 def test_pictures_alone_need_no_text(world, http_mock):
     _our_picture_is_an_image(http_mock)
     media = _upload(world).get_json()

@@ -325,7 +325,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Bookmark a photo | yes | n/a |
 | Share a photo | yes | yes |
 | Browse a hashtag | untested | untested |
-| Post a photo to followers only | yes | yes |
+| Post a photo to followers only | n/a | yes |
 | Delete your photo | yes | yes |
 | Block a person | yes | untested |
 | Report a photo | gap | gap |
@@ -363,7 +363,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Polls | no | no |
 | Events | no | no |
 | Microblogs | yes | yes |
-| Followers-only posts | yes | yes |
+| Followers-only posts | no | yes |
 | Content warnings and NSFW | yes | yes |
 | Quote posts | no | no |
 | Post languages | no | no |
@@ -404,6 +404,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 - Connected accounts: no app of the family reaches it: set up on the website.
 - Themes: no app of the family reaches it: a feature of the website.
 - **pixeldroid-android**:
+  - Post a photo to followers only: n/a, PixelDroid's post screen offers no visibility: its posts are public
   - Report a photo: gap, PieFed does not serve the Mastodon API's report (POST /api/v1/reports): report from the website
 - **pixelfed-android**:
   - Bookmark a photo: n/a, The Pixelfed app's release (2.0.1) shows no bookmark button on a post: only like, comment and share

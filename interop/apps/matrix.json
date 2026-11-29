@@ -1443,7 +1443,8 @@
           "outcome": "passed"
         },
         "followers-only": {
-          "outcome": "passed"
+          "outcome": "inapplicable",
+          "reason": "PixelDroid's post screen offers no visibility: its posts are public"
         }
       }
     },

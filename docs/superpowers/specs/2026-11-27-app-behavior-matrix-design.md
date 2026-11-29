@@ -98,7 +98,11 @@ PieFed defects the drivers exposed, each fixed with a test that failed first:
 Gaps, recorded as `unsupported` and left for the owner to decide on: the Mastodon API's polls on a status, direct
 statuses (PieFed's private messages are its chat), reports (`POST /api/v1/reports`), quotes (a status carries no
 `quote`, so a quoted post shows as a plain post), and an account's `featured_tags`, without which the Mastodon app's
-profile screen fails. Each run writes `interop/apps/results/unserved.txt`, every API call PieFed answered 404 or 405;
+profile screen fails; keyword filters (the Mastodon API lists none and takes none: POST /api/v1 and /api/v2/filters
+answer 405, as PieFed's filters are set on the website); a moderator's removal through the Lemmy v3 API
+(`POST /api/v3/post/remove` answers 404, which Jerboa sends; `/api/alpha/post/remove` works); and Pixelfed's report
+(`POST /api/v1.1/report`). Each run writes `interop/apps/results/unserved.txt`, every API call PieFed answered 404 or 405 or failed on (5xx;
+none so far), and keeps PieFed's whole web log beside it;
 besides those, it lists `/api/v1/announcements`, `/conversations`, `/accounts/familiar_followers`,
 `/v2/notifications/policy`, `/tags/:name`, `/accounts/search` (Fedilab's people search) and an account's
 `following` and `followers`.

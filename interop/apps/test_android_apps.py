@@ -98,6 +98,29 @@ class AndroidDriver:
             d.ui(scrollable=True).scroll.to(textMatches=f'(?i).*({pattern}).*')
         wanted.click(timeout=30)
 
+    def _switch_on(self, label_pattern: str):
+        """The switch or checkbox on the row of the label matching `label_pattern`, turned on (a tap on the label
+        alone may not toggle it), and checked to be on."""
+        d = self.device
+        label = d.ui(textMatches=label_pattern)
+        if not label.exists and d.ui(scrollable=True).exists:
+            d.ui(scrollable=True).scroll.to(textMatches=label_pattern)
+        box = label.info['bounds']
+        middle = (box['top'] + box['bottom']) // 2
+        toggles = [node for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
+                   if node.get('checkable') == 'true'
+                   and int(re.findall(r'\d+', node.get('bounds'))[1]) <= middle
+                   <= int(re.findall(r'\d+', node.get('bounds'))[3])]
+        assert toggles, f'no switch beside {label_pattern!r}'
+        toggle = toggles[0]
+        if toggle.get('checked') != 'true':
+            left, top, right, bottom = map(int, re.findall(r'\d+', toggle.get('bounds')))
+            d.ui.click((left + right) // 2, (top + bottom) // 2)
+            time.sleep(1)
+            again = [node for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
+                     if node.get('checkable') == 'true' and node.get('bounds') == toggle.get('bounds')]
+            assert again and again[0].get('checked') == 'true', f'{label_pattern!r} did not turn on'
+
     def _absent(self, query: str, *args, wait: float = 30) -> bool:
         """Whether `query` still answers no rows after `wait` seconds: what an app sent and PieFed did not take."""
         deadline = time.monotonic() + wait
@@ -2055,11 +2078,14 @@ class P2Play(AndroidDriver):
     def search(self):
         d = self.device
         d.wait_text('Videos', timeout=60)   # past its splash screen
-        # its top bar's search icon has no label: the top bar's rightmost control
+        # its top bar's icons have no labels: search, then (signed in) notifications, then its menu; search is the
+        # leftmost of them, right of the title
         top = [node for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node') if node.get('clickable') == 'true']
         boxes = [tuple(map(int, re.findall(r'\d+', node.get('bounds')))) for node in top]
-        boxes = [box for box in boxes if box[1] < 260 and box[3] - box[1] < 200]   # its top bar, above the tabs
-        left, upper, right, lower = max(boxes, key=lambda box: box[2])
+        width = d.ui.info['displayWidth']
+        boxes = [box for box in boxes if box[1] < 280 and box[3] - box[1] < 200 and box[0] > width // 2]
+        assert boxes, f'no icons in its top bar; on screen: {d.screen_text()[:300]}'
+        left, upper, right, lower = min(boxes, key=lambda box: box[0])
         d.ui.click((left + right) // 2, (upper + lower) // 2)
         field = d.ui(className='android.widget.EditText', instance=0)
         field.click(timeout=30)
@@ -2999,7 +3025,15 @@ class PixelfedApp(AndroidDriver):
         d.tap_until(lambda: d.tap_tab('Profile'), 'Posts', wait=20)
         tabs_bottom = d.ui(description='Reposts').info['bounds']['bottom']
         width = d.ui.info['displayWidth']
-        d.tap_until(lambda: d.ui.click(width // 6, tabs_bottom + width // 6), text[:20], wait=20)   # its newest
+        for index in range(6):   # its grid, newest first, three across: the tile whose post says `text`
+            column, row = index % 3, index // 3
+            d.ui.click(width * (2 * column + 1) // 6, tabs_bottom + width * (2 * row + 1) // 6)
+            if d.ui(textContains=text).wait(timeout=10):
+                break
+            d.ui.press('back')
+            d.wait_text('Reposts', timeout=30)
+        else:
+            raise AssertionError(f'no tile of its grid opens {text!r}')
         self._post_menu()
         d.tap('Delete', exact=True, timeout=30)
         d.ui(textMatches='(?i)^delete$', clickable=True).click(timeout=15)   # its confirmation's DELETE
@@ -3090,10 +3124,10 @@ class PixelfedApp(AndroidDriver):
         if sensitive or scope:   # its New Post form: a Visibility row, then a Mark as sensitive switch
             d.hide_keyboard()
             if sensitive:
-                d.ui(text='Mark as sensitive').click(timeout=30)
+                self._switch_on('Mark as sensitive')
             if scope:
                 d.ui(descriptionContains='Visibility').click(timeout=30)
-                d.ui(textMatches=f'(?i).*({scope}).*').click(timeout=30)
+                d.ui(descriptionMatches=f'(?i).*({scope}).*', clickable=True).click(timeout=30)   # its sheet's row
         d.tap('Share', exact=True)   # in the header, above the keyboard
         alice = self.world['alice']
         found = find_post(alice, alice.microblogs_id(), text, timeout=90)['post']
@@ -3345,7 +3379,12 @@ class PixelDroid(AndroidDriver):
     def block(self):
         d = self.device
         self._account('gus')
-        d.ui(description='More options').click(timeout=60)
+        d.ui(resourceId=self.id('followButton')).wait(timeout=60)   # his profile
+        more = d.ui(description='More options')
+        if more.exists:
+            more.click()
+        else:
+            d.ui.press('menu')   # its toolbar's overflow, unlabelled
         d.ui(textMatches='(?i)^block.*').click(timeout=30)
         for label in ('(?i)^block$', '(?i)^ok$', '(?i)^yes$'):   # its confirmation
             if d.ui(textMatches=label, clickable=True).wait(timeout=5):
@@ -3359,9 +3398,17 @@ class PixelDroid(AndroidDriver):
         d = self.device
         text = marker('pixeldroid-android')
         post = checks.post_with(text, self.world['alice_id'])[0]
-        d.tap_tab('Profile') if d.ui(text='Profile').exists else d.ui(description='Profile').click(timeout=30)
-        d.ui(resourceId=self.id('postPreview')).click(timeout=60)
-        d.ui(resourceId=self.id('status_more')).click(timeout=60)
+        # its home feed, where her own post shows: the post's menu is the status_more above its description
+        d.tap_tab('Home')
+        d.reveal(text, swipes=8)
+        description = d.ui(textContains=text).info['bounds']['top']
+        menus = [tuple(map(int, re.findall(r'\d+', node.get('bounds'))))
+                 for node in ET.fromstring(d.ui.dump_hierarchy()).iter('node')
+                 if (node.get('resource-id') or '').endswith(':id/status_more')]
+        above = [box for box in menus if box[1] < description]
+        assert above, 'no menu above its post'
+        left, top, right, bottom = max(above, key=lambda box: box[1])
+        d.ui.click((left + right) // 2, (top + bottom) // 2)
         d.tap('Delete', exact=True, timeout=30)
         for label in ('(?i)^delete$', '(?i)^ok$', '(?i)^yes$'):
             if d.ui(textMatches=label, clickable=True).wait(timeout=5):
@@ -3370,24 +3417,17 @@ class PixelDroid(AndroidDriver):
         checks.post_gone(post)
         return 'deleted its photo post; PieFed has removed it'
 
-    def _post(self, text: str, sensitive: bool = False, visibility: str = '') -> int:
-        """A photo post through its Create tab, with its post screen's sensitive switch and visibility as asked."""
+    def _post(self, text: str, sensitive: bool = False) -> int:
+        """A photo post through its Create tab, with its post screen's NSFW switch as asked."""
         d, alice = self.device, self.world['alice']
         self._pick_photo(text)
         d.ui(resourceId=self.id('post_creation_next_button')).click(timeout=60)
         d.type_into(d.ui(resourceId=self.id('new_post_description_input_field')), text)
         d.hide_keyboard()
-        if sensitive:
-            toggle = d.ui(textMatches='(?i).*(sensitive|nsfw).*')
-            if not toggle.exists and d.ui(scrollable=True).exists:
-                d.ui(scrollable=True).scroll.to(textMatches='(?i).*(sensitive|nsfw).*')
-            toggle.click(timeout=30)
-        if visibility:
-            current = d.ui(textMatches='(?i)^public.*')
-            if not current.exists and d.ui(scrollable=True).exists:
-                d.ui(scrollable=True).scroll.to(textMatches='(?i)^public.*')
-            current.click(timeout=30)
-            d.ui(textMatches=f'(?i)^{visibility}.*').click(timeout=30)
+        if sensitive:   # Contains NSFW media
+            switch = d.ui(resourceId=self.id('nsfwSwitch'))
+            switch.click(timeout=30)
+            assert switch.info['checked'], 'its NSFW switch did not turn on'
         d.ui(resourceId=self.id('post_submission_send_button')).click(timeout=60)
         found = find_post(alice, alice.microblogs_id(), text, timeout=90)['post']
         wait_for(lambda: alice.get_post(found['id'])['post']['post_type'] == 'Image', timeout=120, interval=3)
@@ -3398,13 +3438,6 @@ class PixelDroid(AndroidDriver):
         found = self._post(text, sensitive=True)
         assert checks.rows('SELECT nsfw FROM post WHERE id = %s', found)[0][0], 'PieFed has it without a warning'
         return f'posted a photo marked sensitive; PieFed has post {found} behind a warning (NSFW)'
-
-    def followers_only(self):
-        text = marker('pixeldroid-android-followers')
-        found = self._post(text, visibility='followers')
-        visibility = checks.rows('SELECT visibility FROM post WHERE id = %s', found)[0][0]
-        assert visibility == 'followers', f'PieFed has it as {visibility!r}'
-        return f'posted a photo to followers only; PieFed has post {found} as followers-only'
 
     def post_photo(self):
         """A photo post (/api/v2/media, then /api/v1/statuses) through its Create tab; PieFed has it as alice's image
