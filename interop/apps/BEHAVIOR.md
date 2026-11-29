@@ -51,7 +51,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Report a post | yes | yes | yes | yes | yes | yes | yes |
 | Vote in a poll | yes | n/a | yes | n/a | n/a | n/a | n/a |
 | View an image gallery | n/a | n/a | n/a | untested | untested | n/a | n/a |
-| See a post behind its NSFW warning | yes | yes | yes | yes | yes | untested | yes |
+| See a post behind its NSFW warning | yes | n/a | yes | yes | yes | untested | yes |
 | View an event | n/a | n/a | yes | untested | n/a | n/a | n/a |
 | See a post's flair | yes | n/a | yes | yes | yes | untested | yes |
 | Browse a feed | yes | n/a | yes | n/a | n/a | n/a | n/a |
@@ -83,7 +83,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
 | Events | no | no | yes | untested | no | no | no |
 | Microblogs | no | no | no | no | no | no | no |
 | Followers-only posts | no | no | no | no | no | no | no |
-| Content warnings and NSFW | yes | yes | yes | yes | yes | untested | yes |
+| Content warnings and NSFW | yes | no | yes | yes | yes | untested | yes |
 | Quote posts | no | no | no | no | no | no | no |
 | Post languages | no | untested | yes | untested | untested | no | no |
 | Hashtags | no | no | no | no | no | no | no |
@@ -128,6 +128,7 @@ Each family has two tables. **What each app does** lists the steps the harness d
   - Follow a person: n/a, Jerboa has no way to follow a person
   - Vote in a poll: n/a, Jerboa speaks the Lemmy API, which has no polls: a poll shows as an ordinary post
   - View an image gallery: n/a, Jerboa speaks the Lemmy API, which has no galleries: a gallery shows as a link to its page
+  - See a post behind its NSFW warning: n/a, Jerboa marks NSFW only by blurring a post's picture: a post shows no NSFW label
   - View an event: n/a, Jerboa speaks the Lemmy API, which has no events: an event shows as an ordinary post
   - See a post's flair: n/a, Jerboa speaks the Lemmy API, which has no flair
   - Browse a feed: n/a, Jerboa doesn't show this site's feeds (it asks no feed list)

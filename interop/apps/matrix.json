@@ -713,7 +713,9 @@
           "outcome": "passed"
         },
         "nsfw": {
-          "outcome": "passed"
+          "outcome": "inapplicable",
+          "reason": "Jerboa marks NSFW only by blurring a post's picture: a post shows no NSFW label",
+          "note": "Jerboa shows no NSFW label: it only blurs NSFW pictures."
         },
         "moderate": {
           "outcome": "passed"

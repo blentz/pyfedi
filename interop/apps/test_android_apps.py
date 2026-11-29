@@ -843,9 +843,11 @@ class Thunder(AndroidDriver):
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
             for label in ('Confirm', 'Delete', 'Block', 'Report', 'Submit', 'OK', 'Yes'):
-                if d.ui(description=label).exists or d.ui(text=label).exists:
-                    (d.ui(description=label) if d.ui(description=label).exists else d.ui(text=label)).click()
-                    return
+                # the button, not a title that says the same (its dialog is titled Confirm too)
+                for button in (d.ui(description=label, clickable=True), d.ui(text=label, clickable=True)):
+                    if button.exists:
+                        button.click()
+                        return
             time.sleep(1)
 
     def _comment_sheet(self, text: str):
@@ -1275,7 +1277,8 @@ class Tusky(AndroidDriver):
             d.type_into(d.ui(resourceId=self.id('composeContentWarningField')), warning)
         if visibility:   # its bottom bar rides above the keyboard: a back for it would close the composer
             d.ui(description='Post visibility').click(timeout=15)
-            d.ui(textStartsWith=visibility).click(timeout=15)   # its option (the composed text may hold the word too)
+            # its option, by the start of its label in any case (the composed text may hold the word too)
+            d.ui(textMatches=f'(?i)^{re.escape(visibility)}.*', className='android.widget.RadioButton').click(timeout=15)
         d.ui(resourceId=self.id('composeTootButton')).click(timeout=30)
 
     def compose(self):
@@ -1388,7 +1391,7 @@ class Tusky(AndroidDriver):
         self._thread()
         self._press('more')
         d.tap('Report', timeout=30)
-        d.ui(resourceId=self.id('reportCategory'), textStartsWith="It's spam").click(timeout=60)   # its reason
+        d.ui(resourceId=self.id('reportCategory'), instance=0).click(timeout=60)   # its first reason, spam
         d.ui(resourceId=self.id('buttonContinue')).click(timeout=30)
         d.ui(resourceId=self.id('buttonContinue')).click(timeout=60)   # past the posts, the seeded one picked
         d.type_into(d.ui(resourceId=self.id('editNote')), 'Reported by the interop harness')
@@ -1604,9 +1607,16 @@ class MastodonAppSteps:
             # back to the composer: one back, or two when the first only closed the keyboard (a back more would
             # ask to discard the draft)
             d.ui.press('back')
-            if not d.ui(resourceId=self.id('toot_text')).wait(timeout=5):
+            # the composer's bottom bar (its field may have scrolled out of view, past the attachment)
+            def composing():
+                return any(element.exists for element in (d.ui(resourceId=self.id('btn_media')),
+                                                          d.ui(resourceId=self.id('toot_text')),
+                                                          d.ui(description='Add media')))
+            try:
+                wait_for(composing, timeout=6, interval=1)
+            except AssertionError:   # that back only closed the keyboard
                 d.ui.press('back')
-            d.ui(resourceId=self.id('toot_text')).wait(timeout=30)
+                wait_for(composing, timeout=30, interval=1)
         if language:   # its language button (Moshidon's, in its toolbar, names the language) > the language
             d.hide_keyboard()
             button = d.ui(resourceId=self.id('btn_language'))
@@ -2758,14 +2768,16 @@ class Jerboa(AndroidDriver):
         d = self.device
         self._seed()
         d.tap('dora', exact=True, timeout=30)   # its author
-        d.reveal(PHOTO_TITLE, swipes=6)
-        return "dora's profile, opened from her post, shows her photo"
+        d.tap('Posts', exact=True, timeout=30)   # its tabs: About, Posts, Comments
+        d.reveal(SEED_TITLE, swipes=6)
+        return "dora's profile, opened from her post, lists her posts"
 
     def send_message(self):
         d, text = self.device, marker('jerboa-android-message')
         self._seed()
         d.tap('dora', exact=True, timeout=30)
-        d.tap('Send a message', timeout=60)
+        d.ui(description='More options').click(timeout=30)   # its profile's menu
+        d.tap('Send a message', timeout=30)
         field = d.ui(className='android.widget.EditText', instance=0)
         field.wait(timeout=30)
         d.type_into(field, text)
@@ -2783,21 +2795,12 @@ class Jerboa(AndroidDriver):
         checks.blocks_community(self.world['alice_id'], self.world['join_community']['id'])
         return f"blocked {JOIN_COMMUNITY} from its post's menu; PieFed has the block"
 
-    def nsfw(self):
-        d = self.device
-        self._community(MORE)
-        d.reveal(NSFW_TITLE, swipes=6)
-        assert d.ui(textMatches='(?i)^nsfw$').exists or d.ui(descriptionMatches='(?i).*nsfw.*').exists, \
-            'the NSFW post is not marked NSFW'
-        d.tap(NSFW_TITLE)
-        d.ui(description='Reply to post').wait(timeout=30)
-        return 'the NSFW post is marked NSFW in its community, and opens'
-
     def moderate(self):
         d = self.device
         title = checks.rows('SELECT title FROM post WHERE id = %s', self.world['mod_post']['id'])[0][0]
         self._community(MOD_COMMUNITY)
         self._row_of(title, 'More options')
+        self._menu_item('Moderation')   # its submenu holds Remove post
         self._menu_item('Remove post')
         field = d.ui(className='android.widget.EditText', instance=0)
         if field.wait(timeout=10):
