@@ -543,6 +543,7 @@ def edit_profile(actor):
 # that this blueprint has a slice. The nested `if current_user.avatar_id:`
 # could not be false and is gone with it, as in `remove_icon` (D983).
 @bp.route('/user/remove_avatar', methods=['POST'])
+@fragment_or_back('/user/settings')   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def remove_avatar():
     remove_avatar_of(current_user)
@@ -551,6 +552,7 @@ def remove_avatar():
 
 # D1041's second site.
 @bp.route('/user/remove_cover', methods=['POST'])
+@fragment_or_back('/user/settings')   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def remove_cover():
     remove_cover_of(current_user)

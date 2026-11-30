@@ -638,3 +638,47 @@ class TestNotifications:
     def test_nothing_yet(self, app, world):
         _response, soup = fetch(app, '/notifications', world['member'])
         assert soup.find(string='No notifications to show.')
+
+
+class TestSettings:
+    def names(self, soup):
+        form = next(f for f in soup.find_all('form') if f.find(attrs={'name': 'submit'}) or f.find('button', attrs={'name': 'submit'}))
+        return {c['name'] for c in form.find_all(['input', 'select', 'textarea', 'button']) if c.get('name')}
+
+    @pytest.mark.parametrize('path', ['/user/settings', '/u/{link}/profile'])
+    def test_every_classic_control_is_here(self, app, world, path, monkeypatch):
+        monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)   # classic's forms render their own token
+        path = path.format(link=world['member'].link())
+        configure(default_ui='classic', offer_modern_ui=True)
+        _response, classic = fetch(app, path, world['member'])
+        configure(default_ui='modern')
+        response, modern = fetch(app, path, world['member'])
+        assert response.status_code == 200 and is_ported(modern)
+        assert self.names(classic) - {'csrf_token'} <= self.names(modern), self.names(classic) - self.names(modern)
+        assert len(modern.find_all('h1')) == 1
+        assert modern.find('nav', attrs={'aria-label': 'Settings pages'}).find('a', attrs={'aria-current': 'page'})
+
+    def test_the_settings_sections_and_the_interface_choice(self, app, world):
+        _response, soup = fetch(app, '/user/settings', world['member'])
+        assert [a['href'] for a in soup.find('nav', attrs={'aria-label': 'Settings sections'}).find_all('a')] == \
+            ['#privacy', '#feed', '#appearance', '#email', '#time']
+        assert soup.find('section', id='appearance').find('select', attrs={'name': 'ui'})
+
+    def test_the_irreversible_actions_ask_first(self, app, world):
+        _response, soup = fetch(app, f"/u/{world['member'].link()}/profile", world['member'])
+        zones = soup.find_all('details', class_='m-danger-zone')
+        assert [z.find('form')['action'] for z in zones] == ['/community/leave_all', '/delete_account']
+        assert all(not z.has_attr('open') for z in zones)
+        assert 'permanently delete' in zones[1].get_text()
+
+    def test_removing_the_picture_goes_back_without_scripts(self, app, world):
+        from tests.test_admin_site_profile import csrf
+        forget_login()
+        client = app.test_client()
+        login(client, world['member'])
+        token = csrf(app, client)
+        forget_login()
+        here = f"https://test.piefed.local/u/{world['member'].link()}/profile"
+        for route in ('/user/remove_avatar', '/user/remove_cover'):
+            response = client.post(route, data={'csrf_token': token, 'back': '1'}, headers={'Referer': here})
+            assert (route, response.status_code, response.location) == (route, 302, here)

@@ -1,0 +1,69 @@
+{#- Edit your profile (user.edit_profile; plan P1 task 13): classic user/edit_profile.html's fields through the modern
+    field component, the profile fields in a disclosure, and the two irreversible actions each behind its own
+    disclosure, as classic has them behind accordions. -#}
+{% extends 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/form.html' import field, errors_summary with context %}
+{% macro maybe(name, hint='') -%}{% if name in form %}{{ field(form[name], hint=hint) }}{% endif %}{%- endmacro %}
+{% macro plain_form(f) -%}{% for item in f if item.type not in ('CSRFTokenField',) %}{{ field(item) }}{% endfor %}{%- endmacro %}
+{% block app_content %}
+<div class="m-page">
+  <div class="m-column">
+    <h1>{{ _('Edit profile of %(name)s', name=user.user_name) }}</h1>
+    {% include 'ui/modern/user/_user_nav.html' %}
+    <form method="post" enctype="multipart/form-data" class="m-stack m-settings">
+      {{ errors_summary(form) }}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <section class="m-fieldset" aria-labelledby="login-heading">
+        <h2 id="login-heading" class="m-section-title">{{ _('Login') }}</h2>
+        {{ maybe('email') }}{{ maybe('password') }}
+      </section>
+      <section class="m-fieldset" aria-labelledby="profile-heading">
+        <h2 id="profile-heading" class="m-section-title">{{ _('Profile') }}</h2>
+        {{ maybe('title') }}{{ maybe('about') }}
+        {% set extra_filled = form.extra_label_1.data or form.extra_text_1.data or form.extra_label_2.data or form.extra_text_2.data or form.extra_label_3.data or form.extra_text_3.data or form.extra_label_4.data or form.extra_text_4.data %}
+        <details class="m-more-options" id="extra_fields"{{ ' open' if extra_filled }}>
+          <summary>{{ _('Profile fields') if extra_filled else _('Add a profile field') }}</summary>
+          <p class="m-hint">{{ _('Your homepage, pronouns, age, etc.') }}</p>
+          {% for number in range(1, 5) %}<div class="m-field-row">{{ maybe('extra_label_' ~ number) }}{{ maybe('extra_text_' ~ number) }}</div>{% endfor %}
+        </details>
+        {{ maybe('timezone') }}{{ maybe('bot') }}{{ maybe('reposter') }}
+        {{ maybe('matrixuserid', _('e.g. @something:matrix.org. Include leading @ and use : before server')) }}
+      </section>
+      <section class="m-fieldset" aria-labelledby="images-heading">
+        <h2 id="images-heading" class="m-section-title">{{ _('Profile Images') }}</h2>
+        {% if user.avatar_id %}<figure class="m-figure"><img src="{{ user.avatar_image() }}" alt="{{ _('Your current profile picture') }}" class="m-thumb"></figure>{% endif %}
+        {{ maybe('profile_file', _('Provide a square image that looks good when small.')) }}
+        {% if user.cover_id %}<figure class="m-figure"><img src="{{ user.cover_image() }}" alt="{{ _('Your current banner') }}" class="m-thumb"></figure>{% endif %}
+        {{ maybe('banner_file', _('Provide a wide image - letterbox orientation.')) }}
+      </section>
+      {{ field(form.submit) }}
+    </form>
+    {% if user.avatar_id or user.cover_id -%}
+    <div class="m-row">
+      {% if user.avatar_id %}<form method="post" action="{{ url_for('user.remove_avatar') }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="1"><button type="submit" class="m-button m-button-secondary">{{ _('Remove profile picture') }}</button></form>{% endif %}
+      {% if user.cover_id %}<form method="post" action="{{ url_for('user.remove_cover') }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="1"><button type="submit" class="m-button m-button-secondary">{{ _('Remove banner') }}</button></form>{% endif %}
+    </div>
+    {% endif -%}
+    <details class="m-confirm m-danger-zone">
+      <summary>{{ _('Warning! - Unsubscribe from Everything') }}</summary>
+      <form action="{{ url_for('community.community_leave_all') }}" method="post" class="m-stack">
+        <p>{{ _('You are about to unsubscribe from every community and feed for which you are not an owner or moderator.') }}</p>
+        <p>{{ _("You are able to resubscribe like normal after this action, but this bulk action cannot be undone. Are you sure you want to continue?") }}</p>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {{ plain_form(unsub_form) }}
+      </form>
+    </details>
+    <details class="m-confirm m-danger-zone">
+      <summary>{{ _('Danger Zone! - Account Deletion') }}</summary>
+      <form action="/delete_account" method="post" class="m-stack">
+        <p>{{ _('You are about to permanently delete the account with the username "<strong>%(username)s</strong>." This means your profile will disappear, pictures will be deleted. Text-based posts will stay but look like they are from someone named "deleted".', username=user.user_name) }}</p>
+        <p>{{ _('Once you hit delete, nobody can use "%(username)s" as a username again. We are doing this so nobody pretends to be you.', username=user.user_name) }}</p>
+        <p>{{ _("We will tell other websites (fediverse instances) that your account is gone. But it's up to them to decide what to do with any copies they have of your stuff. Some websites work differently than ours.") }}</p>
+        <p>{{ _("Remember, once you do this, there's no going back. Are you sure you want to continue?") }}</p>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {{ plain_form(delete_form) }}
+      </form>
+    </details>
+  </div>
+</div>
+{% endblock %}

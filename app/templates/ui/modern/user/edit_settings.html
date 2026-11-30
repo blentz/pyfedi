@@ -1,0 +1,55 @@
+{#- Settings (user.user_settings; plan P1 task 13): classic user/edit_settings.html's sections and fields, the
+    Interface choice first in Appearance, through the modern field component. The sections are linked from the top;
+    the font size buttons and the settings search are classic's scripts, left out here. -#}
+{% extends 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/form.html' import field, errors_summary with context %}
+{% macro maybe(name, hint='') -%}{% if name in form %}{{ field(form[name], hint=hint) }}{% endif %}{%- endmacro %}
+{% block app_content %}
+<div class="m-page">
+  <div class="m-column">
+    <h1>{{ _('Change settings') }}</h1>
+    {% include 'ui/modern/user/_user_nav.html' %}
+    <form method="post" enctype="multipart/form-data" class="m-stack m-settings">
+      {{ errors_summary(form) }}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <nav class="m-sorts" aria-label="{{ _('Settings sections') }}">
+        <a class="m-sort" href="#privacy">{{ _('Privacy') }}</a><a class="m-sort" href="#feed">{{ _('Feed and content') }}</a><a class="m-sort" href="#appearance">{{ _('Appearance') }}</a><a class="m-sort" href="#email">{{ _('Email') }}</a><a class="m-sort" href="#time">{{ _('Time limits') }}</a>
+      </nav>
+      <section id="privacy" class="m-fieldset" aria-labelledby="privacy-heading">
+        <h2 id="privacy-heading" class="m-section-title">{{ _('Privacy: who sees you') }}</h2>
+        {{ maybe('searchable') }}{{ maybe('indexable') }}{{ maybe('show_subscribed_communities') }}{{ maybe('profile_community_posts') }}
+        {{ maybe('profile_comments', _('Your microblog posts are always on your profile. Your posts in communities and your comments are shown there only if you tick these. You and the admins always see everything.')) }}
+        {{ maybe('profile_followers') }}{{ maybe('manually_approves_followers') }}{{ maybe('accept_private_messages') }}
+        {{ maybe('federate_votes') }}
+        {{ maybe('microblog_feed', _('What Mastodon and other microblog apps show of you. Followers-only posts always reach your followers.')) }}
+        {{ maybe('microblog_privacy') }}
+      </section>
+      <section id="feed" class="m-fieldset" aria-labelledby="feed-heading">
+        <h2 id="feed-heading" class="m-section-title">{{ _('Feed and content: what you see') }}</h2>
+        {{ maybe('read_languages') }}{{ maybe('hide_read_posts') }}{{ maybe('default_sort') }}{{ maybe('default_comment_sort') }}
+        {{ maybe('default_filter') }}{{ maybe('page_length') }}{{ maybe('feed_auto_follow') }}{{ maybe('feed_auto_leave') }}
+      </section>
+      <section id="appearance" class="m-fieldset" aria-labelledby="appearance-heading">
+        <h2 id="appearance-heading" class="m-section-title">{{ _('Appearance') }}</h2>
+        {% if modern_offered() %}{{ maybe('ui') }}{% endif %}
+        {{ maybe('interface_language') }}{{ maybe('theme', _('The classic interface\'s theme. The modern interface follows the site\'s and your token sets.')) }}
+        {{ maybe('compaction') }}{{ maybe('font') }}{{ maybe('allow_community_themes') }}{{ maybe('show_instance_details') }}
+        {{ maybe('markdown_editor') }}{{ maybe('low_bandwidth_mode') }}
+        {{ maybe('keyboard_shortcuts', _('Keys like J, K, A and Z move between posts and vote. Turn them off if you use speech input or often press keys by accident. Ctrl + Enter still sends what you are writing.')) }}
+        {{ maybe('code_style') }}
+        {{ maybe('additional_css', _('Do not blindly copy and paste CSS from random strangers on the internet.')) }}
+      </section>
+      <section id="email" class="m-fieldset" aria-labelledby="email-heading">
+        <h2 id="email-heading" class="m-section-title">{{ _('Email') }}</h2>
+        {{ maybe('newsletter') }}{{ maybe('email_unread') }}
+      </section>
+      <section id="time" class="m-fieldset" aria-labelledby="time-heading">
+        <h2 id="time-heading" class="m-section-title">{{ _('Time limits') }}</h2>
+        {{ maybe('max_hours_per_day', _('You can have different values on each device.')) }}{{ maybe('max_hours_change_restriction') }}
+      </section>
+      <p class="m-hint">{{ _('Passkeys, authorised apps, account aliases and import and export are on their own pages, in the menu above.') }} <a href="/protocol_handler">{{ _('Set up web+ap links') }}</a></p>
+      {{ field(form.submit) }}
+    </form>
+  </div>
+</div>
+{% endblock %}

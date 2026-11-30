@@ -248,6 +248,10 @@ a.m-mode:hover { color: var(--m-color-text); }
 .m-confirm > summary::-webkit-details-marker { display: none; }
 .m-confirm[open] { padding-bottom: 0.5rem; }
 .m-confirm p { margin: 0.25rem 0.75rem; }
+.m-danger-zone { border: 2px solid var(--m-color-danger); border-radius: var(--m-radius-small); padding: 0 var(--m-space); }
+.m-danger-zone[open] { padding-bottom: var(--m-space); }
+.m-danger-zone > summary { padding: 0; font-weight: 700; }
+.m-settings .m-input { max-width: 36rem; }
 .m-menu-list .m-button-danger, .m-button-danger { background: var(--m-color-danger); color: var(--m-color-surface-raised); border-radius: 999px; justify-content: center; width: auto; margin-inline: 0.75rem; font-weight: 600; }
 
 /* A post on its page (P1 task 8; mockup Thread): the editorial serif for title and body */
