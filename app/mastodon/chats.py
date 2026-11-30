@@ -17,7 +17,7 @@ A group (two recipients or more) is refused, as PieFed's chat is one-to-one."""
 import re
 
 from flask import g, jsonify, request
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 
 from app import db
 from app.chat import membership
@@ -27,6 +27,7 @@ from app.local_only import found_here, without_hidden_conversations, without_loc
 from app.mastodon import bp
 from app.mastodon.direct import may_message
 from app.mastodon.entities import account, timestamp
+from app.mastodon.paging import DEFAULT_LIMIT, MAX_LIMIT, links
 from app.mastodon.statuses import attachment
 from app.models import ChatMessage, Conversation, Notification, User, conversation_member
 from app.oauth_server.protect import require_oauth
@@ -272,3 +273,31 @@ def hide_conversation(conversation_id):
         return _not_found()
     membership.update_member(conversation.id, g.oauth_user.id, hidden=True)
     return jsonify({})
+
+
+@bp.route('/api/v1/timelines/direct')
+@require_oauth('read:statuses')
+def direct_timeline():
+    """Mastodon's direct timeline: the person's chat messages, sent and received, as direct statuses, newest first,
+    cut by message id (`max_id`, `since_id`, `min_id`)."""
+    me = g.oauth_user.id
+    query = ChatMessage.query.filter(ChatMessage.deleted.is_(False), ChatMessage.recipient_id.isnot(None),
+                                     or_(ChatMessage.sender_id == me, ChatMessage.recipient_id == me))
+    bounds = {name: int(raw) for name in ('max_id', 'since_id', 'min_id')
+              if (raw := request.args.get(name, '')).isdigit() and int(raw) < CHAT_ID_LIMIT}
+    if 'max_id' in bounds:
+        query = query.filter(ChatMessage.id < bounds['max_id'])
+    if 'since_id' in bounds:
+        query = query.filter(ChatMessage.id > bounds['since_id'])
+    ascending = 'min_id' in bounds
+    if ascending:
+        query = query.filter(ChatMessage.id > bounds['min_id'])
+    limit = request.args.get('limit', '')
+    limit = min(max(int(limit), 1), MAX_LIMIT) if limit.isdigit() and len(limit) < 10 else DEFAULT_LIMIT
+    rows = query.order_by(ChatMessage.id.asc() if ascending else ChatMessage.id.desc()).limit(limit).all()
+    if ascending:
+        rows.reverse()
+    response = jsonify([chat_status(row, me) for row in rows if readable_chat(row, me)])
+    if rows:   # the rows read, as the notifications' Link
+        response.headers['Link'] = links(str(rows[0].id), str(rows[-1].id))
+    return response

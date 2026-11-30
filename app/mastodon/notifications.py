@@ -87,9 +87,9 @@ def _entity(notification: Notification, author: User, subject, page: Page) -> di
     return entity
 
 
-@bp.route('/api/v1/notifications')
-@require_oauth('read:notifications')
-def notifications():
+def page_rows() -> list[Notification]:
+    """The viewer's notifications of the kinds asked for, one page as `max_id`, `since_id`, `min_id` and `limit` cut
+    it, newest first: the rows read, before `shown` leaves any out."""
     query = Notification.query.filter(Notification.user_id == g.oauth_user.id, Notification.notif_type.in_(_kinds()))
     if muted := shared_user.muted_ids(g.oauth_user.id, notifications_only=True):   # a mute with its notifications
         query = query.filter(Notification.author_id.not_in(muted))
@@ -104,10 +104,94 @@ def notifications():
     rows = query.order_by(order).limit(_limit()).all()
     if ascending:
         rows.reverse()
-    told = shown(rows, g.oauth_user.id)
+    return rows
+
+
+def told_page(told: list[tuple]) -> Page:
+    """One Page for the statuses and authors of the notifications `told`."""
     page = Page(g.oauth_user, [subject for _n, _a, subject in told if isinstance(subject, (Post, PostReply))])
     page.authors.update({author.id: author for _n, author, _s in told})
+    return page
+
+
+@bp.route('/api/v1/notifications')
+@require_oauth('read:notifications')
+def notifications():
+    rows = page_rows()
+    told = shown(rows, g.oauth_user.id)
+    page = told_page(told)
     response = jsonify([_entity(notification, author, subject, page) for notification, author, subject in told])
     if rows:   # the rows read, not only those shown: a page of hidden ones still leads on
         response.headers['Link'] = links(str(rows[0].id), str(rows[-1].id))
     return response
+
+
+def own_shown(notification_id: int) -> tuple | None:
+    """(notification, author, subject) of the viewer's own notification `notification_id`, when it has a Mastodon form
+    and they may be told of it; None otherwise, one answer for anyone else's and for none."""
+    if notification_id > _PG_INT_MAX:
+        return None
+    notification = db.session.get(Notification, notification_id)
+    if notification is None or notification.user_id != g.oauth_user.id or notification.notif_type not in TYPES:
+        return None
+    told = shown([notification], g.oauth_user.id)
+    return told[0] if told else None
+
+
+def _not_found():
+    return jsonify({'error': 'Record not found'}), 404
+
+
+@bp.route('/api/v1/notifications/<int:notification_id>')
+@require_oauth('read:notifications')
+def one_notification(notification_id):
+    if (told := own_shown(notification_id)) is None:
+        return _not_found()
+    return jsonify(_entity(*told, told_page([told])))
+
+
+def dismiss(notification_id: int):
+    """Mastodon's dismiss deletes the notification, as the web's delete does (app.shared.user.delete_notifications)."""
+    if (told := own_shown(notification_id)) is None:
+        return _not_found()
+    shared_user.delete_notifications(g.oauth_user, [told[0]])
+    return jsonify({})
+
+
+@bp.route('/api/v1/notifications/<int:notification_id>/dismiss', methods=['POST'])
+@require_oauth('write:notifications')
+def dismiss_notification(notification_id):
+    return dismiss(notification_id)
+
+
+@bp.route('/api/v1/notifications/clear', methods=['POST'])
+@require_oauth('write:notifications')
+def clear_notifications():
+    """Every notification an app is shown (the kinds with a Mastodon form), deleted; the others (a ban, a report, a
+    moderator's action), which no app lists, stay for the web's page."""
+    mine = Notification.query.filter(Notification.user_id == g.oauth_user.id,
+                                     Notification.notif_type.in_(list(TYPES))).all()
+    shared_user.delete_notifications(g.oauth_user, mine)
+    return jsonify({})
+
+
+UNREAD_LIMIT, UNREAD_MOST = 100, 1000
+
+
+def unread_count():
+    """How many of the notifications an app would be shown are unread (PieFed's own read mark: it keeps no Mastodon
+    marker), counted to `limit` (100, at most 1000), as Mastodon caps its count."""
+    value = request.args.get('limit', '')
+    cap = min(max(int(value), 1), UNREAD_MOST) if value.isdigit() else UNREAD_LIMIT
+    query = Notification.query.filter(Notification.user_id == g.oauth_user.id, Notification.read.is_(False),
+                                      Notification.notif_type.in_(_kinds()))
+    if muted := shared_user.muted_ids(g.oauth_user.id, notifications_only=True):
+        query = query.filter(Notification.author_id.not_in(muted))
+    rows = query.order_by(Notification.id.desc()).limit(cap).all()
+    return jsonify({'count': len(shown(rows, g.oauth_user.id))})
+
+
+@bp.route('/api/v1/notifications/unread_count')
+@require_oauth('read:notifications')
+def unread_count_v1():
+    return unread_count()

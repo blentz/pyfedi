@@ -126,9 +126,12 @@ _SUMMARY = {'pending_requests_count': 0, 'pending_notifications_count': 0}
 @bp.route('/api/v2/notifications/policy')
 @require_oauth('read:notifications')
 def notification_policy():
-    """PieFed filters no notification into a pending queue: every kind is accepted."""
-    return jsonify({'for_not_following': 'accept', 'for_not_followers': 'accept', 'for_new_accounts': 'accept',
-                    'for_private_mentions': 'accept', 'for_limited_accounts': 'accept', 'summary': _SUMMARY})
+    return jsonify(POLICY)
+
+
+# PieFed filters no notification into a pending queue: every kind is accepted
+POLICY = {'for_not_following': 'accept', 'for_not_followers': 'accept', 'for_new_accounts': 'accept',
+          'for_private_mentions': 'accept', 'for_limited_accounts': 'accept', 'summary': _SUMMARY}
 
 
 @bp.route('/api/v1/notifications/policy')
@@ -141,12 +144,22 @@ def notification_policy_v1():
 @bp.route('/api/v1/tags/<name>')
 @require_oauth('read', optional=True)
 def hashtag(name):
-    tag = Tag.query.filter(Tag.name == name.lower(), Tag.banned == False).first()
+    tag = find_tag(name)
     if tag is None:
         return jsonify({'error': 'Record not found'}), 404
+    return jsonify(tag_entity(tag))
+
+
+def find_tag(name: str) -> Tag | None:
+    """The hashtag `name` names, unless banned."""
+    return Tag.query.filter(Tag.name == name.lower(), Tag.banned == False).first()
+
+
+def tag_entity(tag: Tag) -> dict:
+    """Mastodon's Tag: PieFed follows and features no hashtag, so neither is ever true."""
     base = domain_base_url(current_storefront())
-    return jsonify({'name': tag.display_as or tag.name, 'url': f'{base}/tag/{tag.name}', 'history': [],
-                    'following': False})
+    return {'id': str(tag.id), 'name': tag.display_as or tag.name, 'url': f'{base}/tag/{tag.name}', 'history': [],
+            'following': False, 'featuring': False}
 
 
 @bp.route('/api/v1/instance/rules')
