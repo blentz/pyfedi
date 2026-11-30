@@ -11,6 +11,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <meta name="color-scheme" content="light dark">
         <meta name="csrf-token" content="{{ cs }}">
+        {% block page_meta %}<meta name="pf-ui" content="modern">{% endblock %}
         <title>{% if title %}{{ title }}{% else %}{{ branding.name or _('PieFed') }}{% endif %}</title>
         <link rel="preload" href="{{ url_for('static', filename='fonts/inter/InterVariable.woff2') }}" as="font" type="font/woff2" crossorigin>
         {#- modern.css first: it declares the cascade layers' order, which the first sheet to name a layer fixes #}
@@ -47,7 +48,7 @@
     {% endblock -%}
     {% block schema_org %}{% endblock %}
   </head>
-  <body class="m-body{{ ' low_bandwidth' if low_bandwidth }}"{{ ' data-shortcuts="off"'|safe if current_user.is_authenticated and current_user.keyboard_shortcuts == false }} hx-headers='{"x-csrftoken": "{{ cs }}"}'>
+  <body class="m-body{{ ' low_bandwidth' if low_bandwidth }}"{{ ' data-shortcuts="off"'|safe if current_user.is_authenticated and current_user.keyboard_shortcuts == false }} hx-headers='{"x-csrftoken": "{{ cs }}"{% block page_header %}, "x-pf-ui": "modern"{% endblock %}}'>
     <a href="#m-main" class="m-skip">{{ _('Skip to main content') }}</a>
     {% if current_user.is_authenticated -%}
     <div id="sr_status" class="m-visually-hidden" role="status" aria-live="polite"

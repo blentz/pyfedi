@@ -525,3 +525,24 @@ def test_the_user_and_token_set_migrations(app, monkeypatch):
     tokens.upgrade()
     tokens.downgrade()
     assert [(kind, args[0]) for kind, args in ddl] == [('create_table', 'token_set'), ('drop_table', 'token_set')]
+
+
+def test_the_show_scores_migration_gives_the_first_domain_always(app, db_session, monkeypatch):
+    """P1 task 2 (MU23): the first domain shows scores as classic does; a sister inherits."""
+    from app.models import SiteDomain
+    migration = load_migration('d6a0f4b2c8e3_domain_config_show_scores.py')
+    assert (migration.revision, migration.down_revision) == ('d6a0f4b2c8e3', 'c5f9e3a1b7d2')
+    db.session.add(SiteDomain(domain='sister.example', scheme='https'))
+    db.session.commit()
+    SiteDomain.query.filter_by(domain='sister.example').one().config()
+    db.session.commit()
+    db.session.execute(text('UPDATE domain_config SET show_scores = NULL'))
+    connection = db.session.connection()
+    ddl = record(monkeypatch, migration, connection)
+    migration.upgrade()
+    assert [(kind, args[0], args[1].name) for kind, args in ddl] == [('add_column', 'domain_config', 'show_scores')]
+    rows = connection.execute(text('SELECT site_domain_id IS NULL, show_scores FROM domain_config')).all()
+    assert sorted(rows) == [(False, None), (True, 'always')]
+    migration.downgrade()
+    assert ddl[1] == ('drop_column', ('domain_config', 'show_scores'))
+    db.session.rollback()

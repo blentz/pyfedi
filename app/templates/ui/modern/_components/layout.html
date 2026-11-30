@@ -1,0 +1,47 @@
+{#- Page furniture (plan P1 task 4): side cards, the pager, tabs and sort pills. Import `with context`.
+
+    side_card(title, id='')        a titled card for the side column; its content is the caller's
+    pager(prev_url, next_url, next_label=none)
+                                   previous and next pages as links with rel, in a labelled nav; nothing when neither
+    tabs(label, items)             a nav of links; items are (href, text, current) and the current one is marked
+                                   aria-current="page"
+    sorts(label, items, more=none, more_label='')
+                                   sort pills: items as tabs'; `more` is a further list in a disclosure (the Top
+                                   periods), whose summary names the current one
+-#}
+{% macro side_card(title, id='') -%}
+<section class="m-card m-side-card"{% if id %} id="{{ id }}"{% endif %} aria-labelledby="{{ id or ('side-' ~ title|lower|replace(' ', '-')) }}-title">
+  <h2 class="m-side-title" id="{{ id or ('side-' ~ title|lower|replace(' ', '-')) }}-title">{{ title }}</h2>
+  {{ caller() }}
+</section>
+{%- endmacro %}
+
+{% macro pager(prev_url, next_url, next_label=none) -%}
+{% if prev_url or next_url -%}
+<nav class="m-pager" aria-label="{{ _('Pages') }}">
+  {%- if prev_url %}<a class="m-button m-button-secondary" href="{{ prev_url }}" rel="prev nofollow"><span aria-hidden="true">←</span> {{ _('Previous page') }}</a>{% endif -%}
+  {%- if next_url %}<a class="m-button m-button-secondary" href="{{ next_url }}" rel="next nofollow">{{ next_label or _('Next page') }} <span aria-hidden="true">→</span></a>{% endif -%}
+</nav>
+{%- endif %}
+{%- endmacro %}
+
+{% macro tabs(label, items) -%}
+<nav class="m-tabs" aria-label="{{ label }}">
+  {%- for href, text, current in items %}<a class="m-tab" href="{{ href }}"{% if current %} aria-current="page"{% endif %} rel="nofollow">{{ text }}</a>{% endfor -%}
+</nav>
+{%- endmacro %}
+
+{% macro sorts(label, items, more=none, more_label='') -%}
+<nav class="m-sorts" aria-label="{{ label }}">
+  {%- for href, text, current in items %}<a class="m-sort" href="{{ href }}"{% if current %} aria-current="page"{% endif %} rel="nofollow">{{ text }}</a>{% endfor -%}
+  {%- if more %}
+  {%- set open = more | selectattr(2) | list %}
+  <details class="m-menu m-sort-more">
+    <summary class="m-sort"{% if open %} aria-current="true"{% endif %}>{{ more_label }}{% if open %}: {{ open[0][1] }}{% endif %}</summary>
+    <div class="m-menu-panel">
+      {%- for href, text, current in more %}<a href="{{ href }}"{% if current %} aria-current="page"{% endif %} rel="nofollow">{{ text }}</a>{% endfor -%}
+    </div>
+  </details>
+  {%- endif %}
+</nav>
+{%- endmacro %}

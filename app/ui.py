@@ -25,12 +25,14 @@ from flask_login import current_user
 from app import storefront
 import app.custom_themes as custom_themes
 import app.tokens as tokens
+import app.utils as utils   # app.utils imports this module: its names are looked up when called
 from app.constants import MICROBLOGS_COMMUNITY_NAME
 from app.domain_config import effective
 
 CLASSIC, MODERN = 'classic', 'modern'
 UIS = (CLASSIC, MODERN)
 COOKIE = 'ui'
+PAGE_HEADER = 'X-PF-UI'   # sent by htmx from modern pages: which UI the asking page is in
 
 
 def domain_default(domain) -> str:
@@ -126,11 +128,39 @@ def render_modern(template_name: str, context: dict) -> str:
     environ = flask.request.environ
     environ[_RENDERING] = environ.get(_RENDERING, 0) + 1
     try:
-        if has_modern(template_name):
+        if has_modern(template_name) and page_is_modern():
             return flask.render_template(MODERN_DIR + template_name, **context)
         return flask.render_template(template_name, **context)
     finally:
         environ[_RENDERING] -= 1
+
+
+def page_is_modern() -> bool:
+    """Whether the page this response is for is a modern one (plan P1 task 1), so `ui/modern/<name>` may answer it.
+
+    - A request that says so with `PAGE_HEADER` is: modern templates send it on every htmx request, and modern scripts
+      on their own fetches.
+    - Any other request a script made is not: htmx (`HX-Request`), or a fetch the browser marks with a `Sec-Fetch-Dest`
+      other than a document. That is a classic page in the compatibility shell asking, and it gets the classic fragment
+      it can show, never modern markup.
+    - Anything else is a page being loaded, which is modern.
+
+    The header picks a template and nothing else: whoever sends it may see only what the route already lets them see."""
+    headers = flask.request.headers
+    if headers.get(PAGE_HEADER) == MODERN:
+        return True
+    if headers.get('HX-Request'):
+        return False
+    return headers.get('Sec-Fetch-Dest', 'document') in ('document', 'iframe')
+
+
+def vary_on_page(response):
+    """An after_request hook: under the modern UI a script's request is answered by `PAGE_HEADER`, so caches must key
+    on it."""
+    if (request.headers.get('HX-Request') or request.headers.get('Sec-Fetch-Dest', 'document') not in ('document', 'iframe')) \
+            and is_modern():
+        response.vary.add(PAGE_HEADER)
+    return response
 
 
 def rendering_modern() -> bool:
@@ -144,6 +174,28 @@ def modern_name(template: str, parent) -> str:
     if isinstance(parent, str) and parent.startswith(MODERN_DIR):
         return template
     return SHELL if _CLASSIC_BASE.fullmatch(template) else template
+
+
+# --- Scores (MU23)
+
+SCORE_SETTINGS = ('always', 'after_vote')
+
+
+def scores_setting(domain=None) -> str:
+    """The domain's `show_scores`: 'always' (as classic shows them) unless it is set to 'after_vote'."""
+    value = effective(domain or storefront.current_storefront()).get('show_scores')
+    return value if value in SCORE_SETTINGS else 'always'
+
+
+def score_visible(item, voted: bool) -> bool:
+    """Whether a modern page may show `item`'s (a post's or a comment's) score to this viewer: always, or under
+    'after_vote' once they have voted on it, and to its author and its community's moderators. A hidden score must
+    leave no trace in the page, so templates test this before writing the number anywhere, labels included."""
+    if voted or scores_setting() == 'always':
+        return True
+    if not current_user.is_authenticated:
+        return False
+    return item.user_id == current_user.id or item.community_id in utils.moderating_communities_ids(current_user.id)
 
 
 # --- What the chrome shows
@@ -176,13 +228,15 @@ def register_template_globals(app) -> None:
     """The names the modern templates read, set once by register_request_hooks."""
     app.jinja_env.globals.update(ui=current_ui, ui_mode=current_mode, viewer_font_scale=viewer_font_scale,
                                  token_stylesheets=tokens.token_stylesheets, microblogs_name=MICROBLOGS_COMMUNITY_NAME,
-                                 modern_offered=modern_offered)
+                                 modern_offered=modern_offered, score_visible=score_visible)
+    app.after_request(vary_on_page)
 
 
 # Modules that call Flask's render_template themselves, not app.utils.render_template, and so always render classic.
 # A test fails when this list and the code disagree, so a new direct caller is a decision, not an accident.
 DIRECT_RENDERERS = {
     'app/admin/roles_routes.py': 'admin role pages; classic until they are ported',
+    'app/admin/util.py': 'emails',
     'app/auth/oauth_util.py': 'OAuth authorise pages; classic until they are ported',
     'app/cli.py': 'emails',
     'app/community/routes.py': 'emails and htmx fragments',

@@ -8,6 +8,11 @@
     <a href="/privacy">{{ _('Privacy policy') }}</a>
     <a href="/keyboard_shortcuts">{{ _('Keyboard shortcuts') }}</a>
   </nav>
+  <form class="m-footer-switch" method="post" action="{{ url_for('ui.switch') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="ui" value="classic">
+    <button type="submit" class="m-link-button">{{ _('Switch to classic') }}</button>
+  </form>
   {% set links = project_links() -%}
   <p><a href="{{ links.source_url }}">{{ _('PieFed v%(version)s is free and open source', version=VERSION) }}</a></p>
 </footer>

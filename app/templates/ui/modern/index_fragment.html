@@ -1,0 +1,15 @@
+{#- The home feed's posts: the page's list, and what the auto-reload asks for (main.index with ?fragment=1; plan P1
+    task 6). Pinned instance posts first, then the feed; an empty feed says what to do next. -#}
+{% for post in instance_stickies -%}
+  {% include 'ui/modern/post/_post_teaser.html' %}
+{% endfor -%}
+{% for post in posts -%}
+  {% include 'ui/modern/post/_post_teaser.html' %}
+{% else -%}
+  {% if not instance_stickies -%}
+  <div class="m-empty">
+    <p>{{ _('No posts yet. Join some communities to see more.') }}</p>
+    <p><a class="m-button" href="/communities">{{ _('Find communities') }}</a></p>
+  </div>
+  {% endif -%}
+{% endfor -%}

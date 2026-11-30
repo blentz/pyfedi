@@ -1,0 +1,3 @@
+{#- A comment's vote control, swapped in after a vote from a modern page (app/shared/reply.py; plan P1 task 4). -#}
+{% from 'ui/modern/_components/vote.html' import vote with context -%}
+{{ vote(comment, 'comment', recently_upvoted_replies, recently_downvoted_replies, community) }}

@@ -1,0 +1,119 @@
+{#- The home page in Community mode (plan P1 task 6; mockup Community). The route is main.index's, unchanged: its
+    context (posts, sort, view_filter, the side column's lists, live and the rest) is read as classic's index.html
+    reads it. Theme overrides, dillo's included, never reach this page (MU11). -#}
+{% extends 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/layout.html' import side_card, pager, tabs, sorts with context %}
+{% from 'ui/modern/_components/people.html' import community_link with context %}
+{% from '_home_sorts.html' import home_sorts, home_views with context %}
+{% set card_layout = 'card' %}
+
+{% block app_content %}
+<div class="m-page m-page-with-side">
+  <div class="m-column">
+    <h1 class="m-visually-hidden">{{ _('Home') }}</h1>
+    {% if current_user.is_anonymous -%}
+    <p class="m-notice m-notice-info">{{ _('Create an account to tailor this feed to your interests.') }}</p>
+    {% endif -%}
+    {% if announcement -%}
+    <div class="m-notice m-notice-info" id="home_announcement">{{ announcement|safe }}</div>
+    {% endif -%}
+
+    {%- set keys = [] -%}
+    {%- if not current_user.is_anonymous -%}
+      {%- if enable_mod_filter %}{% set appended = keys.append('moderating') %}{% endif -%}
+      {%- set appended = keys.append('subscribed') -%}
+    {%- endif -%}
+    {%- set appended = keys.extend(['local', 'popular', 'media', 'all']) -%}
+    {%- set views = [] -%}
+    {%- for key in keys %}{% set appended = views.append(('/home/' ~ sort ~ '/' ~ key, home_views[key][0], view_filter == key)) %}{% endfor -%}
+    {{ tabs(_('Show posts from'), views) }}
+
+    {%- set main_sorts = [('/home/hot/' ~ view_filter, _('Hot'), sort == 'hot'), ('/home/new/' ~ view_filter, _('New'), sort == 'new')] -%}
+    {%- if current_user.is_authenticated and view_filter in (live_filters or ()) %}{% set appended = main_sorts.append(('/home/live/' ~ view_filter, _('Live'), sort == 'live')) %}{% endif -%}
+    {%- set appended = main_sorts.extend([('/home/active/' ~ view_filter, _('Active'), sort == 'active'), ('/home/scaled/' ~ view_filter, _('Niche'), sort == 'scaled'), ('/home/old/' ~ view_filter, _('Old'), sort == 'old')]) -%}
+    {%- set top = [] -%}
+    {%- for key, text in [('top_1h', _('1 hour')), ('top_6h', _('6 hours')), ('top_12h', _('12 hours')), ('top', _('Day')), ('top_1w', _('Week')), ('top_1m', _('Month')), ('top_1y', _('Year')), ('top_all', _('All time'))] %}{% set appended = top.append(('/home/' ~ key ~ '/' ~ view_filter, text, sort == key)) %}{% endfor -%}
+    {{ sorts(_('Sort posts by'), main_sorts, top, _('Top')) }}
+    {%- if view_filter in home_views and (sort or 'hot') in home_sorts %}
+    <p class="m-hint m-feed-caption">{{ home_views[view_filter][1] }} · {{ home_sorts[sort or 'hot'][1] }}</p>
+    {%- endif %}
+
+    {% if live -%}
+    <p class="m-live-bar"><span id="live_status" class="m-chip" role="status">{{ _('Live') }}</span>
+      <button type="button" id="live_pill" class="m-button m-live-pill" hidden></button></p>
+    {% endif -%}
+    <div class="m-feed h-feed" {% if live %}id="live_feed"
+         data-posts-url="{{ url_for('main.home_live_posts', view_filter=view_filter) }}"
+         data-cursor="{{ live_cursor }}"
+         data-sse-url="{{ notif_server ~ '/live/stream?feed=' ~ live_key if notif_server else '' }}"
+         data-str-live="{{ _('Live') }}" data-str-paused="{{ _('Paused') }}"
+         data-str-new-posts="{{ _('New posts: %(num)s', num='%d') }}"
+         {%- elif reload_url %}id="auto-reload" hx-get="{{ reload_url }}" hx-trigger="refreshFragment" hx-swap="innerHTML"{% endif %}>
+      {% include 'ui/modern/index_fragment.html' %}
+    </div>
+    {{ pager(prev_url, next_url, _('Older posts') if live else none) }}
+  </div>
+
+  <aside class="m-side" aria-label="{{ _('About this site and its communities') }}">
+    {% set new_communities_box -%}
+    {% if new_communities -%}
+    {% call side_card(_('New communities'), 'new_communities_card') %}
+      <ul class="m-list">{% for community in new_communities %}<li>{{ community_link(community) }}</li>{% endfor %}</ul>
+      <p><a href="/communities?sort_by=created_at desc">{{ _('More new communities') }}</a></p>
+    {% endcall %}
+    {% endif -%}
+    {%- endset %}
+    {% set active_communities_box -%}
+    {% call side_card(_('Active communities'), 'active_communities_card') %}
+      <ul class="m-list">{% for community in active_communities %}<li>{{ community_link(community) }}</li>{% endfor %}</ul>
+      <p><a href="/communities">{{ _('More communities') }}</a>{% if has_topics %} · <a href="/topics">{{ _('Browse topics') }}</a>{% endif %}</p>
+    {% endcall %}
+    {%- endset %}
+    {% set upcoming_events_box -%}
+    {% if upcoming_events -%}
+    {% call side_card(_('Upcoming events'), 'upcoming_events_card') %}
+      <ul class="m-list">{% for event in upcoming_events %}<li><a href="/post/{{ event[2] }}">{{ event[1] }}</a> <time class="m-hint" datetime="{{ event[0].strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ event[0].strftime('%Y-%m-%d %H:%M UTC') }}</time></li>{% endfor %}</ul>
+    {% endcall %}
+    {% endif -%}
+    {%- endset %}
+    {% set recent_tags_box -%}
+    {% if tags -%}
+    {% call side_card(_('Recent tags'), 'recent_tags_card') %}
+      <ul class="m-tag-cloud">{% for tag in tags %}<li><a href="{{ url_for('tag.show_tag', tag=tag.name) }}">#{{ tag.display_as }}</a></li>{% endfor %}</ul>
+    {% endcall %}
+    {% endif -%}
+    {%- endset %}
+    {% set about_box -%}
+    {% call side_card(_('About %(site_name)s', site_name=branding.name), 'about_card') %}
+      {% if branding.description %}<p><strong>{{ branding.description|safe }}</strong></p>{% endif %}
+      {% if branding.sidebar_html %}<div>{{ branding.sidebar_html|safe }}</div>{% endif %}
+      {% if rss_feed and rss_feed is not string %}<ul class="m-list">{% for name, path in rss_feed %}<li><a href="{{ path }}" rel="nofollow">{{ name }}</a></li>{% endfor %}</ul>{% endif %}
+    {% endcall %}
+    {%- endset %}
+    {% set new_instances_box -%}
+    {% if new_instances -%}
+    {% call side_card(_('New instances'), 'new_instances_card') %}
+      <ul class="m-list">{% for instance in new_instances %}<li><a href="https://{{ instance.domain }}">{{ instance.domain }}</a></li>{% endfor %}</ul>
+      <p><a href="/instances">{{ _('More instances') }}</a></p>
+    {% endcall %}
+    {% endif -%}
+    {%- endset %}
+    {{ sidebar_boxes('home', {'new_communities': new_communities_box, 'active_communities': active_communities_box,
+                              'upcoming_events': upcoming_events_box, 'recent_tags': recent_tags_box,
+                              'about': about_box, 'new_instances': new_instances_box}) }}
+    {% if inoculation -%}
+    {% call side_card(_('Rational Discourse Toolkit'), 'inoculation_card') %}
+      <h3>{{ inoculation['title'] }}</h3>
+      {% if inoculation['description'] %}<p>{{ inoculation['description'] }}</p>{% endif %}
+      {% if inoculation['links'] %}<ul class="m-list">{% for link in inoculation['links'] %}<li><a href="{{ link['href'] }}">{{ link['title'] }}</a></li>{% endfor %}</ul>{% endif %}
+    {% endcall %}
+    {% endif -%}
+  </aside>
+</div>
+{% endblock %}
+
+{% block end_scripts %}
+{% if live -%}
+<script type="module" src="{{ url_for('static', filename='js/live_feed.js', changed=getmtime('js/live_feed.js')) }}" nonce="{{ nonce }}"></script>
+{% endif -%}
+{% endblock %}

@@ -1,0 +1,53 @@
+{#- People and places (plan P1 task 4): avatars, names with their marks, community names. Import `with context`.
+
+    avatar(user_or_community, size='')    an image when there is one and the page is not low bandwidth, else initials.
+                                           Decorative: the name beside it says who it is. size: '' (44 px) or 'small'.
+    username(user, op_id=none, mod_ids=none, user_notes=none, pronouns=none, flair=none)
+                                           the name as a link, with the instance for a remote account, and its marks:
+                                           OP, Mod, New here, Bot, Bluesky, a low reputation warning, the viewer's note.
+                                           Each mark is text, never only an icon or a colour.
+    community_link(community)              the name as a link to /c/<name>, with its instance when shown.
+-#}
+{% macro initials(name) -%}{{ (name or '?')[:1] | upper }}{%- endmacro %}
+
+{% macro avatar(who, size='') -%}
+{% set url = (who.avatar_thumbnail() if who.avatar_id is defined and who.avatar_id else '') if who.user_name is defined
+             else (who.icon_image('tiny') if who.icon_id else '') -%}
+<span class="m-avatar{{ ' m-avatar-small' if size == 'small' }}" aria-hidden="true">
+  {%- if url and not low_bandwidth %}<img src="{{ url }}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+  {%- else %}{{ initials(who.display_name() if who.user_name is defined else who.title) }}{% endif -%}
+</span>
+{%- endmacro %}
+
+{% macro username(user, op_id=none, mod_ids=none, user_notes=none, pronouns=none, flair=none) -%}
+<span class="m-name">
+  {%- if user.deleted -%}
+    {%- if current_user.is_authenticated and user_access('administer all users', current_user.get_id(), on=user) %}<a href="/u/{{ user.link() }}">{{ _('[deleted]') }}</a>
+    {%- else %}<span>{{ _('[deleted]') }}</span>{% endif -%}
+  {%- else -%}
+    <a href="/u/{{ user.link() }}" rel="author" class="m-name-link">
+      {%- if user.ap_domain == 'bsky.app' -%}
+        {{ user.display_name() if user.title else '@' ~ user.user_name }}
+      {%- else -%}
+        {{ user.display_name() }}{% if not user.is_local() %}<span class="m-name-domain">@{{ user.ap_domain }}</span>{% endif %}
+      {%- endif -%}
+    </a>
+    {%- if flair %} <span class="m-mark">{{ flair }}</span>{% elif pronouns and pronouns not in user.display_name() %} <span class="m-mark m-mark-quiet">{{ pronouns }}</span>{% endif -%}
+    {%- if op_id is not none and user.id == op_id %} <span class="m-mark m-mark-op" title="{{ _('Original poster') }}">{{ _('OP') }}</span>{% endif -%}
+    {%- if mod_ids and user.id in mod_ids %} <span class="m-mark m-mark-mod">{{ _('Mod') }}</span>{% endif -%}
+    {%- if user.created_recently() %} <span class="m-mark m-mark-new">{{ _('New here') }}</span>{% endif -%}
+    {%- if user.bot or user.bot_override %} <span class="m-mark">{{ _('Bot') }}</span>
+    {%- elif user.reposter or user.reposter_override %} <span class="m-mark">{{ _('Reposter') }}</span>{% endif -%}
+    {%- if user.ap_domain == 'bsky.app' %} <span class="m-mark">{{ _('Bluesky') }}</span>{% endif -%}
+    {%- if current_user.is_authenticated and user.id != current_user.id -%}
+      {%- if user.reputation < -12 %} <span class="m-mark m-mark-warn">{{ _('Very low reputation') }}</span>
+      {%- elif user.reputation < -3 %} <span class="m-mark m-mark-warn">{{ _('Low reputation') }}</span>{% endif -%}
+      {%- if user_notes and user.id in user_notes and user_notes[user.id] %} <span class="m-mark m-mark-note" title="{{ user_notes[user.id] }}"><span class="m-visually-hidden">{{ _('Your note:') }} </span>{{ user_notes[user.id] | truncate(24, True) }}</span>{% endif -%}
+    {%- endif -%}
+  {%- endif -%}
+</span>
+{%- endmacro %}
+
+{% macro community_link(community) -%}
+<a class="m-community-link" href="/c/{{ community_href(community) }}">{{ community.title }}{% if not community.is_local() and instance_details_shown() %}<span class="m-name-domain">@{{ community.ap_domain }}</span>{% endif %}</a>
+{%- endmacro %}

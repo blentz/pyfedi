@@ -5,6 +5,9 @@
     rule beats it; its JS and the classic scripts load in `compat_scripts`, a block no classic page defines, so a page's own
     end_scripts still follow them. -#}
 {% extends 'ui/modern/base.html' %}
+{#- Not a modern page: its htmx fragments are classic ones (app.ui.page_is_modern). -#}
+{% block page_header %}{% endblock %}
+{% block page_meta %}{% endblock %}
 {% block styles -%}
     <link href="{{ url_for('static', filename='css/modern/classic-compat.css', changed=getmtime('css/modern/classic-compat.css')) }}" rel="stylesheet">
     {% if not low_bandwidth -%}

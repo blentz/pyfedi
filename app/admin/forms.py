@@ -61,6 +61,8 @@ class SiteProfileForm(FlaskForm):
     default_ui = SelectField(_l('Default interface'), choices=[], validate_choice=False, render_kw={'class': 'form-select'})
     offer_modern_ui = SelectField(_l('Offer the modern interface to members'), choices=[], validate_choice=False,
                                   render_kw={'class': 'form-select'})
+    show_scores = SelectField(_l('Scores in the modern interface'), choices=[], validate_choice=False,
+                              render_kw={'class': 'form-select'})
     additional_css = TextAreaField(_l('Additional CSS'), validators=[no_nul])
     sidebar = TextAreaField(_l('Sidebar'), validators=[no_nul])
     announcement = TextAreaField(_l('Announcement at top of home page'), validators=[no_nul])

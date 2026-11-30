@@ -4,6 +4,7 @@ UI a request gets, the template step and the compatibility shell, the chrome, sw
 The classic UI is the default everywhere and must not change: the golden page tests guard that; here, a page with
 the modern UI off is checked to carry none of the modern markup.
 """
+import json
 import re
 from pathlib import Path
 
@@ -216,8 +217,57 @@ class TestRendering:
         assert client_for(app).get('/keyboard_shortcuts').get_data(as_text=True) == 'ported'
         assert rendered == ['ui/modern/keyboard_shortcuts.html']
 
+    @pytest.mark.parametrize('headers, expected', [
+        ({}, 'ui/modern/keyboard_shortcuts.html'),                                        # a full page
+        ({'HX-Request': 'true', 'X-PF-UI': 'modern'}, 'ui/modern/keyboard_shortcuts.html'),  # from a modern page
+        ({'HX-Request': 'true'}, 'keyboard_shortcuts.html'),                                # from a shell page
+        ({'HX-Request': 'true', 'X-PF-UI': 'classic'}, 'keyboard_shortcuts.html'),
+        ({'HX-Request': 'true', 'X-PF-UI': 'MODERN '}, 'keyboard_shortcuts.html'),          # only the exact word
+        ({'Sec-Fetch-Dest': 'empty'}, 'keyboard_shortcuts.html'),                          # a shell page's fetch()
+        ({'Sec-Fetch-Dest': 'empty', 'X-PF-UI': 'modern'}, 'ui/modern/keyboard_shortcuts.html'),  # a modern script's
+        ({'Sec-Fetch-Dest': 'document'}, 'ui/modern/keyboard_shortcuts.html'),             # a navigation
+        ({'Sec-Fetch-Dest': 'iframe'}, 'ui/modern/keyboard_shortcuts.html'),
+    ])
+    def test_a_fragment_follows_the_page_that_asked(self, app, people, monkeypatch, headers, expected):
+        """P1 task 1: a classic page in the shell must get the classic fragment it can show."""
+        configure(default_ui='modern')
+        monkeypatch.setattr(ui, 'has_modern', lambda name: name == 'keyboard_shortcuts.html')
+        rendered = []
+        monkeypatch.setattr(ui.flask, 'render_template', lambda name, **context: rendered.append(name) or 'x')
+        forget_login()
+        client_for(app).get('/keyboard_shortcuts', headers=headers)
+        assert rendered == [expected]
+
+    def test_the_header_never_makes_a_classic_viewer_modern(self, app, people, monkeypatch):
+        monkeypatch.setattr(ui, 'has_modern', lambda name: True)
+        forget_login()
+        response = client_for(app).get('/keyboard_shortcuts', headers={'HX-Request': 'true', 'X-PF-UI': 'modern'})
+        html = response.get_data(as_text=True)
+        assert 'm-body' not in html and 'navbarSupportedContent' in html
+        assert 'X-PF-UI' not in response.vary   # classic fragments never differ by it
+
+    def test_a_modern_fragment_varies_on_the_page_header(self, app, people):
+        configure(default_ui='modern')
+        forget_login()
+        assert 'X-PF-UI' in client_for(app).get('/keyboard_shortcuts', headers={'HX-Request': 'true'}).vary
+        forget_login()
+        assert 'X-PF-UI' in client_for(app).get('/keyboard_shortcuts', headers={'Sec-Fetch-Dest': 'empty'}).vary
+        forget_login()
+        assert 'X-PF-UI' not in client_for(app).get('/keyboard_shortcuts').vary   # a full page is always modern
+
+    def test_modern_pages_send_the_header_and_the_shell_does_not(self, app, people):
+        configure(default_ui='modern')
+        shell = page(client_for(app, people['member']))
+        assert '"x-pf-ui"' not in shell.body['hx-headers'] and not shell.find('meta', attrs={'name': 'pf-ui'})
+        forget_login()
+        soup = BeautifulSoup(client_for(app).get('/ui/styleguide').get_data(as_text=True), 'html.parser')
+        headers = soup.body['hx-headers']
+        assert soup.find('meta', attrs={'name': 'pf-ui'})['content'] == 'modern'   # for modern scripts' own fetches
+        assert '"x-pf-ui": "modern"' in headers and '"x-csrftoken"' in headers
+        assert set(json.loads(headers)) == {'x-csrftoken', 'x-pf-ui'}   # still valid JSON
+
     def test_has_modern_looks_in_the_modern_tree(self):
-        assert ui.has_modern('compat_base.html') and not ui.has_modern('index.html')
+        assert ui.has_modern('compat_base.html') and not ui.has_modern('keyboard_shortcuts.html')
 
     def test_modern_names_resolve(self):
         assert ui.modern_name('base.html', 'index.html') == ui.SHELL
@@ -311,6 +361,32 @@ class TestChrome:
         assert form['action'] == '/ui/switch' and form['method'] == 'post'
         assert form.find('input', attrs={'name': 'ui'})['value'] == 'classic'
         assert form.find('input', attrs={'name': 'csrf_token'})['value']
+
+    def test_the_header_searches_and_the_footer_switches_too(self, app, people):
+        """P1 task 5: search in the header; the phone's tab bar hides the switch, so the footer carries one too."""
+        configure(default_ui='modern')
+        soup = page(client_for(app))
+        search = soup.find('form', attrs={'role': 'search'})
+        assert search['action'] == '/search' and search['method'] == 'get'
+        assert soup.find('label', attrs={'for': 'm-search-q'}) and search.find('input', attrs={'name': 'q'})
+        switch = soup.find('form', class_='m-footer-switch')
+        assert switch['action'] == '/ui/switch' and switch.find('input', attrs={'name': 'csrf_token'})['value']
+
+    def test_the_search_box_keeps_the_query_on_the_results(self, app, people):
+        configure(default_ui='modern')
+        forget_login()
+        soup = BeautifulSoup(client_for(app).get('/search?q=walnut').get_data(as_text=True), 'html.parser')
+        assert soup.find('input', id='m-search-q')['value'] == 'walnut'
+        assert not page(client_for(app)).find('input', id='m-search-q').has_attr('value')
+
+    def test_the_phone_bar_keeps_five(self, app, people):
+        """Mockup Mobile: Home, Search, Write, Alerts, Profile; the rest is marked to hide on a phone."""
+        configure(default_ui='modern')
+        rail = page(client_for(app, people['member'])).find('nav', class_='m-rail')
+        kept = [a['href'] for a in rail.find_all('a', class_='m-nav') if 'm-nav-more' not in a['class']]
+        assert kept[0] == '/' and '/search' in kept and '/notifications' in kept and '/add_post' in kept
+        assert any(href.startswith('/u/') for href in kept) and len(kept) == 5
+        assert 'm-nav-more' in rail.find('form', class_='m-switch')['class']
 
     def test_flashes_are_announced(self, app, people):
         configure(default_ui='modern')
@@ -536,12 +612,82 @@ class TestDomainSettings:
         assert options == ['', 'no', 'yes']
 
     def test_the_choices(self):
-        from app.admin.routes import ui_setting_choices
+        from app.admin.routes import UI_SETTINGS, ui_setting_choices
         with __import__('flask').current_app.test_request_context():
-            first, offer_first = ui_setting_choices(True)
-            sister, offer_sister = ui_setting_choices(False)
-        assert [v for v, _ in first] == ['classic', 'modern'] and [v for v, _ in offer_first] == ['no', 'yes']
-        assert [v for v, _ in sister][0] == '' and [v for v, _ in offer_sister][0] == ''
+            first, sister = ui_setting_choices(True), ui_setting_choices(False)
+        assert set(first) == set(sister) == set(UI_SETTINGS)
+        assert {field: [v for v, _ in options] for field, options in first.items()} == {
+            'default_ui': ['classic', 'modern'], 'offer_modern_ui': ['no', 'yes'], 'show_scores': ['always', 'after_vote']}
+        assert all(options[0][0] == '' for options in sister.values())
+
+    def test_scores_save_and_show(self, app, admin_domain_branding_domains, admin_domain_branding_admin):
+        """MU23: the first domain's scores setting; a sister's inherits until set."""
+        from app.domain_config import own_config
+        from tests.test_admin_domain_branding import save
+        first, shop = admin_domain_branding_domains['first'], admin_domain_branding_domains['shop']
+        assert save(admin_domain_branding_admin, first, show_scores='after_vote', contact_email=CONTACT).status_code == 302
+        row = first_config()
+        db.session.refresh(row)
+        assert row.show_scores == 'after_vote'
+        client, _token = admin_domain_branding_admin
+        forget_login()
+        soup = BeautifulSoup(client.get(f'/admin/site?domain={first.id}').get_data(as_text=True), 'html.parser')
+        assert soup.find('select', attrs={'name': 'show_scores'}).find('option', selected=True)['value'] == 'after_vote'
+        save(admin_domain_branding_admin, shop, show_scores='always')
+        db.session.expire_all()
+        assert own_config(shop.id).show_scores == 'always'
+        save(admin_domain_branding_admin, shop, show_scores='')
+        db.session.expire_all()
+        assert own_config(shop.id).show_scores is None
+        save(admin_domain_branding_admin, first, show_scores='', contact_email=CONTACT)   # not offered on the first
+        db.session.refresh(row)
+        assert row.show_scores == 'after_vote'
+
+    def test_the_first_domain_falls_back_when_nothing_is_stored(self, app, admin_domain_branding_domains,
+                                                                 admin_domain_branding_admin):
+        from tests.test_admin_domain_branding import save
+        configure(show_scores=None)
+        save(admin_domain_branding_admin, admin_domain_branding_domains['first'], contact_email=CONTACT)
+        row = first_config()
+        db.session.refresh(row)
+        assert row.show_scores == 'always'
+
+
+# --- scores (P1 task 2, MU23) ---
+
+class TestScores:
+    @pytest.fixture
+    def item(self, people):
+        from types import SimpleNamespace
+        return SimpleNamespace(user_id=people['admin'].id, community_id=4242)
+
+    def visible(self, app, user, item, voted=False):
+        with app.test_request_context():
+            if user is not None:
+                __import__('flask_login').login_user(user)
+            return ui.score_visible(item, voted)
+
+    @pytest.mark.parametrize('value, expected', [(None, 'always'), ('always', 'always'), ('after_vote', 'after_vote'),
+                                                 ('nonsense', 'always')])
+    def test_the_setting(self, app, people, value, expected):
+        configure(show_scores=value)
+        with app.test_request_context():
+            assert ui.scores_setting() == expected
+
+    def test_always_shows_to_everyone(self, app, people, item):
+        assert self.visible(app, None, item) and self.visible(app, people['member'], item)
+
+    def test_after_vote_hides_until_the_viewer_votes(self, app, people, item):
+        configure(show_scores='after_vote')
+        assert not self.visible(app, None, item)
+        assert not self.visible(app, people['member'], item)
+        assert self.visible(app, people['member'], item, voted=True)
+
+    def test_the_author_and_moderators_always_see_it(self, app, people, item, monkeypatch):
+        configure(show_scores='after_vote')
+        assert self.visible(app, people['admin'], item)   # the author
+        monkeypatch.setattr(ui.utils, 'moderating_communities_ids', lambda user_id: [4242])
+        assert self.visible(app, people['member'], item)
 
 
 # --- the style guide (task 8) ---

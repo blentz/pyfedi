@@ -68,6 +68,7 @@ from app.connections.dispatch import post_published
 from app.shared.tasks import task_selector
 import app.variants as variants
 from app.storefront import current_storefront, storefront_url
+from app.ui_actions import fragment_or_back, to_comment, to_post, to_reply
 from app.utils import can_moderate_at_all, etag_stamp, max_album_images, may_see_removed, post_labels, record_label_change
 from app.utils import clean_ap_url, can_moderate, is_local_microblogs, render_template, markdown_to_html, validation_required, \
     shorten_string, markdown_to_text, ap_datetime, return_304, \
@@ -751,6 +752,7 @@ def known_vote_direction(vote_direction: str) -> None:
 
 @bp.route('/post/<int:post_id>/<vote_direction>/<federate>', methods=['POST'])
 @bp.route('/post/<int:post_id>/<vote_direction>/<federate>/<emoji>', methods=['POST'])
+@fragment_or_back(to_post)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 @validation_required
 @approval_required
@@ -765,6 +767,7 @@ def post_vote(post_id: int, vote_direction, federate, emoji=None):
 
 
 @bp.route('/comment/<int:comment_id>/<vote_direction>/<federate>', methods=['POST'])
+@fragment_or_back(to_comment)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 @validation_required
 @approval_required
@@ -1783,6 +1786,7 @@ def post_reply_reminder(post_reply_id: int):
 
 
 @bp.route('/post/<int:post_id>/bookmark', methods=['POST'])
+@fragment_or_back(to_post)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def post_bookmark(post_id: int):
     refuse_invisible_ids(post_id=post_id)
@@ -1795,6 +1799,7 @@ def post_bookmark(post_id: int):
 
 
 @bp.route('/post/<int:post_id>/remove_bookmark', methods=['POST'])
+@fragment_or_back(to_post)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def post_remove_bookmark(post_id: int):
     refuse_invisible_ids(post_id=post_id)
@@ -1807,6 +1812,7 @@ def post_remove_bookmark(post_id: int):
 
 
 @bp.route('/post/<int:post_id>/comment/<int:comment_id>/bookmark', methods=['POST'])
+@fragment_or_back(to_comment)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def post_reply_bookmark(post_id: int, comment_id: int):
     refuse_invisible_ids(post_id=post_id, reply_id=comment_id)
@@ -1820,6 +1826,7 @@ def post_reply_bookmark(post_id: int, comment_id: int):
 
 
 @bp.route('/post/<int:post_id>/comment/<int:comment_id>/remove_bookmark', methods=['POST'])
+@fragment_or_back(to_comment)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def post_reply_remove_bookmark(post_id: int, comment_id: int):
     refuse_invisible_ids(post_id=post_id, reply_id=comment_id)
@@ -2811,6 +2818,7 @@ def post_reply_purge(post_id: int, comment_id: int):
 
 
 @bp.route('/post/<int:post_id>/notification', methods=['POST'])  # POST only: CSRF (D994 sibling)
+@fragment_or_back(to_post)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def post_notification(post_id: int):
     refuse_invisible_ids(post_id=post_id)
@@ -2821,6 +2829,7 @@ def post_notification(post_id: int):
 
 
 @bp.route('/post_reply/<int:post_reply_id>/notification', methods=['POST'])  # POST only: CSRF (D994 sibling)
+@fragment_or_back(to_reply)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def post_reply_notification(post_reply_id: int):
     refuse_invisible_ids(reply_id=post_reply_id)

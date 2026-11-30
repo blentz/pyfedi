@@ -221,11 +221,15 @@ export function createLiveFeed({ list, pill, status, fetch, EventSource, documen
 
 /* node:coverage disable */
 if (typeof window !== 'undefined') {
+    // A modern page (modern UI P1) says so, so the route answers with its modern cards (app.ui.page_is_modern)
+    const ui = window.document.querySelector('meta[name="pf-ui"]')?.content;
+    const fetchPage = ui ? (url, options) => window.fetch(url, { ...options, headers: { 'X-PF-UI': ui } })
+                         : window.fetch.bind(window);
     const boot = (list, pill, status, className, compact) => {
         if (!list) return;
         createLiveFeed({
             list, pill, status,
-            fetch: window.fetch.bind(window),
+            fetch: fetchPage,
             EventSource: window.EventSource,
             document: window.document,
             window,
@@ -251,7 +255,7 @@ if (typeof window !== 'undefined') {
     const page = window.document;
     // One module run serves both: a page with the Live view and the sidebar box loads this file once.
     boot(page.getElementById('live_feed'), page.getElementById('live_pill'), page.getElementById('live_status'),
-         'post_teaser', false);
+         ui ? 'm-post' : 'post_teaser', false);
     boot(page.getElementById('sidebar_live_feed'), null, page.getElementById('sidebar_live_status'),
          'live_item', true);
 }

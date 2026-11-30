@@ -58,6 +58,7 @@ from app.user.utils import unsubscribe_from_community, search_for_user, _get_use
     _get_user_upvoted_posts, _get_user_subscribed_communities, _get_user_posts, _get_user_post_replies, \
     _get_user_archived_replies, _get_user_posts_and_replies, _get_user_same_ip, insert_or_update_user_note, \
     _get_user_same_name, user_for_actor
+from app.ui_actions import fragment_or_back
 from app.utils import recipients_for
 from app.utils import instance_allowed, instance_banned, actor_contains_blocked_words
 from app.storefront import is_hosted_server
@@ -1579,6 +1580,7 @@ def notification_delete(notification_id):
 
 
 @bp.route('/notification/<int:notification_id>/read', methods=['POST'])
+@fragment_or_back('/notifications')   # modern UI P1: a plain form POST goes back to the list
 @login_required
 def notification_read(notification_id):
     notification = db.session.get(Notification, notification_id) or abort(404)
@@ -1594,6 +1596,7 @@ def notification_read(notification_id):
 
 
 @bp.route('/notification/<int:notification_id>/unread', methods=['POST'])
+@fragment_or_back('/notifications')   # modern UI P1: a plain form POST goes back to the list
 @login_required
 def notification_unread(notification_id):
     notification = db.session.get(Notification, notification_id) or abort(404)
