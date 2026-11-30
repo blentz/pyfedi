@@ -1,0 +1,365 @@
+# PeerTube and Pixelfed client APIs: the gaps closed
+
+Date: 2026-11-30
+Status: design and build on `feat/peertube-pixelfed`, step 6 of the API-completeness plan
+(`docs/superpowers/plans/2026-11-07-api-completeness.md`). The rulings recorded in the earlier specs are settled and
+apply unchanged: `2026-11-09-peertube-read-api-design.md` (D4, V1-V3), `2026-11-09-peertube-login-design.md` (P1-P5
+and the two-factor ruling of 2026-11-30), `2026-11-10-peertube-upload-design.md` (U1-U4),
+`2026-10-28-pixelfed-interop-design.md` (R1-R8), `2026-10-29-pixelfed-seeding-design.md` (S1-S3) and
+`2026-11-10-pixelfed-app-design.md` (X1-X4, S1-S6). §7 lists what this step needed decided anew; each is built the
+conservative way.
+
+## 1. Goal
+
+PeerTube's official app and Pixelfed's official app work against PieFed for everything PieFed has a form of, and every
+other operation of the two APIs gets an honest answer in that API's own shape: PeerTube's problem+json, Pixelfed's
+(Mastodon's) `{"error": ...}`, an empty list where "none" is true, and a refusal for a write PieFed cannot do. Nothing
+claims a success that did not happen.
+
+## 2. The references, and how the gap was measured
+
+- **PeerTube:** `support/doc/api/openapi.yaml` of Chocobozzz/PeerTube at tag v8.3.2 (the current release on
+  2026-11-30): 305 operations.
+- **Pixelfed:** `routes/api.php` of pixelfed/pixelfed at tag v0.15.2 (the current release): 324 operations once
+  `Route::group` prefixes are applied, Pixelfed's Mastodon routes, `/api/v1.1`, `/api/v1.2`, `/api/v2`, `/api/v2.1`,
+  `/api/pixelfed/v1`, `/api/v0/groups`, `/api/admin` and `/api/landing` included. Nine of them are federation or
+  storage paths of Pixelfed's own (`/f/inbox`, `/users/{username}/inbox`, `/i/actor*`, `/stories/{username}/{id}`,
+  `/storage/...`, `/f/block_sync`), out of scope: PieFed federates at its own actor and inbox paths.
+- **The apps' use**, read from their public source:
+  - PeerTube's app: `framasoft/peertube/mobile-application` v2.3.0 (Flutter). Every `getApiUrl`/`getApiBaseUrl` call
+    with its `httpService` method: 97 operations of the openapi file, plus `/client/locales/{locale}/server.json`
+    (served) and `/api/v1/users/autocomplete` (not in the openapi file, not served: the collaborator picker, refused
+    with it, §3.6). NewPipe's use (W2.1) is a subset, already all served.
+  - Pixelfed's app: `pixelfed/pixelfed-rn` tag v2.0.1 (`src/lib/api.ts` and the sign-up screens): 93 operations of
+    `routes/api.php`, plus `/api/v2/config` (served; it is in Pixelfed's web routes) and `/api/v2.1/config` with
+    `/api/v1.1/direct/conversations/*`, which the 2.0.1 release calls (found on the emulator, spec
+    2026-11-10-pixelfed-app-design §5) and which are served.
+- **Served** is computed as earlier steps did: every `@bp.route` path and method in `app/` (with its blueprint's
+  prefix), matched segment by segment against the reference path, a literal only against a literal (so
+  `/api/v1/videos/<video_id>` does not count as serving `/api/v1/videos/ownership`) and an `int:` argument only against
+  an id. A path another API owns with another shape is not counted: `GET /api/v1/accounts` is Mastodon's (`id[]`),
+  and `/f/block_sync` is PieFed's feed route.
+
+| | Operations | Served before | App's operations | App's served before |
+|---|---|---|---|---|
+| PeerTube | 305 | 56 | 97 | 54 |
+| Pixelfed | 324 | 129 | 93 | 73 |
+
+The full list of what was not served, each with its answer, is the appendix (§9). Tier A is what the official app
+calls, R the rest, X out of scope.
+
+## 3. PeerTube: how each maps
+
+Every route is on the `peertube` blueprint, takes the app's token where PeerTube's does (`app.peertube.auth.signed_in`,
+optional for reads), refuses in PeerTube's problem+json (`app.peertube.entities.problem`), and reads through the read
+layer (`app/reads/`), the local-only rules (`app/local_only.py`) and the gate in front of every id argument
+(`app/hidden_routes.py`). Lists page by `start` and `count`, `count` clamped to 100 as PeerTube clamps it, through the
+existing `entities.paged`: one query with an offset and a limit, never several lists read to `start + count` each.
+
+### 3.1 App-critical
+
+- **Reporting (`POST /abuses`)**: the official app's report screen. `video.id` reports the video's post, `comment.id`
+  a comment, `account.id` a person, through PieFed's report (`app.shared.post.report_post`,
+  `app.shared.reply.report_reply`, and the web's profile report moved into `app.shared.user`), with their duplicate and
+  rate checks. Answers `{abuse: {id}}` as PeerTube does. The older `POST /videos/{id}/abuse` keeps its answer.
+- **Avatar (`POST /users/me/avatar/pick`, `DELETE /users/me/avatar`)**: the profile page's upload and removal (the
+  shared avatar save the Mastodon API's `update_credentials` uses, and `remove_avatar_of`). Answers `{avatars: [...]}`.
+- **Replies (`GET /videos/{id}/comments/{commentId}/replies`, PeerTube 8.3)**: the comment's direct replies, paged,
+  each with its own `totalReplies`, from the same subtree the thread read gives (`app.reads.replies`), so a reply the
+  thread would hide is hidden here.
+- **Server stats (`GET /server/stats`)**: the instance's counts the web's about page and nodeinfo give: local users,
+  local and total posts and comments (`totalVideos` and `totalLocalVideos` count video posts), communities as
+  channels; `totalVideoViews` 0 (no views are counted, W2.1). Cached per domain as nodeinfo is.
+- **Video file token (`POST /videos/{id}/token`)**: the app asks it only to cast an Internal (local-only) video. Files
+  here need no token, so the answer is `{files: {token: "", expires}}` for a video the viewer may read, 404 otherwise.
+- **Sign-up**: `POST /users/register` and `/users/registrations/request` (an application, its `registrationReason` as
+  the web form's answer) go through the web form's rules (`app.auth.util.register_user_from_api`), at the web form's
+  rate. PeerTube's register never issues a token (204), so nothing changes there: an account that must confirm its
+  address or wait for approval signs in once it may (the login refuses it until then). `/api/v1/config`'s `signup`
+  now says what the registration mode says (`allowed` when open or by application, `requiresApproval` for the
+  latter, `requiresEmailVerification` as the site requires it). The resend endpoints are the web's resend page
+  (`verification_resent`, 204 whether or not the address has an account); `verify-email` takes the emailed check's
+  token through `confirm_email`, as Lemmy's `verify_email` does, for the account it names only.
+- **Password reset (`POST /users/ask-reset-password`)**: the web's reset request (`password_reset_requested`), 204
+  whatever the address, so it tells nobody which addresses have accounts. The reset itself is the emailed link's web
+  page (`POST /users/{id}/reset-password` is refused).
+- **Playlists**: none are kept. `GET /video-playlists/privacies` names PeerTube's three; `videos-exist` answers each
+  video asked with `[]`; creating one is refused (403 with the reason); any playlist id is 404.
+- **Channels (V2: a channel is a community)**: `POST /video-channels` makes a video community through the alpha API's
+  community create (`app.api.alpha.utils.community.post_community`), with the web's rules on who may make one; `name`
+  is its name, `displayName` its title, `description` its description, `support` dropped. `PUT` edits title and
+  description through alpha's edit (the owner or a moderator, as the web's edit page); `DELETE` deletes through the
+  shared delete (`app.shared.community.delete_community`, the owner as on the web). Avatar and banner pick and delete
+  are the community's icon and banner, through alpha's edit and its image upload.
+- **Channel activities, collaborators**: activities answers empty (PieFed keeps a moderation log, not PeerTube's
+  activity feed). Collaborators are the community's moderators other than its owner, listed as accepted; inviting and
+  removing one is refused, as moderators are appointed on the web.
+- **Video stats**: zeros and empty series. PieFed counts no views (W2.1), so this is what is known.
+- **Captions**: writes refused; `/api/v1/config` already says captions are off.
+- **Comments on my videos (`GET /users/me/videos/comments`)**: the comments on the person's own video posts that they
+  may read, newest first, as PeerTube's creator screen lists them. `approve` is 404: no comment waits for approval here.
+- **Download (`GET /download/videos/generate/{id}`)**: a redirect to the largest of the video's files, for a video the
+  viewer may read.
+
+### 3.2 The person's own
+
+- **Blocks**: `users/me/blocklist/accounts` lists, adds and removes the person's account blocks, and
+  `users/me/blocklist/servers` their instance blocks, through the shared block functions the web and the Mastodon API
+  call. `blocklist/status` answers for the asked accounts and hosts whether the person blocks them; the server-level
+  half (`blockedByServer`) says what the person could already see (a banned account is not found at all), so it is
+  false.
+- **Subscriptions**: `GET users/me/subscriptions/{handle}` is the channel when the person has joined it, else 404.
+- **Reports**: `GET users/me/abuses` lists the person's own reports (`Report.reporter_id`), newest first. A report's
+  messages are empty: PieFed keeps none.
+- **Ratings**: `GET accounts/{name}/ratings` is the person's own votes on videos (another's is 403, as PeerTube);
+  `rating` filters likes or dislikes.
+- **Sessions**: `GET users/{id}/token-sessions` lists the person's own OAuth tokens on this domain, and its revoke
+  revokes one, as the web's settings page revokes an app; another person's id is 403.
+- **Followers**: `accounts/{name}/followers` lists a person's followers as the Mastodon API lists them (its rule on
+  whose list is shown); `video-channels/{handle}/followers` is the community's subscribers to its moderators alone, as
+  the web's subscribers page, and 403 to anyone else.
+- `new-feature-info/read` is accepted (no feature info is shown, so there is none unread); `metrics/playback` is taken
+  and kept nowhere, as `views` is.
+
+### 3.3 Uploads
+
+The legacy single-request `POST /videos/upload` (multipart `videofile`, `channelId`, `name`) goes through the resumable
+upload's own code (`app.peertube.upload`): the same checks before a byte is kept, the same finishing, the same post.
+
+### 3.4 What PieFed has no form of
+
+| Group | Answer |
+|---|---|
+| Live (`POST /videos/live`), imports, channel syncs, studio, file replacement, captions, runners, client logs, client config | refused, 403 with the reason; the config already says each is off |
+| Live, playlist, import, ownership, export, embed-privacy, source and plugin ids | 404 |
+| Ownership lists, exports, my imports, a video's passwords, account syncs, account watched words and tag policies, channel activities | empty |
+| Player settings | PeerTube's defaults on GET; PUT refused |
+| Administration: users, registrations, jobs, config, instance images, homepage edit, server follows, server blocklist, redundancy, debug, logs, plugins, all abuses, blacklist, all comments, transcoding, server watched words and tags | 401 without a token, else 403 for everyone, admins too: PieFed is administered on its web pages (§7 O4) |
+| `DELETE users/me`, two-factor setup, password reset by id, notification settings, contact form, give-ownership | refused, with the web page that does it |
+| `/static/*`, `/feeds/*` | 404: PieFed's files and feeds are at its own paths |
+
+## 4. Pixelfed: how each maps
+
+Every route is on the `mastodon` blueprint, as `app/mastodon/pixelfed.py` is, with Mastodon's token rules
+(`app.mastodon.auth`), Mastodon's error shape, and W1's reads. Pixelfed's `/api/pixelfed/v1/*` paths are the same
+operations as `/api/v1.1/*`: each served one is registered under both.
+
+### 4.1 App-critical
+
+- `POST /api/v1/accounts/update_credentials`: the official app changes the avatar with a POST. It is the PATCH's
+  handler.
+- `GET /api/v1/tags/{id}/related`: `[]` (PieFed keeps no related tags), 404 for no such tag.
+- `GET /api/v1.2/stories/mention-autocomplete?q=`: the accounts the person follows whose name starts with `q`, at
+  most 20, as Pixelfed answers.
+- `POST /api/v1.2/stories/publish`: ruled unbuilt (2026-11-10-pixelfed-app-design §7, S4/S5): stays 404.
+- Sign-up in the app (`/api/auth/app-code-verify`, `/api/auth/onboarding`): refused (§7 O6).
+- `/api/admin/*`: 403 for everyone (§7 O4).
+- The older chat API (`/api/v1.1/direct/thread*`), which the public 2.0.1 source calls: `thread` reads a conversation
+  with one person, `send` sends to one, `message` deletes the person's own message, `read`, `mute` and `unmute` act on
+  the conversation, through the same functions as `/api/v1.1/direct/conversations` (`app.mastodon.direct`). `media`
+  is the conversations API's media send.
+
+### 4.2 The rest
+
+- `POST /api/v1/avatar/update` (multipart `avatar`): the avatar upload, as update_credentials'.
+- `GET /api/v1/statuses/{id}/card`: the status's card as the status carries it, `{}` with none.
+- `GET /api/v1/discover/posts`: `discover/posts/trending`.
+- `GET /api/v2/streaming/config`: streaming off (`{"enabled": false}` in Pixelfed's shape).
+- `GET /api/v1.1/accounts/timelines/home`, `accounts/{id}/posts`: the home timeline and an account's statuses, as
+  Pixelfed statuses (`_pe`).
+- `login-activity`, `emails-from-pixelfed`, `compose/search/location`, `archive/list`, `collections/accounts/{id}`:
+  `[]`. `two-factor` says whether two-factor login is on. `apps-and-applications` lists the apps the person has
+  authorised here and revokes one, as the web's settings page.
+- `directory/listing` and `/api/landing/v1/directory`: the people page's directory (`directory_people`), the people
+  who chose to be listed.
+- `/api/v2.1/account/timeline/settings`: GET the defaults PieFed's timelines follow; POST refused unless it asks for
+  exactly those.
+- `/api/pixelfed/v1/web/settings`: GET the defaults; POST refused. `POST /api/pixelfed/v1/app/settings` refused.
+- `POST /api/v1.1/status/create`: `POST /api/v1/statuses`, its fields renamed.
+- Refused: change-password, `remove/permanent`, collections add, archive add, in-app registration and invites
+  (`/api/v1.1/auth/*`), `/api/v1/admin/domain_blocks`. 404: groups (`/api/v0/groups/*`, as a Pixelfed with groups
+  off), collections and places by id, archive remove.
+- `GET /api/service/health-check`: `OK`.
+
+## 5. Shared code
+
+Where a web view did a write inline that an API now needs, it moves into a shared function both call, and the web's
+behaviour does not change: the profile report (`app.shared.user.report_user`). The rest already were shared.
+
+## 6. Security
+
+- No login path is added: PeerTube's token endpoint is the existing one (`log_in_with_password`, with its second
+  factor). Sign-up issues no token. Account deletion, password change and two-factor setup are refused, so no app
+  token can do what the web asks a password for.
+- Every list pages with one bounded query (`count` and `limit` clamped), never `start + count` rows of several lists.
+- Every id argument is in `app/hidden_routes.py`'s table, and every route answers a hidden row as one nobody holds.
+- A person reaches only their own tokens, reports, votes, blocks and comments-on-my-videos.
+
+## 7. Decisions for the owner
+
+Built the conservative way; each can be revisited.
+
+- **O1. Sign-up from PeerTube's app** is served with the web form's rules and no token (PeerTube's own register issues
+  none). Pixelfed's in-app sign-up stays refused (O6).
+- **O2. Channel management** (create, edit, delete, icon, banner) is served through alpha's community code and the
+  web's permissions. Collaborators are read-only: appointing moderators stays on the web.
+- **O3. Video stats** answer zeros: no views are counted. Refusing instead would break the creator screen.
+- **O4. Administration through apps** is refused for admins too: PeerTube's admin API, Pixelfed's `/api/admin/*` and
+  Mastodon's `admin/domain_blocks`. Mapping them would add a second admin surface with its own permission checks.
+- **O5. Account deletion, password change, two-factor setup** through an app are refused; the web asks for the
+  password.
+- **O6. Pixelfed's in-app sign-up** is refused: its flow verifies a code mailed by Pixelfed's own mailer, which PieFed
+  does not send.
+- **O7. `GET /api/v1/accounts`** stays Mastodon's; PeerTube's account list, an admin listing, is not served there.
+- **O8. The video file token** is an empty string: files need none here.
+- **O9. `blockedByServer`** is always false (see §3.2).
+
+## 8. Gates
+
+Tests first for every endpoint and bug; the full suite with no failure and no warning; changed lines and branches
+covered (`tests/check_changed_line_coverage.py`); every new module's floor in `coverage_floors.ini` at 100; fuzz seeds
+for every new rule; ruff clean.
+
+## 9. Appendix: the gap
+
+Every operation not served before this step, with its tier and answer. "Admin: refused" is 401 without a token and
+403 with one.
+
+### PeerTube (openapi.yaml, v8.3.2)
+
+| Tier | Operations | Answer | Mapping |
+|---|---|---|---|
+| A | `GET /download/videos/generate/{videoIdOrUUID}` | mapped | 302 to the video's largest file (fileDownloadUrl) |
+| A | `POST /api/v1/users/ask-send-verify-email`, `POST /api/v1/users/registrations/ask-send-verify-email` | mapped | the web's resend, same answer either way |
+| A | `POST /api/v1/users/{id}/verify-email`, `POST /api/v1/users/registrations/{registrationId}/verify-email` | mapped | the emailed check's token (confirm_email) |
+| A | `POST /api/v1/users/ask-reset-password` | mapped | the web's reset request, 204 either way |
+| A | `GET /api/v1/users/me/videos/comments` | mapped | comments on the person's own videos |
+| A | `POST /api/v1/users/me/avatar/pick`, `DELETE /api/v1/users/me/avatar` | mapped | the profile page's avatar upload and removal |
+| A | `POST /api/v1/users/register` | mapped | the web form's rules (register_user_from_api); no token |
+| A | `POST /api/v1/users/registrations/request` | mapped | an application, as register with a reason |
+| A | `POST /api/v1/videos/{id}/token` | mapped | files need no token here: an empty one |
+| A | `GET /api/v1/videos/{id}/stats/overall`, `GET /api/v1/videos/{id}/stats/retention`, `GET /api/v1/videos/{id}/stats/timeseries/{metric}` | empty | no views are counted (V, W2.2): zeros and empty series |
+| A | `POST /api/v1/abuses` | mapped | PieFed's report of a post, comment or account |
+| A | `POST /api/v1/videos/{id}/captions/generate`, `PUT /api/v1/videos/{id}/captions/{captionLanguage}`, `DELETE /api/v1/videos/{id}/captions/{captionLanguage}` | refused | captions are not kept (config) |
+| A | `POST /api/v1/video-channels` | mapped | a video community, through alpha's community create |
+| A | `PUT /api/v1/video-channels/{channelHandle}`, `DELETE /api/v1/video-channels/{channelHandle}` | mapped | alpha's community edit and delete |
+| A | `GET /api/v1/video-channels/{channelHandle}/activities` | empty | no activity log in this form |
+| A | `POST /api/v1/video-channels/{channelHandle}/avatar/pick`, `DELETE /api/v1/video-channels/{channelHandle}/avatar`, `POST /api/v1/video-channels/{channelHandle}/banner/pick`, `DELETE /api/v1/video-channels/{channelHandle}/banner` | mapped | alpha's community icon and banner |
+| A | `GET /api/v1/video-playlists/privacies` | mapped | PeerTube's privacy names |
+| A | `POST /api/v1/video-playlists` | refused | no playlists are kept |
+| A | `PUT /api/v1/video-playlists/{playlistId}`, `DELETE /api/v1/video-playlists/{playlistId}`, `GET /api/v1/video-playlists/{playlistId}/videos`, `POST /api/v1/video-playlists/{playlistId}/videos`, `POST /api/v1/video-playlists/{playlistId}/videos/reorder`, `PUT /api/v1/video-playlists/{playlistId}/videos/{playlistElementId}`, `DELETE /api/v1/video-playlists/{playlistId}/videos/{playlistElementId}` | 404 | no playlist exists |
+| A | `GET /api/v1/users/me/video-playlists/videos-exist` | empty | each video in no playlist |
+| A | `GET /api/v1/videos/{id}/comments/{commentId}/replies` | mapped | a comment's replies, as the thread's subtree |
+| A | `POST /api/v1/videos/{id}/comments/{commentId}/approve` | 404 | no comment waits for approval here |
+| A | `GET /api/v1/server/stats` | mapped | the instance's counts |
+| A | `GET /api/v1/video-channels/{channelHandle}/collaborators` | mapped | the community's moderators |
+| A | `POST /api/v1/video-channels/{channelHandle}/collaborators/invite`, `DELETE /api/v1/video-channels/{channelHandle}/collaborators/{collaboratorId}` | refused | moderators are added and removed on the web |
+| R | `GET /feeds/video-comments.{format}`, `GET /feeds/videos.{format}`, `GET /feeds/subscriptions.{format}`, `GET /feeds/podcast/videos.xml` | 404 | PieFed's feeds are its RSS per community and person, linked from their pages |
+| R | `GET /api/v1/accounts/{name}/followers` | mapped | the person's followers, as Mastodon's API lists them |
+| R | `GET /api/v1/accounts` | left as is | Mastodon's GET /api/v1/accounts (id[]) owns the path |
+| R | `GET /api/v1/config/custom`, `PUT /api/v1/config/custom`, `DELETE /api/v1/config/custom` | admin: refused | site settings are the admin pages |
+| R | `POST /api/v1/config/instance-banner/pick`, `DELETE /api/v1/config/instance-banner`, `POST /api/v1/config/instance-avatar/pick`, `DELETE /api/v1/config/instance-avatar`, `POST /api/v1/config/instance-logo/{logoType}/pick`, `DELETE /api/v1/config/instance-logo/{logoType}` | admin: refused | site images are the admin pages |
+| R | `GET /api/v1/custom-pages/homepage/instance` | 404 | no PeerTube homepage, as PeerTube with none |
+| R | `PUT /api/v1/custom-pages/homepage/instance`, `GET /api/v1/users/{id}`, `PUT /api/v1/users/{id}`, `DELETE /api/v1/users/{id}`, `POST /api/v1/users/{id}/block`, `POST /api/v1/users/{id}/unblock`, `GET /api/v1/videos/comments`, `DELETE /api/v1/videos/{id}/hls`, `DELETE /api/v1/videos/{id}/web-videos`, `POST /api/v1/videos/{id}/transcoding`, `GET /api/v1/server/blocklist/accounts`, `POST /api/v1/server/blocklist/accounts`, `DELETE /api/v1/server/blocklist/accounts/{accountName}`, `GET /api/v1/server/blocklist/servers`, `POST /api/v1/server/blocklist/servers`, `DELETE /api/v1/server/blocklist/servers/{host}`, `GET /api/v1/server/blocklist/subscriptions`, `POST /api/v1/server/blocklist/subscriptions`, `DELETE /api/v1/server/blocklist/subscriptions/{id}`, `GET /api/v1/server/blocklist/public-log`, `PUT /api/v1/server/redundancy/{host}`, `GET /api/v1/server/redundancy/videos`, `POST /api/v1/server/redundancy/videos`, `DELETE /api/v1/server/redundancy/videos/{redundancyId}`, `GET /api/v1/server/debug`, `POST /api/v1/server/debug/run-command`, `GET /api/v1/server/logs`, `GET /api/v1/server/audit-logs`, `GET /api/v1/plugins`, `GET /api/v1/plugins/available`, `POST /api/v1/plugins/install`, `POST /api/v1/plugins/update`, `POST /api/v1/plugins/uninstall`, `GET /api/v1/plugins/{npmName}`, `PUT /api/v1/plugins/{npmName}/settings`, `GET /api/v1/plugins/{npmName}/registered-settings`, `GET /api/v1/automatic-tags/server/available`, `GET /api/v1/automatic-tags/policies/server/videos`, `PUT /api/v1/automatic-tags/policies/server/videos`, `GET /api/v1/watched-words/server/lists`, `POST /api/v1/watched-words/server/lists`, `PUT /api/v1/watched-words/server/lists/{listId}`, `DELETE /api/v1/watched-words/server/lists/{listId}`, `GET /api/v1/watched-words/server/subscriptions`, `POST /api/v1/watched-words/server/subscriptions`, `DELETE /api/v1/watched-words/server/subscriptions/{id}` | admin: refused |  |
+| R | `POST /api/v1/jobs/pause`, `POST /api/v1/jobs/resume`, `GET /api/v1/jobs/{state}`, `POST /api/v1/jobs/{jobType}/{jobId}/cancel` | admin: refused | PieFed's jobs are Celery's, not PeerTube's |
+| R | `GET /api/v1/server/followers` | empty | no server follows this one as PeerTube servers do |
+| R | `DELETE /api/v1/server/followers/{handle}`, `POST /api/v1/server/followers/{handle}/reject`, `POST /api/v1/server/followers/{handle}/accept`, `POST /api/v1/server/following`, `DELETE /api/v1/server/following/{hostOrHandle}` | admin: refused | PieFed follows no servers |
+| R | `GET /api/v1/users`, `POST /api/v1/users` | admin: refused | accounts are administered on the web |
+| R | `GET /api/v1/users/{id}/token-sessions` | mapped | the person's own tokens (user settings, apps) |
+| R | `GET /api/v1/users/{id}/token-sessions/{tokenSessionId}/revoke` | mapped | revokes one of their own tokens |
+| R | `POST /api/v1/users/{id}/reset-password` | refused | the emailed link resets on the web's page |
+| R | `POST /api/v1/users/{id}/two-factor/request`, `POST /api/v1/users/{id}/two-factor/confirm-request`, `POST /api/v1/users/{id}/two-factor/disable` | refused | two-factor is set up on the web |
+| R | `POST /api/v1/users/{userId}/imports/import-resumable`, `PUT /api/v1/users/{userId}/imports/import-resumable`, `DELETE /api/v1/users/{userId}/imports/import-resumable` | refused | no PeerTube archive is imported |
+| R | `GET /api/v1/users/{userId}/imports/latest`, `DELETE /api/v1/users/{userId}/exports/{id}`, `POST /api/v1/videos/ownership/{id}/accept`, `POST /api/v1/videos/ownership/{id}/refuse`, `DELETE /api/v1/videos/ownership/{id}`, `POST /api/v1/video-channels/ownership/{id}/accept`, `POST /api/v1/video-channels/ownership/{id}/refuse`, `DELETE /api/v1/video-channels/ownership/{id}` | 404 |  |
+| R | `POST /api/v1/users/{userId}/exports/request` | refused | PieFed's export is the settings page's |
+| R | `GET /api/v1/users/{userId}/exports`, `GET /api/v1/users/me/videos/imports`, `GET /api/v1/videos/{videoIdOrUUID}/ownership`, `GET /api/v1/video-channels/{channelHandle}/ownership`, `GET /api/v1/accounts/{name}/video-channel-syncs` | empty |  |
+| R | `DELETE /api/v1/users/me` | refused | an account is deleted on the web, with its password |
+| R | `GET /api/v1/users/me/subscriptions/{subscriptionHandle}` | mapped | one subscription: the community if joined |
+| R | `PUT /api/v1/users/me/notification-settings` | refused | notification settings are the web settings |
+| R | `POST /api/v1/users/me/new-feature-info/read` | accepted, nothing kept | no feature info is shown, so already read |
+| R | `POST /api/v1/users/registrations/{registrationId}/accept`, `POST /api/v1/users/registrations/{registrationId}/reject`, `DELETE /api/v1/users/registrations/{registrationId}`, `GET /api/v1/users/registrations` | admin: refused | applications are reviewed on the web |
+| R | `GET /api/v1/videos/ownership`, `GET /api/v1/video-channels/ownership` | empty | no ownership change is ever offered |
+| R | `POST /api/v1/videos/{videoIdOrUUID}/give-ownership`, `POST /api/v1/video-channels/{channelHandle}/give-ownership` | refused | a post's author is fixed; a community's owner is moved on the web |
+| R | `POST /api/v1/videos/{id}/studio/edit`, `POST /api/v1/runners/jobs/{jobUUID}/files/videos/{videoIdOrUUID}/studio/task-files/{filename}` | refused | studio editing is off (config) |
+| R | `GET /api/v1/videos/{id}/stats/user-agent` | empty | no views are counted (V, W2.2): zeros and empty series |
+| R | `POST /api/v1/videos/upload` | mapped | the single-request upload, through the resumable path |
+| R | `POST /api/v1/videos/imports`, `POST /api/v1/videos/imports/{id}/cancel`, `POST /api/v1/videos/imports/{id}/retry`, `DELETE /api/v1/videos/imports/{id}` | refused | imports are off (config) |
+| R | `POST /api/v1/videos/live` | refused | live is off (config) |
+| R | `GET /api/v1/videos/live/{id}`, `PUT /api/v1/videos/live/{id}`, `GET /api/v1/videos/live/{id}/sessions`, `GET /api/v1/videos/{id}/live-session` | 404 | no live video exists |
+| R | `GET /api/v1/videos/{id}/source` | 404 | the source is not offered for download |
+| R | `DELETE /api/v1/videos/{id}/source/file`, `POST /api/v1/videos/{id}/source/replace-resumable`, `PUT /api/v1/videos/{id}/source/replace-resumable`, `DELETE /api/v1/videos/{id}/source/replace-resumable` | refused | replacing a file is off (config) |
+| R | `GET /api/v1/users/me/abuses` | mapped | the person's own reports |
+| R | `GET /api/v1/abuses`, `PUT /api/v1/abuses/{abuseId}`, `DELETE /api/v1/abuses/{abuseId}` | admin: refused | reports are handled on the web |
+| R | `GET /api/v1/abuses/{abuseId}/messages` | empty | the reporter's own report: no messages are kept |
+| R | `POST /api/v1/abuses/{abuseId}/messages`, `DELETE /api/v1/abuses/{abuseId}/messages/{abuseMessageId}`, `POST /api/v1/video-channels/{channelHandle}/video-playlists/reorder`, `PUT /api/v1/player-settings/videos/{id}`, `PUT /api/v1/player-settings/video-channels/{channelHandle}` | refused |  |
+| R | `POST /api/v1/videos/{id}/blacklist`, `PUT /api/v1/videos/{id}/blacklist`, `DELETE /api/v1/videos/{id}/blacklist`, `GET /api/v1/videos/blacklist` | admin: refused | moderation is on the web |
+| R | `GET /api/v1/videos/{id}/embed-privacy`, `PUT /api/v1/videos/{id}/embed-privacy`, `GET /api/v1/videos/{id}/embed-privacy/allowed` | 404 | no embed policy is kept |
+| R | `GET /api/v1/videos/{id}/passwords` | empty | no password is kept (ruling U1) |
+| R | `POST /api/v1/videos/{id}/passwords`, `PUT /api/v1/videos/{id}/passwords`, `DELETE /api/v1/videos/{id}/passwords/{passwordId}` | refused | password-protected videos are refused (ruling U1) |
+| R | `GET /api/v1/video-channels` | mapped | the communities, as search/video-channels |
+| R | `GET /api/v1/video-channels/{channelHandle}/followers` | mapped | the community's members, as the web shows |
+| R | `POST /api/v1/video-channels/{channelHandle}/import-videos`, `POST /api/v1/video-channel-syncs`, `DELETE /api/v1/video-channel-syncs/{channelSyncId}`, `POST /api/v1/video-channel-syncs/{channelSyncId}/sync` | refused | channel syncs are off (config) |
+| R | `GET /api/v1/player-settings/videos/{id}`, `GET /api/v1/player-settings/video-channels/{channelHandle}` | mapped | PeerTube's defaults: PieFed keeps no player settings |
+| R | `GET /api/v1/accounts/{name}/ratings` | mapped | the person's own votes on videos |
+| R | `GET /api/v1/blocklist/status` | mapped | whether the person and the site block accounts and hosts |
+| R | `GET /api/v1/users/me/blocklist/accounts`, `POST /api/v1/users/me/blocklist/accounts`, `DELETE /api/v1/users/me/blocklist/accounts/{accountName}` | mapped | the person's account blocks (shared block) |
+| R | `GET /api/v1/users/me/blocklist/servers`, `POST /api/v1/users/me/blocklist/servers`, `DELETE /api/v1/users/me/blocklist/servers/{host}` | mapped | the person's instance blocks (shared) |
+| R | `POST /api/v1/server/contact` | refused | the contact form is not offered to apps |
+| R | `POST /api/v1/server/logs/client` | refused | client logs are not taken |
+| R | `GET /api/v1/plugins/{npmName}/public-settings` | 404 | no plugin is installed |
+| R | `POST /api/v1/metrics/playback` | accepted, nothing kept | taken and kept nowhere, as views are (W2.2) |
+| R | `POST /api/v1/runners/registration-tokens/generate`, `DELETE /api/v1/runners/registration-tokens/{registrationTokenId}`, `GET /api/v1/runners/registration-tokens`, `POST /api/v1/runners/register`, `POST /api/v1/runners/unregister`, `DELETE /api/v1/runners/{runnerId}`, `GET /api/v1/runners`, `POST /api/v1/runners/jobs/request`, `POST /api/v1/runners/jobs/{jobUUID}/accept`, `POST /api/v1/runners/jobs/{jobUUID}/abort`, `POST /api/v1/runners/jobs/{jobUUID}/update`, `POST /api/v1/runners/jobs/{jobUUID}/error`, `POST /api/v1/runners/jobs/{jobUUID}/success`, `POST /api/v1/runners/jobs/{jobUUID}/files/videos/{videoIdOrUUID}/max-quality/audio`, `POST /api/v1/runners/jobs/{jobUUID}/files/videos/{videoIdOrUUID}/max-quality`, `POST /api/v1/runners/jobs/{jobUUID}/files/videos/{videoIdOrUUID}/thumbnails/max-quality`, `POST /api/v1/runners/jobs/{jobUUID}/files/videos/{videoIdOrUUID}/previews/max-quality`, `POST /api/v1/runners/jobs/{jobUUID}/cancel`, `DELETE /api/v1/runners/jobs/{jobUUID}`, `GET /api/v1/runners/jobs` | refused | no remote runners are used |
+| R | `GET /api/v1/automatic-tags/policies/accounts/{accountName}/comments`, `GET /api/v1/automatic-tags/accounts/{accountName}/available`, `GET /api/v1/watched-words/accounts/{accountName}/lists`, `GET /api/v1/watched-words/accounts/{accountName}/subscriptions` | empty | no watched words or tag policies are kept |
+| R | `PUT /api/v1/automatic-tags/policies/accounts/{accountName}/comments`, `POST /api/v1/watched-words/accounts/{accountName}/lists`, `PUT /api/v1/watched-words/accounts/{accountName}/lists/{listId}`, `DELETE /api/v1/watched-words/accounts/{accountName}/lists/{listId}`, `POST /api/v1/watched-words/accounts/{accountName}/subscriptions`, `DELETE /api/v1/watched-words/accounts/{accountName}/subscriptions/{id}` | refused | no watched words or tag policies are kept |
+| R | `POST /api/v1/client-config/update-language`, `POST /api/v1/client-config/update-interface-language` | refused | the interface language is a web setting |
+| R | `POST /api/v1/video-channels/{channelHandle}/collaborators/{collaboratorId}/accept`, `POST /api/v1/video-channels/{channelHandle}/collaborators/{collaboratorId}/reject` | 404 | no invitation is pending |
+| X | `GET /static/web-videos/{filename}`, `GET /static/web-videos/private/{filename}`, `GET /static/streaming-playlists/hls/{filename}`, `GET /static/streaming-playlists/hls/private/{filename}` | 404 | PeerTube's file paths; a video's files[] names PieFed's own URLs |
+
+### Pixelfed (routes/api.php, v0.15.2)
+
+| Tier | Operations | Answer | Mapping |
+|---|---|---|---|
+| A | `POST /api/auth/app-code-verify`, `POST /api/auth/onboarding` | refused | in-app sign-up is off; the app sends people to the web |
+| A | `POST /api/v1/accounts/update_credentials` | alias | PATCH update_credentials |
+| A | `GET /api/v1/tags/{id}/related` | empty | []: no related tags are kept |
+| A | `GET /api/v1.1/direct/thread`, `POST /api/v1.1/direct/thread/send`, `DELETE /api/v1.1/direct/thread/message` | mapped | Pixelfed's older chat API over the same chat code as conversations |
+| A | `POST /api/v1.2/stories/publish` | left as is | ruled unbuilt, 404 (2026-11-10-pixelfed-app-design §7 S4/S5) |
+| A | `GET /api/v1.2/stories/mention-autocomplete` | mapped | accounts the person follows, by name |
+| A | `GET /api/admin/stats`, `GET /api/admin/autospam/list`, `POST /api/admin/autospam/handle`, `GET /api/admin/mod-reports/list`, `POST /api/admin/mod-reports/handle`, `GET /api/admin/config`, `POST /api/admin/config/update`, `GET /api/admin/users/list`, `GET /api/admin/users/get`, `POST /api/admin/users/action`, `GET /api/admin/instances/list`, `GET /api/admin/instances/get` | admin: refused | administration is the web's admin pages |
+| R | `GET /api/service/health-check` | mapped | 'OK' |
+| R | `GET /api/v0/groups/config`, `POST /api/v0/groups/permission/create`, `POST /api/v0/groups/create`, `POST /api/v0/groups/search/invite/friends/send`, `POST /api/v0/groups/search/invite/friends`, `POST /api/v0/groups/search/global`, `POST /api/v0/groups/search/lac`, `POST /api/v0/groups/search/addrec`, `GET /api/v0/groups/search/getrec`, `GET /api/v0/groups/comments`, `POST /api/v0/groups/comment`, `POST /api/v0/groups/comment/photo`, `POST /api/v0/groups/comment/delete`, `GET /api/v0/groups/discover/popular`, `GET /api/v0/groups/discover/new`, `POST /api/v0/groups/delete`, `POST /api/v0/groups/status/new`, `POST /api/v0/groups/status/delete`, `POST /api/v0/groups/status/like`, `POST /api/v0/groups/status/unlike`, `GET /api/v0/groups/topics/list`, `GET /api/v0/groups/topics/tag`, `GET /api/v0/groups/accounts/{gid}/{pid}`, `GET /api/v0/groups/categories/list`, `GET /api/v0/groups/category/list`, `GET /api/v0/groups/self/recommended/list`, `GET /api/v0/groups/self/list`, `GET /api/v0/groups/media/list`, `GET /api/v0/groups/members/list`, `GET /api/v0/groups/members/requests`, `POST /api/v0/groups/members/request`, `GET /api/v0/groups/members/get`, `GET /api/v0/groups/member/intersect/common`, `GET /api/v0/groups/status`, `POST /api/v0/groups/like`, `POST /api/v0/groups/comment/like`, `POST /api/v0/groups/comment/unlike`, `GET /api/v0/groups/self/feed`, `GET /api/v0/groups/self/notifications`, `GET /api/v0/groups/{id}/user/{pid}/feed`, `GET /api/v0/groups/{id}/feed`, `GET /api/v0/groups/{id}/atabs`, `GET /api/v0/groups/{id}/admin/interactions`, `GET /api/v0/groups/{id}/admin/blocks`, `POST /api/v0/groups/{id}/admin/blocks/add`, `POST /api/v0/groups/{id}/admin/blocks/undo`, `POST /api/v0/groups/{id}/admin/blocks/export`, `GET /api/v0/groups/{id}/reports/list`, `GET /api/v0/groups/{id}/members/interaction-limits`, `POST /api/v0/groups/{id}/invite/check`, `POST /api/v0/groups/{id}/invite/accept`, `POST /api/v0/groups/{id}/invite/decline`, `POST /api/v0/groups/{id}/members/interaction-limits`, `POST /api/v0/groups/{id}/report/action`, `POST /api/v0/groups/{id}/report/create`, `POST /api/v0/groups/{id}/admin/mbs`, `POST /api/v0/groups/{id}/join`, `POST /api/v0/groups/{id}/cjr`, `POST /api/v0/groups/{id}/leave`, `POST /api/v0/groups/{id}/settings`, `GET /api/v0/groups/{id}/likes/{sid}`, `GET /api/v0/groups/{id}` | 404 | as a Pixelfed with groups off |
+| R | `POST /api/v1/avatar/update` | mapped | the avatar upload, as update_credentials' avatar |
+| R | `GET /api/v1/statuses/{id}/card` | mapped | the status's card, or {} |
+| R | `GET /api/v1/discover/posts` | alias | discover/posts/trending |
+| R | `GET /api/v1/admin/domain_blocks`, `POST /api/v1/admin/domain_blocks`, `GET /api/v1/admin/domain_blocks/{id}`, `PUT /api/v1/admin/domain_blocks/{id}`, `DELETE /api/v1/admin/domain_blocks/{id}` | admin: refused | instance bans are the admin pages |
+| R | `GET /api/v2/streaming/config` | mapped | streaming off |
+| R | `GET /api/v1.1/accounts/timelines/home`, `GET /api/pixelfed/v1/accounts/timelines/home` | alias | home timeline, Pixelfed statuses |
+| R | `GET /api/v1.1/accounts/{id}/posts`, `GET /api/pixelfed/v1/accounts/{id}/posts` | alias | an account's statuses, Pixelfed statuses |
+| R | `POST /api/v1.1/accounts/change-password`, `POST /api/pixelfed/v1/accounts/change-password` | refused | the password is changed on the web |
+| R | `GET /api/v1.1/accounts/login-activity`, `GET /api/pixelfed/v1/accounts/login-activity` | empty | no record of each login is kept |
+| R | `GET /api/v1.1/accounts/two-factor`, `GET /api/pixelfed/v1/accounts/two-factor` | mapped | whether two-factor login is on |
+| R | `GET /api/v1.1/accounts/emails-from-pixelfed`, `GET /api/pixelfed/v1/accounts/emails-from-pixelfed` | empty | no record of mail sent is kept |
+| R | `GET /api/v1.1/accounts/apps-and-applications`, `POST /api/v1.1/accounts/apps-and-applications/{id}/revoke`, `GET /api/pixelfed/v1/accounts/apps-and-applications` | mapped | the person's authorised apps; revoke as the settings page |
+| R | `GET /api/v1.1/collections/accounts/{id}`, `GET /api/pixelfed/v1/collections/accounts/{id}`, `GET /api/pixelfed/v1/collections/self` | empty | no collections |
+| R | `GET /api/v1.1/collections/items/{id}`, `GET /api/v1.1/collections/view/{id}`, `POST /api/v1.1/collections/update/{id}`, `DELETE /api/v1.1/collections/delete/{id}`, `POST /api/v1.1/collections/remove`, `GET /api/pixelfed/v1/collections/items/{id}`, `GET /api/pixelfed/v1/collections/view/{id}`, `POST /api/pixelfed/v1/collections/update/{id}`, `DELETE /api/pixelfed/v1/collections/delete/{id}`, `POST /api/pixelfed/v1/collections/remove` | 404 | no collection exists |
+| R | `POST /api/v1.1/collections/add`, `POST /api/pixelfed/v1/collections/add` | refused | no collections |
+| R | `POST /api/v1.1/direct/thread/mute`, `POST /api/v1.1/direct/thread/unmute`, `POST /api/v1.1/direct/thread/media`, `POST /api/v1.1/direct/thread/read`, `GET /api/pixelfed/v1/direct/thread`, `POST /api/pixelfed/v1/direct/thread/send`, `DELETE /api/pixelfed/v1/direct/thread/message`, `POST /api/pixelfed/v1/direct/thread/mute`, `POST /api/pixelfed/v1/direct/thread/unmute`, `POST /api/pixelfed/v1/direct/thread/media`, `POST /api/pixelfed/v1/direct/thread/read` | mapped | Pixelfed's older chat API over the same chat code as conversations |
+| R | `POST /api/v1.1/archive/add/{id}`, `POST /api/pixelfed/v1/archive/add/{id}` | refused | no archive |
+| R | `POST /api/v1.1/archive/remove/{id}`, `POST /api/pixelfed/v1/archive/remove/{id}` | 404 | not archived |
+| R | `GET /api/v1.1/archive/list`, `GET /api/pixelfed/v1/archive/list` | empty | nothing is archived |
+| R | `GET /api/v1.1/places/posts/{id}/{slug}`, `GET /api/pixelfed/v1/places/posts/{id}/{slug}` | 404 | no places are kept |
+| R | `GET /api/v1.1/stories/carousel`, `GET /api/pixelfed/v1/stories/carousel` | alias | v1.2 carousel |
+| R | `GET /api/v1.1/compose/search/location`, `GET /api/pixelfed/v1/compose/search/location` | empty | [] |
+| R | `GET /api/v1.1/directory/listing`, `GET /api/pixelfed/v1/directory/listing` | mapped | the people page's directory |
+| R | `GET /api/v1.1/auth/iarpfc`, `POST /api/v1.1/auth/iar`, `POST /api/v1.1/auth/iarc`, `GET /api/v1.1/auth/iarer`, `POST /api/v1.1/auth/invite/admin/verify`, `POST /api/v1.1/auth/invite/admin/uc`, `POST /api/v1.1/auth/invite/admin/ec` | refused | in-app registration and admin invites are off |
+| R | `POST /api/v1.1/status/create` | alias | POST /api/v1/statuses |
+| R | `GET /api/v2.1/account/timeline/settings` | mapped | the defaults PieFed's timelines follow |
+| R | `POST /api/v2.1/account/timeline/settings` | refused | unless it asks for those defaults |
+| R | `POST /api/v2.1/account/remove/permanent` | refused | an account is deleted on the web |
+| R | `POST /api/admin/moderate/post/{id}`, `GET /api/admin/supported`, `POST /api/admin/instances/moderate`, `POST /api/admin/instances/refresh-stats`, `GET /api/admin/instance/stats`, `GET /api/admin/posts/list`, `GET /api/admin/posts/get`, `GET /api/admin/profiles/list`, `GET /api/admin/profiles/get`, `POST /api/admin/profiles/moderate` | admin: refused | administration is the web's admin pages |
+| R | `GET /api/landing/v1/directory` | mapped | the people who opted into the directory |
+| R | `POST /api/pixelfed/v1/report`, `DELETE /api/pixelfed/v1/accounts/avatar`, `GET /api/pixelfed/v1/compose/settings`, `POST /api/pixelfed/v1/direct/lookup`, `GET /api/pixelfed/v1/discover/accounts/popular`, `GET /api/pixelfed/v1/discover/posts/trending`, `GET /api/pixelfed/v1/discover/posts/hashtags`, `POST /api/pixelfed/v1/stories/add`, `POST /api/pixelfed/v1/stories/publish`, `POST /api/pixelfed/v1/stories/seen`, `POST /api/pixelfed/v1/stories/self-expire/{id}`, `POST /api/pixelfed/v1/stories/comment`, `GET /api/pixelfed/v1/stories/viewers` | alias |  |
+| R | `GET /api/pixelfed/v1/web/settings`, `POST /api/pixelfed/v1/web/settings` | mapped | GET defaults; POST refused |
+| R | `POST /api/pixelfed/v1/app/settings` | refused | app settings are not kept |
+| X | `POST /f/inbox`, `POST /users/{username}/inbox`, `GET /users/{username}/followers_synchronization`, `GET /f/block_sync`, `GET /i/actor`, `POST /i/actor/inbox`, `GET /i/actor/outbox`, `GET /stories/{username}/{id}`, `GET /storage/m/_v2/{pid}/{mhash}/{uhash}/{f}` | 404 | federation and storage paths of Pixelfed's own; PieFed federates at its own |
+
