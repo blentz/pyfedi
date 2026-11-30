@@ -26,13 +26,14 @@ def _sort(lemmy: str) -> str:
     return {'MostComments': 'Active', 'NewComments': 'Active', 'Controversial': 'Hot'}.get(lemmy, lemmy)
 
 
-@bp.route('/api/v3/user/save_user_settings', methods=['PUT'])
-def save_user_settings():
-    given = request.get_json(silent=True)
-    given = {name: value for name, value in given.items() if value is not None} if isinstance(given, dict) else {}
+def settings_saved(given: dict, comment_sort: str | None = None) -> None:
+    """Lemmy's settings `given` under 0.19's names, nulls left out (v4 names its own as these), saved by alpha's
+    handler; the default comment sort (Lemmy 1.0's) as alpha's when given."""
     raw = {alpha: given[lemmy] for lemmy, alpha in SAME.items() if lemmy in given}
     if isinstance(given.get('default_sort_type'), str):
         raw['default_sort_type'] = _sort(given['default_sort_type'])
+    if comment_sort is not None:
+        raw['default_comment_sort_type'] = comment_sort
     if isinstance(given.get('show_bot_accounts'), bool):
         raw['bot_visibility'] = 'Show' if given['show_bot_accounts'] else 'Hide'
     if given.get('blur_nsfw') is True and given.get('show_nsfw') is not False:
@@ -44,13 +45,23 @@ def save_user_settings():
         user = authorise_api_user(arguments.auth(), return_type='model')
         user.default_filter = listing
         db.session.commit()
+
+
+@bp.route('/api/v3/user/save_user_settings', methods=['PUT'])
+def save_user_settings():
+    settings_saved(arguments.fields())
     return jsonify(success=True)
+
+
+def link_metadata() -> dict:
+    """LinkMetadata of the query's `url`, read by alpha's handler in alpha's bucket."""
+    data = GetSiteMetadataRequest().load({'url': request.args.get('url', '')}, unknown=EXCLUDE)
+    with limiter.shared_limit(METADATA_LIMIT, scope=METADATA_SCOPE, exempt_when=is_trusted_request):   # alpha's
+        alpha = get_site_metadata(arguments.auth(), data)['metadata']
+    return {'title': alpha.get('title') or None, 'description': alpha.get('description') or None,
+            'image': alpha.get('image') or None, 'embed_video_url': alpha.get('embed_video_url') or None}
 
 
 @bp.route('/api/v3/post/site_metadata')
 def site_metadata():
-    data = GetSiteMetadataRequest().load({'url': request.args.get('url', '')}, unknown=EXCLUDE)
-    with limiter.shared_limit(METADATA_LIMIT, scope=METADATA_SCOPE, exempt_when=is_trusted_request):   # alpha's
-        alpha = get_site_metadata(arguments.auth(), data)['metadata']
-    return jsonify(metadata={'title': alpha.get('title') or None, 'description': alpha.get('description') or None,
-                             'image': alpha.get('image') or None, 'embed_video_url': alpha.get('embed_video_url') or None})
+    return jsonify(metadata=link_metadata())

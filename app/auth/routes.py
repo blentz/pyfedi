@@ -36,7 +36,7 @@ from app.auth.util import (
     confirm_email,
     password_reset_requested,
     reset_address_allowed,
-    resend_verification,
+    verification_resent,
     totp_matched,
 )
 from app.email import send_registration_approved_email
@@ -191,24 +191,10 @@ def resend_email():
         return redirect(url_for('main.index'))
     form = ResendEmailForm()
     if form.validate_on_submit():
-        form.email.data = form.email.data.strip()
-        user = User.query.filter(func.lower(User.email) == func.lower(form.email.data)).filter_by(
-            ap_id=None, deleted=False, registration_pending_since=None).first()
-
-        if user is None:
-            # D1129. This said "No user found with that email address." while
-            # the success path says "If an account exists, a link has been
-            # sent" -- so the pair of answers told a caller which addresses
-            # are registered here, one guess at a time. `reset_password_request`
-            # next door already answers the same way either way; this end did
-            # not (fact 478). Measured: `PROBE ar2 unknown address says: True`.
-            flash(_("If an account exists, a link has been sent"))
-            return redirect(url_for('auth.check_email'))
-
-        # D1164. An `if user:` stood here, below the `if user is None: return`
-        # eight lines above it: an arm that could not be false.
+        # D1129: the same answer whether or not an account has the address (verification_resent sends to it if one
+        # does), as `reset_password_request` next door answers
         try:
-            resend_verification(user)   # with a verification token made first if it has none
+            verification_resent(form.email.data)
             flash(_("If an account exists, a link has been sent"))
             return redirect(url_for('auth.check_email'))
         except Exception:

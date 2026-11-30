@@ -156,7 +156,8 @@ def process_upload(image_file, destination='posts', user: User | None = None, ow
     return url
 
 
-def process_file_delete(url: str, user_id: int, purge: bool = False):
+def process_file_delete(url: str, user_id: int, purge: bool = False) -> bool:
+    """The upload `url` of the person `user_id` deleted, purged from disk for an admin's purge: whether there was one."""
     if user_id:
         # the media library sends back the storefront form it was shown; source_url is on the uploader's domain, or
         # canonical for a file stored before plan C3
@@ -169,3 +170,5 @@ def process_file_delete(url: str, user_id: int, purge: bool = False):
             db.session.execute(text('DELETE FROM "user_file" WHERE file_id = :file_id'), {'file_id': file.id})
             db.session.delete(file)
             db.session.commit()
+            return True
+    return False

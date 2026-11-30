@@ -43,13 +43,9 @@ def _reports(user, community_id: int | None):
     return without_hidden_reports(reports)
 
 
-@bp.route('/api/v3/user/report_count')   # where Lemmy 0.19 serves it
-def report_count():
-    """The badge on Jerboa's menu: what the person's report queues hold, which is nothing for one who moderates
-    nothing. Messages are reported to those who administer users."""
-    user = authorise_api_user(arguments.auth(), return_type='model')
-    community_id = arguments.query(('community_id',)).get('community_id')
-    community_id = int(community_id) if str(community_id).isdigit() else None
+def report_counts(user, community_id: int | None) -> tuple[int, int, int]:
+    """What the person's report queues hold, unresolved, in `community_id` if given: posts, comments and messages,
+    which are nothing for one who moderates nothing. Messages are reported to those who administer users."""
     reports = _reports(user, community_id)
     post_reports = reports.filter(Report.suspect_post_id.isnot(None), Report.suspect_post_reply_id.is_(None)).count()
     comment_reports = reports.filter(Report.suspect_post_reply_id.isnot(None)).count()
@@ -58,6 +54,16 @@ def report_count():
         messages = without_hidden_reports(Report.query.filter(Report.status < REPORT_STATE_RESOLVED,
                                                               Report.targets.op('->')('suspect_message_id').isnot(None)))\
             .count()
+    return post_reports, comment_reports, messages
+
+
+@bp.route('/api/v3/user/report_count')   # where Lemmy 0.19 serves it
+def report_count():
+    """The badge on Jerboa's menu."""
+    user = authorise_api_user(arguments.auth(), return_type='model')
+    community_id = arguments.query(('community_id',)).get('community_id')
+    community_id = int(community_id) if str(community_id).isdigit() else None
+    post_reports, comment_reports, messages = report_counts(user, community_id)
     return jsonify(community_id=community_id, comment_reports=comment_reports, post_reports=post_reports,
                    private_message_reports=messages)
 

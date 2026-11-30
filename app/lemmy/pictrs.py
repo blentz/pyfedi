@@ -25,14 +25,25 @@ def signed(url: str) -> str:
     return _signer().dumps(url)
 
 
+def unsigned(token: str) -> str | None:
+    """The stored image's URL `token` names, or None for a token this server did not sign."""
+    try:
+        return _signer().loads(token)
+    except BadSignature:
+        return None
+
+
 def stored_url(url: str | None) -> str | None:
     """`url` itself, unless it names one of this server's /pictrs/image uploads: then the stored image's own URL."""
     if not url or PREFIX not in url:
         return url
-    try:
-        return _signer().loads(url.split(PREFIX, 1)[1])
-    except BadSignature:
-        return url
+    return unsigned(url.split(PREFIX, 1)[1]) or url
+
+
+def uploaded(auth: str, image) -> str:
+    """One image stored by alpha's upload, in alpha's bucket (v3's and v4's uploads both): its URL."""
+    with limiter.shared_limit(UPLOAD_LIMIT, scope=UPLOAD_SCOPE, exempt_when=is_trusted_request):
+        return post_upload_image(auth, image)['url']
 
 
 @bp.route('/pictrs/image', methods=['POST'])
@@ -46,8 +57,7 @@ def upload_image():
         return refusal('invalid_request')
     files = []
     for image in images:
-        with limiter.shared_limit(UPLOAD_LIMIT, scope=UPLOAD_SCOPE, exempt_when=is_trusted_request):   # alpha's
-            token = signed(post_upload_image(auth, image)['url'])
+        token = signed(uploaded(auth, image))
         files.append({'file': token, 'delete_token': token})
     return jsonify(msg='ok', files=files)
 
@@ -57,10 +67,8 @@ upload_image.has_own_login_gate = True   # signed in by the token Jerboa sends a
 
 @bp.route('/pictrs/image/<token>')
 def image(token):
-    try:
-        return redirect(_signer().loads(token))
-    except BadSignature:
-        return refusal('not_found', 404)
+    url = unsigned(token)
+    return redirect(url) if url is not None else refusal('not_found', 404)
 
 
 image.has_own_login_gate = True   # a redirect to a stored image, which is open as every stored image is

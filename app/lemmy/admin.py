@@ -48,13 +48,18 @@ def _registrations(user):
                                      .filter(domain_clause(User.site_domain_id, domains)), User, True)
 
 
+def pending_application_count(user) -> int:
+    """The applications waiting for `user` to approve them: zero for someone who approves none, so a badge never
+    errs."""
+    pending = _registrations(user)
+    return 0 if pending is None else pending.filter(UserRegistration.status == 0).count()
+
+
 @bp.route('/api/v3/admin/registration_application/count')
 def registration_application_count():
-    """Jerboa's admin badge, on every start: zero for someone who approves no applications, so it never errs."""
+    """Jerboa's admin badge, on every start."""
     user = authorise_api_user(arguments.auth(), return_type='model')
-    pending = _registrations(user)
-    return jsonify(registration_applications=0 if pending is None else pending.filter(UserRegistration.status == 0)
-                   .count())
+    return jsonify(registration_applications=pending_application_count(user))
 
 
 def _application_view(alpha: dict, registration) -> dict:

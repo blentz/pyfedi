@@ -40,42 +40,58 @@ TOTP_PENDING_SECONDS = 600                         # a secret generated waits th
 PASSWORD_LENGTH = (8, 129)                         # the profile form's new password (app.user.forms.ProfileForm)
 
 
-def _text(fields: dict, name: str) -> str:
+def text(fields: dict, name: str) -> str:
     value = fields.get(name)
     if not isinstance(value, str) or not value.strip():
         raise Exception('invalid_request')
     return value
 
 
+# Each of Lemmy's account endpoints below is a function v3's route and v4's (app.lemmy.v4.account) both call, with one
+# bucket per address shared by both versions (shared_limit: limit() would key each version's route apart)
+
+def logged_out() -> bool:
+    """The token is revoked (alpha's), in every API."""
+    with limiter.shared_limit(LOGOUT_LIMIT, scope='lemmy-logout', exempt_when=is_trusted_request):
+        return post_user_logout(arguments.auth())['success']
+
+
 @bp.route('/api/v3/user/logout', methods=['POST'])
 def logout():
-    """The token is revoked (alpha's), in both APIs."""
-    with limiter.limit(LOGOUT_LIMIT, scope='lemmy-logout', exempt_when=is_trusted_request):
-        return jsonify(success=post_user_logout(arguments.auth())['success'])
+    return jsonify(success=logged_out())
+
+
+def registered() -> dict:
+    """Alpha's registration, the web form's rules (Lemmy's names are alpha's): LoginResponse, with no token for an
+    account that cannot act yet."""
+    data = arguments.body(UserRegistrationRequest)
+    with limiter.shared_limit(REGISTER_LIMIT, scope='lemmy-register', exempt_when=is_trusted_request):
+        return post_user_register(data)
 
 
 @bp.route('/api/v3/user/register', methods=['POST'])
 def register():
-    """Alpha's registration, the web form's rules (Lemmy's names are alpha's): LoginResponse."""
-    data = arguments.body(UserRegistrationRequest)
-    with limiter.limit(REGISTER_LIMIT, scope='lemmy-register', exempt_when=is_trusted_request):
-        return jsonify(post_user_register(data))
+    return jsonify(registered())
+
+
+def captcha() -> dict:
+    with limiter.shared_limit(CAPTCHA_LIMIT, scope='lemmy-captcha', exempt_when=is_trusted_request):
+        return get_user_captcha()
 
 
 @bp.route('/api/v3/user/get_captcha')
 def get_captcha():
-    with limiter.limit(CAPTCHA_LIMIT, scope='lemmy-captcha', exempt_when=is_trusted_request):
-        return jsonify(get_user_captcha())
+    return jsonify(captcha())
 
 
-@bp.route('/api/v3/user/change_password', methods=['PUT'])
-def change_password():
-    """A new password, after the current one: LoginResponse with a new token, since setting a password ends every
-    token the account had (User.set_password). The profile form's length rule, and the directory is told."""
+def password_changed():
+    """A new password, after the current one: the account, whose new token the answer carries, since setting a
+    password ends every token the account had (User.set_password). The profile form's length rule, and the directory
+    is told."""
     user = authorise_api_user(arguments.auth(), return_type='model')
     fields = arguments.fields()
-    new, again, old = (_text(fields, name) for name in ('new_password', 'new_password_verify', 'old_password'))
-    with limiter.limit(PASSWORD_LIMIT, scope='lemmy-change-password', exempt_when=is_trusted_request):
+    new, again, old = (text(fields, name) for name in ('new_password', 'new_password_verify', 'old_password'))
+    with limiter.shared_limit(PASSWORD_LIMIT, scope='lemmy-change-password', exempt_when=is_trusted_request):
         if not user.check_password(old):
             raise Exception('incorrect_login')
     if new != again:
@@ -88,81 +104,122 @@ def change_password():
         sync_user_to_ldap(user.user_name, user.email, new.strip())
     except Exception as failure:   # as the profile page: a directory that fails does not undo the change
         log_ldap_sync_failure(user.user_name, failure)
-    return jsonify(jwt=user.encode_jwt_token(), registration_created=False, verify_email_sent=False)
+    return user
+
+
+@bp.route('/api/v3/user/change_password', methods=['PUT'])
+def change_password():
+    return jsonify(jwt=password_changed().encode_jwt_token(), registration_created=False, verify_email_sent=False)
+
+
+def reset_requested() -> None:
+    """The web's reset request: a link to the address's local account, if one has it. The answer is the same whether
+    or not one does, so it tells nobody which addresses have accounts."""
+    email = text(arguments.fields(), 'email')
+    with limiter.shared_limit(RESET_LIMIT, scope='lemmy-password-reset', exempt_when=is_trusted_request):
+        password_reset_requested(email)
 
 
 @bp.route('/api/v3/user/password_reset', methods=['POST'])
 def password_reset():
-    """The web's reset request: a link to the address's local account, if one has it. The answer is the same whether
-    or not one does, so it tells nobody which addresses have accounts."""
-    email = _text(arguments.fields(), 'email')
-    with limiter.limit(RESET_LIMIT, scope='lemmy-password-reset', exempt_when=is_trusted_request):
-        password_reset_requested(email)
+    reset_requested()
     return jsonify(success=True)
 
 
-@bp.route('/api/v3/user/password_change', methods=['POST'])
-def password_change():
-    """A password set by the emailed reset link's token, as the web's reset page sets it."""
+def password_set_by_token() -> None:
+    """A password set by the emailed reset link's token, as the web's reset page sets it; token_not_found for a token
+    that is no longer good."""
     fields = arguments.fields()
-    token, password, again = (_text(fields, name) for name in ('token', 'password', 'password_verify'))
+    token, password, again = (text(fields, name) for name in ('token', 'password', 'password_verify'))
     user = User.verify_reset_password_token(token)
     if user is None:
-        return refusal('token_not_found')   # Lemmy's code, not the not_found an unknown object answers
+        raise Exception('token_not_found')   # Lemmy's code, not the not_found an unknown object answers
     if password != again:
         raise Exception('passwords_do_not_match')
     user.set_password(password)
     db.session.commit()
+
+
+@bp.route('/api/v3/user/password_change', methods=['POST'])
+def password_change():
+    try:
+        password_set_by_token()
+    except Exception as refused:
+        if str(refused) == 'token_not_found':   # v3's own code, which alpha's handler would read as not found
+            return refusal('token_not_found')
+        raise
     return jsonify(success=True)
 
 
-@bp.route('/api/v3/user/verify_email', methods=['POST'])
-def verify_email():
+def email_checked() -> None:
     """The emailed link's check, by its token: an account that has not paid has been sent no link (plan S13), and a
-    banned one is refused, as on the web."""
-    token = _text(arguments.fields(), 'token')
+    banned one is refused, as on the web; token_not_found for a token nobody holds."""
+    token = text(arguments.fields(), 'token')
     user = User.query.filter_by(verification_token=token, registration_pending_since=None).first()
     if user is None:
-        return refusal('token_not_found')
+        raise Exception('token_not_found')
     if user.banned:
         raise Exception('site_ban')
     if not user.verified:
         confirm_email(user)
+
+
+@bp.route('/api/v3/user/verify_email', methods=['POST'])
+def verify_email():
+    try:
+        email_checked()
+    except Exception as refused:
+        if str(refused) == 'token_not_found':
+            return refusal('token_not_found')
+        raise
     return jsonify(success=True)
 
 
-@bp.route('/api/v3/user/delete_account', methods=['POST'])
-def delete_account():
+def account_deleted() -> None:
     """The account deleted as its settings page deletes it, after the password. PieFed's deletion takes the account's
     content as the web's does, whatever `delete_content` says; the first account is never deleted."""
     user = authorise_api_user(arguments.auth(), return_type='model')
-    password = _text(arguments.fields(), 'password')
-    with limiter.limit(PASSWORD_LIMIT, scope='lemmy-delete-account', exempt_when=is_trusted_request):
+    password = text(arguments.fields(), 'password')
+    with limiter.shared_limit(PASSWORD_LIMIT, scope='lemmy-delete-account', exempt_when=is_trusted_request):
         if not user.check_password(password):
             raise Exception('incorrect_login')
     if user.id == 1:
         raise Exception('couldnt_update_user')
     delete_own_account(user)
+
+
+@bp.route('/api/v3/user/delete_account', methods=['POST'])
+def delete_account():
+    account_deleted()
     return jsonify(success=True)
+
+
+def settings_file() -> dict:
+    """The settings file the web's export writes, which is Lemmy's format."""
+    user = authorise_api_user(arguments.auth(), return_type='model')
+    return json.loads(export_user_settings(user).getvalue())
 
 
 @bp.route('/api/v3/user/export_settings')
 def export_settings():
-    """The settings file the web's export writes, which is Lemmy's format."""
-    user = authorise_api_user(arguments.auth(), return_type='model')
-    return jsonify(json.loads(export_user_settings(user).getvalue()))
+    return jsonify(settings_file())
 
 
-@bp.route('/api/v3/user/import_settings', methods=['POST'])
-def import_settings():
-    """A settings file (Lemmy's format, which the web's export also writes) imported in the background, as the web's
-    import does, at most the size the web takes."""
+def settings_imported(fields=None) -> None:
+    """A settings file (Lemmy's format, which the web's export also writes; the request's body unless given) imported
+    in the background, as the web's import does, at most the size the web takes."""
     user = authorise_api_user(arguments.auth(), return_type='model')
-    fields = request.get_json(silent=True)   # as given, nulls and all: it is a file to store, not a request to load
+    if fields is None:   # as given, nulls and all: it is a file to store, not a request to load
+        fields = request.get_json(silent=True)
     imported = json.dumps(fields).encode()
     if not isinstance(fields, dict) or not fields or len(imported) > SETTINGS_IMPORT_MAX_BYTES:
         raise Exception('invalid_request')
     queue_settings_import(user, imported)
+
+
+@bp.route('/api/v3/user/import_settings', methods=['POST'])
+def import_settings():
+    settings_imported()
     return jsonify(success=True)
 
 
@@ -193,29 +250,36 @@ def _pending_key(user) -> str:
     return f'lemmy-totp-pending:{user.id}'
 
 
-@bp.route('/api/v3/user/totp/generate', methods=['POST'])
-def generate_totp():
+def totp_generated() -> str:
     """A new two-factor secret for the person, as the web's setup page makes one, kept (in the onion store over the
-    onion) until a code from it turns it on."""
+    onion) until a code from it turns it on: its URL."""
     user = authorise_api_user(arguments.auth(), return_type='model')
     if user.totp_secrets.count():
         raise Exception('totp_already_enabled')
     secret = pyotp.random_base32()
     with onion_store_needed():
         request_redis().set(_pending_key(user), secret, ex=TOTP_PENDING_SECONDS)
-    url = pyotp.TOTP(secret).provisioning_uri(name=user.email or user.user_name, issuer_name=current_branding().name)
-    return jsonify(totp_secret_url=url)
+    return pyotp.TOTP(secret).provisioning_uri(name=user.email or user.user_name, issuer_name=current_branding().name)
+
+
+@bp.route('/api/v3/user/totp/generate', methods=['POST'])
+def generate_totp():
+    return jsonify(totp_secret_url=totp_generated())
 
 
 @bp.route('/api/v3/user/totp/update', methods=['POST'])
 def update_totp():
+    return jsonify(enabled=totp_updated())
+
+
+def totp_updated() -> bool:
     """Two-factor login on, by a code from the secret just generated, or off, by a code from the person's own."""
     user = authorise_api_user(arguments.auth(), return_type='model')
     fields = arguments.fields()
-    code, enabled = _text(fields, 'totp_token').strip(), fields.get('enabled')
+    code, enabled = text(fields, 'totp_token').strip(), fields.get('enabled')
     if not isinstance(enabled, bool):
         raise Exception('invalid_request')
-    with limiter.limit(TOTP_LIMIT, scope='lemmy-totp', exempt_when=is_trusted_request):
+    with limiter.shared_limit(TOTP_LIMIT, scope='lemmy-totp', exempt_when=is_trusted_request):
         if enabled:
             with onion_store_needed():
                 pending = request_redis().get(_pending_key(user))
@@ -235,7 +299,7 @@ def update_totp():
                 raise Exception('incorrect_totp_token')
             UserTotpSecret.query.filter_by(user_id=user.id).delete()
             db.session.commit()
-    return jsonify(enabled=enabled)
+    return enabled
 
 
 def media_view(url: str, person: dict, owner_id: int) -> dict:
@@ -246,14 +310,19 @@ def media_view(url: str, person: dict, owner_id: int) -> dict:
                             'published': shapes.EPOCH}, 'person': shapes.person(person)}
 
 
+def own_media(query: dict) -> tuple[list, str | None]:
+    """The person's own uploads (alpha's media list) for `query` (`page`, `limit`), as (url, alpha's Person, owner id)
+    each, and alpha's next page."""
+    user = authorise_api_user(arguments.auth(), return_type='model')
+    data = UserMediaRequest().load(query, unknown=EXCLUDE)
+    person = user_view(user=user, variant=1)
+    alpha = get_user_media(arguments.auth(), data)
+    return [(row['url'], person, user.id) for row in alpha['media']], alpha['next_page']
+
+
 @bp.route('/api/v3/account/list_media')
 def list_media():
-    """The person's own uploads (alpha's media list)."""
-    user = authorise_api_user(arguments.auth(), return_type='model')
-    data = UserMediaRequest().load(arguments.query(('page', 'limit')), unknown=EXCLUDE)
-    person = user_view(user=user, variant=1)
-    return jsonify(images=[media_view(row['url'], person, user.id)
-                           for row in get_user_media(arguments.auth(), data)['media']])
+    return jsonify(images=[media_view(*row) for row in own_media(arguments.query(('page', 'limit')))[0]])
 
 
 @bp.route('/api/v3/user/donation_dialog_shown', methods=['POST'])

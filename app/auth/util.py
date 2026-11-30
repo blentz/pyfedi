@@ -1041,3 +1041,13 @@ def resend_verification(user) -> None:
         user.verification_token = random_token(16)
         db.session.commit()
     send_email_verification(user)
+
+
+def verification_resent(email: str) -> None:
+    """The web's resend page (auth.resend_email), for an address: the emailed check sent again to the local account
+    that has it, if one does, else nothing, so the caller answers the same either way and tells nobody which addresses
+    have accounts. Lemmy's resend_verification_email asks it too. Raises what sending raises."""
+    user = User.query.filter(func.lower(User.email) == func.lower(email.strip())).filter_by(
+        ap_id=None, deleted=False, registration_pending_since=None).first()
+    if user is not None:
+        resend_verification(user)   # with a verification token made first if it has none

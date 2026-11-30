@@ -12,7 +12,7 @@ from app.lemmy import bp
 
 
 
-def _names_nothing(message: str) -> bool:
+def names_nothing(message: str) -> bool:
     """Alpha's ways of saying there is no such thing: 'post not found', 'domain_not_found', 'No object found.'."""
     return message.endswith(('not found', 'not_found')) or message == 'No object found.'
 
@@ -30,7 +30,7 @@ def lemmy_error(error):
         return refusal(str(error), 400)
     answer, status = shared_error_handler(error)
     message = answer.get_json()['message']
-    if _names_nothing(message):
+    if names_nothing(message):
         return refusal('not_found', 404)
     if status == 429:
         return refusal('rate_limit_error', 429)

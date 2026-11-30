@@ -72,7 +72,7 @@ def logged_in():
     name, password = fields.get('username_or_email'), fields.get('password')
     if not isinstance(name, str) or not isinstance(password, str) or not name.strip() or not password.strip():
         raise Exception('incorrect_login')
-    with limiter.limit(LOGIN_LIMIT, scope='lemmy-password-login', exempt_when=is_trusted_request):
+    with limiter.shared_limit(LOGIN_LIMIT, scope='lemmy-password-login', exempt_when=is_trusted_request):
         user = log_in_with_password(name, password)
         if user.totp_secrets.count():
             code = fields.get('totp_2fa_token')
