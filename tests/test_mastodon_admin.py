@@ -517,12 +517,12 @@ def test_a_report_about_a_comment_names_its_author(world):
     assert [status['id'] for status in body['statuses']] == [ids.status_id(reply)]
 
 
-def test_a_report_with_no_one_who_filed_it_is_not_shown(world):
+def test_a_report_with_no_one_who_filed_it_names_nobody(world):
     report = _report(world)
     report.reporter_id = None
     db.session.commit()
-    assert _get(world, f'/api/v1/admin/reports/{report.id}').status_code == 404
-    assert _get(world, '/api/v1/admin/reports').get_json() == []
+    assert _get(world, f'/api/v1/admin/reports/{report.id}').get_json()['account']['id'] == '0'
+    assert [entry['account']['id'] for entry in _get(world, '/api/v1/admin/reports').get_json()] == ['0']
 
 
 def test_a_suspension_the_ban_page_refuses_by_permission_is_forbidden(world):
@@ -637,3 +637,35 @@ def test_an_instance_wide_admin_still_sees_everything(world):
         ['ysplit']
     [entry] = _get(world, '/api/v1/admin/reports').get_json()
     assert entry['account']['email'] == 'ysplit@example.test' and entry['account']['ip'] == '198.51.100.2'
+
+
+def test_a_hidden_reporter_is_not_named_but_the_report_is_listed(world):
+    """As the web's queue (reporter_link: the note alone) and alpha's report views (a neutral person): the report
+    stays, its reporter is nobody's."""
+    closed = SiteDomain(domain='closed.masto.example.test', scheme='https', federates=False)
+    db.session.add(closed)
+    db.session.commit()
+    clear_domain_cache()
+    reporter = make_user(None, 'mastohiddenreporter', local=True)
+    reporter.site_domain_id = closed.id
+    reporter.email = 'hidden@example.test'
+    db.session.commit()
+    report = _report(world)
+    report.reporter_id = reporter.id
+    db.session.commit()
+    [entry] = _get(world, '/api/v1/admin/reports').get_json()
+    assert entry['id'] == str(report.id) and ADMIN_REPORT_FIELDS <= set(entry)
+    named = entry['account']
+    assert named['id'] == '0' and named['username'] == '' and named['email'] == '' and named['ip'] is None
+    assert named['account']['id'] == '0' and 'mastohiddenreporter' not in str(entry)
+    assert _get(world, f'/api/v1/admin/reports/{report.id}').get_json()['account']['id'] == '0'
+    assert _post(world, f'/api/v1/admin/reports/{report.id}/resolve').status_code == 200
+
+
+def test_a_report_about_no_account_is_not_shown(world):
+    """A report on an account since gone names nobody Mastodon's form could show as its target."""
+    report = _report(world)
+    report.suspect_user_id = None
+    db.session.commit()
+    assert _get(world, '/api/v1/admin/reports').get_json() == []
+    assert _get(world, f'/api/v1/admin/reports/{report.id}').status_code == 404

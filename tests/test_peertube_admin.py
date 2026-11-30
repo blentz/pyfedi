@@ -313,3 +313,28 @@ def test_unknown_users_are_not_found_for_every_write(world):
     assert _call(world, 'delete', '/api/v1/users/2147483000').status_code == 404
     assert _call(world, 'post', '/api/v1/users/2147483000/unblock').status_code == 404
     assert _call(world, 'post', '/api/v1/users/2147483000/block').status_code == 404
+
+
+def _hidden_reporter(world):
+    """A report filed by an account homed on a domain that does not federate: hidden on this one, as the web's
+    reporter_link hides it (the note alone), though the report itself stays in the queue."""
+    closed = SiteDomain(domain='closed.pt.example.test', scheme='https', federates=False)
+    db.session.add(closed)
+    db.session.commit()
+    clear_domain_cache()
+    reporter = make_user(None, 'pthiddenreporter', local=True)
+    reporter.site_domain_id = closed.id
+    db.session.commit()
+    report = Report(reasons='Spam', type=REPORT_TYPE_USER, reporter_id=reporter.id,
+                    suspect_user_id=world['member'].id, status=REPORT_STATE_NEW)
+    db.session.add(report)
+    db.session.commit()
+    return report
+
+
+def test_a_hidden_reporter_is_not_named_but_the_report_is_listed(world):
+    report = _hidden_reporter(world)
+    [row] = _call(world, 'get', '/api/v1/abuses').get_json()['data']
+    assert row['id'] == report.id and row['reporterAccount'] is None
+    assert row['flaggedAccount']['name'] == 'ptmember'
+    assert _call(world, 'put', f'/api/v1/abuses/{report.id}', json={'state': 3}).status_code == 204

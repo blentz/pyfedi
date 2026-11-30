@@ -16,6 +16,7 @@ What PieFed has no form of is refused (422) or, for a state it never has, answer
 in it. Ids name rows through the gate in front of every id argument (app/hidden_routes.py); a list leaves out what is
 hidden on this domain, as the web's admin pages do."""
 import hashlib
+from datetime import datetime
 
 from flask import g, jsonify, request
 from sqlalchemy import false, func, or_, select
@@ -23,9 +24,10 @@ from sqlalchemy import false, func, or_, select
 from app import db
 from app.admin.routes import delete_user_account
 from app.constants import REPORT_STATE_DISCARDED, REPORT_STATE_RESOLVED, SRC_API
-from app.local_only import found_here, reporter_hidden_here
+from app.local_names import hidden_note_text
+from app.local_only import found_here
 from app.mastodon import bp, keyed, paging
-from app.mastodon.entities import account, timestamp
+from app.mastodon.entities import absolute, account, timestamp
 from app.mastodon.errors import failure
 from app.mastodon.reports import CATEGORIES
 from app.mastodon.statuses import Page
@@ -44,6 +46,7 @@ from app.utils import Authorised
 
 DEFAULT_LIMIT, MAX_LIMIT = 100, 200   # Mastodon's admin lists: 100 a page, at most 200
 _PG_INT_MAX = 2 ** 31 - 1
+EPOCH = datetime(1970, 1, 1)   # a time naming nobody's
 REPORT_ON_COMMUNITY = 3   # Report.type: a community, which no Mastodon report can name
 _CLOSED = (REPORT_STATE_RESOLVED, REPORT_STATE_DISCARDED)
 NOTHING_TO_UNDO = ('enable', 'unsilence', 'unsensitive')   # states PieFed never puts an account in
@@ -146,6 +149,24 @@ def admin_account(person: User) -> dict:
     }
 
 
+def nobody() -> dict:
+    """An Admin::Account naming nobody, for a report whose reporter is hidden here or gone: every field Mastodon's
+    schema requires, none of them anyone's, the display name the web's note."""
+    epoch = timestamp(EPOCH)
+    entity = {'id': '0', 'username': '', 'acct': '', 'display_name': hidden_note_text(), 'locked': False,
+              'bot': False, 'discoverable': False, 'indexable': False, 'group': False, 'created_at': epoch, 'note': '',
+              'url': '', 'uri': '', 'avatar': absolute(None), 'avatar_static': absolute(None),
+              'header': absolute(None), 'header_static': absolute(None), 'followers_count': 0, 'following_count': 0,
+              'statuses_count': 0, 'last_status_at': None, 'noindex': True, 'emojis': [], 'hide_collections': True,
+              'roles': [], 'fields': []}
+    return {'id': '0', 'username': '', 'domain': None, 'created_at': epoch, 'email': '', 'ip': None, 'ips': [],
+            'locale': '', 'invite_request': None,
+            'role': {'id': '-99', 'name': '', 'color': '', 'permissions': '0', 'highlighted': False},
+            'confirmed': False, 'approved': True, 'disabled': False, 'silenced': False, 'suspended': False,
+            'sensitized': False, 'created_by_application_id': None, 'invited_by_account_id': None,
+            'account': entity}
+
+
 def _category(report: Report) -> str:
     return next((key for key, words in CATEGORIES.items() if words == report.reasons), 'other')
 
@@ -163,11 +184,12 @@ def _suspect(report: Report) -> tuple[User | None, list]:
 
 
 def admin_report(report: Report) -> dict | None:
-    """Mastodon's Admin::Report, or None for one with no account to name (its suspect gone)."""
+    """Mastodon's Admin::Report, or None for one with no account to name (its suspect gone). A reporter hidden here,
+    or none, is `nobody()`, as alpha's report views name a neutral person."""
     target, rows = _suspect(report)
-    reporter = db.session.get(User, report.reporter_id) if report.reporter_id else None
-    if target is None or reporter is None or reporter_hidden_here(report):
+    if target is None:
         return None
+    reporter = shared_admin.shown_reporter(report)   # none for one hidden here, as the web's queue shows it
     readable_rows = [row for row in rows if readable(row, g.oauth_user.id)]
     closed = report.status in _CLOSED
     return {
@@ -175,7 +197,8 @@ def admin_report(report: Report) -> dict | None:
         'action_taken_at': timestamp(report.updated or report.created_at) if closed else None,
         'category': _category(report), 'comment': report.description or '', 'forwarded': False,
         'created_at': timestamp(report.created_at), 'updated_at': timestamp(report.updated or report.created_at),
-        'account': admin_account(reporter), 'target_account': admin_account(target), 'assigned_account': None,
+        'account': admin_account(reporter) if reporter is not None else nobody(),
+        'target_account': admin_account(target), 'assigned_account': None,
         'action_taken_by_account': None,
         'statuses': Page(g.oauth_user, readable_rows).statuses(readable_rows) if readable_rows else [], 'rules': [],
     }
@@ -401,7 +424,7 @@ def admin_reports():
     query = shared_admin.reports(g.oauth_user, 'closed' if _truthy(request.args.get('resolved')) else 'open')
     if query is None:
         return _forbidden()
-    query = query.filter(Report.type != REPORT_ON_COMMUNITY, Report.reporter_id.isnot(None))
+    query = query.filter(Report.type != REPORT_ON_COMMUNITY)
     if (reporter_id := _id(request.args.get('account_id'))) is not None:
         query = query.filter(Report.reporter_id == reporter_id)
     if (target_id := _id(request.args.get('target_account_id'))) is not None:

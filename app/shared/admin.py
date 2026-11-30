@@ -81,13 +81,23 @@ def reports(actor: User, status: str = 'open'):
 
 def report_of(actor: User, report_id: int, status: str | None = None) -> Report | None:
     """One report the queue shows `actor` (of any state, or of `status`), or None: one outside their reach, about a
-    row hidden here, filed by an account hidden here, or none at all, alike."""
+    row hidden here, or none at all, alike. One filed by an account hidden here is shown, without its reporter
+    (`shown_reporter`)."""
     found = None
     for state in ([status] if status else REPORT_STATUS_FILTERS):
         listed = reports(actor, state)
         if listed is not None and (found := listed.filter(Report.id == report_id).first()) is not None:
             break
-    return None if found is None or reporter_hidden_here(found) else found
+    return found
+
+
+def shown_reporter(report: Report) -> User | None:
+    """The account a report view names as its reporter: None for none, or for one hidden here, which the web's queue
+    shows as the note alone (app.local_names.reporter_link) and alpha's views as a neutral person. The report itself
+    stays listed, as on the web."""
+    if not report.reporter_id or reporter_hidden_here(report):
+        return None
+    return db.session.get(User, report.reporter_id)
 
 
 # The federation page's lists ('change instance settings'): the blocklist and the allowlist

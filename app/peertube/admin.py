@@ -187,7 +187,7 @@ def admin_registration_decided(registration_id, _kind):
 
 def admin_abuse(row: Report) -> dict:
     """PeerTube's Abuse as its moderators see it: the account that filed it and the account it is about."""
-    reporter = db.session.get(User, row.reporter_id) if row.reporter_id else None
+    reporter = shared_admin.shown_reporter(row)   # none for one hidden here, as the web's queue shows it
     flagged = db.session.get(User, row.suspect_user_id) if row.suspect_user_id else None
     return {'id': row.id, 'reason': row.description or row.reasons or '', 'predefinedReasons': [],
             'reporterAccount': entities.account(reporter) if reporter is not None else None,
