@@ -135,10 +135,39 @@ def test_the_file_token_is_empty_since_none_is_needed(world):
     assert call(world, 'post', '/api/v1/videos/99999999/token').status_code == 404
 
 
-def test_a_download_goes_to_the_largest_file(world):
+def test_a_download_goes_to_the_largest_file_stored_here(app, world):
     response = call(world, 'get', f"/download/videos/generate/{world['post'].id}", headers=None)
-    assert response.status_code == 302 and response.headers['Location'].endswith('.mp4')
+    assert response.status_code == 302
+    assert response.headers['Location'] == f"{app.config['SERVER_URL']}{world['post'].url[len(app.config['SERVER_URL']):]}"
     assert call(world, 'get', '/download/videos/generate/99999999', headers=None).status_code == 404
+
+
+def _remote_file(app, world, url):
+    post = a_video(app, world['community'], world['author'], 'Elsewhere')
+    post.url = url
+    post.extensions = {}   # no media record: a post whose URL is itself a video file (V1)
+    db.session.commit()
+    return post
+
+
+@pytest.mark.parametrize('url', ['https://peer.example/files/video.mp4', 'http://peer.example/video.webm',
+                                 'javascript:alert(document.cookie)//x.mp4', 'data:text/html,x//a.mp4',
+                                 'JaVaScRiPt:alert(1)//x.mp4'],
+                         ids=['peer-https', 'peer-http', 'javascript', 'data', 'javascript-case'])
+def test_a_download_never_redirects_off_this_site(app, world, url):
+    """The security finding: the download redirected to whatever URL a video's file had, a peer's own or a post's
+    `javascript:` or `data:` URL, an open redirect on our domain. PeerTube makes downloads of its own files alone."""
+    post = _remote_file(app, world, url)
+    response = call(world, 'get', f'/download/videos/generate/{post.id}', headers=None)
+    assert response.status_code == 404 and 'Location' not in response.headers
+    assert response.mimetype == 'application/problem+json'
+
+
+def test_a_download_of_a_video_with_no_file_is_not_found(world, monkeypatch):
+    """No file is a 404, never an IndexError's 500."""
+    monkeypatch.setattr('app.peertube.creator.entities.files', lambda post: [])
+    response = call(world, 'get', f"/download/videos/generate/{world['post'].id}", headers=None)
+    assert response.status_code == 404
 
 
 # the instance

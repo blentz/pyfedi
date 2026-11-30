@@ -3,6 +3,7 @@
 their own videos, a video's statistics (none: PieFed counts no views, W2.1), the file token the app asks before casting
 an Internal video (none needed here), a download, and the instance's counts."""
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from flask import g, jsonify, redirect, request
 from sqlalchemy import desc, select
@@ -18,9 +19,9 @@ from app.peertube.auth import signed_in
 from app.peertube.entities import find_video, not_found, problem
 from app.reads.posts import KEYSET_PAGES, Listing, post_listing
 from app.reads.viewer import Restrictions
-from app.storefront import current_storefront, hosted_instance_ids, storefront_cache_key
+from app.storefront import current_storefront, hosted_instance_ids, is_local_host, storefront_cache_key
 from app.user.profile_images import remove_avatar_of, replace_avatar
-from app.utils import utcnow
+from app.utils import has_unsafe_url_scheme, utcnow
 
 TOKEN_LIFETIME = timedelta(hours=1)
 METRICS = ('viewers', 'aggregateWatchTime')   # PeerTube's timeseries, besides the per-resolution ones it adds
@@ -135,14 +136,26 @@ def video_token(video_id):
     return jsonify({'files': {'token': '', 'expires': entities.timestamp(utcnow() + TOKEN_LIFETIME)}})
 
 
+def stored_here(url) -> bool:
+    """Whether `url` is an http(s) URL on one of this site's own hosts: the only place a download may send anyone."""
+    if not isinstance(url, str) or has_unsafe_url_scheme(url):
+        return False
+    parts = urlsplit(url)
+    return parts.scheme in ('http', 'https') and is_local_host(parts.hostname)
+
+
 @bp.route('/download/videos/generate/<video_id>')
 @signed_in(optional=True)
 def download_video(video_id):
-    """PeerTube makes one file of the chosen streams; PieFed's files are whole already, so this goes to the largest."""
+    """PeerTube makes downloads of its own files alone; PieFed's are whole already, so this goes to the largest stored
+    here. A remote file's video is 404, as is any file not on this site (a peer's, a `javascript:` URL): this is never a
+    redirect off the site (security review 2026-11-30)."""
     post = find_video(video_id)
-    if post is None:
+    found = entities.files(post) if post is not None else []
+    target = found[0]['fileDownloadUrl'] if found else None
+    if not stored_here(target):
         return not_found()
-    return redirect(entities.files(post)[0]['fileDownloadUrl'], 302)
+    return redirect(target, 302)
 
 
 # the instance
