@@ -493,7 +493,7 @@ def record(monkeypatch, migration, connection=None):
 def test_the_domain_config_migration_gives_the_first_domain_classic(app, db_session, monkeypatch):
     from app.models import SiteDomain
     migration = load_migration('a3f7c1e9d2b4_domain_config_default_ui.py')
-    assert (migration.revision, migration.down_revision) == ('a3f7c1e9d2b4', 'e2c6a9d4b7f3')
+    assert (migration.revision, migration.down_revision) == ('a3f7c1e9d2b4', 'c4a9e2f7b6d1')
     db.session.add(SiteDomain(domain='sister.example', scheme='https'))
     db.session.commit()
     SiteDomain.query.filter_by(domain='sister.example').one().config()

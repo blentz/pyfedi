@@ -4,7 +4,7 @@ The first domain's row takes 'classic' and does not offer the modern UI, so noth
 A sister's row stays NULL and inherits both, as every other setting does.
 
 Revision ID: a3f7c1e9d2b4
-Revises: e2c6a9d4b7f3
+Revises: c4a9e2f7b6d1
 Create Date: 2026-11-30 12:00:00.000000
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 
 revision = 'a3f7c1e9d2b4'
-down_revision = 'e2c6a9d4b7f3'
+down_revision = 'c4a9e2f7b6d1'
 branch_labels = None
 depends_on = None
 
