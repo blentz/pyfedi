@@ -140,6 +140,23 @@ a.m-mode:hover { color: var(--m-color-text); }
 .m-stats dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .m-side-card .m-row a { display: inline-flex; align-items: center; min-height: 1.5rem; }
 
+/* Profiles (P1 task 9): in-page tabs over sections, one shown at a time by :target, so no script is needed. With no
+   target, the section the page opened on (a pager's) is shown. */
+.m-panels > .m-panel { display: none; }
+.m-panels > .m-panel-first, .m-panels > .m-panel:target { display: block; }
+@supports selector(:has(a)) {   /* where :has is missing, the first stays shown beside the target: nothing is lost */
+  .m-panels:has(> .m-panel:target) > .m-panel-first:not(:target) { display: none; }
+}
+.m-panel { scroll-margin-top: var(--m-space); }
+.m-bio { max-width: var(--m-measure); }
+.m-fields { display: grid; gap: 0.25rem 1rem; grid-template-columns: max-content minmax(0, 1fr); margin: 0; }
+.m-fields > div { display: contents; }
+.m-fields dt { font-weight: 700; }
+.m-fields dd { margin: 0; overflow-wrap: anywhere; }
+.m-profile-stats { grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); }
+.m-front-id .m-menu { position: relative; }
+@media (forced-colors: active) { .m-panels > .m-panel:target { outline: 1px solid CanvasText; } }
+
 /* Sort pills (P1 task 4): links, with the Top periods in a disclosure */
 .m-sorts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
 .m-sort { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 0.875rem; border: 1px solid var(--m-color-control-border); border-radius: 999px; background: var(--m-color-surface-raised); color: var(--m-color-text); font-size: 0.875rem; font-weight: 500; text-decoration: none; cursor: pointer; }

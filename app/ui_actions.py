@@ -52,3 +52,7 @@ def to_reply(post_reply_id: int, **_ignored) -> str:
 
 def to_community(community_id: int, **_ignored) -> str:
     return f'/community/{community_id}'
+
+
+def to_user(user_id: int, **_ignored) -> str:
+    return f'/user/{user_id}'

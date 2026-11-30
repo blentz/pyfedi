@@ -441,3 +441,60 @@ class TestThreadFragments:
                                data={'csrf_token': token, 'body': '**bold**'}, headers=self.HX)
         soup = BeautifulSoup(response.get_data(as_text=True), 'html.parser')
         assert soup.find(class_='m-prose').find('strong').get_text() == 'bold' and not soup.find('a')
+
+
+class TestProfile:
+    def path(self, world):
+        return f"/u/{world['member'].link()}"
+
+    def test_a_visitor_sees_the_profile(self, app, world):
+        world['member'].about_html = '<p>I fix old benches.</p>'
+        db.session.commit()
+        response, soup = fetch(app, self.path(world))
+        assert response.status_code == 200 and is_ported(soup)
+        assert len(soup.find_all('h1')) == 1 and soup.find('h1').get_text() == world['member'].display_name()
+        assert not soup.find(class_='m-bio')   # a new account's bio is for members only, as in classic (spam)
+        _response, signed_in = fetch(app, self.path(world), world['member'])
+        assert 'I fix old benches.' in signed_in.find(class_='m-bio').get_text()
+        tabs = [a['href'] for a in soup.find('nav', attrs={'aria-label': 'On this profile'}).find_all('a')]
+        assert '#posts' in tabs
+        panels = soup.find(class_='m-panels').find_all('section', class_='m-panel')
+        assert sum('m-panel-first' in p['class'] for p in panels) == 1
+        assert signed_in.find('article', id=f"post_{world['post'].id}")   # what a visitor sees is the route's (privacy)
+        assert not soup.find(class_='m-front-actions')   # nothing to do as a visitor
+
+    def test_another_member_can_follow_and_block(self, app, world):
+        from tests.factories import make_user
+        reader = make_user(world['member'].instance, 'reader3', local=True)
+        db.session.commit()
+        _response, soup = fetch(app, self.path(world), reader)
+        actions = soup.find(class_='m-front-actions')
+        assert actions.find('form', action=f"/u/{world['member'].link()}/follow")
+        block = next(d for d in actions.find_all('details', class_='m-confirm') if d.find('summary').get_text().startswith('Block'))
+        assert block.find('form')['action'] == f"/u/{world['member'].link()}/block"
+        assert actions.find('form', action=f"/user/{world['member'].id}/notification").find('input', attrs={'name': 'back'})
+
+    def test_your_own_profile_offers_to_manage_it(self, app, world):
+        _response, soup = fetch(app, self.path(world), world['member'])
+        assert soup.find(id='manage_profile').find('a', href=f"/u/{world['member'].link()}/profile")
+        assert not soup.find(class_='m-front-actions')
+        assert soup.find(id='profile_voting')
+
+    def test_the_person_notification_toggle_goes_back_without_scripts(self, app, world):
+        from tests.factories import make_user
+        from tests.test_admin_site_profile import csrf
+        reader = make_user(world['member'].instance, 'reader4', local=True)
+        db.session.commit()
+        forget_login()
+        client = app.test_client()
+        login(client, reader)
+        token = csrf(app, client)
+        forget_login()
+        here = f"https://test.piefed.local{self.path(world)}"
+        response = client.post(f"/user/{world['member'].id}/notification", data={'csrf_token': token, 'back': '1'},
+                               headers={'Referer': here})
+        assert response.status_code == 302 and response.location == here
+        forget_login()
+        response = client.post(f"/user/{world['member'].id}/notification", data={'csrf_token': token},
+                               headers={'HX-Request': 'true', 'X-PF-UI': 'modern'})
+        assert BeautifulSoup(response.get_data(as_text=True), 'html.parser').find('button')['aria-pressed'] in ('true', 'false')

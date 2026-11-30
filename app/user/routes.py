@@ -58,7 +58,7 @@ from app.user.utils import unsubscribe_from_community, search_for_user, _get_use
     _get_user_upvoted_posts, _get_user_subscribed_communities, _get_user_posts, _get_user_post_replies, \
     _get_user_archived_replies, _get_user_posts_and_replies, _get_user_same_ip, insert_or_update_user_note, \
     _get_user_same_name, user_for_actor
-from app.ui_actions import fragment_or_back
+from app.ui_actions import fragment_or_back, to_user
 from app.utils import recipients_for
 from app.utils import instance_allowed, instance_banned, actor_contains_blocked_words
 from app.storefront import is_hosted_server
@@ -1017,6 +1017,7 @@ def user_settings_import_export():
 
 
 @bp.route('/user/<int:user_id>/notification', methods=['POST'])  # POST only: CSRF (GET residue)
+@fragment_or_back(to_user)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def user_notification(user_id: int):
     return shared_user.subscribe_user(user_id, None, SRC_WEB)
