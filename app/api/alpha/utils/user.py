@@ -51,7 +51,7 @@ from app.visibility import visible_to_clause
 from app.storefront import canonicalise_text, link_on, storefront_link
 
 
-from app.permissions import may_ban
+from app.permissions import ban_refusal, unban_refusal
 def get_user(auth, data):
     if 'person_id' not in data and 'username' not in data:
         raise Exception('person_id or username required')
@@ -1116,14 +1116,12 @@ def post_user_ban(auth, data):
     # `AttributeError: 'NoneType' object has no attribute 'banned'`.
     # Measured as PROBE bf5.
     target = a_person(target_user_id)   # hidden here or nobody's: one answer (follow-up F6)
-    if user_access('ban users', user.id, on=target) or user_access('manage users', user.id, on=target):
-        if user.id == target_user_id:
-            raise Exception('cannot_ban_self')
-
-        # D1178: only an admin may ban an admin, and nobody may ban user 1. RB6: nor may a holder scoped to a domain
-        # ban anyone holding a role.
-        if target.is_ban_exempt() or not may_ban(user, target):
-            raise Exception('cannot_ban_admin')
+    # the profile's ban page's rule (D1178: only an admin bans an admin, nobody user 1; RB6: a holder scoped to a
+    # domain bans nobody holding a role)
+    refusal = ban_refusal(user, target)
+    if refusal != 'forbidden':
+        if refusal is not None:
+            raise Exception('cannot_ban_self' if refusal == 'cannot_ban_self' else 'cannot_ban_admin')
 
         shared_user.ban_user({'person_id': target_user_id,
                   'ban_ip_address': ban_ip_address,
@@ -1140,9 +1138,10 @@ def post_user_unban(auth, data):
     target_user_id = data["person_id"]
 
     target = a_person(target_user_id)  # D1177's twin; hidden here or nobody's: one answer (follow-up F6)
-    if may_ban(user, target):
-        if user.id == target_user_id:
-            raise Exception('cannot_unban_self')
+    refusal = unban_refusal(user, target)   # the profile's unban's rule: 'ban users', not 'manage users' alone
+    if refusal != 'forbidden':
+        if refusal is not None:
+            raise Exception(refusal)
 
         shared_user.unban_user({'person_id': target_user_id}, SRC_API, auth)
     else:

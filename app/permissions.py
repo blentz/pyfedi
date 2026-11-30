@@ -328,3 +328,24 @@ def may_act_on_user(actor, target, permission: str) -> bool:
 def may_ban(actor, target) -> bool:
     """An instance ban: `ban users`, or `manage users`, which may purge and so may ban (RB6 through may_act_on_user)."""
     return may_act_on_user(actor, target, 'ban users') or may_act_on_user(actor, target, 'manage users')
+
+
+def ban_refusal(actor, person) -> str | None:
+    """Why the profile's ban page, and every API's ban, refuses `actor` a ban of `person`, or None: 'forbidden'
+    without 'ban users' or 'manage users' on the person, 'cannot_ban_self', 'cannot_ban_admin' for user 1 and an admin
+    (D1178) and 'cannot_ban_role_holder' for anyone holding a role when the actor holds it on a domain only (RB6)."""
+    if not (user_access('ban users', actor.id, on=person) or user_access('manage users', actor.id, on=person)):
+        return 'forbidden'
+    if person.id == actor.id:
+        return 'cannot_ban_self'
+    if person.is_ban_exempt() or not may_ban(actor, person):
+        return 'cannot_ban_admin' if person.is_admin() or person.is_ban_exempt() else 'cannot_ban_role_holder'
+    return None
+
+
+def unban_refusal(actor, person) -> str | None:
+    """Why the profile's unban, and every API's, refuses `actor`, or None: only someone who may act on the person
+    with 'ban users' unbans (RB6), and never themselves."""
+    if not may_act_on_user(actor, person, 'ban users'):
+        return 'forbidden'
+    return 'cannot_unban_self' if person.id == actor.id else None

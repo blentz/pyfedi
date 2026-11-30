@@ -310,6 +310,22 @@ def test_somebody_without_the_permission_may_not_unban(app, env):
     assert target.banned is True
 
 
+def test_manage_users_alone_does_not_unban_as_the_web_refuses_it(app, env):
+    """The profile's unban asks 'ban users' (app.permissions.unban_refusal); alpha's asked may_ban, which 'manage
+    users' alone passes, so the API unbanned for someone the web refuses."""
+    from app.api.alpha.utils.user import post_user_unban
+
+    actor, target = env
+    give(actor, 'manage users')
+    target.banned = True
+    db.session.commit()
+
+    with pytest.raises(Exception):
+        post_user_unban(token(actor), {'person_id': target.id})
+
+    assert target.banned is True
+
+
 def test_nobody_unbans_themselves(app, env):
     from app.api.alpha.utils.user import post_user_unban
 

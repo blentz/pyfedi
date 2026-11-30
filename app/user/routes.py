@@ -86,7 +86,7 @@ from app.utils import canonical_host
 import app as app_pkg
 from app.form_choices import select_choices
 
-from app.permissions import holds_any_grant, may_act_on_user, may_ban
+from app.permissions import ban_refusal, holds_any_grant, may_act_on_user, may_ban, unban_refusal
 # D1042. A settings export is a few kilobytes; this is two orders of magnitude
 # above the largest real one, and the application sets no MAX_CONTENT_LENGTH of
 # its own, so without a limit here the upload size is whatever the client sends.
@@ -1019,15 +1019,17 @@ def ban_profile(actor):
     user = user_for_actor(actor)
     if user is None:
         abort(404)
-    if user_access('ban users', current_user.id, on=user) or user_access('manage users', current_user.id, on=user):
-        if user.id == current_user.id:
+    # the rule every API's ban follows too (app.permissions.ban_refusal)
+    refusal = ban_refusal(current_user, user)
+    if refusal != 'forbidden':
+        if refusal == 'cannot_ban_self':
             flash(_('You cannot ban yourself.'), 'error')
             goto = safe_redirect_target(request.args.get('redirect'), f'/u/{actor}')
             return redirect(goto)
         # D1178: only an admin may ban an admin, and nobody may ban user 1. RB6: a holder scoped to a domain bans no
         # one who holds a role.
-        elif user.is_ban_exempt() or not may_ban(current_user, user):
-            flash(_('You cannot ban an administrator.') if user.is_admin() or user.is_ban_exempt()
+        elif refusal is not None:
+            flash(_('You cannot ban an administrator.') if refusal == 'cannot_ban_admin'
                   else _('You cannot ban someone who holds a role.'), 'error')
             goto = safe_redirect_target(request.args.get('redirect'), f'/u/{actor}')
             return redirect(goto)
@@ -1059,8 +1061,9 @@ def unban_profile(actor):
     user = user_for_actor(actor, allow_banned=True)
     if user is None:
         abort(404)
-    if may_act_on_user(current_user, user, 'ban users'):
-        if user.id == current_user.id:
+    refusal = unban_refusal(current_user, user)   # every API's unban follows it too
+    if refusal != 'forbidden':
+        if refusal == 'cannot_unban_self':
             flash(_('You cannot unban yourself.'), 'error')
         else:
             shared_user.unban_user({'person_id': user.id}, SRC_WEB, None)
