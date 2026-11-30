@@ -154,7 +154,7 @@ NON_OBJECT_ARGUMENTS = {
     # keywords are the viewer's own (anyone else's as nobody's: app.mastodon.filters); the site's announcement and a
     # hashtag name nobody's row
     'poll_id': ('/api/v1/polls/',),
-    'keyword_id': ('/api/v2/filter_keywords/', '/api/v1/filters/'), 'announcement_id': ('/api/v1/announcements/',),
+    'keyword_id': ('/api/v2/filters/keywords/', '/api/v1/filters/'), 'announcement_id': ('/api/v1/announcements/',),
     # PeerTube's API (plans W2.1, W2.2): a video id names a post, a thread id a comment of it, a handle a person or a
     # community; their routes answer a hidden one as one nobody holds (app.peertube.entities.find_video, actors,
     # subscriptions._named)
