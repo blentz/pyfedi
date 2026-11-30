@@ -10,6 +10,7 @@ from sqlalchemy.orm.exc import NoResultFound
 from app import db, limiter
 from app.lemmy.v4 import errors, paging
 from app.models import Language
+from tests import lemmy_v4_contract as contract
 from tests.lemmy_v4_client import call, refused
 from tests.factories import make_admin, make_user
 
@@ -119,3 +120,13 @@ def test_a_page_names_the_pages_either_side(app):
     with app.test_request_context('/api/v4/x'):
         assert paging.arguments(7) == {'page': 1, 'limit': 7} and paging.arguments() == {'page': 1}
         assert paging.paged([], False) == {'items': []}
+
+
+def test_nodeinfo_2_1_is_served_where_the_client_asks_for_it(lemmy_v4):
+    """lemmy-js-client calls /nodeinfo/2.1 outside /api/v4: the existing document, which carries more than the
+    client declares (nodeinfo's own fields), and every field it declares as the client reads it."""
+    response = lemmy_v4['client'].get('/nodeinfo/2.1')
+    assert response.status_code == 200
+    found = [problem for problem in contract.problems(response.get_json(), 'NodeInfo')
+             if not problem.endswith('not declared')]
+    assert found == []

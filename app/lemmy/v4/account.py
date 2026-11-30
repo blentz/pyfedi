@@ -210,7 +210,7 @@ def block_community():
 
 @bp.route('/account/block/instance/communities', methods=['POST'])
 @bp.route('/account/block/instance/persons', methods=['POST'])
-def block_instance():
+def block_own_instance():
     """PieFed's instance block, which blocks the instance's communities and persons both (spec §9 V5): MyUserInfo
     lists the instance in both lists."""
     post_site_block(arguments.auth(), arguments.body(BlockInstanceRequest))
@@ -218,7 +218,7 @@ def block_instance():
 
 
 @bp.route('/account/media/list')
-def list_media():
+def list_own_media():
     """The person's own uploads (v3's, alpha's media list), each named by its signed name."""
     rows, alpha_next = v3_account.own_media(paging.arguments())
     return answer(paging.paged([media_view(*row) for row in rows], alpha_next is not None))
@@ -241,7 +241,7 @@ def _upload_url() -> str:
 
 
 @bp.route('/account/media', methods=['DELETE'])
-def delete_media():
+def delete_own_media():
     """One of the person's own uploads deleted, as their media page deletes one; another's is not found."""
     user = authorise_api_user(arguments.auth(), return_type='model')
     if not process_file_delete(_upload_url(), user.id):
@@ -267,27 +267,27 @@ def _no_image(saved_as: str):
 
 
 @bp.route('/account/avatar', methods=['POST'])
-def upload_avatar():
+def upload_own_avatar():
     return _image('avatar')
 
 
 @bp.route('/account/avatar', methods=['DELETE'])
-def delete_avatar():
+def delete_own_avatar():
     return _no_image('avatar')
 
 
 @bp.route('/account/banner', methods=['POST'])
-def upload_banner():
+def upload_own_banner():
     return _image('cover')
 
 
 @bp.route('/account/banner', methods=['DELETE'])
-def delete_banner():
+def delete_own_banner():
     return _no_image('cover')
 
 
 @bp.route('/account/invite', methods=['POST', 'DELETE'])
-def invite():
+def own_invite():
     """PieFed's invitations are to a community, not to the site (spec §7)."""
     authorise_api_user(arguments.auth())
     raise Exception('not_supported')

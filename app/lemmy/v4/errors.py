@@ -50,7 +50,8 @@ RENAMED = {'rate_limit_error': 'too_many_requests', 'site_already_exists': 'alre
            'token_not_found': 'not_found', 'couldnt_update_post': 'couldnt_update',
            'couldnt_update_comment': 'couldnt_update', 'couldnt_update_community': 'couldnt_update',
            'couldnt_update_user': 'couldnt_update', 'couldnt_create_post': 'couldnt_create',
-           'couldnt_create_comment': 'couldnt_create', 'couldnt_create_community': 'couldnt_create'}
+           'couldnt_create_comment': 'couldnt_create', 'couldnt_create_community': 'couldnt_create',
+           'insufficient_permissions': 'not_a_mod_or_admin'}
 STATUS = {'incorrect_login': 401, 'not_found': 404, 'too_many_requests': 429}
 
 

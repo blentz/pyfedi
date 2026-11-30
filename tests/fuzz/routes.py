@@ -53,7 +53,7 @@ FAMILIES: dict[str, frozenset[str]] = {
                         'Private Message', 'Site', 'Topic', 'Upload', 'User'}),
     'mastodon': frozenset({'mastodon'}),
     'peertube': frozenset({'peertube'}),
-    'lemmy': frozenset({'lemmy'}),
+    'lemmy': frozenset({'lemmy', 'lemmy_v4'}),
     'web': frozenset({'main', 'post', 'community', 'user', 'feed', 'chat', 'search', 'tag', 'domain', 'topic',
                       'instance', 'blocklist'}),
     'admin': frozenset({'admin'}),

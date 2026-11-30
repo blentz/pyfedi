@@ -9,7 +9,7 @@ apply unchanged; §9 lists what v4 needed decided anew, each built the conservat
 A client written for Lemmy 1.0 (lemmy-js-client 1.0, which calls `/api/v4`) works against PieFed as it works against
 Lemmy: it signs in, reads the feeds, posts and comments, votes, saves, follows, blocks, reads its notifications,
 moderates and administers, each over the code the web and `/api/alpha` already run. Every one of the 148 operations
-the client's `http.ts` calls under `/api/v4` is served, either by doing it or by an honest refusal (§7). The image
+the client's `http.ts` calls (147 under `/api/v4`, and `/nodeinfo/2.1`, the existing route) is served, either by doing it or by an honest refusal (§7). The image
 uploads the client makes with its own `upload()` (`POST /image`, `/account/avatar`, `/account/banner`,
 `/community/icon`, `/community/banner`, `/site/icon`, `/site/banner`) are served too.
 
@@ -64,19 +64,19 @@ v4 is a second adapter over the same handlers v3 uses. Nothing is forked:
 | `PUT post/mod_edit` | alpha's moderator NSFW mark and flair |
 | comments: `GET comment`, `comment/list`, `comment/list/slim`, `POST/PUT/DELETE comment`, `like`, `like/list`, `save`, `distinguish`, `lock`, `remove`, `report`, `report/resolve` | v3's, alpha's comment lock |
 | communities: `GET community`, `community/list`, `community/random`, `POST/PUT/DELETE community`, `follow`, `mod`, `ban_user`, `remove`, `transfer` | v3's |
-| `POST community/report`, `PUT community/report/resolve` | refused (§7) |
+| `POST community/report`, `PUT community/report/resolve` | the web's community report page (`app.shared.community.report_community`, moved out of the view) and the admin queue's `resolve_report` |
 | `PUT community/notifications` | alpha's community subscription |
 | community tags | PieFed's community flair (§9 V3) |
 | community icon and banner | alpha's community edit |
-| `GET community/pending_follows/list`, `POST approve` | refused or empty (§7) |
+| `GET community/pending_follows/list`, `POST approve` | empty, refused (§7) |
 | multi-communities (`GET/POST/PUT multi_community`, `list`, `entry`, `follow`) | PieFed's feeds, through alpha's feed handlers (§9 V2) |
-| `GET report/list` | v3's three report queues, merged |
+| `GET report/list` | v3's report queues and the community reports, one query, newest first |
 | `GET modlog` | v3's modlog, as ModlogView |
 | `GET search`, `GET resolve_object` | v3's |
 | `GET federated_instances` | alpha's |
 | `GET custom_emoji/list`, `POST/PUT/DELETE custom_emoji` | v3's (the list from the site document's emoji) |
 | admin: `add`, `ban`, `purge/*`, `registration_application*`, `users` | v3's; `admin/users` is the admin users page's list |
-| `POST admin/instance/block`, `admin/instance/allow` | the admin instances page's block and allow |
+| `POST admin/instance/block`, `admin/instance/allow` | the federation page's `sync_blocklist` and `sync_allowlist` ('change instance settings'), so the modlog is written as the page writes it |
 | taglines, OAuth providers, `POST oauth/authenticate`, `post/warn`, `comment/warn` | refused or empty (§7) |
 | `POST image`, `GET image/list`, `DELETE image`, `GET image/health` | v3's upload, the admin media list and deletion |
 
@@ -143,9 +143,23 @@ v3's (§7 of its spec) apply where the endpoint is the same. New in v4:
 | Endpoint | Answer | Why |
 |---|---|---|
 | `POST site` | `already_exists` | A PieFed site always exists. |
+| `post/remove`, `comment/remove` with `remove_children` | `not_supported` | PieFed's removal leaves the replies. |
+| `post/report`, `comment/report` with `violates_instance_rules` | `not_supported` | A report goes to the community's moderators; PieFed cannot send one to the admins alone. |
+| a report resolve with `conclusion` | `not_supported` | PieFed keeps none. |
+| `community/report/resolve` with `resolved: false` | `not_supported` | PieFed never reopens a report. |
+| `post/lock`'s and `comment/lock`'s `reason` | not kept | alpha's lock takes none (as v3). |
+| `post/mod_edit` with neither `nsfw` nor `tags` | `invalid_request` | nothing to do. |
+| `account/liked` `disliked_only` | `not_supported` | PieFed lists upvotes only. |
+| `GetPosts` `show_hidden`, `show_read`, `hide_posts_with_media` | ignored | alpha's lists have no such filters; they only narrow a read. |
+| a time range on a sort other than `top` | ignored | alpha narrows only Top by a span. |
+| `CreateCommunity`/`EditCommunity` `visibility` `private`, `unlisted` | `not_supported` | PieFed's private community never federates; `local_only_private` is it, on edit only (alpha's create cannot). |
+| an upvote setting other than `all`, downvote settings that differ for posts and comments | `not_supported` | PieFed has one downvote mode per community and no upvote mode. |
+| a community's or tag's `summary` beside a `sidebar` | not kept | one description (v3's not-kept ruling). |
+| `community/tag` delete with `delete: false` | `not_supported` | a flair cannot be restored. |
+| `person/list` `community_id` | `not_supported` | PieFed cannot list a community's people. |
+| modlog kinds PieFed never records (purges, instance allow and block, transfers, warnings, comment locks) | empty | as v3's empty lists. |
 | `PUT site`, site icon and banner (upload, delete) | `not_supported` | The site profile is each domain's, edited on the admin site page (v3). |
 | `post/warn`, `comment/warn` | `not_supported` | PieFed has no moderator warnings. |
-| `community/report`, `community/report/resolve` | `not_supported` | PieFed reports a community only to its own instance's admins, on the web. |
 | `community/pending_follows/list` | empty | PieFed asks no approval of a follow from a Lemmy client. |
 | `community/pending_follows/approve` | `not_supported` | (the same) |
 | `PUT post/notifications` `mute` | `not_supported` | PieFed cannot mute a post: a reply to one's own comment still notifies. |
@@ -202,6 +216,13 @@ Each was built as written, the conservative way where it touches security or pol
   community's moderators and staff who moderate every community, as the Mastodon API's `readable()` now enforces, in
   every Lemmy read and action (§10).
 - **V8. No cookie login** (§6): the header only, so no cross-site form can act with a stored token.
+- **V9. Settings file.** The export is Lemmy 1.0's UserSettingsBackup (the person's settings as LocalUser, a blocked
+  instance in both instance lists); PieFed's own extras (notes, followed people) are not in it. The import reads
+  either file as the web's importer does, Lemmy 1.0's two instance lists as one.
+- **V10. Who sees a community report**: whoever administers users where the community is (the admin reports
+  queue's scope); a person reports only a community they may see.
+- **V11. A neutral post carries no counts**: the stand-in alpha shows for a post the viewer may not see (D18, D19)
+  has 0 for its score and comments, as it has no text or author.
 
 ## 10. Bugs found on the way
 
@@ -209,6 +230,8 @@ Each was built as written, the conservative way where it touches security or pol
   read a scheduled post, a draft or one held for review to anyone holding its id, and alpha's actions (vote, save,
   reply) acted on one, as the Mastodon API did before its fix. The rule moved from `app/mastodon/readable.py` to
   `app/reads/post.py`, which alpha's single-post read and `a_visible_post` ask.
+- **A post's or comment's moderator acknowledgement** carried no counts in v3 but would have in v4 (V11): caught
+  in review before it shipped.
 - **A login for an account that has not finished joining** (predates this branch): v3's and alpha's password login
   handed a token to an account whose application waits for approval, or whose address is unchecked (the token for the
   latter was refused on use, the former's was not). `log_in_with_password` now refuses both, with Lemmy's codes.

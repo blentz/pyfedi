@@ -3,14 +3,15 @@ type that is a v3 type renamed is made from v3's shape (app.lemmy.shapes), so a 
 and a neutral reporter are the same in both versions. Lemmy 1.0 leaves out what it has no value for, so every answer
 goes through `clean`, which leaves out each None; what Lemmy requires and PieFed has no such thing for gets the value
 that says "not here". tests/lemmy_v4_contract.py checks each against the client's types."""
-from flask import g, request
+from flask import request
+from sqlalchemy import select
 
 from app import db
 from app.constants import DOWNVOTE_ACCEPT_ALL, DOWNVOTE_ACCEPT_INSTANCE, DOWNVOTE_ACCEPT_MEMBERS, \
     DOWNVOTE_ACCEPT_NONE, DOWNVOTE_ACCEPT_TRUSTED
 from app.lemmy import shapes as v3
 from app.lemmy.v4 import names
-from app.models import Community, Post, User
+from app.models import Community, Post, User, hidden_posts
 from app.utils import authorise_api_user, can_moderate_at_all
 
 EPOCH = v3.EPOCH   # a time PieFed does not keep (spec §9 V6)
@@ -33,24 +34,33 @@ def clean(value):
 
 
 def viewer_id() -> int | None:
-    """Whoever the request's token names, once per request; None for none, or one no longer good."""
-    if 'lemmy_v4_viewer' not in g:
-        try:
-            g.lemmy_v4_viewer = authorise_api_user(request.headers.get('Authorization')) \
-                if request.headers.get('Authorization') else None
-        except Exception:   # the one exception authorise_api_user raises for every way a token is wrong
-            g.lemmy_v4_viewer = None
-    return g.lemmy_v4_viewer
+    """Whoever the request's token names, once per request (kept with the request, not the app context, which a test
+    may keep across requests); None for none. A shape is made after alpha's handler took the token, so a token here
+    is a good one."""
+    if 'lemmy_v4.viewer' not in request.environ:
+        request.environ['lemmy_v4.viewer'] = authorise_api_user(request.headers.get('Authorization')) \
+            if request.headers.get('Authorization') else None
+    return request.environ['lemmy_v4.viewer']
 
 
 def can_mod(community_id: int) -> bool:
     """Whether the viewer may moderate the community (alpha's test for its moderation), once per community."""
-    memo = g.setdefault('lemmy_v4_can_mod', {})
+    memo = request.environ.setdefault('lemmy_v4.can_mod', {})
     if community_id not in memo:
         viewer, community = viewer_id(), db.session.get(Community, community_id)
         memo[community_id] = bool(viewer and community is not None and
                                   can_moderate_at_all(community, db.session.get(User, viewer)))
     return memo[community_id]
+
+
+def hidden_post_ids() -> set:
+    """The posts the viewer hid, once per request: alpha's post view does not say (its `hidden` is always false)."""
+    if 'lemmy_v4.hidden' not in request.environ:
+        viewer = viewer_id()
+        request.environ['lemmy_v4.hidden'] = set(db.session.execute(
+            select(hidden_posts.c.hidden_post_id).where(hidden_posts.c.user_id == viewer)).scalars()) if viewer \
+            else set()
+    return request.environ['lemmy_v4.hidden']
 
 
 def _since(flag) -> str | None:
@@ -79,9 +89,7 @@ def person_view(alpha: dict) -> dict:
             'person_actions': {'noted_at': EPOCH, 'note': note} if note else None}
 
 
-def _visibility(community: Community | None) -> str:
-    if community is None:
-        return 'public'
+def _visibility(community: Community) -> str:
     if community.local_only:
         return 'local_only_private' if community.private else 'local_only_public'
     return 'private' if community.private else 'public'
@@ -92,10 +100,10 @@ def community(alpha: dict) -> dict:
     Community, read from the community itself (no more than a row the request already has)."""
     lemmy = v3.community(alpha)
     row = db.session.get(Community, lemmy['id'])
-    downvotes = VOTE_SETTINGS.get(row.downvote_accept_mode if row is not None else DOWNVOTE_ACCEPT_ALL, 'all')
+    downvotes = VOTE_SETTINGS.get(row.downvote_accept_mode, 'all')
 
     def count(name: str) -> int:
-        return (getattr(row, name) or 0) if row is not None else 0
+        return getattr(row, name) or 0
     return {'id': lemmy['id'], 'name': lemmy['name'], 'title': lemmy['title'], 'sidebar': lemmy['description'],
             'removed': lemmy['removed'], 'published_at': lemmy['published'], 'updated_at': lemmy['updated'],
             'deleted': lemmy['deleted'], 'nsfw': lemmy['nsfw'], 'ap_id': lemmy['actor_id'], 'local': lemmy['local'],
@@ -149,9 +157,10 @@ def instance(alpha: dict) -> dict:
 
 def post(alpha: dict) -> dict:
     """Post, from alpha's (views.post_view variant 1), as v3 makes it (ruling L3), with its counts, which Lemmy 1.0
-    carries in every Post, read from the post itself."""
+    carries in every Post, read from the post itself; a neutral post's are 0."""
     lemmy = v3.post(alpha)
-    row = db.session.get(Post, lemmy['id'])
+    # a neutral post (alpha's stand-in for one the viewer may not see, D18/D19: no author) carries no counts either
+    row = db.session.get(Post, lemmy['id']) if alpha.get('user_id') else None
     up, down = (row.up_votes or 0, row.down_votes or 0) if row is not None else (0, 0)
     newest = row.last_active if row is not None and row.reply_count else None
     return {'id': lemmy['id'], 'name': lemmy['name'], 'url': lemmy['url'], 'body': lemmy['body'],
@@ -168,7 +177,7 @@ def post(alpha: dict) -> dict:
 
 def _post_actions(alpha: dict) -> dict | None:
     actions = {'read_at': _since(alpha.get('read')), 'saved_at': _since(alpha.get('saved')),
-               'hidden_at': _since(alpha.get('hidden')), 'voted_at': _since(alpha.get('my_vote')),
+               'hidden_at': _since(alpha.get('hidden') or alpha['post']['id'] in hidden_post_ids()), 'voted_at': _since(alpha.get('my_vote')),
                'vote_is_upvote': (alpha['my_vote'] > 0) if alpha.get('my_vote') else None,
                'notifications': 'all_comments' if alpha.get('activity_alert') else None}
     return actions if any(value is not None for value in actions.values()) else None

@@ -141,6 +141,8 @@ def test_settings_are_saved_under_lemmy_1_s_names(lemmy_v4):
     person = db.session.get(User, lemmy_v4['person'].id)
     assert (person.default_sort, person.default_filter, person.default_comment_sort, person.about) == \
         ('new', 'local', 'old', 'About me')
+    call(lemmy_v4, 'put', '/account/settings/save', {'bio': 'Only this'})
+    assert db.session.get(User, lemmy_v4['person'].id).default_filter == 'local'
     assert refused(lemmy_v4, 'put', '/account/settings/save', {'default_post_sort_type': 'sideways'}) == \
         'invalid_request'
 

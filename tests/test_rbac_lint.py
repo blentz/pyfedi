@@ -218,6 +218,8 @@ UNSCOPED_ON_PURPOSE = {
     # a conversation, and so its reports: reporting one, and listing and resolving them
     'api/alpha/utils/private_message.py': {'administer all users': 5},
     'lemmy/moderation.py': {'administer all users': 1},   # Lemmy's count of those message reports, as alpha's list
+    'lemmy/v4/moderation.py': {'administer all users': 1},   # Lemmy 1.0's list of those message reports, as v3's count
+    'lemmy/v4/images.py': {'administer all users': 1},   # the admin media page's deletion, an instance-wide permission
 }
 
 

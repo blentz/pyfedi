@@ -36,6 +36,9 @@ ALLOWED = {
                                                     "admin's are stored on row 1"),
     ('app/activitypub/util.py', 'lemmy_site_data'): (3, "row 1 is the default domain's: the Lemmy site document "
                                                         "describes the default domain's site, its emoji and admins"),
+    ('app/lemmy/v4/admin.py', 'list_custom_emoji'): (1, "row 1 is the default domain's: emoji are site-wide, and "
+                                                        "the site's own are stored on row 1, as the site document "
+                                                        "lists them"),
     ('app/utils.py', '<module>'): (1, "row 1 is the default domain's: JOINED_SERVER_SQL reads the microblogs "
                                       "community, which is the default domain's"),
     ('app/activitypub/util.py', 'find_microblogging_community'): (1, "row 1 is the default domain's: the "
