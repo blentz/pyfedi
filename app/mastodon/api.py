@@ -4,6 +4,6 @@ app.mastodon.instance) does not load every route, and through them the read laye
 import app.push_delivery  # noqa: F401  registers the listeners that push each new notification
 from app.mastodon import bp
 from app.mastodon import actions, chats, compose, direct, extras, filters, media, notifications, people, pixelfed, \
-    polls, push, relations, reports, routes, search, stories, timelines  # noqa: F401  each registers its routes on bp
+    polls, push, relations, reports, routes, saved, search, stories, timelines  # noqa: F401  each registers its routes on bp
 
 __all__ = ['bp']

@@ -13,7 +13,7 @@ from app.local_only import found_here
 from app.mastodon import bp
 from app.mastodon.errors import failure
 from app.mastodon.statuses import Page
-from app.models import User, UserBlock, UserFollower, UserMute, utcnow
+from app.models import InstanceBlock, User, UserBlock, UserFollower, UserMute, UserNote, utcnow
 from app.oauth_server.protect import require_oauth
 from app.shared import user as shared_user
 from app.utils import Authorised
@@ -67,7 +67,20 @@ def relationship(me: User, other_id: int) -> dict:
             'muting': mute is not None, 'muting_notifications': bool(mute and mute.notifications),
             'requested': bool(mine and mine.is_accepted is None),
             'requested_by': bool(theirs and theirs.is_accepted is None),
-            'domain_blocking': False, 'endorsed': False, 'note': ''}
+            'domain_blocking': _domain_blocked(me.id, other_id), 'endorsed': False, 'note': _note(me.id, other_id)}
+
+
+def _domain_blocked(me_id: int, other_id: int) -> bool:
+    """Whether the viewer blocks the other's server (an instance block: Mastodon's domain block, app.mastodon.saved)."""
+    other = db.session.get(User, other_id)
+    return other is not None and other.instance_id is not None and db.session.query(InstanceBlock).filter_by(
+        user_id=me_id, instance_id=other.instance_id).first() is not None
+
+
+def _note(me_id: int, other_id: int) -> str:
+    """The viewer's private note on the other (the web's note on a profile)."""
+    note = UserNote.query.filter(UserNote.user_id == me_id, UserNote.target_id == other_id).first()
+    return note.body or '' if note is not None else ''
 
 
 def _act(account_id: int, action):
