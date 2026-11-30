@@ -73,7 +73,11 @@ def test_alpha_takes_the_code_in_its_schema():
     assert loaded['totp_2fa_token'] == '123456'
     assert 'totp_2fa_token' not in UserLoginRequest().load({'username': 'someone', 'password': 'pw'})
     assert UserLoginRequest().fields['totp_2fa_token'].required is False
-    assert 'totp_2fa_token' not in UserCredentialsRequest().fields   # verify_credentials logs nobody in
+    # verify_credentials logs nobody in, but follows the login's rule on the code (owner ruling 2026-11-30)
+    assert UserCredentialsRequest().fields['totp_2fa_token'].required is False
+    assert UserCredentialsRequest().load({'username': 'someone', 'password': 'pw', 'totp_2fa_token': '1'})[
+        'totp_2fa_token'] == '1'
+    assert UserLoginRequest.__mro__[1] is UserCredentialsRequest   # still its own schema, the login's base
 
 
 @pytest.mark.parametrize('code', [None, '', '   '])
@@ -107,6 +111,60 @@ def test_alpha_a_wrong_password_is_still_incorrect_login_whatever_the_code(world
     response = world['client'].post('/api/alpha/user/login', json={'username': 'alphapassword', 'password': 'wrong',
                                                                   'totp_2fa_token': totp.now()})
     _alpha_refused(response, 'incorrect_login')
+
+
+# alpha's verify_credentials --------------------------------------------------------------------------------------
+# It confirmed a password without the code, so it told anyone whether a two-factor account's password was right
+# (owner ruling 2026-11-30): it now asks for the code exactly as the login does.
+
+def _verify(client, name, code=None, password=PASSWORD, **kwargs):
+    body = {'username': name, 'password': password}
+    if code is not None:
+        body['totp_2fa_token'] = code
+    return client.post('/api/alpha/user/verify_credentials', json=body, **kwargs)
+
+
+@pytest.mark.parametrize('code', [None, '', '   '])
+def test_verify_credentials_without_the_code_is_missing_totp_token(world, code):
+    _person('verifymissing')
+    _alpha_refused(_verify(world['client'], 'verifymissing', code), 'missing_totp_token')
+
+
+def test_verify_credentials_with_a_wrong_code_is_incorrect_totp_token(world):
+    _person_, totp = _person('verifywrong')
+    _alpha_refused(_verify(world['client'], 'verifywrong', _wrong(totp)), 'incorrect_totp_token')
+
+
+def test_verify_credentials_with_the_right_code_is_accepted(world):
+    person, totp = _person('verifyright')
+    response = _verify(world['client'], 'verifyright', f' {totp.now()} ')
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert 'jwt' not in (response.get_json() or {})   # still logs nobody in
+    assert UserTotpSecret.query.filter_by(user_id=person.id).one().last_used_at is not None
+
+
+@pytest.mark.parametrize('code', [None, '123456'])
+def test_verify_credentials_without_two_factor_ignores_any_code(world, code):
+    _person('verifyplain', two_factor=False)
+    assert _verify(world['client'], 'verifyplain', code).status_code == 200
+
+
+def test_verify_credentials_a_wrong_password_says_nothing_of_the_code(world):
+    _person_, totp = _person('verifypassword')
+    for code in (None, totp.now()):
+        response = _verify(world['client'], 'verifypassword', code, password='wrong')
+        assert response.status_code == 400 and response.get_json()['message'] not in (
+            'missing_totp_token', 'incorrect_totp_token')
+
+
+def test_verify_credentials_codes_draw_on_the_login_bucket(limited):
+    """Six wrong codes at the login and four here use the bucket up: the right code then gets the limiter's 429."""
+    _person_, totp = _person('verifylimit')
+    client = limited.test_client()
+    codes = [_alpha(client, 'verifylimit', _wrong(totp), **AWAY).status_code for _ in range(6)]
+    codes += [_verify(client, 'verifylimit', _wrong(totp), **AWAY).status_code for _ in range(4)]
+    assert codes == [400] * 10
+    assert _verify(client, 'verifylimit', totp.now(), **AWAY).status_code == 429
 
 
 # OAuth's password grant ----------------------------------------------------------------------------------------------

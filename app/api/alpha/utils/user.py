@@ -40,6 +40,7 @@ import app.shared.reply as shared_reply
 import app.shared.feed as shared_feed
 import app.shared.community as shared_community
 import app.shared.topic as shared_topic
+import app.shared.auth as shared_auth   # a module import: app.shared.auth reaches app.api.alpha.routes, which reaches this module
 from app.utils import authorise_api_user, in_sorted_list, user_in_restricted_country, user_access, user_notes
 from app.utils import captcha_enabled, create_captcha, markdown_to_html, log_login_failure
 from app.utils import moderating_communities_ids, communities_banned_from, joined_or_modding_communities, \
@@ -1013,6 +1014,11 @@ def post_user_verify_credentials(data):
         raise BlockingIOError
     if not user.is_ban_exempt() and user.banned:
         raise BlockingIOError
+    # The login's rule on the second factor, its bucket of codes included: without it this check told anyone whether
+    # a two-factor account's password was right (owner ruling 2026-11-30)
+    second_factor = shared_auth.second_factor_refusal(user, data.get('totp_2fa_token'))
+    if second_factor is not None:
+        raise Exception(second_factor)
 
     onion_login_succeeded(username, user)
     return {}

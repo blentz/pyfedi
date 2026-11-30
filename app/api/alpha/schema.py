@@ -1091,16 +1091,18 @@ class GetUserResponse(DefaultSchema):
 
 
 class UserCredentialsRequest(DefaultSchema):
-    """A username and password, checked by /user/verify_credentials, which logs nobody in."""
+    """A username and password, checked by /user/verify_credentials, which logs nobody in, with the code the login
+    asks of an account with two-factor authentication: the check follows the login's rule on it."""
     username = fields.String(required=True)
     password = fields.String(required=True)
+    totp_2fa_token = fields.String(required=False, allow_none=True, metadata={
+        "description": "The current code of the account's authenticator app, required if it has two-factor "
+                       "authentication. Without it the credentials are refused with `missing_totp_token`, with a "
+                       "wrong one `incorrect_totp_token`."})
 
 
 class UserLoginRequest(UserCredentialsRequest):
-    totp_2fa_token = fields.String(required=False, allow_none=True, metadata={
-        "description": "The current code of the account's authenticator app, required if it has two-factor "
-                       "authentication. Without it the login is refused with `missing_totp_token`, with a wrong one "
-                       "`incorrect_totp_token`."})
+    """The login's fields: verify_credentials' (its code included)."""
 
 
 class UserLoginResponse(DefaultSchema):
