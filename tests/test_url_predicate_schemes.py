@@ -186,9 +186,11 @@ def _extension_sniffing_functions():
                 and node.func.attr == 'endswith' for node in ast.walk(fn))
             if not sniffs:
                 continue
-            guards = any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-                         and n.func.id == 'has_unsafe_url_scheme'
-                         for n in ast.walk(fn))
+            # by name, or through a module (app.models reads app.utils as `app_pkg.utils`, which imports it)
+            guards = any(isinstance(n, ast.Call) and (
+                (isinstance(n.func, ast.Name) and n.func.id == 'has_unsafe_url_scheme')
+                or (isinstance(n.func, ast.Attribute) and n.func.attr == 'has_unsafe_url_scheme'))
+                for n in ast.walk(fn))
             found.append((path.relative_to(APP.parent).as_posix(), fn.lineno, fn.name,
                           guards))
     return found
