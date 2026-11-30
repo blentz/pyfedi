@@ -130,6 +130,9 @@ class TestValidation:
         (('motion', 'reduce'), {'$type': 'number', '$value': 1}, True),
         (('motion', 'reduce'), {'$type': 'number', '$value': 0.5}, False),
         (('motion', 'reduce'), {'$type': 'number', '$value': False}, False),
+        (('density',), {'$type': 'dimension', '$value': {'value': 1, 'unit': 'px'}}, False),
+        (('shape', 'radius'), {'$type': 'number', '$value': 8}, False),
+        (('motion', 'reduce'), {'$type': 'color', '$value': 1}, False),
     ])
     def test_each_bound(self, path, node, ok):
         data = {}
@@ -162,6 +165,23 @@ class TestValidation:
     def test_the_ratio(self):
         assert round(ratio((0, 0, 0), (255, 255, 255)), 2) == 21.0
         assert ratio((10, 10, 10), (10, 10, 10)) == 1.0
+
+    def test_broken_shipped_defaults_never_serve(self, monkeypatch, tmp_path):
+        import app.tokens as tokens
+        broken = tmp_path / 'default.tokens.json'
+        broken.write_text('{"colour": {}}')
+        monkeypatch.setattr(tokens, 'DEFAULT_PATH', str(broken))
+        tokens.default_tokens.cache_clear()
+        try:
+            with pytest.raises(ValueError, match='colour: unknown group'):
+                tokens.default_tokens()
+        finally:
+            tokens.default_tokens.cache_clear()
+
+    def test_an_unknown_owner_kind_is_never_visible(self, app):
+        from app.tokens.access import owner_visible
+        with app.test_request_context():
+            assert owner_visible('team', 1) is False
 
     def test_the_json_schema_names_every_rule(self):
         schema = json_schema()
