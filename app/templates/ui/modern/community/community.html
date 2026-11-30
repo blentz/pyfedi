@@ -7,7 +7,7 @@
 {% set context_tokens = ('community', community.id) %}
 {% set card_layout = 'card' %}
 {% set microblog = community.kind == 'microblogs' %}   {#- P2 task 9: the microblogs community and its server views are timelines #}
-{% from 'ui/modern/_components/note.html' import note with context %}
+{% from 'ui/modern/_components/note.html' import note_item with context %}
 {% set member_state = community_membership(current_user, community) if current_user.is_authenticated else none %}
 {% set is_member = member_state in [SUBSCRIPTION_MEMBER, SUBSCRIPTION_MODERATOR, SUBSCRIPTION_OWNER] %}
 {% set can_see = not (community.private and (current_user.is_anonymous or not community.is_member(current_user))) %}
@@ -115,8 +115,8 @@
       {% if microblog and (sticky_posts or (posts and posts.items)) -%}
       {% if not view_actor and current_user.is_authenticated and may_post %}<p><a class="m-button" href="{{ url_for('ui.timeline_write') }}">{{ _('Write a post') }}</a></p>{% endif %}
       <ol class="m-timeline" aria-label="{{ _('Posts') }}">
-        {%- for post in sticky_posts or [] %}<li class="m-timeline-entry">{{ note(post) }}</li>{% endfor -%}
-        {%- for post in posts.items %}<li class="m-timeline-entry">{{ note(post) }}</li>{% endfor -%}
+        {%- for post in sticky_posts or [] %}{{ note_item(post) }}{% endfor -%}
+        {%- for post in posts.items %}{{ note_item(post) }}{% endfor -%}
       </ol>
       {% elif sticky_posts or (posts and posts.items) -%}
       <div class="m-feed{{ ' m-feed-tiles' if post_layout in ('masonry', 'masonry_wide') }}"{% if live %} id="live_feed"

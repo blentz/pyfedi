@@ -1,6 +1,10 @@
 {#- Microblog mode's cards (modern UI P2 task 5; mockup Main). Import `with context`; the page gives `recently_upvoted`
     and `recently_upvoted_replies` (sorted ids), and `thread_lengths` (post id: notes in its self-thread).
 
+    The viewer's filters are classic's and the teaser's, unchanged: a note a keyword filter hides is not rendered
+    (and note_item and entry leave out its list item); one their settings collapse is folded behind a disclosure
+    saying why; one they blur (or spoiler flair) is blurred until revealed. The page gives `content_filters`.
+
     note(post, reply=none, compact=false)
       A post or, with `reply`, a comment, as a note: avatar beside it, the name and handle, the time (its permalink),
       a content warning as a disclosure, the body, media, a quote, "Thread · 1 of N", and the actions Reply, Boost (a
@@ -21,12 +25,25 @@
 
 {% macro note(post, reply=none, compact=false) -%}
 {% set item = reply or post -%}
+{% set blocked = item.blocked_by_content_filter(content_filters or {}, current_user.get_id())
+                 or (current_user.hide_nsfw == 3 and post.nsfw)
+                 or (current_user.hide_nsfl == 3 and post.nsfl)
+                 or (current_user.ignore_bots == 3 and item.author.bot)
+                 or (current_user.ignore_reposters == 3 and post.from_reposter)
+                 or (current_user.hide_gen_ai == 3 and post.ai_generated) -%}
+{% set blur = (current_user.hide_nsfw == 2 and post.nsfw)
+              or (current_user.hide_nsfl == 2 and post.nsfl)
+              or (current_user.ignore_bots == 2 and item.author.bot)
+              or (current_user.ignore_reposters == 2 and post.from_reposter)
+              or post.spoiler_flair() -%}
+{% if not (blocked and blocked == '-1') -%}
 {% set v = shown(item) -%}
 {% set href = url_for('post.continue_discussion', post_id=post.id, comment_id=reply.id) if reply else (post.slug or '/post/' ~ post.id) -%}
 {% set id = ('note-r' ~ reply.id) if reply else ('note-p' ~ post.id) -%}
 <article class="m-note{{ ' m-note-compact' if compact }}" id="{{ id }}" aria-labelledby="{{ id }}-by" lang="{{ v.code }}">
   {{ avatar(item.author) }}
   <div class="m-note-main">
+    {%- if blocked %}<details class="m-filtered"><summary>{{ _('Hidden by your filters: %(why)s', why=blocked if blocked is string else _('content settings')) }}</summary>{% endif %}
     <header class="m-note-head" id="{{ id }}-by">
       {{ username(item.author) }} <span class="m-note-handle">{{ handle(item.author) }}</span>
       <span aria-hidden="true"> · </span><a class="m-note-time" href="{{ href }}"><time datetime="{{ item.posted_at.isoformat() if item.posted_at else '' }}">{{ localize_datetime(item.posted_at or item.created_at, locale) }}</time></a>
@@ -40,6 +57,7 @@
     <p class="m-hint">{{ _('Deleted') }}</p>
     {%- else %}
     {%- if v.cw %}<details class="m-cw"><summary>{{ v.cw }}</summary>{% endif %}
+    {%- if blur %}<details class="m-blur"><summary>{{ _('Show sensitive content') }}</summary>{% endif %}
     <div class="m-note-body m-prose">
       {%- if not reply and not post.is_microblog() and post.title %}<p class="m-note-title"><a href="{{ href }}">{{ v.title }}</a></p>{% endif -%}
       {{ (v.body_html if not compact else first_paragraph(v.body_html)) | community_links | feed_links | person_links | safe }}
@@ -48,6 +66,7 @@
       {%- if not reply %}{% set blur_images = post.blur_images(current_user) %}{% include 'ui/modern/post/_post_media.html' %}{% endif -%}
       {{ quote(item) }}
     {%- endif %}
+    {%- if blur %}</details>{% endif %}
     {%- if v.cw %}</details>{% endif %}
     {%- endif %}
     {%- if not reply and thread_lengths and post.id in thread_lengths and not compact %}
@@ -67,8 +86,16 @@
       </details>
     </footer>
     {%- endif %}
+    {%- if blocked %}</details>{% endif %}
   </div>
 </article>
+{%- endif %}
+{%- endmacro %}
+
+{% macro note_item(post) -%}
+{#- A post as a note in a list: its list item, or nothing when the viewer's filters hide it. -#}
+{% set card = note(post) -%}
+{% if card | trim %}<li class="m-timeline-entry">{{ card }}</li>{% endif %}
 {%- endmacro %}
 
 {% macro discussion(post) -%}
@@ -85,11 +112,14 @@
 {%- endmacro %}
 
 {% macro entry(e) -%}
+{#- The entry's main note decides: when the viewer's filters hide it, the entry is left out. -#}
+{% set main = note(e.post, e.reply) if e.kind == 'reply' else (note(e.post) if e.kind == 'post' or e.post.is_microblog() else discussion(e.post)) -%}
+{% if main | trim -%}
 <li class="m-timeline-entry">
 {%- if e.kind == 'boost' %}
   <p class="m-note-context"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>
     {%- if e.post.is_microblog() %}{{ _('%(name)s boosted', name=e.booster.display_name()) }}{% else %}{{ _('%(name)s boosted a discussion from', name=e.booster.display_name()) }} {{ community_link(e.post.community) }}{% endif %}</p>
-  {% if e.post.is_microblog() %}{{ note(e.post) }}{% else %}{{ discussion(e.post) }}{% endif %}
+  {{ main }}
 {%- elif e.kind == 'reply' %}
   <p class="m-note-context">{{ ngettext('A conversation you follow · %(num)d reply', 'A conversation you follow · %(num)d replies', e.post.reply_count) }}</p>
   {{ note(e.post, compact=true) }}
@@ -98,13 +128,14 @@
   <p class="m-note-more"><span class="m-avatars" aria-hidden="true">{% for r in e.more[:3] %}{{ avatar(r.author, 'small') }}{% endfor %}</span>
     <a href="{{ url_for('post.continue_discussion', post_id=e.post.id, comment_id=e.reply.id) }}">{{ ngettext('%(num)d more reply from %(names)s', '%(num)d more replies from %(names)s', e.more|length, names=names|join(', ')) }}</a></p>
   {%- endif %}
-  {{ note(e.post, e.reply) }}
+  {{ main }}
 {%- else %}
-  {{ note(e.post) }}
+  {{ main }}
   {%- if e.more %}
   <p class="m-note-more"><span class="m-avatars" aria-hidden="true">{% for r in e.more[:3] %}{{ avatar(r.author, 'small') }}{% endfor %}</span>
     <a href="{{ e.post.slug or '/post/' ~ e.post.id }}#post_replies">{{ ngettext('%(num)d reply from people you follow', '%(num)d replies from people you follow', e.more|length) }}</a></p>
   {%- endif %}
 {%- endif %}
 </li>
+{%- endif %}
 {%- endmacro %}

@@ -21,7 +21,7 @@ from app.reads import timeline
 from app.shared import post as shared_post
 from app.ui_routes import bp
 from app.utils import (approval_required, can_create_post, joined_server_views, login_required, recently_upvoted_post_replies,
-                       recently_upvoted_posts, render_template, validation_required)
+                       recently_upvoted_posts, render_template, user_filters_home, validation_required)
 from wtforms import StringField
 
 TABS = ('following', 'local', 'federated')
@@ -70,6 +70,7 @@ def _page(tab: str, form: NoteForm | None = None, status: int = 200):
                    thread_lengths=timeline.thread_lengths(posts),
                    recently_upvoted=sorted(recently_upvoted_posts(viewer.id)) if viewer else [],
                    recently_upvoted_replies=sorted(recently_upvoted_post_replies(viewer.id)) if viewer else [],
+                   content_filters=user_filters_home(viewer.id) if viewer else {},
                    title={'following': _('Following'), 'local': _('This server'), 'federated': _('Federated')}[tab])
     if request.headers.get('HX-Request'):
         return render_template('timeline/_entries.html', **context)
