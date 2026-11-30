@@ -155,6 +155,15 @@ NON_OBJECT_ARGUMENTS = {
     # hashtag name nobody's row
     'poll_id': ('/api/v1/polls/',),
     'keyword_id': ('/api/v2/filters/keywords/', '/api/v1/filters/'), 'announcement_id': ('/api/v1/announcements/',),
+    # the rest of Mastodon's API (its completion): a status quoting another, a notification group (one notification,
+    # the viewer's own), a scheduled status (the viewer's own post, anyone else's answered as none), a date of the
+    # terms; and what PieFed keeps none of, every id answered alike (app.mastodon.absent, grouped, discover)
+    'quoting_status_id': ('/api/v1/statuses/',), 'group_key': ('/api/v2/notifications/',),
+    'scheduled_id': ('/api/v1/scheduled_statuses/',), 'date': ('/api/v1/instance/terms_of_service/',),
+    'request_id': ('/api/v1/notifications/requests/',), 'featured_id': ('/api/v1/featured_tags/',),
+    'collection_id': ('/api/v1/collections/',), 'item_id': ('/api/v1/collections/',),
+    'refresh_id': ('/api/v1_alpha/async_refreshes/',), 'emoji_name': ('/api/v1/announcements/',),
+    'filter_status_id': ('/api/v2/filters/statuses/',),
     # PeerTube's API (plans W2.1, W2.2): a video id names a post, a thread id a comment of it, a handle a person or a
     # community; their routes answer a hidden one as one nobody holds (app.peertube.entities.find_video, actors,
     # subscriptions._named)
