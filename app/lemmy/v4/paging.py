@@ -2,9 +2,12 @@
 `page_cursor` and `limit`; an answer is PagedResponse, `{items, next_page?, prev_page?}`. A cursor is a page number in
 decimal: the first page has none, and anything that is not a positive number is refused as Lemmy refuses a cursor it
 cannot read."""
+from datetime import datetime, timedelta
+
 from flask import request
 
 MAX_LIMIT = 50   # Lemmy's fetch limit: 1 to 50
+EPOCH = datetime(1970, 1, 1)   # a keyset cursor's times count from it (the stored times are naive UTC)
 
 
 def page() -> int:
@@ -43,3 +46,25 @@ def paged(items: list, has_next: bool) -> dict:
         answer['prev_page'] = str(current - 1)
     return answer
 
+
+
+def keyset_cursor(time: datetime, *keys: int) -> str:
+    """A keyset cursor: the position of the last entry a page answered, `<microseconds>_<key>...`. It names a
+    position, not a row, so following it looks nothing up (a merged list's, spec §4)."""
+    return '_'.join([str((time - EPOCH) // timedelta(microseconds=1)), *(str(key) for key in keys)])
+
+
+def keyset(parts: int = 2) -> tuple | None:
+    """The position the query's `page_cursor` names, as (time, key...); None for none. Anything not of the shape a
+    keyset_cursor writes is refused, whatever it is, with the one answer."""
+    given = request.args.get('page_cursor') or ''
+    if not given:
+        return None
+    pieces = given.split('_')
+    if len(pieces) != parts or not all(piece.isdigit() for piece in pieces):
+        raise Exception('couldnt_parse_pagination_token')
+    micros, *keys = (int(piece) for piece in pieces)
+    try:
+        return (EPOCH + timedelta(microseconds=micros), *keys)
+    except OverflowError:
+        raise Exception('couldnt_parse_pagination_token')

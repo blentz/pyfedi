@@ -648,17 +648,17 @@ def get_suggestion(data, auth=None):
 
 def get_modlog(auth, data):
     """The modlog, a page of each category. `limit` is at most PAGE_LENGTH, as alpha's other lists take it, so no
-    caller reads more than a page of each; `before_id` (a ModLog id) starts each category after that entry, newest
-    first, for a caller that pages several categories together by keyset (Lemmy 1.0's /api/v4/modlog)."""
+    caller reads more than a page of each; `before` (a time and an id, a keyset from the caller's own cursor) starts
+    each category after that position, newest first, for a caller that pages several categories together (Lemmy
+    1.0's /api/v4/modlog). It names a position, not an entry: no entry is looked up by it, so a cursor says nothing
+    of entries the reader may not see."""
     type_ = data['type_'] if 'type_' in data else "All"
     page = int(data['page']) if 'page' in data else 1
     limit = int(data['limit']) if 'limit' in data else 10
     if page < 1 or limit < 1:
         raise Exception('invalid_request')
     limit = min(limit, current_app.config['PAGE_LENGTH'])
-    before = db.session.get(ModLog, int(data['before_id'])) if data.get('before_id') else None
-    if data.get('before_id') and before is None:
-        raise Exception('invalid_request')
+    before = data.get('before')
     mod_person_id = int(data['mod_person_id']) if 'mod_person_id' in data else 0
     community_id = int(data['community_id']) if 'community_id' in data else 0
     other_person_id = int(data['other_person_id']) if 'other_person_id' in data else 0
@@ -723,8 +723,7 @@ def get_modlog(auth, data):
         elif comm_required is False:
             q = q.filter(ModLog.community_id.is_(None))
         if before is not None:
-            q = q.filter(or_(ModLog.created_at < before.created_at,
-                             and_(ModLog.created_at == before.created_at, ModLog.id < before.id)))
+            q = q.filter(or_(ModLog.created_at < before[0], and_(ModLog.created_at == before[0], ModLog.id < before[1])))
         return q.order_by(desc(ModLog.created_at), desc(ModLog.id)).paginate(
             page=page, per_page=limit, error_out=False).items
 

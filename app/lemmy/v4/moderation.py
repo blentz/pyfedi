@@ -2,6 +2,8 @@
 locking and featuring, the vote lists, bans and the modlog, each over v3's code (app.lemmy.moderation) and alpha's
 handlers with their permission checks. Lemmy 1.0 lists every kind of report in one queue and every kind of modlog
 entry in one log: each is read as v3 reads its parts, merged newest first."""
+from datetime import datetime
+
 from flask import g, request
 from marshmallow import EXCLUDE
 from sqlalchemy import and_, or_
@@ -28,7 +30,7 @@ from app.lemmy.v4 import bp, paging, shapes
 from app.lemmy.v4.communities import community_report_view
 from app.lemmy.v4.answers import answer
 from app.local_only import prime_reporters, without_hidden_reports
-from app.models import ChatMessage, ModLog, PostReply, Report
+from app.models import ChatMessage, PostReply, Report
 from app.permissions import domains_for
 from app.utils import authorise_api_user, user_access
 
@@ -349,26 +351,24 @@ def modlog():
     merged newest first. A cursor is the last entry a page answered (spec §4): each list is read from after it, at
     most `limit + 1` entries of each, so no cursor makes a list read more than a page."""
     kind = request.args.get('type_') or 'all'
-    cursor, limit = request.args.get('page_cursor') or '', paging.limit(DEFAULT_LIMIT)
-    if cursor and (not cursor.isdigit() or db.session.get(ModLog, int(cursor)) is None):
-        raise Exception('couldnt_parse_pagination_token')
+    before, limit = paging.keyset(), paging.limit(DEFAULT_LIMIT)
     if kind in UNLOGGED:
         return answer(paging.paged([], False))
     if kind not in MODLOG_TYPES:
         raise Exception('invalid_request')
     raw = {**{name: request.args[name] for name in MODLOG_FILTERS if request.args.get(name)},
-           'type_': MODLOG_TYPES[kind], 'page': 1, 'limit': limit + 1, **({'before_id': cursor} if cursor else {})}
+           'type_': MODLOG_TYPES[kind], 'page': 1, 'limit': limit + 1}
     for name in MODLOG_FILTERS:
         if name in raw and not raw[name].isdigit():
             raise Exception('invalid_request')
-    alpha = get_modlog(arguments.auth(), raw)
+    alpha = get_modlog(arguments.auth(), {**raw, 'before': before} if before else raw)
     entries = sorted(((row[MODLOG[name][1]]['when_'], row[MODLOG[name][1]]['id'], name, row)
                       for name in MODLOG for row in alpha[name]), reverse=True, key=lambda entry: entry[:2])
     page = entries[:limit]
     views = [view for _, _, name, row in page if (view := modlog_view(row, name))]
     answered = {'items': views}
-    if len(entries) > limit:
-        answered['next_page'] = str(page[-1][1])
+    if len(entries) > limit:   # the last entry this reader was shown: alpha's rules showed them
+        answered['next_page'] = paging.keyset_cursor(datetime.fromisoformat(page[-1][0].rstrip('Z')), page[-1][1])
     return answer(answered)
 
 

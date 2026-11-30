@@ -11,6 +11,7 @@ from sqlalchemy.orm import Query
 from app import db
 from app.api.alpha.utils import misc
 from app.constants import NOTIF_COMMUNITY
+from app.lemmy.v4.paging import keyset_cursor as paging_cursor
 from app.models import ModLog, Notification, utcnow
 from app.utils import set_setting
 from tests.factories import make_community, make_post, make_user
@@ -52,6 +53,7 @@ def test_a_deep_modlog_cursor_reads_no_more_than_a_page(logged, monkeypatch):
         'couldnt_parse_pagination_token'
     call(logged, 'get', '/modlog', {'limit': '50'}, MODLOG)
     assert asked and all(int(data['limit']) <= 51 and int(data.get('page', 1)) == 1 for data in asked)
+    assert 'before' not in asked[0]
 
 
 def test_the_modlog_pages_by_its_last_entry(logged):
@@ -99,3 +101,29 @@ def test_the_notifications_page_by_their_last_entry_reading_a_page_each(notified
     assert len({item['id'] for item in items}) == 5
     assert [item['published_at'] for item in items] == sorted((item['published_at'] for item in items), reverse=True)
     assert limits and max(limits) <= 3
+
+
+def test_a_modlog_cursor_names_a_position_and_tells_nothing_of_hidden_entries(logged):
+    """The second finding: the cursor was a ModLog id the server looked up, so an entry the reader may not see answered
+    otherwise than an id nobody holds, and paged from its hidden time. A cursor is a position now: nothing is looked
+    up by it, a hidden entry's id is refused as any other text, and no page shows a hidden entry."""
+    hidden = ModLog(user_id=1, type='mod', action='ban_user', public=False, target_user_id=1, reason='secret',
+                    created_at=utcnow() - timedelta(minutes=2, seconds=30))
+    db.session.add(hidden)
+    db.session.commit()
+    nobody = hidden.id + 1000
+    answers = [logged['client'].get('/api/v4/modlog', query_string={'page_cursor': str(cursor)}, headers={})
+               for cursor in (hidden.id, nobody)]
+    assert [(answer.status_code, answer.get_json()) for answer in answers] == \
+        [(400, {'error': 'couldnt_parse_pagination_token'})] * 2
+    at_hidden = paging_cursor(hidden.created_at, hidden.id)
+    at_nobody = paging_cursor(hidden.created_at, nobody)
+    assert call(logged, 'get', '/modlog', {'page_cursor': at_hidden}, MODLOG, headers={}) == \
+        call(logged, 'get', '/modlog', {'page_cursor': at_nobody}, MODLOG, headers={})
+    reasons = [entry['modlog']['reason'] for page in _walk({**logged, 'headers': {}}, '/modlog', MODLOG, 1)
+               for entry in page]
+    assert reasons == ['r0', 'r1', 'r2', 'r3', 'r4']
+
+
+def test_a_cursor_past_any_time_is_refused(logged):
+    assert refused(logged, 'get', '/modlog', {'page_cursor': f'{10 ** 20}_1'}) == 'couldnt_parse_pagination_token'

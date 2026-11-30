@@ -90,9 +90,11 @@ positive page number is refused `couldnt_parse_pagination_token`. `limit` is Lem
 outside it); alpha's own ceiling (`PAGE_LENGTH`) still applies under it.
 
 The two lists merged from several of PieFed's (the notifications with the messages received, §5, and the modlog's
-categories) page by keyset instead: a cursor names the last entry a page answered (the notification list's
-`<microseconds>_<rank>_<id>`, the modlog's entry id), each list is read from after it, at most `limit + 1` rows of
-each, and there is no `prev_page`. A cursor that names no entry is `couldnt_parse_pagination_token`. Reading the first
+categories) page by keyset instead: a cursor is the position of the last entry a page answered (its time and id,
+`<microseconds>_<id>`, and the notification list's rank between them), each list is read from after that position
+over its own visibility rules, at most `limit + 1` rows of each, and there is no `prev_page`. A cursor is a position,
+never looked up as a row, so it says nothing of entries the reader may not see; one not of that shape is
+`couldnt_parse_pagination_token`. Reading the first
 `page × limit` rows of each list and slicing, as they first did, let a deep cursor make every list read that many rows
 (§10). Alpha's modlog itself takes no `limit` above PAGE_LENGTH, so no caller reads more than a page of a category.
 
@@ -243,6 +245,10 @@ Each was built as written, the conservative way where it touches security or pol
   alpha's modlog for `page × limit` entries of each category, and the notification list read `page × limit` rows of
   each source, so a deep cursor made every list read that many rows. Both page by keyset now (§4), and alpha's
   `get_modlog` refuses a page or limit below 1 and caps `limit` at PAGE_LENGTH (it took any).
+- **A modlog cursor that looked an entry up** (found in review on this branch, fixed before it shipped): the first
+  keyset cursor was a ModLog id the server read, so an entry the reader may not see answered otherwise than an id
+  nobody holds, and a page started from its hidden time. The cursor is a position now (§4), and alpha's `get_modlog`
+  takes a position, never an id. Neither predates the branch.
 - **A login for an account that has not finished joining** (predates this branch): v3's and alpha's password login
   handed a token to an account whose application waits for approval, or whose address is unchecked (the token for the
   latter was refused on use, the former's was not). `log_in_with_password` now refuses both, with Lemmy's codes.

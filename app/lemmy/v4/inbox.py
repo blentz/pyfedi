@@ -4,8 +4,6 @@ own notifications (the web's notification page's) and the messages the person re
 entry's view is built for the person through alpha's checks, and one they may no longer see is left out. A message's
 notification id is its id negated, so one id names either, and marking one read marks that row (alpha's handlers).
 Sending, editing, deleting and reporting a message are v3's, over alpha's handlers."""
-from datetime import datetime, timedelta
-
 from flask import request
 
 from app import db, limiter
@@ -33,7 +31,6 @@ KINDS = {'all': {'reply', 'mention', 'subscribed', 'private_message'}, 'reply': 
          'subscribed': {'subscribed'}, 'private_message': {'private_message'}, 'mod_action': set()}
 COMMENTED = (NOTIF_REPLY, NOTIF_POST)   # a notification about a comment; a mention may be of either
 DEFAULT_LIMIT = 20
-EPOCH = datetime(1970, 1, 1)   # a cursor's times count from it (the stored times are naive UTC)
 
 
 def _flag(name: str) -> bool:
@@ -84,22 +81,9 @@ def _message(message, user_id: int) -> dict:
             'data': data}
 
 
-def _cursor() -> tuple | None:
-    """The entry a page cursor names, `<microseconds since the epoch>_<rank>_<id>`, as (time, rank, id); None for no
-    cursor."""
-    given = request.args.get('page_cursor') or ''
-    if not given:
-        return None
-    parts = given.split('_')
-    if len(parts) != 3 or not all(part.isdigit() for part in parts):
-        raise Exception('couldnt_parse_pagination_token')
-    micros, rank, row_id = (int(part) for part in parts)
-    return EPOCH + timedelta(microseconds=micros), rank, row_id
-
-
 def _cursor_of(row) -> str:
     rank = reads_inbox.MESSAGE_RANK if isinstance(row, ChatMessage) else reads_inbox.NOTIFICATION_RANK
-    return f'{(row.created_at - EPOCH) // timedelta(microseconds=1)}_{rank}_{row.id}'
+    return paging.keyset_cursor(row.created_at, rank, row.id)
 
 
 def _order(row) -> tuple:
@@ -116,7 +100,7 @@ def list_notifications():
     kinds = KINDS.get(request.args.get('type_') or 'all')
     if kinds is None:
         raise Exception('invalid_request')
-    before, limit = _cursor(), paging.limit(DEFAULT_LIMIT)
+    before, limit = paging.keyset(3), paging.limit(DEFAULT_LIMIT)
     unread_only, creator_id = _flag('unread_only'), _creator()
     sources = []
     if kinds - {'private_message'}:
