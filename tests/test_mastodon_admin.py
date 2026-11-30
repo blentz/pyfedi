@@ -659,6 +659,10 @@ def test_a_hidden_reporter_is_not_named_but_the_report_is_listed(world):
     assert named['id'] == '0' and named['username'] == '' and named['email'] == '' and named['ip'] is None
     assert named['account']['id'] == '0' and 'mastohiddenreporter' not in str(entry)
     assert _get(world, f'/api/v1/admin/reports/{report.id}').get_json()['account']['id'] == '0'
+    # filtering by the hidden account's id says no more than filtering by an id nobody holds
+    assert _get(world, f'/api/v1/admin/reports?account_id={reporter.id}').get_json() == \
+        _get(world, '/api/v1/admin/reports?account_id=2147483000').get_json() == \
+        _get(world, '/api/v1/admin/reports?account_id=nobody').get_json() == []
     assert _post(world, f'/api/v1/admin/reports/{report.id}/resolve').status_code == 200
 
 
@@ -669,3 +673,15 @@ def test_a_report_about_no_account_is_not_shown(world):
     db.session.commit()
     assert _get(world, '/api/v1/admin/reports').get_json() == []
     assert _get(world, f'/api/v1/admin/reports/{report.id}').status_code == 404
+
+
+def test_filtering_reports_by_a_hidden_target_is_filtering_by_nobody(world):
+    closed = SiteDomain(domain='closed.target.example.test', scheme='https', federates=False)
+    db.session.add(closed)
+    db.session.commit()
+    clear_domain_cache()
+    world['member'].site_domain_id = closed.id
+    db.session.commit()
+    with patch('app.shared.admin.without_hidden_reports', side_effect=lambda query: query):
+        _report(world)   # listed, were the report itself not hidden: the filter alone must say nothing
+        assert _get(world, f"/api/v1/admin/reports?target_account_id={world['member'].id}").get_json() == []

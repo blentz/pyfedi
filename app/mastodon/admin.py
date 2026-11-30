@@ -425,9 +425,13 @@ def admin_reports():
     if query is None:
         return _forbidden()
     query = query.filter(Report.type != REPORT_ON_COMMUNITY)
-    if (reporter_id := _id(request.args.get('account_id'))) is not None:
-        query = query.filter(Report.reporter_id == reporter_id)
-    if (target_id := _id(request.args.get('target_account_id'))) is not None:
+    # an id filter naming nobody, or an account hidden here, lists nothing alike (app.shared.admin.account_named)
+    if request.args.get('account_id'):
+        reporter = shared_admin.account_named(request.args['account_id'])
+        query = query.filter(Report.reporter_id == reporter.id) if reporter is not None else query.filter(false())
+    if request.args.get('target_account_id'):
+        target = shared_admin.account_named(request.args['target_account_id'])
+        target_id = target.id if target is not None else 0
         query = query.filter(or_(Report.suspect_user_id == target_id,
                                  Report.suspect_post_id.in_(select(Post.id).where(Post.user_id == target_id)),
                                  Report.suspect_post_reply_id.in_(

@@ -11,7 +11,7 @@ from app import db
 from app.admin.audit import allowlist_text, blocklist_text, parse_list, sync_allowlist, sync_blocklist
 from app.admin.scope import Scope
 from app.constants import REPORT_STATUS_FILTERS
-from app.local_only import reporter_hidden_here, without_hidden_reports, without_local_only_actors
+from app.local_only import found_here, reporter_hidden_here, without_hidden_reports, without_local_only_actors
 from app.models import AllowedInstances, BannedInstances, Report, User, UserRegistration
 from app.permissions import domains_for, may_act_on_user, user_access
 
@@ -89,6 +89,16 @@ def report_of(actor: User, report_id: int, status: str | None = None) -> Report 
         if listed is not None and (found := listed.filter(Report.id == report_id).first()) is not None:
             break
     return found
+
+
+def account_named(raw) -> User | None:
+    """The account an admin list's id filter names (a reporter, a report's target, ...), or None: an id that is no
+    id, names nobody, or names an account hidden here, alike, so a filter by a hidden account's id answers as one by
+    an id nobody holds (security review 2026-11-30). A list filtered by None is empty."""
+    raw = str(raw if raw is not None else '')
+    if not raw.isdigit() or int(raw) > 2 ** 31 - 1:
+        return None
+    return found_here(User, int(raw))
 
 
 def shown_reporter(report: Report) -> User | None:
