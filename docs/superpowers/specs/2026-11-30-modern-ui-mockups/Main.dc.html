@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Microblog home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.light{--bg:#F6F5F2;--surface:#FFFFFF;--ink:#1B1C1F;--muted:#5A5E66;--line:#E3E1DC;--accent:#3451D1;--accent-ink:#FFFFFF;--chip:#EFEEEA;--focus:#3451D1}
+.dark{--bg:#111316;--surface:#1A1D21;--ink:#ECEDEF;--muted:#A4A8B0;--line:#2D3138;--accent:#93A8FF;--accent-ink:#111316;--chip:#23272D;--focus:#93A8FF}
+a{color:var(--accent)}a:hover{color:var(--ink)}
+.av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:16px;color:#fff;flex:none}
+.av-s{width:28px;height:28px;font-size:12px;border:2px solid var(--surface)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px}
+.act{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 10px;border:0;background:none;color:var(--muted);font:inherit;font-size:14px;border-radius:999px;cursor:pointer}
+.act:hover{background:var(--chip);color:var(--ink)}
+.nav{display:flex;align-items:center;gap:14px;min-height:48px;padding:0 14px;border-radius:12px;color:var(--ink);text-decoration:none;font-size:16px;font-weight:500}
+.nav:hover{background:var(--chip);color:var(--ink)}
+.meta{color:var(--muted);font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--chip);color:var(--ink);font-size:13px;font-weight:500}
+button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="min-height: 100%; background: var(--bg); color: var(--ink); font-family: Inter, system-ui, sans-serif; font-size: 16px; line-height: 1.5">
+<div style="max-width: 1200px; margin: 0 auto; padding: 24px 20px; display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+
+<!-- left rail -->
+<nav aria-label="Main" style="flex: 1 1 220px; max-width: 240px; display: flex; flex-direction: column; gap: 6px">
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 6px 14px 18px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 20px">
+<span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 10px; background: var(--accent); display: block"></span>Site name</a>
+<div role="group" aria-label="Mode" style="display: flex; gap: 4px; padding: 4px; margin: 0 4px 14px; border-radius: 999px; background: var(--chip)">
+<button aria-pressed="true" style="flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12)">Microblog</button>
+<button aria-pressed="false" style="flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 500">Community</button>
+<button aria-pressed="false" style="flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 500">Tube</button>
+</div>
+<a class="nav" href="#" aria-current="page" style="font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
+<a class="nav" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>Search</a>
+<a class="nav" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>Notifications<span style="margin-left: auto; min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 13px; font-weight: 700; display: grid; place-items: center" aria-label="3 replies and mentions">3</span></a>
+<a class="nav" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m3 7 9 6 9-6"></path></svg>Messages</a>
+<a class="nav" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>Bookmarks</a>
+<a class="nav" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>Profile</a>
+<a href="#" style="margin-top: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); text-decoration: none; font-weight: 600"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>Write a post</a>
+</nav>
+
+<!-- timeline -->
+<main style="flex: 999 1 560px; max-width: 620px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; gap: 6px; border-bottom: 1px solid var(--line)">
+<a href="#" aria-current="page" style="padding: 12px 16px; color: var(--ink); text-decoration: none; font-weight: 600; border-bottom: 3px solid var(--accent)">Following</a>
+<a href="#" style="padding: 12px 16px; color: var(--muted); text-decoration: none; font-weight: 500">Lists</a>
+<a href="#" style="padding: 12px 16px; color: var(--muted); text-decoration: none; font-weight: 500">This server</a>
+<span class="meta" style="margin-left: auto; align-self: center">Newest first</span>
+</div>
+
+<div class="card" style="padding: 16px; display: flex; gap: 12px">
+<span class="av" style="background: #0B7285" aria-hidden="true">YO</span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 10px">
+<label for="compose" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Write a post</label>
+<textarea id="compose" rows="2" placeholder="What are you working on?" style="width: 100%; box-sizing: border-box; border: 0; resize: none; background: none; color: var(--ink); font: inherit; font-size: 17px"></textarea>
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span class="meta">Public · anyone can reply</span>
+<button style="min-height: 40px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600">Post</button>
+</div>
+</div>
+</div>
+
+<!-- self-thread card -->
+<article class="card" style="padding: 16px 16px 6px; display: flex; gap: 12px">
+<span class="av" style="background: #A23B72" aria-hidden="true">AR</span>
+<div style="flex: 1; min-width: 0">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px">
+<a href="#" style="color: var(--ink); font-weight: 600; text-decoration: none">Ana Ruiz</a>
+<span class="meta">@ana@example.social · 12 min</span>
+<span class="chip" style="margin-left: auto">Thread · 1 of 5</span>
+</div>
+<p style="margin: 4px 0 10px">Finally finished the walnut side table. A few things I learned about drawbore pins, mostly the hard way.</p>
+<div role="img" aria-label="Photo: a walnut side table in three-quarter view on a workbench" style="height: 260px; border-radius: 12px; background: #6B4A33; color: #F4E9DF; display: grid; place-items: center; font-size: 14px">Photo · walnut side table (alt text written)</div>
+<a href="#" style="display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-weight: 600; text-decoration: none">Read the thread · 4 more posts</a>
+<div style="display: flex; gap: 4px; margin-top: 2px; margin-left: -10px">
+<button class="act" aria-label="Reply, 9 replies"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 5 5v6"></path></svg>Reply · 9</button>
+<button class="act"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"></path><path d="M3 11V9a3 3 0 0 1 3-3h15"></path><path d="m7 22-4-4 4-4"></path><path d="M21 13v2a3 3 0 0 1-3 3H3"></path></svg>Boost<sc-if value="{{showCounts}}" hint-placeholder-val="{{ false }}"> · 14</sc-if></button>
+<button class="act"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 12 5a5.5 5.5 0 0 0-10 3.5c0 2.3 1.5 4 3 5.5l7 7Z"></path></svg>Like<sc-if value="{{showCounts}}" hint-placeholder-val="{{ false }}"> · 61</sc-if></button>
+<button class="act" aria-label="Bookmark" style="margin-left: auto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg></button>
+</div>
+</div>
+</article>
+
+<!-- folded conversation -->
+<article class="card" style="padding: 16px 16px 6px">
+<div class="meta" style="margin: 0 0 10px 56px">A conversation you follow · 6 replies</div>
+<div style="display: flex; gap: 12px">
+<div style="display: flex; flex-direction: column; align-items: center"><span class="av" style="background: #3B5BDB" aria-hidden="true">BO</span><span aria-hidden="true" style="flex: 1; width: 2px; background: var(--line); margin-top: 4px"></span></div>
+<div style="flex: 1; padding-bottom: 12px">
+<div><a href="#" style="color: var(--ink); font-weight: 600; text-decoration: none">Ben Okafor</a> <span class="meta">@ben@example.net · 2 h</span></div>
+<p style="margin: 4px 0 0">Is there a reading list for people starting out with hand tools? Books, not videos.</p>
+</div>
+</div>
+<a href="#" style="display: flex; align-items: center; gap: 10px; margin-left: 8px; min-height: 44px; text-decoration: none; font-size: 14px; font-weight: 500">
+<span style="display: flex"><span class="av av-s" style="background: #2B7A4B" aria-hidden="true">CN</span><span class="av av-s" style="background: #8A5A00; margin-left: -8px" aria-hidden="true">DL</span><span class="av av-s" style="background: #5F3DC4; margin-left: -8px" aria-hidden="true">EP</span></span>
+4 more replies from Chidi, Dee and Elif</a>
+<div style="display: flex; gap: 12px; margin-top: 6px">
+<span class="av" style="background: #B4441D" aria-hidden="true">MH</span>
+<div style="flex: 1; min-width: 0">
+<div><a href="#" style="color: var(--ink); font-weight: 600; text-decoration: none">Mira Holm</a> <span class="meta">@mira@example.org · 18 min</span></div>
+<div class="meta" style="font-size: 13px">Replying to Ben</div>
+<p style="margin: 4px 0 6px">Start with one book on sharpening and nothing else for a month. Everything gets easier once your edges are good.</p>
+<div style="display: flex; gap: 4px; margin-left: -10px">
+<button class="act"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 5 5v6"></path></svg>Reply</button>
+<button class="act"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"></path><path d="M3 11V9a3 3 0 0 1 3-3h15"></path><path d="m7 22-4-4 4-4"></path><path d="M21 13v2a3 3 0 0 1-3 3H3"></path></svg>Boost</button>
+<button class="act"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 12 5a5.5 5.5 0 0 0-10 3.5c0 2.3 1.5 4 3 5.5l7 7Z"></path></svg>Like<sc-if value="{{showCounts}}" hint-placeholder-val="{{ false }}"> · 7</sc-if></button>
+</div>
+</div>
+</div>
+</article>
+
+<!-- a community discussion surfaced in Microblog mode -->
+<article class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 8px">
+<div class="meta"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align: -3px"><path d="m17 2 4 4-4 4"></path><path d="M3 11V9a3 3 0 0 1 3-3h15"></path><path d="m7 22-4-4 4-4"></path><path d="M21 13v2a3 3 0 0 1-3 3H3"></path></svg> Dee Lam boosted a discussion from <a href="#">woodworking</a></div>
+<a href="#" style="color: var(--ink); text-decoration: none; font-family: 'Source Serif 4', Georgia, serif; font-size: 22px; font-weight: 600; line-height: 1.25">Show and tell: what did you make this week?</a>
+<div class="meta">Weekly thread · started by the moderators · 38 comments</div>
+<div style="display: flex; align-items: center; gap: 10px">
+<span style="display: flex"><span class="av av-s" style="background: #A23B72" aria-hidden="true">AR</span><span class="av av-s" style="background: #2B7A4B; margin-left: -8px" aria-hidden="true">CN</span><span class="av av-s" style="background: #3B5BDB; margin-left: -8px" aria-hidden="true">BO</span></span>
+<span style="font-size: 14px">Ana, Chidi and Ben are talking here</span>
+<a href="#" style="margin-left: auto; min-height: 40px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px">Join the discussion</a>
+</div>
+</article>
+
+<div role="separator" style="display: flex; align-items: center; gap: 12px; padding: 18px 0 4px; color: var(--muted); font-size: 14px; font-weight: 500">
+<span style="flex: 1; height: 1px; background: var(--line)"></span>You're caught up · everything since 9:12 this morning<span style="flex: 1; height: 1px; background: var(--line)"></span>
+</div>
+<button style="align-self: center; min-height: 44px; padding: 0 22px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-weight: 600">Show older posts</button>
+</main>
+
+<!-- right column -->
+<aside aria-label="Quiet friends" style="flex: 1 1 260px; max-width: 300px; display: flex; flex-direction: column; gap: 14px">
+<div class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 14px">
+<div>
+<h2 style="margin: 0; font-size: 17px">Quiet friends</h2>
+<p class="meta" style="margin: 2px 0 0">People you follow who post now and then. Nothing here is ranked.</p>
+</div>
+<a href="#" style="display: flex; gap: 10px; color: var(--ink); text-decoration: none">
+<span class="av" style="background: #5F3DC4; width: 36px; height: 36px; font-size: 13px" aria-hidden="true">EP</span>
+<span><span style="font-weight: 600">Elif Polat</span> <span class="meta">· 3 days</span><br><span style="font-size: 14px">First post since spring: the shop is finally insulated.</span></span></a>
+<a href="#" style="display: flex; gap: 10px; color: var(--ink); text-decoration: none">
+<span class="av" style="background: #2B7A4B; width: 36px; height: 36px; font-size: 13px" aria-hidden="true">CN</span>
+<span><span style="font-weight: 600">Chidi Nwosu</span> <span class="meta">· 5 days</span><br><span style="font-size: 14px">Photos from the community workshop open day.</span></span></a>
+<a href="#" style="display: flex; gap: 10px; color: var(--ink); text-decoration: none">
+<span class="av" style="background: #8A5A00; width: 36px; height: 36px; font-size: 13px" aria-hidden="true">GT</span>
+<span><span style="font-weight: 600">Grace Tan</span> <span class="meta">· 1 week</span><br><span style="font-size: 14px">Asking for help: identifying an old plane.</span></span></a>
+<a href="#" style="font-size: 14px; font-weight: 600; text-decoration: none">See all quiet friends</a>
+</div>
+<div class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 17px">Your communities</h2>
+<a href="#" style="color: var(--ink); text-decoration: none; display: flex; justify-content: space-between"><span>woodworking</span><span class="meta">5 new</span></a>
+<a href="#" style="color: var(--ink); text-decoration: none; display: flex; justify-content: space-between"><span>bread</span><span class="meta">2 new</span></a>
+<a href="#" style="color: var(--ink); text-decoration: none; display: flex; justify-content: space-between"><span>localhistory</span><span class="meta">quiet</span></a>
+</div>
+</aside>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"showCounts":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":1180}}'>
+class Component extends DCLogic {
+renderVals() {
+const theme = this.props.theme ?? 'light';
+return { themeClass: theme === 'dark' ? 'dark' : 'light', showCounts: this.props.showCounts ?? false };
+}
+}
+</script>
+</body>
+</html>

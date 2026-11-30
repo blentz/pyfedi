@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Profile: Ana Ruiz</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Fraunces:opsz,wght@9..144,600;9..144,700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--accent)}a:hover{color:#1B1C1F}
+.meta{color:#5A5E66;font-size:14px}
+.card{background:#FFFFFF;border:1px solid #E3E1DC;border-radius:16px}
+.btn{min-height:44px;padding:0 20px;border-radius:999px;font:inherit;font-weight:600}
+.tab{padding:14px 4px;margin-right:24px;color:#5A5E66;text-decoration:none;font-weight:500}
+.shelf{display:flex;flex-direction:column;gap:8px;color:#1B1C1F;text-decoration:none;font-size:14px;font-weight:500}
+.tile{height:120px;border-radius:12px;display:grid;place-items:center;font-size:12px;text-align:center;padding:8px;box-sizing:border-box}
+dt{color:#5A5E66;font-size:14px}dd{margin:0;font-weight:500}
+</style>
+</helmet>
+<div style="--accent: {{accent}}; min-height: 100%; background: #F6F5F2; color: #1B1C1F; font-family: Inter, system-ui, sans-serif; font-size: 16px; line-height: 1.5">
+<div role="img" aria-label="Profile banner: a workshop wall of hand tools" style="height: 220px; background: var(--accent); color: #FFFFFF; display: flex; align-items: flex-end; justify-content: flex-end; padding: 14px 20px; box-sizing: border-box; font-size: 13px">Banner image</div>
+<div style="max-width: 1080px; margin: 0 auto; padding: 0 20px 40px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 20px; margin-top: -60px">
+<span aria-hidden="true" style="width: 128px; height: 128px; border-radius: 50%; border: 5px solid #F6F5F2; background: #A23B72; color: #FFFFFF; display: grid; place-items: center; font-size: 44px; font-weight: 600">AR</span>
+<div style="flex: 1 1 300px; padding-bottom: 6px">
+<h1 style="margin: 0; font-family: Fraunces, Georgia, serif; font-size: 38px; line-height: 1.1">Ana Ruiz</h1>
+<div class="meta">@ana@example.social · she/her</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; padding-bottom: 8px">
+<button class="btn" style="border: 0; background: var(--accent); color: #FFFFFF">Following</button>
+<button class="btn" style="border: 1px solid #E3E1DC; background: #FFFFFF; color: #1B1C1F">Message</button>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px">
+<span style="display: inline-flex; padding: 6px 12px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E3E1DC; font-size: 14px; font-weight: 500">Follows you</span>
+<span style="display: inline-flex; padding: 6px 12px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E3E1DC; font-size: 14px; font-weight: 500">You’ve replied to each other 14 times</span>
+<span style="display: inline-flex; padding: 6px 12px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E3E1DC; font-size: 14px; font-weight: 500">Both in woodworking and bread</span>
+<a href="#" style="font-size: 14px; font-weight: 600; text-decoration: none; margin-left: 4px">Add a private note</a>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 28px; margin-top: 22px; align-items: flex-start">
+<div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<p style="margin: 0; padding: 12px 16px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E3E1DC; font-size: 15px"><strong>Status:</strong> Slow to reply this week, finishing a commission.</p>
+<p style="margin: 0; font-size: 18px; max-width: 60ch">Furniture maker in a one-car garage. I write long threads about joinery and short ones about bread. Ask me about drawbore pins.</p>
+
+<section aria-labelledby="h-shelf">
+<h2 id="h-shelf" style="margin: 0 0 10px; font-size: 17px">Ana’s favourites</h2>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<a class="shelf" href="#"><span class="tile" style="background: #6B4A33; color: #F4E9DF">Photo</span>Walnut side table (thread)</a>
+<a class="shelf" href="#"><span class="tile" style="background: #1F2A37; color: #E5ECF3">Video · 12:40</span>Cutting dovetails by hand</a>
+<a class="shelf" href="#"><span class="tile" style="background: #EFEEEA; color: #1B1C1F; font-family: Fraunces, Georgia, serif; font-size: 34px; font-weight: 700">W</span>woodworking</a>
+<a class="shelf" href="#"><span class="tile" style="background: #E9E2D6; color: #3D3426">Episode · 41 min</span>The Joinery Hour, ep. 18</a>
+</div>
+</section>
+
+<nav aria-label="Profile sections" style="display: flex; flex-wrap: wrap; border-bottom: 1px solid #E3E1DC">
+<a class="tab" href="#" aria-current="page" style="color: #1B1C1F; font-weight: 600; border-bottom: 3px solid var(--accent)">Posts</a>
+<a class="tab" href="#">Discussions · 128</a>
+<a class="tab" href="#">Videos · 6</a>
+<a class="tab" href="#">Media</a>
+</nav>
+
+<article class="card" style="padding: 18px">
+<div class="meta" style="font-weight: 600">Pinned</div>
+<p style="margin: 6px 0 10px; font-size: 17px">New here? I keep a list of every beginner question I’ve answered, sorted by tool. Start there before you buy anything.</p>
+<div class="meta">Reply · 31 · 4 months ago</div>
+</article>
+</div>
+
+<aside aria-label="About" style="flex: 1 1 260px; max-width: 320px" class="card">
+<dl style="margin: 0; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<div><dt>Website</dt><dd><a href="#">anaruiz.example</a> <span style="display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: #E6F4EA; color: #1E5631; font-size: 12px; font-weight: 600"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Checked by this site</span></dd></div>
+<div><dt>Shop</dt><dd><a href="#">shop.example/ana</a></dd></div>
+<div><dt>Based in</dt><dd>Valencia</dd></div>
+<div><dt>Joined</dt><dd>March 2024</dd></div>
+<div style="display: flex; gap: 18px; padding-top: 8px; border-top: 1px solid #E3E1DC"><span><strong>412</strong> <span class="meta">following</span></span><span><strong>2,310</strong> <span class="meta">followers</span></span></div>
+</dl>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","options":["#3451D1","#A23B72","#2E6B3F","#9A4A16"],"default":"#A23B72"},"$preview":{"width":1280,"height":1400}}'>
+class Component extends DCLogic {
+renderVals() { return { accent: this.props.accent ?? '#A23B72' }; }
+}
+</script>
+</body>
+</html>

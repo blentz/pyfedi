@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Microblog home on a phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3451D1}a:hover{color:#1B1C1F}
+.av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:14px;color:#fff;flex:none}
+.act{display:inline-flex;align-items:center;gap:6px;min-height:44px;min-width:44px;padding:0 8px;border:0;background:none;color:#5A5E66;font:inherit;font-size:14px}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;color:#5A5E66;text-decoration:none;font-size:11px;font-weight:600}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F6F5F2; color: #1B1C1F; font-family: Inter, system-ui, sans-serif; font-size: 16px; line-height: 1.45; overflow: hidden">
+<header style="padding: 14px 16px 10px; background: #FFFFFF; border-bottom: 1px solid #E3E1DC; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span style="font-weight: 700; font-size: 18px">Site name</span>
+<span class="av" style="background: #0B7285; width: 34px; height: 34px; font-size: 12px" aria-hidden="true">YO</span>
+</div>
+<div role="group" aria-label="Mode" style="display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: #EFEEEA">
+<button aria-pressed="true" style="flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: #FFFFFF; color: #1B1C1F; font: inherit; font-size: 14px; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12)">Microblog</button>
+<button aria-pressed="false" style="flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: none; color: #5A5E66; font: inherit; font-size: 14px; font-weight: 500">Community</button>
+<button aria-pressed="false" style="flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: none; color: #5A5E66; font: inherit; font-size: 14px; font-weight: 500">Tube</button>
+</div>
+</header>
+
+<main style="flex: 1; overflow: hidden; padding: 12px; display: flex; flex-direction: column; gap: 12px">
+<article style="background: #FFFFFF; border: 1px solid #E3E1DC; border-radius: 16px; padding: 14px 14px 4px; display: flex; gap: 10px">
+<span class="av" style="background: #A23B72" aria-hidden="true">AR</span>
+<div style="flex: 1; min-width: 0">
+<div style="display: flex; align-items: baseline; gap: 6px"><span style="font-weight: 600">Ana Ruiz</span><span style="color: #5A5E66; font-size: 13px">12 min</span><span style="margin-left: auto; padding: 2px 8px; border-radius: 999px; background: #EFEEEA; font-size: 12px; font-weight: 500">1 of 5</span></div>
+<p style="margin: 2px 0 8px">Finally finished the walnut side table. A few things I learned about drawbore pins.</p>
+<div role="img" aria-label="Photo: a walnut side table on a workbench" style="height: 170px; border-radius: 12px; background: #6B4A33; color: #F4E9DF; display: grid; place-items: center; font-size: 13px">Photo · walnut side table</div>
+<a href="#" style="display: block; margin-top: 8px; font-weight: 600; font-size: 15px; text-decoration: none">Read the thread · 4 more</a>
+<div style="display: flex; margin-left: -8px">
+<button class="act">Reply · 9</button><button class="act">Boost</button><button class="act">Like</button>
+</div>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3E1DC; border-radius: 16px; padding: 14px; display: flex; gap: 10px">
+<span class="av" style="background: #B4441D" aria-hidden="true">MH</span>
+<div style="flex: 1; min-width: 0">
+<div><span style="font-weight: 600">Mira Holm</span> <span style="color: #5A5E66; font-size: 13px">· 18 min</span></div>
+<div style="color: #5A5E66; font-size: 13px">Replying to Ben · in a conversation you follow</div>
+<p style="margin: 2px 0 0">Start with one book on sharpening and nothing else for a month.</p>
+</div>
+</article>
+<div role="separator" style="display: flex; align-items: center; gap: 10px; color: #5A5E66; font-size: 13px; font-weight: 500; padding: 6px 0">
+<span style="flex: 1; height: 1px; background: #E3E1DC"></span>Caught up since 9:12<span style="flex: 1; height: 1px; background: #E3E1DC"></span>
+</div>
+</main>
+
+<nav aria-label="Main" style="display: flex; background: #FFFFFF; border-top: 1px solid #E3E1DC; padding: 4px 6px 18px">
+<a class="tab" href="#" aria-current="page" style="color: #1B1C1F"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
+<a class="tab" href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>Search</a>
+<a class="tab" href="#" style="color: #3451D1"><span style="width: 44px; height: 32px; border-radius: 999px; background: #3451D1; color: #FFFFFF; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></span>Write</a>
+<a class="tab" href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>Alerts · 3</a>
+<a class="tab" href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>Profile</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
