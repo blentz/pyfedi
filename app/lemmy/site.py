@@ -23,7 +23,7 @@ from app.lemmy import arguments, bp, shapes
 from app.lemmy.errors import refusal
 from app.federation_urls import federating_storefront
 from app.auth.util import totp_matched
-from app.shared.auth import log_in_with_password
+from app.shared.auth import joining_refusal, log_in_with_password
 from app.storefront import storefront_cache_key
 from app.utils import authorise_api_user, orjson_response
 
@@ -63,22 +63,32 @@ def site_document():
     return answer(lemmy_site_data(federating_storefront()))
 
 
-@bp.route('/api/v3/user/login', methods=['POST'])
-def login():
+def logged_in():
+    """The account Lemmy's password login (v3's and v4's, one bucket) logs in, or raises its refusal's code: the
+    password, then the second factor the web's login asks of an account with one, then whether the account has
+    finished joining (`joining_refusal`)."""
     fields = request.get_json(silent=True)
     fields = fields if isinstance(fields, dict) else {}
     name, password = fields.get('username_or_email'), fields.get('password')
     if not isinstance(name, str) or not isinstance(password, str) or not name.strip() or not password.strip():
-        return refusal('incorrect_login')
+        raise Exception('incorrect_login')
     with limiter.limit(LOGIN_LIMIT, scope='lemmy-password-login', exempt_when=is_trusted_request):
         user = log_in_with_password(name, password)
-        if user.totp_secrets.count():   # the second factor the web's login asks of an account with one
+        if user.totp_secrets.count():
             code = fields.get('totp_2fa_token')
             if not isinstance(code, str) or not code.strip():
-                return refusal('missing_totp_token')
+                raise Exception('missing_totp_token')
             if not totp_matched(user, code.strip()):
-                return refusal('incorrect_totp_token')
-    return jsonify(jwt=user.encode_jwt_token(), registration_created=False, verify_email_sent=False)
+                raise Exception('incorrect_totp_token')
+    joining = joining_refusal(user)
+    if joining is not None:
+        raise Exception(joining)
+    return user
+
+
+@bp.route('/api/v3/user/login', methods=['POST'])
+def login():
+    return jsonify(jwt=logged_in().encode_jwt_token(), registration_created=False, verify_email_sent=False)
 
 
 @bp.route('/api/v3/user/validate_auth')

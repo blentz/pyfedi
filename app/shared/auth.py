@@ -14,8 +14,23 @@ from app.utils import ip_address, user_ip_banned, user_cookie_banned, banned_ip_
 # D582: the API's login. The web logs in through app.auth.util.log_user_in.
 def api_log_user_in(input):
     user = log_in_with_password(input['username'], input['password'])
+    refusal = joining_refusal(user)
+    if refusal is not None:
+        raise Exception(refusal)
     login_json = {'jwt': user.encode_jwt_token()}
     return login_json
+
+
+def joining_refusal(user) -> str | None:
+    """Why an account whose password was right gets no token yet, in Lemmy's codes (spec 2026-11-30-lemmy-v4-design
+    §6), or None: its address is not checked (`email_not_verified`), or its application waits for an admin
+    (`registration_application_is_pending`), as the web's login sends each to its own page instead of logging it in.
+    Asked by the API logins that hand out a token, after the password, so it tells nobody else anything."""
+    if not user.verified:
+        return 'email_not_verified'
+    if user.waiting_for_approval():
+        return 'registration_application_is_pending'
+    return None
 
 
 def log_in_with_password(username: str, password: str):
