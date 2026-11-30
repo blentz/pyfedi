@@ -4,6 +4,7 @@
     applies (spec §5.3 layer 3). -#}
 {% extends 'ui/modern/base.html' %}
 {% from 'ui/modern/_components/layout.html' import side_card, pager with context %}
+{% from 'ui/modern/_components/chart.html' import hour_chart with context %}
 {% from 'ui/modern/_components/menu.html' import link, act with context %}
 {% from 'ui/modern/_components/people.html' import avatar, username, community_link with context %}
 {% set context_tokens = ('profile', user.id) %}
@@ -222,6 +223,11 @@
         {% endif %}
       </ul>
     {% endcall %}
+    {% endif -%}
+    {% if user_access('administer all users', current_user.get_id(), on=user) -%}
+      {% if user.post_count and posting_pattern_labels %}{{ hour_chart(_('Posting pattern'), 'posting_pattern', posting_pattern_labels, posting_pattern_values, _('Posts')) }}{% endif %}
+      {% if user.post_reply_count and comment_pattern_labels %}{{ hour_chart(_('Comment pattern'), 'comment_pattern', comment_pattern_labels, comment_pattern_values, _('Comments')) }}{% endif %}
+      {% if voting_pattern_labels %}{{ hour_chart(_('Voting pattern'), 'voting_pattern', voting_pattern_labels, voting_pattern_values, _('Votes')) }}{% endif %}
     {% endif -%}
     {% if user_public_feeds -%}
     {% call side_card(_('Public feeds'), 'profile_feeds') %}

@@ -378,3 +378,11 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 .m-hovercard-name { font-weight: 700; }
 .m-hovercard-stats { gap: 0.125rem; font-size: 0.875rem; color: var(--m-color-text-muted); }
 .m-hovercard-bio { max-height: 8rem; overflow: hidden; font-size: 0.875rem; }
+/* Hour-of-day charts (_components/chart.html): CSS bars over the numbers' table */
+.m-chart { display: grid; grid-template-columns: repeat(24, 1fr); align-items: end; gap: 2px; height: 6rem; padding-block-start: 0.25rem; border-block-end: 1px solid var(--m-color-border); }
+.m-chart-bar { display: block; height: var(--m-bar); min-height: 1px; background: var(--m-color-accent); border-radius: 2px 2px 0 0; }
+.m-chart-axis { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--m-color-text-muted); }
+@media (forced-colors: active) { .m-chart-bar { background: CanvasText; } }
+.m-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.m-table th, .m-table td { padding: 0.25rem 0.5rem; border-block-end: 1px solid var(--m-color-border); text-align: start; }
+.m-table td { text-align: end; }

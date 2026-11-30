@@ -600,3 +600,43 @@ class TestHovercards:
         client, _token = signed_in(app, founder)
         text = soup_of(client.get(f"/user/{world['member'].id}/preview", headers=MODERN)).get_text()
         assert 'Votes: ' in text and 'Reputation: 7' in text
+
+
+class TestPatternCharts:
+    def admin_view(self, app, world):
+        from app.models import User
+        founder = User.query.filter_by(user_name='founder').one()
+        founder.verified = True
+        db.session.commit()
+        client, _token = signed_in(app, founder)
+        return soup_of(client.get(f"/u/{world['member'].link()}"))
+
+    def test_an_admin_sees_the_three_charts_as_bars_and_tables(self, app, world):
+        member = world['member']
+        make_post_reply(world['post'], member, 'hi')
+        member.post_count, member.post_reply_count = 1, 1
+        db.session.commit()
+        soup = self.admin_view(app, world)
+        for section_id, unit in (('posting_pattern', 'Posts'), ('comment_pattern', 'Comments'), ('voting_pattern', 'Votes')):
+            section = soup.find('section', id=section_id)
+            bars = section.find('div', class_='m-chart')
+            assert bars['aria-hidden'] == 'true' and len(bars.find_all('span', class_='m-chart-bar')) == 24
+            table = section.find('details').find('table')
+            assert [th.get_text() for th in table.find('thead').find_all('th')] == ['Hour of day', unit]
+            rows = table.find('tbody').find_all('tr')
+            assert len(rows) == 24 and rows[0].find('th').get_text() == '00:00'
+        posting = soup.find('section', id='posting_pattern').find_all('span', class_='m-chart-bar')
+        assert sum('--m-bar: 100.0%' in bar['style'] for bar in posting) == 1   # the busiest hour is the full height
+        voting = soup.find('section', id='voting_pattern').find_all('span', class_='m-chart-bar')
+        assert all(bar['style'] == '--m-bar: 0%' for bar in voting)   # no votes: no bar divides by zero
+
+    def test_someone_with_nothing_posted_gets_only_the_votes(self, app, world):
+        world['member'].post_count, world['member'].post_reply_count = 0, 0
+        db.session.commit()
+        soup = self.admin_view(app, world)
+        assert not soup.find('section', id='posting_pattern') and not soup.find('section', id='comment_pattern')
+        assert soup.find('section', id='voting_pattern')
+
+    def test_a_member_sees_none(self, app, world):
+        _response, soup = fetch(app, f"/u/{world['member'].link()}", world['member'])
+        assert not soup.find(class_='m-chart')
