@@ -187,3 +187,10 @@ def test_conversations_page_and_reading_one_leaves_the_others_notifications(worl
     from app.models import Notification
     assert Notification.query.filter_by(user_id=world['me'].id, read=False).count() == 1
     assert _call(world, 'post', '/api/v1/conversations/x/read').status_code == 404
+
+
+def test_a_conversation_id_past_the_chat_ids_and_a_message_deleted_twice_are_not_found(world):
+    assert _call(world, 'post', '/api/v1/conversations/99999999999/read').status_code == 404
+    status = _direct(world, '@chatfriend twice')
+    assert _call(world, 'delete', f"/api/v1/statuses/{status['id']}").status_code == 200
+    assert _call(world, 'delete', f"/api/v1/statuses/{status['id']}").status_code == 404
