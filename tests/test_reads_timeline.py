@@ -132,6 +132,31 @@ class TestFollowing:
         entry = result.entries[0]
         assert entry.reply.id == second.id and entry.more == [first]
 
+    @pytest.mark.parametrize('root_state', ['followers_only', 'deleted', 'blocked_author', 'reviewing'])
+    def test_a_reply_never_shows_a_root_the_viewer_may_not_see(self, world, root_state):
+        """Security review, 2026-11-30: the conversation entry shows its root, so the root must pass the viewer's
+        listing, not only the reply."""
+        root = world['note'](world['stranger'], 60)
+        make_post_reply(root, world['friend'], 'replying to something you may not see')
+        assert ids(timeline.following(world['viewer'])) == [('reply', root.id)]   # visible, it shows
+        if root_state == 'followers_only':
+            root.visibility = VISIBILITY_FOLLOWERS
+        elif root_state == 'deleted':
+            root.deleted = True
+        elif root_state == 'reviewing':
+            root.status = 0
+        else:
+            make_user_block(world['viewer'], world['stranger'])
+        db.session.commit()
+        assert timeline.following(world['viewer']).entries == []
+
+    def test_without_a_microblogs_community_there_are_no_conversations(self, world):
+        root = world['note'](world['stranger'], 60)
+        make_post_reply(root, world['friend'], 'hi')
+        world['microblogs'].kind = 'normal'
+        db.session.commit()
+        assert timeline.following(world['viewer']).entries == []
+
     def test_a_local_persons_replies_follow_their_feed_setting(self, world):
         root = world['note'](world['stranger'], 60)
         make_post_reply(root, world['neighbour'], 'their feed carries microblog posts only')

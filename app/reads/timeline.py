@@ -140,9 +140,14 @@ def following(user, before: tuple | None = None, limit: int = PAGE) -> Timeline:
 
     posts = _posts(user, restrictions, Listing(sort='', person_ids=authors, ignore_sticky=True)) \
         .filter(_microblog_posts(), feed_posts_clause())
+    # A conversation entry shows its root as well, so a root must be one the viewer may list: the microblogs
+    # community's own listing for them (visibility, blocks, published, not deleted), not merely in the lens
+    # (security review, 2026-11-30: a reply to a followers-only or blocked author's post named that post)
+    community_id = _microblogs_id()
+    roots = _posts(user, restrictions, Listing(sort='', community_id=community_id, ignore_sticky=True)) \
+        .with_entities(Post.id).order_by(None) if community_id is not None else select(Post.id).where(Post.id.is_(None))
     replies = comment_listing(user.id, restrictions, CommentListing(person_ids=authors)).replies \
-        .filter(feed_replies_clause(), PostReply.deleted.is_(False),
-                PostReply.post_id.in_(select(Post.id).where(_microblog_posts())))
+        .filter(feed_replies_clause(), PostReply.deleted.is_(False), PostReply.post_id.in_(roots))
     boosted = _posts(user, restrictions, Listing(sort='', boosted_by=authors, ignore_sticky=True)) \
         .with_entities(Post.id).order_by(None)
     boosts = db.session.query(PostBoost).filter(PostBoost.user_id.in_(authors), PostBoost.post_id.in_(boosted))
@@ -169,12 +174,17 @@ def following(user, before: tuple | None = None, limit: int = PAGE) -> Timeline:
     ], limit)
 
 
+def _microblogs_id() -> int | None:
+    """The local microblogs community's id, without creating it (a read never writes)."""
+    return db.session.query(Community.id).filter(Community.kind == COMMUNITY_KIND_MICROBLOGS,
+                                                 Community.ap_id.is_(None)).order_by(Community.id).limit(1).scalar()
+
+
 def _public_microblogs(user, local: bool, before: tuple | None, limit: int) -> Timeline:
     """The microblogs community's posts as its page would list them for this viewer (private communities, visibility,
     blocks and content filters through the shared listing); `local`: only this site's people's. Every inbound
     microblog post lands in that community (app.activitypub.util.find_microblogging_community)."""
-    community_id = db.session.query(Community.id).filter(Community.kind == COMMUNITY_KIND_MICROBLOGS,
-                                                         Community.ap_id.is_(None)).order_by(Community.id).scalar()
+    community_id = _microblogs_id()
     if community_id is None:
         return Timeline([], None)
     restrictions = Restrictions(user.id if user else None)
