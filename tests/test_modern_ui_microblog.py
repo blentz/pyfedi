@@ -355,3 +355,24 @@ class TestConversations:
         assert all('m-note-compact' in a['class'] for a in above.find_all('article'))
         assert soup.find('ol', id='replies').find('li', id=f'comment_{focused.id}')
         assert soup.find('nav', class_='m-modes').find(attrs={'aria-current': 'page'}).get_text(strip=True) == 'Microblog'
+
+
+class TestMicroblogsCommunity:
+    def test_it_is_a_timeline_of_notes_with_a_way_to_write(self, app, world):
+        post = world['note'](world['friend'])
+        response, soup = fetch(app, '/c/microblogs', world['member'])
+        assert response.status_code == 200 and is_ported(soup)
+        assert soup.find('ol', class_='m-timeline').find('article', id=f'note-p{post.id}')
+        assert soup.find('a', string='Write a post')['href'] == '/timeline/write'
+        assert soup.find('nav', class_='m-modes').find(attrs={'aria-current': 'page'}).get_text(strip=True) == 'Microblog'
+
+    def test_a_server_view_lists_that_servers_notes_without_writing(self, app, world):
+        post = world['note'](world['friend'])
+        world['note'](world['member'])
+        _response, soup = fetch(app, '/c/microblogs@remote.example', world['member'])
+        assert [a['id'] for a in soup.find('ol', class_='m-timeline').find_all('article')] == [f'note-p{post.id}']
+        assert not soup.find('a', string='Write a post')
+
+    def test_a_group_community_keeps_its_cards(self, app, world):
+        _response, soup = fetch(app, f"/c/{world['community'].link()}", world['member'])
+        assert soup.find('div', class_='m-feed') and not soup.find('ol', class_='m-timeline')
