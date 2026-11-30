@@ -1,8 +1,9 @@
 from flask_babel import lazy_gettext as _l
 from flask_wtf import FlaskForm
+from flask_wtf.file import FileField, FileRequired
 from wtforms import RadioField, StringField, SubmitField, TextAreaField
 from wtforms.fields.choices import SelectField
-from wtforms.validators import DataRequired, Length, Optional
+from wtforms.validators import DataRequired, Length, Optional, Regexp
 
 from app.constants import CONTENT_WARNING_MAX, NOTE_MAX
 from app.form_choices import select_choices
@@ -37,3 +38,24 @@ class NoteForm(FlaskForm):
                                                                        ('private', _l('This server only'))]),
                                    validators=[Optional()])
     submit = SubmitField(_l('Post'))
+
+
+class CaptionForm(FlaskForm):
+    """A caption file for a video or an episode (modern UI P3 task 5): WebVTT, its language and how it is named."""
+    caption_file = FileField(_l('Caption file (WebVTT)'), validators=[FileRequired()],
+                             render_kw={'accept': '.vtt,text/vtt'})
+    language = StringField(_l('Language code'), validators=[DataRequired(), Length(max=16),
+                                                            Regexp(r'^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,3}$',
+                                                                   message=_l('A language code like en, pt-BR or zh-Hant.'))],
+                           description=_l('Like en, fr or pt-BR.'))
+    label = StringField(_l('Name shown in the player'), validators=[DataRequired(), Length(max=64)],
+                        description=_l('Like English or English (descriptions).'))
+    submit = SubmitField(_l('Add captions'))
+
+
+class ChaptersForm(FlaskForm):
+    """A video's or an episode's chapters, one per line as a time and a title."""
+    chapters = TextAreaField(_l('Chapters'), validators=[Optional(), Length(max=20000)],
+                             description=_l('One per line: a time and a title, like 2:14 Marking out.'),
+                             render_kw={'rows': 8})
+    save = SubmitField(_l('Save chapters'))

@@ -178,3 +178,103 @@ def signed_in(app, user):
     login(client, user)
     g.pop('csrf_token', None)
     return client, csrf(app, client)
+
+
+VTT = b'WEBVTT\n\n00:01.000 --> 00:02.000\n<b>Hello</b>\n'
+
+
+class TestCaptions:
+    def video(self, world, **columns):
+        return world['item'](world['channel'], url=f'https://{HOST}/v.mp4', media={'status': 'ready'}, **columns)
+
+    def test_the_author_adds_lists_serves_and_deletes_captions(self, app, world):
+        from io import BytesIO
+        from app.models import MediaCaption
+        post = self.video(world)
+        client, token = signed_in(app, world['member'])
+        page = soup_of(client.get(f'/post/{post.id}/captions'))
+        assert page.find('h1').get_text() == 'Captions and chapters' and page.find('input', type='file')
+        response = client.post(f'/post/{post.id}/captions', data={'csrf_token': token, 'language': 'en', 'label': 'English',
+                                                                   'caption_file': (BytesIO(VTT), 'c.vtt')},
+                               content_type='multipart/form-data')
+        assert response.status_code == 302
+        caption = MediaCaption.query.one()
+        assert caption.vtt == 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n' and caption.user_id == world['member'].id
+        track = client.get(f'/post/{post.id}/captions/{caption.id}.vtt')
+        assert track.mimetype == 'text/vtt' and track.headers['X-Content-Type-Options'] == 'nosniff'
+        assert track.get_data(as_text=True) == caption.vtt
+        forget_login()
+        assert app.test_client().get(f'/post/{post.id}/captions/{caption.id}.vtt').status_code == 200   # anyone who sees it
+        client, token = signed_in(app, world['member'])
+        assert client.post(f'/post/{post.id}/captions/{caption.id}/delete', data={'csrf_token': token}).status_code == 302
+        assert MediaCaption.query.count() == 0
+
+    def test_a_bad_file_or_field_comes_back_with_the_reason(self, app, world):
+        from io import BytesIO
+        post = self.video(world)
+        client, token = signed_in(app, world['member'])
+        response = client.post(f'/post/{post.id}/captions', data={'csrf_token': token, 'language': 'en', 'label': 'x',
+                                                                   'caption_file': (BytesIO(b'not vtt'), 'c.vtt')},
+                               content_type='multipart/form-data')
+        assert response.status_code == 400 and 'must start with WEBVTT' in response.get_data(as_text=True)
+        response = client.post(f'/post/{post.id}/captions', data={'csrf_token': token, 'language': '<script>', 'label': 'x',
+                                                                   'caption_file': (BytesIO(VTT), 'c.vtt')},
+                               content_type='multipart/form-data')
+        assert response.status_code == 400 and 'A language code like' in response.get_data(as_text=True)
+
+    def test_no_more_than_the_cap(self, app, world, monkeypatch):
+        from io import BytesIO
+        import app.tube_routes as routes
+        from app.models import MediaCaption
+        monkeypatch.setattr(routes, 'MAX_CAPTIONS', 1)
+        post = self.video(world)
+        db.session.add(MediaCaption(post_id=post.id, language='en', label='English', vtt='WEBVTT\n'))
+        db.session.commit()
+        client, token = signed_in(app, world['member'])
+        response = client.post(f'/post/{post.id}/captions', data={'csrf_token': token, 'language': 'fr', 'label': 'F',
+                                                                   'caption_file': (BytesIO(VTT), 'c.vtt')},
+                               content_type='multipart/form-data')
+        assert response.status_code == 400 and MediaCaption.query.count() == 1
+        assert not soup_of(client.get(f'/post/{post.id}/captions')).find('input', type='file')
+
+    def test_chapters_are_saved_or_refused(self, app, world):
+        post = self.video(world)
+        client, token = signed_in(app, world['member'])
+        assert client.post(f'/post/{post.id}/chapters', data={'csrf_token': token, 'chapters': '0:00 Tools\n2:14 Marking'}).status_code == 302
+        db.session.refresh(post)
+        assert post.extensions['chapters'] == [{'start_s': 0, 'title': 'Tools'}, {'start_s': 134, 'title': 'Marking'}]
+        assert soup_of(client.get(f'/post/{post.id}/captions')).find('textarea').get_text().strip() == '0:00 Tools\n2:14 Marking'
+        response = client.post(f'/post/{post.id}/chapters', data={'csrf_token': token, 'chapters': 'soon Tools'})
+        assert response.status_code == 400 and 'time and a title' in response.get_data(as_text=True)
+        response = client.post(f'/post/{post.id}/chapters', data={'csrf_token': token, 'chapters': 'x' * 20001})
+        assert response.status_code == 400
+
+    def test_others_are_refused_and_unseen_or_unknown_is_404(self, app, world):
+        from app.models import MediaCaption
+        post = self.video(world)
+        other = make_user(world['member'].instance, 'other', local=True)
+        client, token = signed_in(app, other)
+        assert client.get(f'/post/{post.id}/captions').status_code == 403
+        assert client.post(f'/post/{post.id}/chapters', data={'csrf_token': token, 'chapters': ''}).status_code == 403
+        caption = MediaCaption(post_id=post.id, language='en', label='E', vtt='WEBVTT\n')
+        db.session.add(caption)
+        db.session.commit()
+        assert client.post(f'/post/{post.id}/captions/{caption.id}/delete', data={'csrf_token': token}).status_code == 403
+        assert client.post(f'/post/{post.id}/captions', data={'csrf_token': token}).status_code == 403
+        text = world['item'](world['community'], type=POST_TYPE_LINK, url='https://example.com/a')
+        assert client.get(f'/post/{text.id}/captions').status_code == 404   # not a video or an episode
+        assert client.get('/post/99999999999/captions').status_code == 404
+        assert client.get(f'/post/{post.id}/captions/99999999999.vtt').status_code == 404
+        hidden = self.video(world, status=0)
+        assert client.get(f'/post/{hidden.id}/captions/{caption.id}.vtt').status_code == 404
+        second = self.video(world)
+        assert client.get(f'/post/{second.id}/captions/{caption.id}.vtt').status_code == 404   # another post's track
+        client, token = signed_in(app, world['member'])
+        assert client.post(f'/post/{second.id}/captions/{caption.id}/delete', data={'csrf_token': token}).status_code == 404
+
+    def test_the_classic_page(self, app, world):
+        configure(default_ui='classic')
+        post = self.video(world)
+        client, _token = signed_in(app, world['member'])
+        html = client.get(f'/post/{post.id}/captions').get_data(as_text=True)
+        assert 'Captions and chapters' in html and 'main_pane' in html

@@ -1,0 +1,31 @@
+{% if theme() != 'piefed' and file_exists('app/templates/themes/' + theme() + '/base.html') -%}
+    {% extends 'themes/' + theme() + '/base.html' -%}
+{% else -%}
+    {% extends "base.html" -%}
+{% endif -%}
+{% from 'bootstrap5/form.html' import render_form %}
+{#- Captions and chapters of a video or an episode in the classic UI (ui.captions_page; modern UI plan P3 task 5). -#}
+{% block app_content %}
+<div class="row">
+    <main class="col-12 col-lg-8 position-relative main_pane">
+        <p><a href="{{ post.slug or '/post/' ~ post.id }}">{{ _('Back to the post') }}</a></p>
+        <h1>{{ _('Captions and chapters') }}</h1>
+        <h2 class="h4">{{ _('Captions') }}</h2>
+        {% if captions -%}
+        <ul class="list-group mb-3">
+            {%- for caption in captions %}
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span>{{ caption.label }} ({{ caption.language }})</span>
+                <form method="post" action="{{ url_for('ui.caption_delete', post_id=post.id, caption_id=caption.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-sm btn-outline-danger">{{ _('Delete') }}</button></form>
+            </li>
+            {%- endfor %}
+        </ul>
+        {%- else -%}
+        <p>{{ _('No captions yet.') }}</p>
+        {%- endif %}
+        {% if room %}{{ render_form(caption_form, action=url_for('ui.caption_add', post_id=post.id)) }}{% endif %}
+        <h2 class="h4 mt-4">{{ _('Chapters') }}</h2>
+        {{ render_form(chapters_form, action=url_for('ui.chapters_save', post_id=post.id)) }}
+    </main>
+</div>
+{% endblock %}

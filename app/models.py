@@ -7561,6 +7561,19 @@ class PushSubscription(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
 
+class MediaCaption(db.Model):
+    """A caption track of a video or an episode (modern UI P3; app/media_captions.py): cleaned WebVTT, never the upload
+    as it came. `source` is 'uploaded'; machine-made captions would be 'generated' (Q12)."""
+    id = db.Column(db.Integer, primary_key=True)
+    post_id = db.Column(db.Integer, db.ForeignKey('post.id', ondelete='CASCADE'), index=True, nullable=False)
+    language = db.Column(db.String(16), nullable=False)
+    label = db.Column(db.String(64), nullable=False)
+    source = db.Column(db.String(16), nullable=False, default='uploaded', server_default='uploaded')
+    vtt = db.Column(db.Text, nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), index=True)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
 class VideoUpload(db.Model):
     """A video uploaded in parts through PeerTube's resumable upload (W2.3, spec 2026-11-10-peertube-upload-design §3):
     who sends it, to which community, its declared size and type, the bytes held so far in `path` (a file named by 160

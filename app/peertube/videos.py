@@ -4,7 +4,8 @@
 from flask import g, jsonify, request
 from sqlalchemy import desc, false, func, or_
 
-from app.models import Community, Post, Tag
+from app.media_captions import MAX_VTT_BYTES, chapters_of
+from app.models import Community, MediaCaption, Post, Tag
 from app.peertube import bp
 from app.peertube import entities
 from app.peertube.auth import signed_in
@@ -16,7 +17,7 @@ from app.branding import own_value
 from app.federation_urls import domain_site_name
 from app.local_only import hidden_here
 from app.mastodon.entities import timestamp
-from app.storefront import current_storefront, hosted_instance_ids
+from app.storefront import current_storefront, hosted_instance_ids, storefront_url
 from app.visibility import can_view
 
 SORTS = {
@@ -74,7 +75,7 @@ def config():
                                    'isDefaultSearch': False}},
         'avatar': {'file': image}, 'banner': {'file': image},
         'video': {'image': image, 'file': {'extensions': list(entities.FILE_SUFFIXES)}},
-        'videoCaption': {'file': {'size': {'max': 0}, 'extensions': []}},
+        'videoCaption': {'file': {'size': {'max': MAX_VTT_BYTES}, 'extensions': ['.vtt']}},
         'user': {'videoQuota': UNLIMITED, 'videoQuotaDaily': UNLIMITED},
         'import': {'videos': {'http': {'enabled': False}, 'torrent': {'enabled': False}},
                    'videoChannelSynchronization': {'enabled': False}, 'users': {'enabled': False}},
@@ -129,13 +130,25 @@ def video_description(video_id):
 @bp.route('/api/v1/videos/<video_id>/captions')
 @signed_in(optional=True)
 def video_captions(video_id):
-    return jsonify({'total': 0, 'data': []}) if find_video(video_id) is not None else not_found()
+    """The video's caption tracks (modern UI P3 task 6), each a cleaned WebVTT file at the web's own address."""
+    post = find_video(video_id)
+    if post is None:
+        return not_found()
+    captions = MediaCaption.query.filter_by(post_id=post.id).order_by(MediaCaption.label, MediaCaption.id).all()
+    data = [{'language': {'id': caption.language, 'label': caption.label}, 'automaticallyGenerated': caption.source == 'generated',
+             'captionPath': f'/post/{post.id}/captions/{caption.id}.vtt',
+             'fileUrl': f"{storefront_url()}/post/{post.id}/captions/{caption.id}.vtt",
+             'updatedAt': timestamp(caption.created_at)} for caption in captions]
+    return jsonify({'total': len(data), 'data': data})
 
 
 @bp.route('/api/v1/videos/<video_id>/chapters')
 @signed_in(optional=True)
 def video_chapters(video_id):
-    return jsonify({'chapters': []}) if find_video(video_id) is not None else not_found()
+    post = find_video(video_id)
+    if post is None:
+        return not_found()
+    return jsonify({'chapters': [{'timecode': chapter['start_s'], 'title': chapter['title']} for chapter in chapters_of(post)]})
 
 
 @bp.route('/api/v1/videos/<video_id>/storyboards')

@@ -558,3 +558,18 @@ def test_the_timeline_seen_at_migration(app, monkeypatch):
     assert [(kind, args[0]) for kind, args in ddl] == [('add_column', 'user'), ('drop_column', 'user')]
     assert ddl[0][1][1].name == 'timeline_seen_at' and ddl[0][1][1].nullable is True
     assert ddl[1][1] == ('user', 'timeline_seen_at')
+
+
+def test_the_media_caption_migration(app, monkeypatch):
+    """P3 task 5: caption tracks, gone with their post."""
+    migration = load_migration('f1a8c3e6b2d9_media_caption.py')
+    assert (migration.revision, migration.down_revision) == ('f1a8c3e6b2d9', 'e7b1c5d3a9f4')
+    ddl = record(monkeypatch, migration)
+    indexes = []
+    monkeypatch.setattr(migration.op, 'create_index', lambda name, *args, **kwargs: indexes.append(('create', name)), raising=False)
+    monkeypatch.setattr(migration.op, 'drop_index', lambda name, *args, **kwargs: indexes.append(('drop', name)), raising=False)
+    migration.upgrade()
+    migration.downgrade()
+    assert [(kind, args[0]) for kind, args in ddl] == [('create_table', 'media_caption'), ('drop_table', 'media_caption')]
+    assert indexes == [('create', 'ix_media_caption_post_id'), ('create', 'ix_media_caption_user_id'),
+                       ('drop', 'ix_media_caption_user_id'), ('drop', 'ix_media_caption_post_id')]
