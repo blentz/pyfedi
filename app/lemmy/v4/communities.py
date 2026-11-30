@@ -354,8 +354,7 @@ def community_report_view(report: Report) -> dict:
     reporter = db.session.get(User, report.reporter_id)
     shown = shapes.community(community_view(community=community, variant=1))
     return {'community_report': {'id': report.id, 'creator_id': reporter.id, 'community_id': community.id,
-                                 'original_community_name': community.name,
-                                 'original_community_title': community.title,
+                                 'original_community_name': shown['name'], 'original_community_title': shown['title'],
                                  'reason': report.reasons or '', 'resolved': report.status == REPORT_STATE_RESOLVED,
                                  'published_at': shapes.v3.timestamp(report.created_at),
                                  'updated_at': shapes.v3.timestamp(report.updated) if report.updated else None},
