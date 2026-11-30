@@ -312,6 +312,19 @@ a.m-mode:hover { color: var(--m-color-text); }
 .m-examples > div { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; gap: 1rem; }
 .m-examples dd { margin: 0; }
 
+/* Notifications (P1 task 12; mockup Notifications) */
+.m-notifs { list-style: none; margin: 0; padding: 0; background: var(--m-color-surface-raised); border: 1px solid var(--m-color-border); border-radius: var(--m-radius); }
+.m-notif { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.875rem var(--m-space); border-top: 1px solid var(--m-color-border); }
+.m-notif:first-child { border-top: 0; }
+.m-notif-unread { box-shadow: inset 4px 0 0 var(--m-color-accent); }
+.m-notif-body { flex: 1 1 18rem; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.m-notif-heading { margin: 0; overflow-wrap: anywhere; }
+.m-notif-unread .m-notif-heading { font-weight: 600; }
+.m-notif-side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.125rem; }
+.m-notif-preview > summary { cursor: pointer; color: var(--m-color-text-muted); }
+.m-notif p { margin: 0; }
+@media (forced-colors: active) { .m-notif-unread { border-inline-start: 4px solid CanvasText; } }
+
 /* The reply box: the community's guidelines first (mockup Thread) */
 .m-reply-box { display: flex; flex-direction: column; gap: 0.75rem; padding: var(--m-space); background: var(--m-color-surface-raised); border: 1px solid var(--m-color-border); border-radius: var(--m-radius); }
 .m-guidelines { padding: 0.75rem 1rem; border-inline-start: 4px solid var(--m-color-accent); background: var(--m-color-surface); border-radius: var(--m-radius-small); }

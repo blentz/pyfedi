@@ -1,0 +1,27 @@
+{#- One notification (plan P1 task 12): the base every type's template extends. A list item, marked unread in words
+    as well as by its look; `heading` is the line that names it (by default its title, a link to it), `detail` what
+    the type adds. The read and delete controls are forms (app/ui_actions.py), which htmx swaps in place. The read
+    and unread routes render the type's template again, so a row is its own fragment. -#}
+<li class="m-notif{{ ' m-notif-unread' if not notification.read }}" id="notification_{{ notification.id }}">
+  <div class="m-notif-body">
+    <p class="m-notif-heading">
+      {%- if not notification.read %}<span class="m-mark m-mark-new">{{ _('Unread') }}</span> {% endif -%}
+      {% block heading %}<a href="{{ url_for('user.notification_goto', notification_id=notification.id) }}">{{ notification.title }}</a>{% endblock %}
+    </p>
+    {% block detail %}{% endblock %}
+  </div>
+  <div class="m-notif-side">
+    <time class="m-hint" datetime="{{ notification.created_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ localize_datetime(notification.created_at, locale) }}</time>
+    <div class="m-row">
+      {% set flip = 'unread' if notification.read else 'read' -%}
+      <form method="post" action="/notification/{{ notification.id }}/{{ flip }}" class="m-inline-form" hx-post="/notification/{{ notification.id }}/{{ flip }}" hx-target="closest li" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="1">
+        <button type="submit" class="m-action">{{ _('Mark as unread') if notification.read else _('Mark as read') }}</button>
+      </form>
+      <form method="post" action="/notification/{{ notification.id }}/delete" class="m-inline-form" hx-post="/notification/{{ notification.id }}/delete" hx-target="closest li" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="m-action">{{ _('Delete') }}</button>
+      </form>
+    </div>
+  </div>
+</li>

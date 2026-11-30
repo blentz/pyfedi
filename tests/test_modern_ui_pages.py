@@ -576,3 +576,65 @@ class TestSearch:
     def test_no_comments_says_so(self, app, world):
         _response, soup = fetch(app, '/search?q=zzzznothing&search_for=comments')
         assert soup.find(string='No comments match your search.') and not soup.find(string='No posts match your search.')
+
+
+class TestNotifications:
+    def notify(self, world, notif_type, subtype=None, **targets):
+        from app.models import Notification
+        base = {'gen': '0', 'post_id': world['post'].id, 'post_title': 'THE BENCH', 'author_user_name': 'member',
+                'community_name': 'woodworking', 'comment_body': 'a **reply**', 'post_body': 'a body',
+                'orig_post_title': 'REPORTED', 'orig_post_body': 'bad', 'suspect_user_user_name': 'member',
+                'parent_reply_body': 'parent', 'topic_name': 'Crafts', 'topic_machine_name': 'crafts',
+                'feed_name': 'Feedy', 'feed_link': None, 'reason': 'spam', 'orig_comment_body': 'nasty'}
+        base.update(targets)
+        notification = Notification(title=f'type {notif_type}', user_id=world['member'].id, author_id=world['member'].id,
+                                    notif_type=notif_type, subtype=subtype, targets=base)
+        db.session.add(notification)
+        db.session.commit()
+        return notification
+
+    def test_every_classic_type_has_a_modern_row(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parent.parent / 'app' / 'templates'
+        classic = {p.name for p in (root / 'user' / 'notifs').glob('*.html')} - {'_time_and_buttons.html'}
+        modern = {p.name for p in (root / 'ui' / 'modern' / 'user' / 'notifs').glob('*.html')}
+        assert classic <= modern, classic - modern   # a type added upstream needs its modern row
+
+    def test_the_list(self, app, world):
+        made = [self.notify(world, t) for t in (0, 1, 2, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 40, 41, 42, 999)]
+        made += [self.notify(world, 3), self.notify(world, 4), self.notify(world, 6, 'comment_mention'),
+                 self.notify(world, 6, 'post_mention'), self.notify(world, 6, 'community_move_request')]
+        made += [self.notify(world, 20, kind) for kind in ('post_reported', 'user_reported', 'comment_reported',
+                                                           'post_from_suspicious_domain', 'post_with_suspicious_image',
+                                                           'chat_conversation_reported')]
+        old = self.notify(world, 1, gen='1')
+        response, soup = fetch(app, '/notifications', world['member'])
+        assert response.status_code == 200 and is_ported(soup)
+        rows = soup.find('ol', class_='m-notifs').find_all('li', class_='m-notif')
+        assert len(rows) == len(made) + 1
+        assert all('m-notif-unread' in row['class'] and row.find(class_='m-mark-new') for row in rows)
+        reply = soup.find('li', id=f'notification_{made[17].id}')
+        assert reply.find('details', class_='m-notif-preview').find('strong').get_text() == 'reply'
+        report = soup.find('li', id=f'notification_{made[22].id}')
+        assert 'Post Reported' in report.find(class_='m-notif-heading').get_text()
+        assert soup.find('li', id=f'notification_{old.id}')
+        filters = soup.find('nav', attrs={'aria-label': 'Filter notifications'})
+        assert filters.find('a', attrs={'aria-current': 'page'}).get_text() == 'All'
+        assert soup.find('form', action=lambda a: a and a.startswith('/notifications/all_read'))
+
+    def test_marking_read_returns_the_modern_row(self, app, world):
+        from tests.test_admin_site_profile import csrf
+        notification = self.notify(world, 1)
+        forget_login()
+        client = app.test_client()
+        login(client, world['member'])
+        token = csrf(app, client)
+        forget_login()
+        response = client.post(f'/notification/{notification.id}/read', data={'csrf_token': token},
+                               headers={'HX-Request': 'true', 'X-PF-UI': 'modern'})
+        row = BeautifulSoup(response.get_data(as_text=True), 'html.parser').find('li')
+        assert 'm-notif-unread' not in row['class'] and row.find('button', string='Mark as unread')
+
+    def test_nothing_yet(self, app, world):
+        _response, soup = fetch(app, '/notifications', world['member'])
+        assert soup.find(string='No notifications to show.')

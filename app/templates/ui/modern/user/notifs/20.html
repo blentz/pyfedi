@@ -1,0 +1,25 @@
+{#- Notification type 20 (plan P1 task 12; classic user/notifs/20.html). -#}
+{% extends 'ui/modern/user/notifs/_row.html' %}
+{% from 'ui/modern/user/notifs/_preview.html' import preview with context %}
+{% set goto = url_for('user.notification_goto', notification_id=notification.id) %}
+{% block heading %}
+{%- if notification.subtype == 'post_reported' %}<strong>{{ _('Post Reported') }}:</strong> <a href="{{ goto }}">{{ notification.targets.orig_post_title }}</a>
+{%- elif notification.subtype == 'user_reported' %}<strong>{{ _('User Reported') }}:</strong> {% if target_hidden(notification.targets, 'suspect_user_user_name') %}{{ target_link(notification.targets, 'suspect_user_user_name') }}{% else %}<a href="{{ goto }}">{{ notification.targets.suspect_user_user_name }}</a>{% endif %}
+{%- elif notification.subtype == 'comment_reported' %}<strong>{{ _('Comment Reported') }}:</strong> <a href="{{ goto }}">{{ notification.targets.orig_comment_body | shorten }}</a>
+{%- elif notification.subtype == 'post_from_suspicious_domain' %}<strong>{{ _('Post From Suspicious Domain') }}:</strong> <a href="{{ goto }}">{{ notification.targets.orig_post_title }}</a>
+{%- elif notification.subtype == 'post_with_suspicious_image' %}<strong>{{ _('Post With Suspicious Image') }}:</strong> <a href="{{ goto }}">{{ notification.targets.orig_post_title }}</a>
+{%- else %}<a href="{{ goto }}">{{ notification.title }}</a>{% endif -%}
+{% endblock %}
+{% block detail %}
+{%- if notification.subtype in ('post_reported', 'post_from_suspicious_domain', 'post_with_suspicious_image') -%}
+  {{ preview(_('Post details') if notification.subtype == 'post_reported' else _('More details'), notification.targets.orig_post_body) }}
+  <p class="m-hint">{{ _('Author') }}: {{ target_link(notification.targets, 'suspect_user_user_name') }}</p>
+{%- elif notification.subtype == 'comment_reported' -%}
+  {{ preview(_('Comment details'), notification.targets.orig_comment_body) }}
+  <p class="m-hint">{{ _('Author') }}: {{ target_link(notification.targets, 'suspect_user_user_name') }}</p>
+{%- elif notification.subtype == 'user_reported' -%}
+  {% if notification.title != 'Reported user' %}<p class="m-hint">{{ notification.title }}</p>{% endif %}
+  {% if notification.targets.reasons %}<p>{{ _('Reasons') }}: {{ notification.targets.reasons }}</p>{% endif %}
+  {% if notification.targets.description %}<p>{{ _('Description') }}: {{ notification.targets.description }}</p>{% endif %}
+{%- endif %}
+{% endblock %}
