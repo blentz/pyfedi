@@ -251,6 +251,9 @@ class TestPost:
         assert response.status_code == 200, response.status_code
         assert soup.find('h1').get_text(strip=True) == 'Deleted by the author'
         assert 'where do I start' not in soup.get_text()
+        assert 'THE BENCH' not in str(soup)   # not in a label, nor the page's title (D1085)
+        _response, lazy = fetch(app, f"/post/{world['post'].id}/lazy_replies/abc", reader)
+        assert lazy.find('h1').get_text(strip=True) == 'Comments on a deleted post' and 'THE BENCH' not in str(lazy.find('main'))
 
     def test_a_hidden_score_says_how_to_see_it(self, app, world):
         from tests.factories import make_user
@@ -271,3 +274,48 @@ class TestPost:
         assert soup.find('li', id=f'comment_{reply.id}') and not soup.find('html')
         _response, soup = fetch(app, path)
         assert soup.find('h1').get_text(strip=True) == 'Comments on THE BENCH' and soup.find('li', id=f'comment_{reply.id}')
+
+
+class TestInlineReply:
+    def setup(self, app, world):
+        from tests.factories import make_post_reply, make_user
+        from tests.test_admin_site_profile import csrf
+        parent = make_post_reply(world['post'], world['member'], body='first')
+        parent.body_html = '<p>first</p>'
+        replier = make_user(world['member'].instance, 'replier', local=True, with_keys=True)
+        replier.verified = True
+        world['community'].posting_warning = 'Cite your sources.'
+        db.session.commit()
+        forget_login()
+        client = app.test_client()
+        login(client, replier)
+        token = csrf(app, client)
+        forget_login()
+        return client, token, parent, f"/post/{world['post'].id}/comment/{parent.id}/reply_inline/n0nce"
+
+    def test_the_form_comes_modern_to_a_modern_page(self, app, world):
+        client, _token, parent, path = self.setup(app, world)
+        soup = BeautifulSoup(client.get(path, headers={'HX-Request': 'true', 'X-PF-UI': 'modern'}).get_data(as_text=True),
+                             'html.parser')
+        form = soup.find('form', class_='m-inline-reply')
+        assert form['hx-post'] == path and form['hx-target'] == f'#reply_to_{parent.id}'
+        textarea = form.find('textarea', attrs={'name': 'body'})
+        assert soup.find('label', attrs={'for': textarea['id']}) and textarea.has_attr('required')
+        assert 'Cite your sources.' in form.find(class_='m-guidelines').get_text()
+        assert form.find('input', attrs={'name': 'csrf_token'})['value']
+        forget_login()
+        classic = client.get(path, headers={'HX-Request': 'true'}).get_data(as_text=True)
+        assert 'm-inline-reply' not in classic and 'form-control' in classic   # a shell page's
+
+    def test_the_new_reply_lands_nested_under_its_parent(self, app, world):
+        from app.models import Language
+        client, token, parent, path = self.setup(app, world)
+        english = Language(code='en', name='English')
+        db.session.add(english)
+        db.session.commit()
+        response = client.post(path, data={'csrf_token': token, 'body': 'a second thought', 'language_id': str(english.id)},
+                               headers={'HX-Request': 'true', 'X-PF-UI': 'modern'})
+        soup = BeautifulSoup(response.get_data(as_text=True), 'html.parser')
+        assert soup.find('div', id=f'reply_to_{parent.id}')
+        new = soup.find('ol', class_='m-new-reply').find('li', class_='m-comment-item')
+        assert 'a second thought' in new.find(class_='m-comment-body').get_text()

@@ -8,7 +8,7 @@
 {% set sees_deleted_original = not post.deleted or staff -%}
 {% set deleted_by_author_placeholder = post.deleted and post.deleted_by == post.user_id and not sees_deleted_original -%}
 {% set blur_images = post.blur_images(current_user) -%}
-{% set title = v.title if v.title != '(content in post body)' else '' -%}
+{% set title = '' if deleted_by_author_placeholder else (v.title if v.title != '(content in post body)' else '') -%}   {#- D1085: in no label either #}
 {% set reply_count = post.reply_count_cross_posted if post.reply_count_cross_posted else post.reply_count -%}
 {% set POST_TYPE_LINK, POST_TYPE_IMAGE, POST_TYPE_VIDEO, POST_TYPE_POLL, POST_TYPE_EVENT, POST_TYPE_GALLERY = 1, 3, 4, 5, 6, 7 -%}
 <article class="m-thread-post{{ ' m-post-mine' if current_user.get_id() == post.user_id }}" id="post_{{ post.id }}" aria-labelledby="post_heading" lang="{{ v.code }}">
