@@ -22,7 +22,6 @@ from app.api.alpha.views import user_view
 from app.lemmy import arguments, bp, shapes
 from app.lemmy.errors import refusal
 from app.federation_urls import federating_storefront
-from app.auth.util import totp_matched
 from app.shared.auth import joining_refusal, log_in_with_password
 from app.storefront import storefront_cache_key
 from app.utils import authorise_api_user, orjson_response
@@ -73,13 +72,8 @@ def logged_in():
     if not isinstance(name, str) or not isinstance(password, str) or not name.strip() or not password.strip():
         raise Exception('incorrect_login')
     with limiter.shared_limit(LOGIN_LIMIT, scope='lemmy-password-login', exempt_when=is_trusted_request):
-        user = log_in_with_password(name, password)
-        if user.totp_secrets.count():
-            code = fields.get('totp_2fa_token')
-            if not isinstance(code, str) or not code.strip():
-                raise Exception('missing_totp_token')
-            if not totp_matched(user, code.strip()):
-                raise Exception('incorrect_totp_token')
+        # the second factor is the login's own (missing_totp_token, incorrect_totp_token), as every API's
+        user = log_in_with_password(name, password, fields.get('totp_2fa_token'))
     joining = joining_refusal(user)
     if joining is not None:
         raise Exception(joining)

@@ -26,6 +26,7 @@ from app.log_scrub import log_ldap_sync_failure
 from app.models import Role, RoleGrant, User, UserTotpSecret
 from app.onion_store import onion_store_needed, request_redis
 from app.roles import RoleError, revoke_grant
+from app.shared.auth import TOTP_LIMIT, TOTP_SCOPE
 from app.user.routes import SETTINGS_IMPORT_MAX_BYTES, delete_own_account, export_user_settings, \
     queue_settings_import
 from app.utils import authorise_api_user
@@ -35,7 +36,6 @@ CAPTCHA_LIMIT = '60 per hour'                      # alpha's: each one is a stor
 LOGOUT_LIMIT = '5/minute'                          # alpha's
 RESET_LIMIT = '300 per day;10 per 5 minutes'       # the web's reset request
 PASSWORD_LIMIT = '20/hour'                         # a current password is checked: the login's
-TOTP_LIMIT = '300 per day;10 per 5 minutes'        # the web's two-factor login, a code checked each time
 TOTP_PENDING_SECONDS = 600                         # a secret generated waits this long for its first code
 PASSWORD_LENGTH = (8, 129)                         # the profile form's new password (app.user.forms.ProfileForm)
 
@@ -279,7 +279,7 @@ def totp_updated() -> bool:
     code, enabled = text(fields, 'totp_token').strip(), fields.get('enabled')
     if not isinstance(enabled, bool):
         raise Exception('invalid_request')
-    with limiter.shared_limit(TOTP_LIMIT, scope='lemmy-totp', exempt_when=is_trusted_request):
+    with limiter.shared_limit(TOTP_LIMIT, scope=TOTP_SCOPE, exempt_when=is_trusted_request):   # every login's codes too
         if enabled:
             with onion_store_needed():
                 pending = request_redis().get(_pending_key(user))

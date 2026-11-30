@@ -1,7 +1,8 @@
 from flask_smorest import abort
 
-from app import db, cache
-from app.auth.util import find_user, get_country
+import app.api.alpha.routes as alpha_routes   # a module import: that module reaches this one (see its login route)
+from app import db, cache, limiter
+from app.auth.util import find_user, get_country, totp_matched
 from app.ldap_utils import sync_user_to_ldap
 from app.storefront import paid_registration
 from app.models import IpBan, utcnow, dummy_password_hash, verify_password_hash
@@ -11,9 +12,14 @@ from app.onion_guard import onion_login_gate, onion_login_succeeded, onion_wait_
 from app.utils import ip_address, user_ip_banned, user_cookie_banned, banned_ip_addresses, log_login_failure
 
 
+# The codes an account's second factor is tried with, by any API's password login and Lemmy's two-factor settings: one
+# bucket per address, as the web's own second step ("300 per day;10 per 5 minutes", app.auth.routes.totp_login)
+TOTP_LIMIT, TOTP_SCOPE = '300 per day;10 per 5 minutes', 'lemmy-totp'
+
+
 # D582: the API's login. The web logs in through app.auth.util.log_user_in.
 def api_log_user_in(input):
-    user = log_in_with_password(input['username'], input['password'])
+    user = log_in_with_password(input['username'], input['password'], input.get('totp_2fa_token'))
     refusal = joining_refusal(user)
     if refusal is not None:
         raise Exception(refusal)
@@ -33,10 +39,30 @@ def joining_refusal(user) -> str | None:
     return None
 
 
-def log_in_with_password(username: str, password: str):
+def second_factor_refusal(user, code) -> str | None:
+    """Why an account whose password was right is not logged in for want of its second factor, in Lemmy's codes, or
+    None: an account with two-factor authentication needs a code (`missing_totp_token`) that matches
+    (`incorrect_totp_token`). A code tried counts against TOTP_SCOPE's bucket, whichever API it came by; going over it
+    raises the limiter's 429. A missing code is no guess, and costs nothing."""
+    if not user.totp_secrets.count():
+        return None
+    if not isinstance(code, str) or not code.strip():
+        return 'missing_totp_token'
+    with limiter.shared_limit(TOTP_LIMIT, scope=TOTP_SCOPE, exempt_when=alpha_routes.is_trusted_request):
+        if not totp_matched(user, code.strip()):
+            return 'incorrect_totp_token'
+    return None
+
+
+def log_in_with_password(username: str, password: str, totp_code: str | None = None):
     """The account a username (or email, or profile URL) and password log in to, with every check and record of the
     API's login: raises Exception('incorrect_login') for any refusal, and aborts 429 while the onion gate waits. Also
-    PeerTube's password grant (spec 2026-11-09-peertube-login-design §3, ruling P1)."""
+    PeerTube's password grant (spec 2026-11-09-peertube-login-design §3, ruling P1) and Lemmy's login.
+
+    Every API password login comes through here, so none can skip the second factor (owner ruling): an account with
+    two-factor authentication also needs `totp_code`, or raises Exception('missing_totp_token') or
+    Exception('incorrect_totp_token') (second_factor_refusal), which only follow a right password. A caller that
+    passes no code logs such an account in never."""
     ip = ip_address()
     username = username.lower().strip()
     password = password.strip()
@@ -73,6 +99,10 @@ def log_in_with_password(username: str, password: str):
             cache.delete_memoized(banned_ip_addresses)
 
         raise Exception('incorrect_login')
+
+    second_factor = second_factor_refusal(user, totp_code)
+    if second_factor is not None:
+        raise Exception(second_factor)
 
     onion_login_succeeded(username, user)
     stamp_activity(user)

@@ -1093,6 +1093,10 @@ class GetUserResponse(DefaultSchema):
 class UserLoginRequest(DefaultSchema):
     username = fields.String(required=True)
     password = fields.String(required=True)
+    totp_2fa_token = fields.String(required=False, allow_none=True, metadata={
+        "description": "The current code of the account's authenticator app, required if it has two-factor "
+                       "authentication. Without it the login is refused with `missing_totp_token`, with a wrong one "
+                       "`incorrect_totp_token`."})
 
 
 class UserLoginResponse(DefaultSchema):
