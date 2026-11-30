@@ -9,7 +9,7 @@ from datetime import datetime
 
 import boto3
 from PIL import Image, ImageOps
-from flask import flash, request, current_app, g, abort
+from flask import flash, request, current_app, abort
 from flask_babel import _, force_locale, gettext
 from flask_login import current_user
 from pillow_heif import register_heif_opener
@@ -40,7 +40,7 @@ import app.shared.tasks.boosts as boosts_task   # the module: it reaches this on
 from app.shared.upload import open_uploaded_image
 from app.visibility import is_open, post_title_for
 from app.utils import recipients_for, user_banned_from_community, microblog_title
-from app.utils import build_gallery_thumbnail, render_template, authorise_api_user, shorten_string, gibberish, ensure_directory_exists, \
+from app.utils import build_gallery_thumbnail, render_template, mark_site_active, authorise_api_user, shorten_string, gibberish, ensure_directory_exists, \
     max_album_images, \
     piefed_markdown_to_lemmy_markdown, markdown_to_html, fixup_url, domain_from_url, \
     opengraph_parse, url_to_thumbnail_file, can_create_post, is_video_hosting_site, recently_upvoted_posts, \
@@ -397,7 +397,7 @@ def make_post(input, community, type, src, auth=None, uploaded_file=None, album=
     cache.delete_memoized(recently_upvoted_posts, user.id)
 
     community.post_count += 1
-    community.last_active = g.site.last_active = utcnow()
+    community.last_active = utcnow()
     user.post_count += 1
     stamp_activity(user)
     apply_audit(user, 'ip_address', audit_ip(user, ip_address()))
@@ -408,6 +408,7 @@ def make_post(input, community, type, src, auth=None, uploaded_file=None, album=
     db.session.add(vote)
     record_choices(post, form_choice(input, web=src != SRC_API))   # connected accounts: waiting until published
     db.session.commit()
+    mark_site_active()
 
     try:    # federation is done in edit_post
         post = edit_post(input, post, type, src, user, auth, uploaded_file, from_scratch=True,
@@ -1273,6 +1274,32 @@ def delete_post(post_id: int, federate_deletion, src, auth):
         return user_id, post
     else:
         return
+
+
+def delete_rss_feed_post(post_id: int, user_id: int):
+
+    with app_pkg.redis_client.lock(f"lock:post:{post_id}", timeout=10, blocking_timeout=6):
+        if (post := db.session.get(Post, post_id)) is None or post.deleted:   # gone since the sweep chose it
+            return
+        if post.url:
+            post.calculate_cross_posts(delete_only=True)
+
+        post.deleted = True
+        post.deleted_by = user_id
+        post.author.post_count -= 1
+        db.session.commit()
+
+    if post.status == POST_STATUS_PUBLISHED:
+        task_selector('delete_post', user_id=user_id, post_id=post.id)
+
+    # remove any notifications about the post
+    notifs = db.session.query(Notification).filter(Notification.targets.op("->>")("post_id").cast(Integer) == post.id)
+    for notif in notifs:
+        # dont delete report notifs
+        if notif.notif_type == NOTIF_REPORT or notif.notif_type == NOTIF_REPORT_ESCALATION:
+            continue
+        db.session.delete(notif)
+    db.session.commit()
 
 
 def restore_post(post_id: int, src, auth):

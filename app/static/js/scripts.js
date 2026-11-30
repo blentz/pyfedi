@@ -41,6 +41,7 @@ document.addEventListener("DOMContentLoaded", function () {
         setupSkipLinks,
         setupMobileNav,
         setupLightDark,
+        setupLazyLoading,
         setupConfirmFirst,
         setupSendPost,
         setupVotingLongPress,
@@ -54,7 +55,7 @@ document.addEventListener("DOMContentLoaded", function () {
         setupTeaserClick,
 
         // lightboxes are too heavy for low bandwidth mode
-        ...(low_bandwidth ? [] : [setupLightboxTeaser, setupLightboxPostBody]),
+        ...(low_bandwidth ? [] : [setupLightboxTeaser, setupLightboxPostBody, setupLightboxListener]),
 
         setupTopicChooser,
         setupTimeTracking,
@@ -97,6 +98,8 @@ document.addEventListener("DOMContentLoaded", function () {
         setupHandleUrlPaste,
         setupMarkdownKeyboardShortcuts,
         setupQuotingHighlightedText,
+        setupJoinListener,
+        setupGetDimensions,
 
         // must be last - see comment above
         setupDynamicContentObserver
@@ -1783,6 +1786,50 @@ function setupVideoSpoilers() {
     });
 }
 
+// Load images only when they approach the viewport.
+// Native loading="lazy" uses a browser-chosen distance that can cover the whole
+// feed, so these images use data-src plus this observer with a small rootMargin to make images that load extra lazily
+function setupLazyLoading() {
+    const loadImg = (img) => {
+        if (img.dataset.src) {
+            img.src = img.dataset.src;
+            img.removeAttribute('data-src');
+        }
+    };
+
+    const observe = (root) => {
+        root.querySelectorAll('img.lazy-load[data-src]').forEach((img) => {
+            if (!img.dataset.lazyObserved) {
+                img.dataset.lazyObserved = 'true';
+                lazyAvatarObserver.observe(img);
+            }
+        });
+    };
+
+    if (!('IntersectionObserver' in window)) {
+        document.querySelectorAll('img.lazy-load[data-src]').forEach(loadImg);
+        return;
+    }
+
+    // Desktops get a wider prefetch margin: they usually have a large viewport and a fast connection, so loading images a bit earlier is fine.
+    const isDesktop = window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches;
+    const rootMargin = isDesktop ? '800px 0px' : '400px 0px';
+
+    const lazyAvatarObserver = new IntersectionObserver((entries, obs) => {
+        for (const entry of entries) {
+            if (entry.isIntersecting) {
+                loadImg(entry.target);
+                obs.unobserve(entry.target);
+            }
+        }
+    }, { rootMargin: rootMargin });
+
+    observe(document);
+    // htmx swaps in new teasers/comments; observe any lazy images inside them
+    document.addEventListener('htmx:afterSwap', (e) => observe(e.detail.elt || document));
+    document.addEventListener('htmx:oobAfterSwap', (e) => observe(e.detail.elt || document));
+}
+
 // Setup MutationObserver to detect dynamically loaded content (e.g., from htmx)
 function setupDynamicContentObserver() {
     let setupTimeout = null;
@@ -1889,7 +1936,8 @@ function setupDynamicContent() {
         setupShareIcons,
         setupPopupTooltips,
         setupHandleUrlPaste,
-        setupMarkdownKeyboardShortcuts
+        setupMarkdownKeyboardShortcuts,
+        setupGetDimensions
     ]);
 
 
@@ -1918,6 +1966,41 @@ function handleDynamicCtrlEnter(event) {
         event.preventDefault();
         handleCtrlEnterForBodyTextarea(event.target);
     }
+}
+
+// Make sure lightbox catches images that are dynamically loaded
+function setupLightboxListener() {
+    // HTMX event listener for dynamic content loading
+    document.addEventListener('htmx:afterSwap', function(event) {
+        // If it is an auto-reload, re-initialize the lightbox
+        if (event.target.id === "auto-reload") {
+            setupLightboxTeaser();
+        }
+    });
+}
+
+// Function to remove all the "Join" text on post teasers after an htmx is triggered to join that community
+function setupJoinListener() {
+    // HTMX event listener
+    document.addEventListener('htmx:beforeSwap', function(event) {
+        // First get info about the element triggering the request, return if something is wrong
+        const trigger = event.detail.requestConfig.elt;
+        if (!trigger || !trigger.classList) return;
+        
+        // Check if it has a class matching join_<community_id>
+        const joinClass = [...trigger.classList].find(className => /^join_\d+$/.test(className));
+
+        // If that class isn't present, send the htmx request like normal
+        if (!joinClass || event.detail.isError) return;
+
+        // If we make it this far, we will do the swap with JS, so disable htmx swapping
+        event.detail.shouldSwap = false;
+
+        // Remove all matching elements (presumably because we have joined now)
+        document.querySelectorAll(`.${joinClass}`).forEach(element => {
+            element.remove();
+        });
+    });
 }
 
 // Community filter (search box)
@@ -2821,5 +2904,40 @@ function setupPopupTooltips() {
           delay: { show: 750, hide: 200 }
       });
       el.dataset.tooltipInitialized = 'true';
+    });
+}
+
+function setupGetDimensions() {
+    document.querySelectorAll('img.needs_dimensions, video.needs_dimensions').forEach(el => {
+       if(el.hasAttribute('data-fid') && !el.dataset.dimensionsSetup) {
+           const isVideo = el.tagName === 'VIDEO';
+           const postDimensions = () => {
+               const width = isVideo ? el.videoWidth : el.naturalWidth;
+               const height = isVideo ? el.videoHeight : el.naturalHeight;
+               const csrfToken = JSON.parse(document.body.getAttribute("hx-headers"))["x-csrftoken"];
+               fetch(`/post_image/${el.dataset.fid}/set_dimensions`, {
+                   method: 'POST',
+                   headers: {
+                       'Content-Type': 'application/x-www-form-urlencoded',
+                       'x-csrftoken': csrfToken
+                   },
+                   body: new URLSearchParams({ width: width, height: height })
+               });
+           };
+           if (isVideo) {
+               // video dimensions are available once metadata is loaded (preload="metadata" triggers this)
+               if (el.readyState >= 1 && el.videoWidth) {  // HAVE_METADATA - metadata already loaded
+                   postDimensions();
+               } else {
+                   el.addEventListener('loadedmetadata', postDimensions);
+               }
+           } else if (el.complete && el.naturalWidth) {
+               // image already loaded (e.g. from cache) - the load event won't fire again
+               postDimensions();
+           } else {
+               el.addEventListener('load', postDimensions);
+           }
+           el.dataset.dimensionsSetup = 'true';
+       }
     });
 }

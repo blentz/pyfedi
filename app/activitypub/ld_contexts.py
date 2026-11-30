@@ -34,6 +34,8 @@ SECURITY_V1_CONTEXT = json.loads(
 BUNDLED_LD_CONTEXTS = {
     'https://www.w3.org/ns/activitystreams': ACTIVITYSTREAMS_CONTEXT,
     'https://w3id.org/security/v1': SECURITY_V1_CONTEXT,
+    # the same context at the CCG's own address, which some servers name instead (upstream v1.9.3 bundles both)
+    'https://w3c-ccg.github.io/security-vocab/contexts/security-v1.jsonld': SECURITY_V1_CONTEXT,
 }
 
 def bundled_document(url: str) -> dict:

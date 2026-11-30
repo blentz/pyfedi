@@ -56,6 +56,7 @@ ONION_SESSION_ENDPOINTS: frozenset[str] = frozenset({
     'auth.register',
     'auth.resend_email',
     'auth.reset_password_request',
+    'auth.totp_login',   # a login's second step (v1.9.3): its own session, so one visitor's tries are not everyone's
     'community.community_invite',
     'community.community_invite_accept',
     'main.list_communities',

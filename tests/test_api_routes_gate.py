@@ -245,8 +245,9 @@ class TestTheErrorHandler:
             handler(RuntimeError('a genuine surprise'))
         captured.assert_called_once()
 
-    def test_a_failed_validation_reaches_sentry_too(self, env, handler,
-                                                    monkeypatch):
+    def test_a_failed_request_validation_is_not_sent_to_sentry(self, env, handler,
+                                                               monkeypatch):
+        """v1.9.3: the caller's mistake, not this server's."""
         from unittest.mock import patch
         from werkzeug.exceptions import UnprocessableEntity
         monkeypatch.setitem(current_app.config, 'SENTRY_DSN',
@@ -255,6 +256,16 @@ class TestTheErrorHandler:
         failure.data = {'messages': {'json': {'id': ['Missing.']}}}
         with patch('app.api.alpha.sentry_sdk.capture_exception') as captured:
             handler(failure)
+        captured.assert_not_called()
+
+    def test_a_failed_response_validation_reaches_sentry(self, env, handler,
+                                                         monkeypatch):
+        from unittest.mock import patch
+        from marshmallow import ValidationError
+        monkeypatch.setitem(current_app.config, 'SENTRY_DSN',
+                            'https://key@example.test/1')
+        with patch('app.api.alpha.sentry_sdk.capture_exception') as captured:
+            handler(ValidationError({'id': ['Not a valid integer.']}))
         captured.assert_called_once()
 
     def test_anything_else_says_what_it_was(self, env, handler):

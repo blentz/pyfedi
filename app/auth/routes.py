@@ -5,11 +5,12 @@ from flask import abort, flash, g, jsonify, make_response, redirect, request, ur
 from flask_babel import _
 from flask_login import current_user, login_user, logout_user
 from sqlalchemy import func
+import pyotp
 
 from app import db, limiter, oauth
 from app.auth import bp
 from app.auth.forms import LoginForm, RegisterByMastodonForm, RegistrationForm, ResetPasswordForm, \
-    ResetPasswordRequestForm, ResendEmailForm
+    ResetPasswordRequestForm, ResendEmailForm, TotpLoginForm
 from app.auth.oauth_util import (
     handle_oauth_authorize,
     email_already_registered,
@@ -34,9 +35,10 @@ from app.auth.util import (
     get_country,
     send_email_verification,
     random_token,
+    finish_totp_login,
 )
 from app.email import send_password_reset_email, send_registration_approved_email
-from app.models import User, UserRegistration
+from app.models import User, UserRegistration, utcnow
 from app.onion import clearnet_only, is_onion_request
 from app.onion_guard import WAIT_MIN_AGE, onion_proof_refused, onion_wait_form, onion_wait_target, proof_asked
 from app.shared.tasks import task_selector
@@ -82,6 +84,35 @@ def login():
         return process_login(form)
 
     return render_login_form(form)
+
+
+@bp.route("/login/totp", methods=["GET", "POST"])
+@limiter.limit("300 per day;10 per 5 minutes", methods=["GET", "POST"])
+def totp_login():
+    user_id = session.get('totp_login_user_id')
+    if not user_id:
+        return redirect(url_for('auth.login'))
+    user = db.session.get(User, user_id)
+    if user is None or user.deleted or user.banned or user.totp_secrets.count() == 0:
+        session.pop('totp_login_user_id', None)
+        return redirect(url_for('auth.login'))
+
+    form = TotpLoginForm()
+    if form.validate_on_submit():
+        code = form.code.data.strip()
+        matched = None
+        for totp_secret in user.totp_secrets:
+            if pyotp.TOTP(totp_secret.get_secret()).verify(code, valid_window=1):
+                matched = totp_secret
+                break
+        if matched is not None:
+            matched.last_used_at = utcnow()
+            db.session.commit()
+            session.pop('totp_login_user_id', None)
+            return finish_totp_login(user, form.trust_device.data)
+        flash(_('Invalid code, please try again.'), 'error')
+
+    return render_template('auth/totp_login.html', title=_('Two-factor authentication'), form=form)
 
 
 @bp.route('/logout')

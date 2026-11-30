@@ -602,6 +602,7 @@ def test_the_example_plugin_registers_every_hook_it_documents(app, clean_hooks):
         'after_post_create': ['example_after_post_creation'],
         'before_post_create': ['example_before_post_creation'],
         'new_local_community': ['example_new_local_community'],
+        'new_modlog_item': ['example_new_modlog_item'],
         'new_registration_for_approval': ['example_new_registration_for_approval'],
         'new_remote_community': ['example_new_remote_community'],
         'new_user': ['example_new_user'],
@@ -625,8 +626,10 @@ def test_every_example_handler_returns_what_it_was_given(app, clean_hooks, flag)
     user = SimpleNamespace(user_name='alice')
     application = SimpleNamespace(user=SimpleNamespace(user_name='alice'))
     community = SimpleNamespace(lemmy_link=lambda: '!c@remote.example')
+    modlog_item = SimpleNamespace(type='mod', action_to_str=lambda: 'Removed A Post')
 
     with patch.dict(os.environ, {'FLASK_DEBUG': flag}):
+        assert example_plugin.example_new_modlog_item(modlog_item) is modlog_item
         assert example_plugin.example_before_post_creation(post_data) is post_data
         assert example_plugin.example_after_post_creation(post) is post
         assert example_plugin.example_new_user(user) is user

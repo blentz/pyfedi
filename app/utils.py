@@ -81,7 +81,7 @@ from app.models import SETTING_COLUMNS, CronJobLog, Settings, first_config, Doma
     File, ModLog, CommunityBlock, Feed, FeedMember, CommunityFlair, CommunityJoinRequest, Notification, UserNote, \
     PostReply, PostReplyBookmark, AllowedInstances, InstanceBan, Tag, Emoji, UserExtraField, ArchivedPostReply, \
     RevokedToken, CommunityFavorite, UserFollower, CommunityFlairBlock, s3_key_from_url, Role, RolePermission, \
-    ServerViewMember, federation_base, served_path
+    ServerViewMember, federation_base, served_path, Blocklist
 from app.local_names import local_named
 from app.storefront import ON_DOMAIN_PARAM, URL_STRIPPED_BY_BROWSERS, DomainInfo, current_storefront, default_domain, canonicalise_links, canonicalise_text, domain_base_url, \
     act_in_this_request, acting_as_default, acting_domain, domain_authority, \
@@ -154,6 +154,18 @@ def clean_ap_url(url: str | None) -> str | None:
         return None
     parts = urlparse(url)
     return url if parts.scheme in ('http', 'https') and parts.netloc else None
+
+
+def mark_site_active():
+    # Record that new content has arrived, so ETags based on site_last_active() change.
+    app_pkg.redis_client.set('site_last_active', str(int(time.time() * 1000)))
+
+
+def site_last_active() -> str:
+    # timestamp of when the most recent post or comment arrived, for use in ETags.
+    # Read only: a page view (an onion one too, which writes nothing to the main redis) never sets it. Until the first
+    # new content marks it, every ETag carries the same '0', which is as stable as a stamp would be.
+    return app_pkg.redis_client.get('site_last_active') or '0'
 
 
 def request_etag_matches(etag):
@@ -651,6 +663,8 @@ def make_cache_key(sort=None, post_id=None, view_filter=None):
 
 
 def is_image_url(url):
+    if url is None or url == '':
+        return False
     common_image_extensions = ['.jpg', '.jpeg', '.jxl', '.png', '.gif', '.bmp', '.tiff', '.webp', '.avif', '.svg+xml',
                                '.svg+xml; charset=utf-8']
     if not url:
@@ -816,7 +830,7 @@ allowed_tags = ['p', 'strong', 'a', 'ul', 'ol', 'li', 'em', 'blockquote', 'cite'
                 'h6', 'pre', 'div', 'video', 'source',
                 'code', 'img', 'details', 'summary', 'table', 'tr', 'td', 'th', 'tbody', 'thead', 'hr', 'span', 'small',
                 'sub', 'sup',
-                's', 'tg-spoiler', 'ruby', 'rt', 'rp']
+                's', 'tg-spoiler', 'ruby', 'rt', 'rp', 'input']
 
 
 # The host used to be its own group, \w[\w_\-]*(?:\.\w[\w_\-]*)*, followed by the rest of the url, [^<>\s\"']*.
@@ -1340,6 +1354,19 @@ def allowlist_html(html: str, a_target='_blank', test_env=False, link_base=None)
 
             if tag.name == 'source':
                 allowed_attrs.extend(['type'])
+
+            if tag.name == 'ol':
+                allowed_attrs.extend(['start'])
+
+            if tag.name == 'input':
+                allowed_attrs.extend(['type', 'checked', 'disabled'])
+                # only allow checkboxes (from markdown task lists), strip any other input type
+                if tag.attrs.get('type') != 'checkbox':
+                    tag.extract()
+                    continue
+
+            if tag.name in ['th', 'td']:
+                allowed_attrs.extend(['style'])
 
             for attr in list(tag.attrs):
                 if attr not in allowed_attrs:
@@ -1955,6 +1982,10 @@ def handle_indented_codeblocks(text: str) -> str:
     code_placeholder = gibberish(10)
     code_snippets, text = stash_code_md(text, code_placeholder, ignore_indented=True)
 
+    # Stash lists since nested lists can interfere with indented code blocks
+    list_placeholder = gibberish(10)
+    list_snippets, text = stash_lists(text, list_placeholder)
+
     # Regex to capture groups of lines starting with at least four spaces or a tab (ignoring lines with only a \n)
     block_regex = re.compile(r'(^(?: {4,}|\t)[^\r\n]*(?:\r?\n|$))+', re.M)
 
@@ -2001,6 +2032,9 @@ def handle_indented_codeblocks(text: str) -> str:
 
     # Do the regex work
     text = re.sub(block_regex, wrap_indented_block, text)
+
+    # Return the lists
+    text = pop_lists(list_snippets, text, list_placeholder)
 
     # Return the footnotes
     text = pop_footnotes(footnote_snippets, text, placeholder)
@@ -2282,6 +2316,7 @@ def markdown_to_html(markdown_text, anchors_new_tab=True, allow_img=True, a_targ
                                             'fenced-code-blocks': None,
                                             'strike': True,
                                             'tg-spoiler': True,
+                                            'task_list': True,
                                             'link-patterns': [(_MarkdownAutolinks(), r'\1')],
                                             'breaks': {'on_backslash': True},
                                             'tag-friendly': True,
@@ -2304,6 +2339,7 @@ def markdown_to_html(markdown_text, anchors_new_tab=True, allow_img=True, a_targ
                                                 'tables': True,
                                                 'strike': True,
                                                 'tg-spoiler': True,
+                                                'task_list': True,
                                                 'link-patterns': [(_MarkdownAutolinks(), r'\1')],
                                                 'breaks': {'on_backslash': True},
                                                 'tag-friendly': True,
@@ -2894,6 +2930,80 @@ def pop_footnotes(footnote_snippets: list, text:str, placeholder: str) -> str:
     return text
 
 
+def stash_lists(text: str, placeholder: str) -> tuple[list, str]:
+    """
+    Stash numbered or bulleted lists so they don't interfere with indented code blocks.
+    """
+
+    lines = text.splitlines(keepends=True)
+
+    # Regex to catch the beginning of a list
+    any_level_list = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+    first_level_list = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
+
+    # Initialize some stuff
+    list_snippets = []
+    output_lines = []
+    line_index = 0
+
+    # Loop through lines
+    while line_index < len(lines):
+        if not first_level_list.match(lines[line_index]):
+            # This is a line that does not match the beginning of a list, don't need a placeholder for it
+            output_lines.append(lines[line_index])
+
+            # Iterate the counter and proceed to the next loop
+            line_index += 1
+            continue
+
+        # Getting here means that this line is the start of a new list
+        list_start = line_index
+
+        # Start looking at the following lines to see if they continue the list or not
+        line_index += 1
+        while line_index < len(lines):
+            line = lines[line_index]
+            if any_level_list.match(line) or line.startswith(("    ", "\t")):
+                # This line continues the list, either as another item or as indented content.
+                line_index += 1
+            elif line.isspace():
+                # Keep blank lines only if followed by indented content in this list item.
+                blank_line_start = line_index
+                while line_index < len(lines) and lines[line_index].isspace():
+                    # Looping through blank lines
+                    line_index += 1
+
+                # This conditional is kind of complex, but basically tries to include any line that is part of a list or
+                # is indented under a list item as part of the stashed list
+                if line_index < len(lines) and (
+                    any_level_list.match(lines[line_index])
+                    or lines[line_index].startswith(("    ", "\t"))
+                ):
+                    line_index += 1
+                else:
+                    # Here we realized that below the blank line is not continuing the list, so just go back to the
+                    # blank line and stash
+                    line_index = blank_line_start
+                    break
+            else:
+                # Getting here means we have reached the end of a stashable section
+                break
+
+        # Getting here means that the list has ended, stash it
+        list_snippets.append("".join(lines[list_start:line_index]))
+
+        # Insert the placeholder text to the output text
+        output_lines.append(f"{placeholder}{len(list_snippets) - 1}$\n")
+
+    text = "".join(output_lines)
+
+    return (list_snippets, text)
+
+
+def pop_lists(list_snippets: list, text: str, placeholder: str) -> str:
+    return _restore_snippets(list_snippets, text, placeholder)
+
+
 def stash_link_html(text: str, placeholder: str, pattern: re.Pattern = _LINK_HTML_RE) -> tuple[list, str]:
     link_snippets = []
 
@@ -3189,6 +3299,13 @@ def feed_membership(user: User, feed: Feed) -> int:
     return feed.subscribed(user.id)
 
 
+@cache.memoize(timeout=10)
+def blocklist_membership(user: User, blocklist: Blocklist) -> int:
+    if blocklist is None:
+        return False
+    return blocklist.subscribed(user.id)
+
+
 @cache.memoize(timeout=86400)
 def communities_banned_from(user_id: int) -> List[int]:
     if user_id == 0:
@@ -3267,7 +3384,7 @@ def blocked_users(user_id) -> List[int]:
     if user_id == 0:
         return []
     blocks = db.session.query(UserBlock).filter_by(blocker_id=user_id)
-    return [block.blocked_id for block in blocks]
+    return sorted([block.blocked_id for block in blocks])  # sorted so that in_sorted_list can be used
 
 
 @cache.memoize(timeout=86400)
@@ -3637,12 +3754,36 @@ def as_rss_reader(func):
     return decorated_view
 
 
+def auth_required_if_private(func):
+    """An alpha API view that refuses a caller with no valid token while the instance is private (upstream #1953).
+
+    app.login_gate already refuses such a caller for every /api/ path before the view runs; this is the same rule at the
+    view, so it holds wherever the view is reached from. login_required_here() is the fork's test of "private", so a
+    sister storefront that inherits the first domain's setting counts (M11, MT7)."""
+    @wraps(func)
+    def decorated_view(*args, **kwargs):
+        if not login_required_here():
+            return func(*args, **kwargs)
+
+        # Make sure header is present
+        auth = request.headers.get('Authorization')
+        if not auth:
+            raise Exception("instance_is_private")
+
+        # Make sure credentials valid - raises an exception if it doesn't validate
+        authorise_api_user(auth)
+
+        return func(*args, **kwargs)
+
+    return decorated_view
+
+
 def check_anoobis(func):
     @wraps(func)
     def decorated_view(*args, **kwargs):
         whitelist = ['Mastodon', 'Friendica', 'Synapse', 'PieFed', 'Bridgy', 'Lemmy', 'FlipboardProxy', 'Googlebot', 'GoogleOther', 'Kagibot', 'bingbot', 'Discordbot']
         if current_user.is_anonymous and current_app.config['ANOOBIS'] and \
-                request.cookies.get('anoobis2') is None and \
+                request.cookies.get('anoobis3') is None and \
                 not any(item in request.user_agent.string for item in whitelist):
             return redirect(url_for('main.anoobis', next=request.path))
         return func(*args, **kwargs)
@@ -4241,7 +4382,7 @@ def guess_mime_type(file_path: str) -> str:
 def can_downvote(user, community: Community, communities_banned_from_list=None, incoming: bool = False) -> bool:
     """Whether `user` may downvote in `community`. A peer's downvote (`incoming`) is stored when any domain counts
     downvotes (spec 2026-11-20-multitenant-domain-config, the storage rule); a local user's is the request's domain's."""
-    if user is None or community is None or user.banned or user.bot or user.bot_override or community.is_gone():
+    if user is None or community is None or user.banned or user.bot or user.bot_override or community.is_gone() or user.ban_votes:
         return False
 
     if incoming:
@@ -4289,7 +4430,7 @@ def can_downvote(user, community: Community, communities_banned_from_list=None, 
 
 
 def can_upvote(user, community: Community, communities_banned_from_list=None) -> bool:
-    if user is None or community is None or user.banned or user.bot or user.bot_override or community.is_gone():
+    if user is None or community is None or user.banned or user.bot or user.bot_override or community.is_gone() or user.ban_votes:
         return False
 
     if communities_banned_from_list is not None:
@@ -5765,11 +5906,15 @@ def add_to_modlog(action: str, actor: User, target_user: User = None, reason: st
     reply_id = reply.id if reply else None
     reason = shorten_string(reason, 512)
     public = get_setting('public_modlog', False) and action not in ModLog.admin_only_actions
-    db.session.add(ModLog(user_id=actor.id, type=action_type, action=action, target_user_id=target_user_id,
-                          community_id=community_id, post_id=post_id, reply_id=reply_id,
-                          reason=reason, link=link, link_text=link_text, public=public,
-                          site_domain_id=site_domain_id))
+    modlog_item = ModLog(user_id=actor.id, type=action_type, action=action, target_user_id=target_user_id,
+                         community_id=community_id, post_id=post_id, reply_id=reply_id,
+                         reason=reason, link=link, link_text=link_text, public=public,
+                         site_domain_id=site_domain_id)
+    db.session.add(modlog_item)
     db.session.commit()
+
+    # Fire hook for plugin, after commit so that it has an id field
+    plugins.fire_hook("new_modlog_item", data=modlog_item)
     if action in MODERATION_NOTICE_ACTIONS:
         _tell_author(action, action_type, actor, target_user, community, post, reply, reason)
 
@@ -5920,9 +6065,9 @@ def _authorised_answer(user: User, return_type, id_match) -> User | dict | int:
         return user
     elif return_type and return_type == 'dict':
         user_ban_community_ids = communities_banned_from(user.id)
-        followed_community_ids = list(db.session.execute(text(
+        followed_community_ids = sorted(db.session.execute(text(
             'SELECT community_id FROM "community_member" WHERE user_id = :user_id'),
-            {'user_id': user.id}).scalars())
+            {'user_id': user.id}).scalars())  # sorted so that in_sorted_list can be used
         bookmarked_reply_ids = list(db.session.execute(text(
             'SELECT post_reply_id FROM "post_reply_bookmark" WHERE user_id = :user_id'),
             {'user_id': user.id}).scalars())
@@ -9001,3 +9146,39 @@ def build_gallery_thumbnail(files: list[str], post, return_file_id=True):
             return url
     else:
         return None
+
+
+# Types on activitypub objects are strings, 99.9% of the time but theoretically they can be lists of strings,
+# see https://www.w3.org/TR/activitystreams-vocabulary/#dfn-type
+# Usage: activity_is_type(activity, 'Group') or activity_is_type(activity, ['Page', 'Note']) if checking for multiple types.
+def activity_is_type(obj: dict, type_to_find: str | list | tuple | set) -> bool:
+    if not isinstance(obj, dict):   # a peer's JSON value may be a list or a scalar where an object belongs
+        return False
+    obj_type = obj.get('type')
+
+    # when obj['type'] is a string (most common case)
+    if isinstance(obj_type, str):
+        if isinstance(type_to_find, str):
+            return obj_type == type_to_find
+        elif isinstance(type_to_find, (list, tuple, set)):
+            return obj_type in type_to_find
+
+    # when it's a list
+    elif isinstance(obj_type, (list, tuple, set)):
+        if isinstance(type_to_find, str):
+            return type_to_find in obj_type
+        elif isinstance(type_to_find, (list, tuple, set)):
+            # Not set(obj_type): a peer's list may hold a dict or a list, which are unhashable, and that was a TypeError
+            return any(isinstance(one_type, str) and one_type in type_to_find for one_type in obj_type)
+
+    return False
+
+
+def get_notable_accounts():
+    def username(url):
+        parts = url.strip().split('/u/')
+        return parts[-1].lower()
+    try:
+        return sorted([username(url) for url in file_get_contents('notable.txt').split('\n')])
+    except OSError:   # no notable.txt
+        return []

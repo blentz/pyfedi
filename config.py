@@ -243,6 +243,9 @@ class Config(object):
                                  'onion_options': {'socket_connect_timeout': ONION_REDIS_TIMEOUT,
                                                    'socket_timeout': ONION_REDIS_TIMEOUT}}
 
+    # Plugins
+    ENABLE_WEBHOOK_ROUTE = os.environ.get('ENABLE_WEBHOOK_ROUTE', False) in ("True", "true", "1")
+
     IMAGE_HASHING_ENDPOINT = os.environ.get('IMAGE_HASHING_ENDPOINT') or ''
 
     FLAG_THROWAWAY_EMAILS = os.environ.get('FLAG_THROWAWAY_EMAILS') or False

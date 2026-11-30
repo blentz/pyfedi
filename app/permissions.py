@@ -285,6 +285,20 @@ def shown_as_admin_ids(domain_id: int | None) -> list[int]:
         {'domain_id': domain_id}).scalars())
 
 
+def _grant_held_sql(user_id_sql: str) -> str:
+    """SQL true when the account `user_id_sql` (a column or a bind parameter) holds an unexpired grant of a role that
+    confers something, the test `holds_any_grant` and `holds_any_grant_sql` share."""
+    return ('EXISTS (SELECT 1 FROM role_grant rg JOIN role r ON r.id = rg.role_id WHERE rg.user_id = ' + user_id_sql +
+            " AND (rg.expires_at IS NULL OR rg.expires_at > timezone('utc', now())) "
+            'AND (r.built_in OR EXISTS (SELECT 1 FROM role_permission rp WHERE rp.role_id = r.id)))')
+
+
+def holds_any_grant_sql(user_id_column: str) -> str:
+    """`holds_any_grant` as a raw-SQL condition on the column `user_id_column` (`bi.user_id`), for a statement that
+    must leave every privileged account out, user 1 included. The column is the caller's own literal, never input."""
+    return f'({user_id_column} = 1 OR {_grant_held_sql(user_id_column)})'
+
+
 def holds_any_grant(user_id: int) -> bool:
     """Whether a user holds an unexpired grant, on any scope, of a role that confers something -- the built-in Admin,
     or a role with at least one permission -- or is user 1. A role with no permissions makes nobody privileged."""
@@ -292,11 +306,7 @@ def holds_any_grant(user_id: int) -> bool:
         return False
     if user_id == 1:
         return True
-    return db.session.execute(text(
-        'SELECT 1 FROM role_grant rg JOIN role r ON r.id = rg.role_id WHERE rg.user_id = :user_id '
-        "AND (rg.expires_at IS NULL OR rg.expires_at > timezone('utc', now())) "
-        'AND (r.built_in OR EXISTS (SELECT 1 FROM role_permission rp WHERE rp.role_id = r.id)) LIMIT 1'),
-        {'user_id': user_id}).first() is not None
+    return db.session.execute(text('SELECT ' + _grant_held_sql(':user_id')), {'user_id': user_id}).scalar()
 
 
 def may_act_on_user(actor, target, permission: str) -> bool:

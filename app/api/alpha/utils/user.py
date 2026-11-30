@@ -4,7 +4,7 @@ from flask import current_app, abort
 from flask_smorest import abort as api_abort
 from flask_login import current_user
 from furl import furl
-from sqlalchemy import and_, text, desc, func, select
+from sqlalchemy import and_, asc, text, desc, func, select
 from sqlalchemy.orm.exc import NoResultFound
 import jwt
 from datetime import datetime
@@ -14,24 +14,37 @@ from app.activitypub.util import make_image_sizes, normalise_actor_string
 from app.api.alpha.utils.post import get_post_list
 from app.api.alpha.utils.reply import get_reply_list
 import app.reads.users as reads_users
-from app.api.alpha.views import user_view, reply_view, post_view, community_view
+from app.api.alpha.views import user_view, reply_view, post_view, community_view, topic_view, feed_view, domain_view, \
+    instance_view, flair_view, filter_view
 # The module, not the name: app.auth.util reaches this file, through the activitypub and api blueprints, before
 # find_user is defined (import cycle: app.auth.util)
 import app.auth.util as auth_util
-from app.api.alpha.utils.found import a_community, a_person
+from app.api.alpha.utils.found import a_community, a_feed, a_person
+from app.api.alpha.utils.post import a_visible_post
+from app.api.alpha.utils.reply import a_visible_reply
 from app.hidden_routes import hidden_by_read_state, hidden_notifications, hidden_unread, notification_hidden
-from app.local_only import without_hidden_here, without_hidden_messages
+from app.local_only import without_hidden_here, without_hidden_messages, without_local_only_actors
 from app.constants import *
 from app.federation_urls import owner_base
 from app.onion import stamp_activity
 from app.onion_guard import onion_login_gate, onion_login_succeeded, onion_wait_message
 from app.models import Conversation, ChatMessage, Notification, PostReply, User, Post, Community, File, UserFlair, \
-    user_file, UserExtraField, UserNote, RevokedToken, utcnow, _as_url, dummy_password_hash, verify_password_hash
-# The module, not the names: app.shared.user reaches this file through a blueprint
-# package before they are defined (import cycle: app.shared.user)
+    user_file, UserExtraField, UserNote, RevokedToken, utcnow, _as_url, dummy_password_hash, verify_password_hash, \
+    NotificationSubscription, Topic, Feed, CommunityMember, UserBlock, CommunityBlock, Domain, DomainBlock, Instance, \
+    InstanceBlock, CommunityFlair, CommunityFlairBlock, Filter
+# The modules, not the names: each of app.shared.user, .post, .reply, .feed, .community and .topic reaches this file
+# through a blueprint package before they are defined (import cycles: app.shared.*)
 import app.shared.user as shared_user
+import app.shared.post as shared_post
+import app.shared.reply as shared_reply
+import app.shared.feed as shared_feed
+import app.shared.community as shared_community
+import app.shared.topic as shared_topic
 from app.utils import authorise_api_user, in_sorted_list, user_in_restricted_country, user_access, user_notes
 from app.utils import captcha_enabled, create_captcha, markdown_to_html, log_login_failure
+from app.utils import moderating_communities_ids, communities_banned_from, joined_or_modding_communities, \
+    blocked_communities, blocked_or_banned_instances, subscribed_feeds, user_filters_home, user_filters_posts, \
+    user_filters_replies, filtered_out_communities
 from app.onion import is_onion_request
 from app.visibility import visible_to_clause
 from app.storefront import canonicalise_text, link_on, storefront_link
@@ -242,9 +255,9 @@ def get_user_replies(auth, data, mentions=False):
             vote_effect = -1
         reply_json = reply_view(reply=reply, variant=3, user_id=user_id,
             is_user_banned_from_community=reply.community_id in user_details['user_ban_community_ids'],
-            is_user_following_community=reply.community_id in user_details['followed_community_ids'],
+            is_user_following_community=in_sorted_list(user_details['followed_community_ids'], reply.community_id),
             is_reply_bookmarked=reply.id in user_details['bookmarked_reply_ids'],
-            is_creator_blocked=reply.user_id in user_details['blocked_creator_ids'],
+            is_creator_blocked=in_sorted_list(user_details['blocked_creator_ids'], reply.user_id),
             vote_effect=vote_effect,
             is_reply_subscribed=reply.id in user_details['subscribed_reply_ids'],
             is_user_moderator=reply.community_id in user_details['moderated_community_ids'])
@@ -403,13 +416,15 @@ def put_user_save_user_settings(auth, data):
         remove_cover = False
 
     if 'matrix_user_id' in data:
-        if not data['matrix_user_id']:
-            # null value passed, remove matrix id
+        if not data['matrix_user_id'] or not data['matrix_user_id'].strip():
+            # null (or blank) value passed, remove matrix id
             matrix_user_id = None
             remove_matrix = True
         else:
-            # Set to new given value
-            matrix_user_id = data['matrix_user_id']
+            # Set to new given value, held to the web settings form's rule (app/user/forms.py validate_matrixuserid)
+            matrix_user_id = data['matrix_user_id'].strip()
+            if not matrix_user_id.startswith('@'):
+                raise Exception('Matrix user ids start with @')
             remove_matrix = False
     else:
         matrix_user_id = None
@@ -1174,3 +1189,485 @@ def get_user_captcha():
     def strip(data_uri):
         return data_uri.split(',', 1)[1].replace('\n', '')
     return {'ok': {'png': strip(captcha['image']), 'wav': strip(captcha['audio']), 'uuid': captcha['uuid']}}
+
+
+def _page_and_limit(data) -> tuple[int, int]:
+    """`page` and `limit` of a paged list: at most PAGE_LENGTH rows a page, as the other alpha lists clamp them."""
+    page = data["page"] if "page" in data else 1
+    limit = data["limit"] if "limit" in data else 20
+    return page, min(limit, current_app.config["PAGE_LENGTH"])
+
+
+def get_user_activity_alerts(auth, data):
+    type_ = data["type_"] if "type_" in data else "Posts"
+    filter = data["filter"] if "filter" in data else "All"
+    sort = data["sort"] if "sort" in data else "New"
+    page, limit = _page_and_limit(data)
+
+    user_id = authorise_api_user(auth)
+
+    if type_ == "Posts":
+        if filter == 'Mine':
+            entities = Post.query.filter_by(deleted=False, user_id=user_id). \
+                join(NotificationSubscription, NotificationSubscription.entity_id == Post.id). \
+                filter_by(type=NOTIF_POST, user_id=user_id)
+
+        elif filter == 'Others':
+            entities = Post.query.filter(Post.deleted == False, Post.status > POST_STATUS_REVIEWING,
+                                         Post.user_id != user_id). \
+                join(NotificationSubscription, NotificationSubscription.entity_id == Post.id). \
+                filter_by(type=NOTIF_POST, user_id=user_id)
+
+        else:  # default to 'All' filter
+            entities = Post.query.filter_by(deleted=False). \
+                join(NotificationSubscription, NotificationSubscription.entity_id == Post.id). \
+                filter_by(type=NOTIF_POST, user_id=user_id)
+        # never a post the caller may no longer see, nor one hidden on this storefront (follow-up F6)
+        entities = without_hidden_here(entities.filter(visible_to_clause(Post, user_id)), Post, True)
+
+    elif type_ == "Users":
+        entities = User.query.filter_by(deleted=False). \
+            join(NotificationSubscription, NotificationSubscription.entity_id == User.id). \
+            filter_by(type=NOTIF_USER, user_id=user_id)
+        entities = without_hidden_here(entities, User, True)
+
+    elif type_ == "Topics":
+        entities = Topic.query.join(NotificationSubscription, NotificationSubscription.entity_id == Topic.id). \
+            filter_by(type=NOTIF_TOPIC, user_id=user_id)
+
+    elif type_ == "Feeds":
+        entities = Feed.query.join(NotificationSubscription, NotificationSubscription.entity_id == Feed.id). \
+            filter_by(type=NOTIF_FEED, user_id=user_id)
+        entities = without_hidden_here(entities, Feed, True)
+
+    elif type_ == "Communities":
+        if filter == 'Mine':
+            entities = Community.query. \
+                join(CommunityMember, CommunityMember.community_id == Community.id). \
+                filter_by(user_id=user_id, is_moderator=True). \
+                join(NotificationSubscription, NotificationSubscription.entity_id == CommunityMember.community_id). \
+                filter_by(type=NOTIF_COMMUNITY, user_id=user_id)
+
+        elif filter == 'Others':
+            entities = Community.query. \
+                join(CommunityMember, CommunityMember.community_id == Community.id). \
+                filter_by(user_id=user_id, is_moderator=False). \
+                join(NotificationSubscription, NotificationSubscription.entity_id == CommunityMember.community_id). \
+                filter_by(type=NOTIF_COMMUNITY, user_id=user_id)
+
+        else:  # default to 'all' filter
+            entities = Community.query. \
+                join(NotificationSubscription, NotificationSubscription.entity_id == Community.id). \
+                filter_by(type=NOTIF_COMMUNITY, user_id=user_id)
+        entities = without_hidden_here(entities, Community, True)
+
+    else:  # "Comments": the schema allows no other type_
+        if filter == 'Mine':
+            entities = PostReply.query.filter_by(deleted=False, user_id=user_id). \
+                join(NotificationSubscription, NotificationSubscription.entity_id == PostReply.id). \
+                filter_by(type=NOTIF_REPLY, user_id=user_id)
+
+        elif filter == 'Others':
+            entities = PostReply.query.filter(PostReply.deleted == False, PostReply.user_id != user_id). \
+                join(NotificationSubscription, NotificationSubscription.entity_id == PostReply.id). \
+                filter_by(type=NOTIF_REPLY, user_id=user_id)
+
+        else:  # default to 'all' filter
+            entities = PostReply.query.filter_by(deleted=False). \
+                join(NotificationSubscription, NotificationSubscription.entity_id == PostReply.id). \
+                filter_by(type=NOTIF_REPLY, user_id=user_id)
+        entities = without_hidden_here(entities.filter(visible_to_clause(PostReply, user_id)), PostReply, True)
+
+    if sort == "Old":
+        entities = entities.order_by(asc(NotificationSubscription.created_at))
+    else:
+        entities = entities.order_by(desc(NotificationSubscription.created_at))
+
+    entities = entities.paginate(page=page, per_page=limit, error_out=False)
+
+    v1 = dict()
+    v1["next_page"] = str(entities.next_num) if entities.next_num else None
+
+    if type_ == "Posts":
+        v1["posts"] = []
+        for post in entities:
+            v1["posts"].append(post_view(post=post, variant=2, stub=False, user_id=user_id))
+    elif type_ == "Users":
+        v1["users"] = []
+        for user in entities:
+            v1["users"].append(user_view(user=user, user_id=user_id, variant=2, stub=True))
+    elif type_ == "Topics":
+        # Need to do some extra work for topics
+        banned_from = communities_banned_from(user_id)
+        communities_moderating = moderating_communities_ids(user_id)
+        communities_joined = joined_or_modding_communities(user_id)
+        blocked_community_ids = blocked_communities(user_id)
+        blocked_instance_ids = blocked_or_banned_instances(user_id)
+
+        v1["topics"] = []
+        for topic in entities:
+            topic_dict = topic_view(
+                topic=topic,
+                variant=1,
+                banned_from=banned_from,
+                communities_joined=communities_joined,
+                communities_moderating=communities_moderating,
+                blocked_community_ids=blocked_community_ids,
+                blocked_instance_ids=blocked_instance_ids,
+                include_communities=False,
+                user_id=user_id,
+                )
+            topic_dict["children"] = []  # Do not include children here
+
+            v1["topics"].append(topic_dict)
+
+    elif type_ == "Feeds":
+        # Need to do some extra work for feeds
+        blocked_community_ids = blocked_communities(user_id)
+        blocked_instance_ids = blocked_or_banned_instances(user_id)
+        subscribed = subscribed_feeds(user_id)
+        banned_from = communities_banned_from(user_id)
+        communities_moderating = moderating_communities_ids(user_id)
+        communities_joined = joined_or_modding_communities(user_id)
+
+        v1["feeds"] = []
+        for feed in entities:
+            v1["feeds"].append(feed_view(
+                feed=feed,
+                variant=2,
+                user_id=user_id,
+                subscribed=subscribed,
+                include_communities=False,
+                communities_moderating=communities_moderating,
+                banned_from=banned_from,
+                communities_joined=communities_joined,
+                blocked_community_ids=blocked_community_ids,
+                blocked_instance_ids=blocked_instance_ids,
+            )["feed"])
+
+    elif type_ == "Communities":
+        v1["communities"] = []
+        for community in entities:
+            v1["communities"].append(community_view(community=community, variant=2, stub=False, user_id=user_id))
+
+    else:
+        v1["comments"] = []
+        for comment in entities:
+            v1["comments"].append(reply_view(reply=comment, variant=3, user_id=user_id))
+
+    return v1
+
+
+def post_user_activity_alert(auth, data, subscribe = True):
+    post_id = data["post_id"] if "post_id" in data else None
+    comment_id = data["comment_id"] if "comment_id" in data else None
+    person_id = data["person_id"] if "person_id" in data else None
+    topic_id = data["topic_id"] if "topic_id" in data else None
+    feed_id = data["feed_id"] if "feed_id" in data else None
+    community_id = data["community_id"] if "community_id" in data else None
+
+    user_id = authorise_api_user(auth)
+    v1 = dict()
+
+    # Each id is looked up as its own subscribe endpoint looks it up before anything is subscribed to: one the caller
+    # may not see, or one hidden on this storefront, is answered as one nobody holds (follow-up F6, D19).
+    if post_id:
+        post_id = a_visible_post(post_id, auth).id
+        try:
+            shared_post.subscribe_post(post_id, subscribe, SRC_API, auth)
+        except Exception as e:
+            # Ignore exceptions of adding existing or deleting non-existing subs
+            if "A subscription for this post" not in str(e):
+                raise
+
+        v1["post"] = post_view(post=post_id, variant=2, stub=False, user_id=user_id)
+
+    if comment_id:
+        comment_id = a_visible_reply(comment_id, auth).id
+        try:
+            shared_reply.subscribe_reply(comment_id, subscribe, SRC_API, auth)
+        except Exception as e:
+            # Ignore exceptions of adding existing or deleting non-existing subs
+            if "A subscription for this comment" not in str(e):
+                raise
+
+        v1["comment"] = reply_view(reply=comment_id, variant=3, user_id=user_id)
+
+    if person_id:
+        person_id = a_person(person_id).id
+        try:
+            shared_user.subscribe_user(person_id, subscribe, SRC_API, auth)
+        except Exception as e:
+            # Ignore exceptions of adding existing or deleting non-existing subs
+            if "A subscription for this user" not in str(e):
+                raise
+
+        v1["user"] = user_view(user=person_id, user_id=user_id, variant=2, stub=True)
+
+    if topic_id:
+        if db.session.get(Topic, topic_id) is None:
+            raise Exception('topic not found')
+        try:
+            shared_topic.subscribe_topic(topic_id, subscribe, SRC_API, auth)
+        except Exception as e:
+            # Ignore exceptions of adding existing or deleting non-existing subs
+            if "A subscription for this topic" not in str(e):
+                raise
+
+        # Need to do some extra work for topics
+        banned_from = communities_banned_from(user_id)
+        communities_moderating = moderating_communities_ids(user_id)
+        communities_joined = joined_or_modding_communities(user_id)
+        blocked_community_ids = blocked_communities(user_id)
+        blocked_instance_ids = blocked_or_banned_instances(user_id)
+
+        topic_dict = topic_view(
+            topic=topic_id,
+            variant=1,
+            banned_from=banned_from,
+            communities_joined=communities_joined,
+            communities_moderating=communities_moderating,
+            blocked_community_ids=blocked_community_ids,
+            blocked_instance_ids=blocked_instance_ids,
+            include_communities=False,
+            user_id=user_id
+            )
+        topic_dict["children"] = []  # Do not include children here
+
+        v1["topic"] = topic_dict
+
+    if feed_id:
+        feed_id = a_feed(feed_id, 'feed_not_found').id
+        try:
+            shared_feed.subscribe_feed(feed_id, subscribe, SRC_API, auth)
+        except Exception as e:
+            # Ignore exceptions of adding existing or deleting non-existing subs
+            if "A subscription for this feed" not in str(e):
+                raise
+
+        # Need to do some extra work for feeds
+        blocked_community_ids = blocked_communities(user_id)
+        blocked_instance_ids = blocked_or_banned_instances(user_id)
+        subscribed = subscribed_feeds(user_id)
+        banned_from = communities_banned_from(user_id)
+        communities_moderating = moderating_communities_ids(user_id)
+        communities_joined = joined_or_modding_communities(user_id)
+
+        v1["feed"] = feed_view(
+            feed=feed_id,
+            variant=2,
+            user_id=user_id,
+            subscribed=subscribed,
+            include_communities=False,
+            communities_moderating=communities_moderating,
+            banned_from=banned_from,
+            communities_joined=communities_joined,
+            blocked_community_ids=blocked_community_ids,
+            blocked_instance_ids=blocked_instance_ids,
+        )["feed"]
+
+    if community_id:
+        community_id = a_community(community_id).id
+        try:
+            shared_community.subscribe_community(community_id, subscribe, SRC_API, auth)
+        except Exception as e:
+            # Ignore exceptions of adding existing or deleting non-existing subs
+            if "A subscription for this community" not in str(e):
+                raise
+
+        v1["community"] = community_view(community=community_id, variant=2, stub=False, user_id=user_id)
+
+    return v1
+
+
+def post_user_activity_alert_delete(auth, data):
+    return post_user_activity_alert(auth, data, subscribe=False)
+
+
+def get_user_block_list_all(auth, data):
+    page, limit = _page_and_limit(data)
+
+    user_id = authorise_api_user(auth)
+
+    # Blocked people and communities, without the ones hidden on this storefront, as the web Filters page lists them
+    blocked_users = User.query.filter_by(deleted=False).join(UserBlock, UserBlock.blocked_id == User.id). \
+        filter(UserBlock.blocker_id == user_id)
+    blocked_users = without_local_only_actors(blocked_users, User, True).order_by(User.user_name)
+    blocked_users = blocked_users.paginate(page=page, per_page=limit, error_out=False)
+    next_page = str(blocked_users.next_num) if blocked_users.next_num else None
+
+    blocked_communities = Community.query.join(CommunityBlock, CommunityBlock.community_id == Community.id). \
+        filter(CommunityBlock.user_id == user_id)
+    blocked_communities = without_local_only_actors(blocked_communities, Community, True).order_by(Community.title)
+    blocked_communities = blocked_communities.paginate(page=page, per_page=limit, error_out=False)
+    if not next_page:
+        next_page = str(blocked_communities.next_num) if blocked_communities.next_num else None
+
+    # Blocked domains
+    blocked_domains = Domain.query.join(DomainBlock, DomainBlock.domain_id == Domain.id). \
+        filter(DomainBlock.user_id == user_id).order_by(Domain.name)
+    blocked_domains = blocked_domains.paginate(page=page, per_page=limit, error_out=False)
+    if not next_page:
+        next_page = str(blocked_domains.next_num) if blocked_domains.next_num else None
+
+    # Blocked instances
+    blocked_instances = Instance.query.join(InstanceBlock, InstanceBlock.instance_id == Instance.id). \
+        filter(InstanceBlock.user_id == user_id).order_by(Instance.domain)
+    blocked_instances = blocked_instances.paginate(page=page, per_page=limit, error_out=False)
+    if not next_page:
+        next_page = str(blocked_instances.next_num) if blocked_instances.next_num else None
+
+    # Blocked flair
+    blocked_flair = CommunityFlair.query.join(CommunityFlairBlock,
+                                              CommunityFlairBlock.community_flair_id == CommunityFlair.id). \
+                                                filter(CommunityFlairBlock.user_id == user_id). \
+                                                    order_by(CommunityFlair.flair)
+    blocked_flair = blocked_flair.paginate(page=page, per_page=limit, error_out=False)
+    if not next_page:
+        next_page = str(blocked_flair.next_num) if blocked_flair.next_num else None
+
+    resp = {"next_page": next_page}
+
+    user_list = []
+    community_list = []
+    domain_list = []
+    instance_list = []
+    flair_list = []
+
+    for user in blocked_users:
+        user_list.append(user_view(user=user, variant=2, user_id=user_id))
+    for comm in blocked_communities:
+        community_list.append(community_view(community=comm, variant=2, user_id=user_id))
+    for domain in blocked_domains:
+        domain_list.append(domain_view(domain=domain, variant=1, user_id=user_id))
+    for instance in blocked_instances:
+        instance_list.append(instance_view(instance=instance, variant=1))
+    for flair in blocked_flair:
+        flair_list.append(flair_view(flair=flair))
+
+    resp["users"] = user_list
+    resp["communities"] = community_list
+    resp["domains"] = domain_list
+    resp["instances"] = instance_list
+    resp["flair"] = flair_list
+
+    return resp
+
+
+def _forget_filters(user):
+    """Drop the memoized filters of `user`, as the web filter pages do after a change."""
+    cache.delete_memoized(user_filters_home, user.id)
+    cache.delete_memoized(user_filters_posts, user.id)
+    cache.delete_memoized(user_filters_replies, user.id)
+    cache.delete_memoized(filtered_out_communities, user)
+
+
+def _own_filter(filter_id, user_id) -> Filter:
+    """The caller's filter `filter_id`. Another account's is refused as one nobody holds, so its id tells nothing."""
+    filter = db.session.get(Filter, filter_id)
+    if not filter or filter.user_id != user_id:
+        raise Exception("filter does not exist")
+    return filter
+
+
+def post_user_filter(auth, data):
+    title = data["title"]
+    filter_home = data["filter_home"]
+    filter_posts = data["filter_posts"]
+    filter_replies = data["filter_replies"]
+    hide_type = data["hide_type"]
+    hide_int = 1
+    expire_after = data["expire_after"]
+    keywords = data["keywords"]
+
+    user = authorise_api_user(auth, return_type='model')
+    user_id = user.id
+
+    if hide_type == "Transparent":
+        hide_int = 0
+
+    new_filter = Filter(title=title,
+                        filter_home=filter_home,
+                        filter_posts=filter_posts,
+                        filter_replies=filter_replies,
+                        hide_type=hide_int,
+                        expire_after=expire_after,
+                        keywords=keywords,
+                        user_id=user_id)
+
+    db.session.add(new_filter)
+    db.session.commit()
+    _forget_filters(user)
+
+    return filter_view(new_filter, variant=1)
+
+
+def put_user_filter(auth, data):
+    user = authorise_api_user(auth, return_type='model')
+    filter = _own_filter(data["filter_id"], user.id)
+
+    title = data["title"] if "title" in data else filter.title
+    filter_home = data["filter_home"] if "filter_home" in data else filter.filter_home
+    filter_posts = data["filter_posts"] if "filter_posts" in data else filter.filter_posts
+    filter_replies = data["filter_replies"] if "filter_replies" in data else filter.filter_replies
+    expire_after = data["expire_after"] if "expire_after" in data else filter.expire_after
+    keywords = data["keywords"] if "keywords" in data else filter.keywords
+
+    if "hide_type" in data:
+        if data["hide_type"] == "Transparent":
+            hide_int = 0
+        else:
+            hide_int = 1
+    else:
+        hide_int = filter.hide_type
+
+    filter.title = title
+    filter.filter_home = filter_home
+    filter.filter_posts = filter_posts
+    filter.filter_replies = filter_replies
+    filter.expire_after = expire_after
+    filter.hide_type = hide_int
+    filter.keywords = keywords
+
+    db.session.commit()
+    _forget_filters(user)
+
+    return filter_view(filter, variant=1)
+
+
+def post_user_filter_delete(auth, data):
+    user = authorise_api_user(auth, return_type='model')
+    filter = _own_filter(data["filter_id"], user.id)
+
+    db.session.delete(filter)
+    db.session.commit()
+    _forget_filters(user)
+
+    return
+
+
+def get_user_filter(auth, data):
+    user_id = authorise_api_user(auth)
+    return filter_view(_own_filter(data["filter_id"], user_id), variant=1)
+
+
+def get_user_filter_list(auth, data):
+    page, limit = _page_and_limit(data)
+
+    user_id = authorise_api_user(auth)
+
+    filters = Filter.query.filter_by(user_id=user_id).order_by(Filter.title)
+
+    filters = filters.paginate(page=page, per_page=limit, error_out=False)
+    next_page = str(filters.next_num) if filters.next_num else None
+
+    filter_list = []
+
+    for filter_item in filters:
+        filter_list.append(filter_view(filter=filter_item, variant=1))
+
+    resp = dict()
+    resp["filters"] = filter_list
+    resp["next_page"] = next_page
+
+    return resp

@@ -118,3 +118,7 @@ SESSION_COOKIE_HTTPONLY='False'
 ```
 
 **Do not use those values in production.**
+
+## JSON-LD contexts
+
+Signature hashing (`jsonld.normalize` in `app/activitypub/signature.py`) needs the ActivityStreams and security/v1 JSON-LD contexts. They are bundled in code in `app/activitypub/ld_contexts.py` (`BUNDLED_LD_CONTEXTS`, keyed by every URL a peer may name them by), and its pyld document loader, `ld_document_loader`, serves only those and never fetches anything: a context that is not bundled is refused, so w3.org rate limiting (HTTP 429) can't break federation and a peer's `@context` can't make this server fetch a URL. To support another context, or another URL for one of these, add it to `BUNDLED_LD_CONTEXTS`.

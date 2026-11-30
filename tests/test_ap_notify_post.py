@@ -2151,6 +2151,12 @@ class _RecordingLockDouble:
         self.keys.append(key)
         return contextlib.nullcontext()
 
+    def set(self, *args, **kwargs):   # mark_site_active: new content stamps the site's ETag clock
+        return True
+
+    def get(self, *args, **kwargs):
+        return None
+
 
 def test_every_arm_increments_the_unread_counter_under_the_users_lock(app, db_session, monkeypatch):
     """D279, fixed: the four arms did `user.unread_notifications += 1` with no

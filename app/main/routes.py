@@ -7,7 +7,6 @@ from random import randint
 
 import flask
 from markupsafe import Markup, escape
-from pyld import jsonld
 from sqlalchemy import or_, and_, func, select
 from sqlalchemy.orm import joinedload
 from ua_parser import parse as uaparse
@@ -58,9 +57,9 @@ from app.federation_urls import admins_shown_on, domain_site_name, federating_st
 from app.storefront import ON_DOMAIN_PARAM, current_instance_id, current_storefront, default_domain, domain_authority, \
     domain_base_url, hidden_instance_ids, hosted_instance_ids, on_domain, on_domain_sql, storefront_host, storefront_cache_key, \
     storefront_link, storefront_url
-from app.utils import etag_stamp
 from app.utils import can_create_post, validation_required, approval_required, show_ban_message, user_ip_banned
 from app.utils import render_template, ensure_rss_token, get_setting, request_etag_matches, return_304, blocked_domains, \
+    site_last_active, \
     ap_datetime, shorten_string, user_filters_home, \
     joined_communities, joined_server_views, moderating_communities, markdown_to_html, \
     blocked_or_banned_instances, communities_banned_from, topic_tree, recently_upvoted_posts, recently_downvoted_posts, \
@@ -113,7 +112,7 @@ def index(sort=None, view_filter=None):
         sort = 'new'
 
     # If nothing has changed since their last visit, return HTTP 304
-    current_etag = f"{sort}_{view_filter}_{storefront_host()}_{etag_stamp(g.site.last_active)}"
+    current_etag = f"{sort}_{view_filter}_{storefront_host()}_{site_last_active()}"
     if current_user.is_anonymous and request_etag_matches(current_etag):
         return return_304(current_etag)
 
@@ -244,6 +243,7 @@ def home_feed_source(view_filter: str):
 
 def home_page(sort, view_filter, page, result_id, low_bandwidth, tag, live=False):
 
+    current_etag = f"{sort}_{view_filter}_{storefront_host()}_{site_last_active()}"
     page_length = 20 if low_bandwidth else current_app.config['PAGE_LENGTH']
 
     if current_user.is_authenticated and current_user.page_length and current_user.page_length < page_length:
@@ -326,7 +326,7 @@ def home_page(sort, view_filter, page, result_id, low_bandwidth, tag, live=False
                                              communities_banned_from_list=communities_banned_from_list,
                                              SUBSCRIPTION_PENDING=SUBSCRIPTION_PENDING,
                                              SUBSCRIPTION_MEMBER=SUBSCRIPTION_MEMBER,
-                                             etag=f"{sort}_{view_filter}_{storefront_host()}_{etag_stamp(g.site.last_active)}",
+                                             etag=current_etag,
                                              instance_stickies=instance_stickies,
                                              content_filters=content_filters, sort=sort, view_filter=view_filter,
                                              reported_posts=reported_posts(user_id),
@@ -345,7 +345,7 @@ def home_page(sort, view_filter, page, result_id, low_bandwidth, tag, live=False
                                recently_downvoted=recently_downvoted, new_instances=instances,
                                communities_banned_from_list=communities_banned_from_list,
                                SUBSCRIPTION_PENDING=SUBSCRIPTION_PENDING, SUBSCRIPTION_MEMBER=SUBSCRIPTION_MEMBER,
-                               etag=f"{sort}_{view_filter}_{storefront_host()}_{etag_stamp(g.site.last_active)}", next_url=next_url,
+                               etag=current_etag, next_url=next_url,
                                prev_url=prev_url, instance_stickies=instance_stickies,
                                title=f"{branding.name} - {branding.description}",
                                description=shorten_string(html_to_text(branding.sidebar), 150),
@@ -366,7 +366,7 @@ def home_page(sort, view_filter, page, result_id, low_bandwidth, tag, live=False
                                tags=hashtags_recent(content_filters),
                                ))
     if current_user.is_anonymous:
-        resp.headers.set('ETag', f"{sort}_{view_filter}_{storefront_host()}_{etag_stamp(g.site.last_active)}")
+        resp.headers.set('ETag', current_etag)
         resp.headers.set('Vary', 'Accept, Accept-Language')
         resp.headers.set('Cache-Control', 'public, max-age=60')
     else:
@@ -481,7 +481,6 @@ def add_quick_post():
 @bp.route('/communities', methods=['GET'])
 @limiter.limit("20 per 1 minutes", methods=['GET', 'POST'])
 @login_required_if_private_instance
-@check_anoobis
 def list_communities():
     verification_warning()
     search_param = request.args.get('search', '').strip()
@@ -500,6 +499,7 @@ def list_communities():
     platform = request.args.get('platform', '')
     if platform not in MEDIA_SOFTWARE:   # D24: anything else filters nothing
         platform = ''
+    faves = request.args.get('faves', '')   # favourite communities. Using a cute name to avoid name conflict with the favourite_communities function.
     low_bandwidth = request.cookies.get('low_bandwidth', '0') == '1'
     sort_by = request.args.get('sort_by', 'post_reply_count desc')
 
@@ -647,6 +647,8 @@ def list_communities():
         filtered_out_community_ids = filtered_out_communities(current_user)
         if len(filtered_out_community_ids):
             communities = communities.filter(Community.id.not_in(filtered_out_community_ids))
+        if faves:
+            communities = communities.filter(Community.id.in_(favorite_communities(current_user.id)))
 
     else:
         communities = communities.filter(Community.nsfl == False)
@@ -724,6 +726,7 @@ def list_communities():
         "hide_nsfw": hide_nsfw,
         "create_admin_only": create_admin_only,
         "discovered": discovered,
+        "faves": faves
     })
 
     return render_template('list_communities.html', **context)
@@ -1086,8 +1089,6 @@ And if you want to add your score to the database to help your fellow Bookworms 
 
     r = db.session.get(User, 1)
 
-    jsonld.set_document_loader(jsonld.requests_document_loader(timeout=5))
-
     ld = LDSignature.create_signature(delete_activity, r.private_key, r.public_url() + '#main-key')
     delete_activity.update(ld)
 
@@ -1201,8 +1202,8 @@ def share():
     # `/share` is a public GET that anything can follow, and a request with no
     # `url` at all used to be `AttributeError: 'NoneType' object has no
     # attribute 'strip'` -- a 500, a logged traceback and a Sentry event, for a
-    # request that is merely incomplete.
-    url = request.args.get('url')
+    # request that is merely incomplete. A PWA share target sends a link as `text` when the sharing app has no url.
+    url = request.args.get('url') or request.args.get('text')
     if not url:
         abort(400)
     url = remove_tracking_from_link(url.strip())
@@ -1658,7 +1659,7 @@ def index_rss(feed_type=None):
 
     # Refuse first, then answer conditionally. The 304 used to be computed
     # ABOVE this check, so a caller holding an ETag from before the instance
-    # was made private -- or one guessed, since it is `home_{etag_stamp(last_active)}`
+    # was made private -- or one guessed, since it is `home_{feed_type}_{host}_{site_last_active()}`
     # -- got `304 Not Modified` where a fresh request got 404. That is an
     # access check a conditional request walks past, and it is the same defect
     # this campaign fixed in app/community/routes.py's community feed.
@@ -1669,7 +1670,7 @@ def index_rss(feed_type=None):
         abort(404)
 
     # If nothing has changed since their last visit, return HTTP 304
-    current_etag = f"home_{feed_type or 'local'}_{storefront_host()}_{etag_stamp(g.site.last_active)}"
+    current_etag = f"home_{feed_type or 'local'}_{storefront_host()}_{site_last_active()}"
     if request_etag_matches(current_etag):
         return return_304(current_etag, 'application/rss+xml')
 
@@ -1738,7 +1739,7 @@ def index_rss(feed_type=None):
 
     response = make_response(feed.create_feed(posts, server_url))
     response.headers.set('Content-Type', 'application/rss+xml')
-    response.headers.add_header('ETag', f"home_{feed_type or 'local'}_{storefront_host()}_{etag_stamp(g.site.last_active)}")
+    response.headers.add_header('ETag', current_etag)
     response.headers.add_header('Cache-Control', f'public, max-age={calculate_rss_cache_timeout(posts)}')
     return response
 

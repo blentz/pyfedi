@@ -515,7 +515,7 @@ def register(app):
                 
                 for row in result:
                     # Use admin (user 1) as placeholder creator for all communities
-                    # since we can't easily determine the actual creator from Lemmy schema
+                    # since we can't easily determine the creator from Lemmy schema
                     creator_id = 1
 
                     existing_community = db.session.get(Community, row.id)
@@ -995,63 +995,70 @@ def register(app):
     @app.cli.command('daily-maintenance')
     def daily_maintenance():
 
+        def checkpoint(label):
+            # Release db.session's connection between steps. Steps use their own sessions and can take a long time,
+            # during which db.session's connection would otherwise sit 'idle in transaction' and get killed by the DB
+            # server / pgbouncer / network, causing the next db.session query to fail. Sometimes, on some servers, occasionally.
+            db.session.remove()
+            print(f'{label} {datetime.now()}')
+
         if not current_app.debug:
             sleep(uniform(0, 10))  # Cron jobs are not very granular so there is a danger all instances will send in the same instant. A random delay avoids this.
-        print(f'1 {datetime.now()}')
+        checkpoint('1')
         if get_setting('enable_instance_chooser', False):
             refresh_instance_chooser()
-        print(f'2 {datetime.now()}')
+        checkpoint('2')
         cleanup_old_notifications()
-        print(f'3 {datetime.now()}')
+        checkpoint('3')
         cleanup_old_read_posts()
-        print(f'4 {datetime.now()}')
+        checkpoint('4')
         cleanup_send_queue()
-        print(f'5 {datetime.now()}')
+        checkpoint('5')
         process_expired_bans()
-        print(f'6 {datetime.now()}')
+        checkpoint('6')
         remove_old_community_content()
         remove_old_bot_content()
         expire_relayed_posts()
-        print(f'7 {datetime.now()}')
+        checkpoint('7')
         update_hashtag_counts()
-        print(f'8 {datetime.now()}')
+        checkpoint('8')
         update_community_stats()
-        print(f'9 {datetime.now()}')
+        checkpoint('9')
         cleanup_old_voting_data()
         pseudonymise_settled()
         clear_old_ip_addresses()
         remove_unpaid_registrations()
         delete_due_communities()
         end_expired_subscriptions()
-        print(f'10 {datetime.now()}')
+        checkpoint('10')
         unban_expired_users()
-        print(f'11 {datetime.now()}')
+        checkpoint('11')
         sync_defederation_subscriptions()
-        print(f'12 {datetime.now()}')
+        checkpoint('12')
         check_instance_health.delay()
-        print(f'13 {datetime.now()}')
+        checkpoint('13')
         monitor_healthy_instances.delay()
-        print(f'14 {datetime.now()}')
+        checkpoint('14')
         recalculate_user_attitudes()
-        print(f'15 {datetime.now()}')
+        checkpoint('15')
         calculate_community_activity_stats()
-        print(f'16 {datetime.now()}')
+        checkpoint('16')
         cleanup_old_activitypub_logs()
-        print(f'17 {datetime.now()}')
+        checkpoint('17')
         if get_setting('auto_add_remote_communities', False):
             add_remote_communities()
-            print(f'18 {datetime.now()}')
+            checkpoint('18')
         clean_up_tmp()
-        print(f'19 {datetime.now()}')
+        checkpoint('19')
         delete_old_soft_deleted_content()   # 35 mins
-        print(f'20 {datetime.now()}')
+        checkpoint('20')
         archive_old_posts()                 # 2 hours
-        print(f'21 {datetime.now()}')
+        checkpoint('21')
         archive_old_users()
-        print(f'22 {datetime.now()}')
+        checkpoint('22')
         pwn_bots()
         bluesky_slots()   # Bluesky accounts made here: free and fill their slots (ATProto spec §9)
-        print(f'Finished {datetime.now()}')
+        checkpoint('Finished')
 
         log_cron_task_to_db("daily_maintenance")
 
@@ -1074,10 +1081,10 @@ def register(app):
                             if app_pkg.redis_client and current_app.config['REDIS_MEMORY_LIMIT'] != -1 and \
                                     app_pkg.redis_client.memory_stats()['total.allocated'] > current_app.config['REDIS_MEMORY_LIMIT']:
                                 print('Redis memory is quite full - stopping send queue to avoid making it worse.')
-                                app_pkg.redis_client.set("pause_federation", "1", ex=600)   # this also stops incoming federation
+                                app_pkg.redis_client.set('pause_federation', "1", ex=600)   # this also stops incoming federation
                                 return
                             else:
-                                app_pkg.redis_client.set("pause_federation", "0", ex=600)
+                                app_pkg.redis_client.set('pause_federation', "0", ex=600)
                         except:  # retrieving memory stats fails on recent versions of redis. Once the redis package is fixed this problem should go away.
                             ...
                         if not current_app.debug:
@@ -1205,6 +1212,13 @@ def register(app):
                         scheduled_post.posted_at = utcnow()
                         scheduled_post.created_at = utcnow()
                         scheduled_post.edited_at = None
+                        scheduled_post.reports = 0
+                        scheduled_post.up_votes = 0
+                        scheduled_post.down_votes = 0
+                        scheduled_post.ranking = 0.0
+                        scheduled_post.ranking_scaled = 0.0
+                        scheduled_post.last_active = None
+                        scheduled_post.ip = None
                         scheduled_post.status = POST_STATUS_PUBLISHED
                         scheduled_post.title = render_from_tpl(scheduled_post.title)
                         post.community.last_active = utcnow()   # the community feed's ETag is its last_active
@@ -1953,6 +1967,51 @@ def register(app):
                             other_user = db.session.get(User, other_user_id)
                             print(f'{first_user.link()} votes the same as {other_user.link()}')
 
+    @app.cli.command("find-alt-accounts")
+    @click.argument('authors_file', default='authors.txt', type=click.Path(exists=True))
+    def find_alt_accounts(authors_file):
+        """Print same-username accounts on other instances for each author URL in AUTHORS_FILE."""
+        with app.app_context():
+            authors = []
+            with open(authors_file) as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    match = re.match(r'https?://([^/]+)/u/([^/?#\s]+)', line)
+                    if match:
+                        authors.append((match.group(1).lower(), match.group(2)))
+                    else:
+                        match = re.match(r'@?([^@\s]+)@([^\s]+)', line)
+                        if match:
+                            authors.append((match.group(2).lower(), match.group(1)))
+
+            if not authors:
+                print('No authors found in', authors_file)
+                return
+
+            usernames = list({name.lower() for _, name in authors})
+            users = User.query.filter(User.ap_id.isnot(None),
+                                      db.func.lower(User.user_name).in_(usernames)).all()
+            by_name = defaultdict(list)
+            for user in users:
+                # ap_profile_id is the full https://server/u/username URL; ap_id is user@server
+                by_name[user.user_name.lower()].append(user.ap_profile_id or user.ap_id)
+
+            for home_domain, name in authors:
+                alts = []
+                for profile_id in sorted(by_name.get(name.lower(), [])):
+                    match = re.match(r'https?://([^/]+)/', profile_id)
+                    if match:
+                        if match.group(1).lower() != home_domain:
+                            alts.append(profile_id)
+                    elif '@' in profile_id and profile_id.rsplit('@', 1)[1].lower() != home_domain:
+                        alts.append(profile_id)
+                if alts:
+                    print(f'https://{home_domain}/u/{name}')
+                    for alt in alts:
+                        print(f'  {alt}')
+
     @app.cli.command("migrate_community_notifs")
     def migrate_community_notifs():
         with app.app_context():
@@ -2468,8 +2527,31 @@ def register(app):
                   help="Also show groups with no clear beneficiary - usually friends who "
                        "read the same communities. Off by default because they outnumber "
                        "the real findings by roughly twenty to one.")
+    @click.option("--min-vote-only-containment", default=0.5,
+                  help="Report a group whose members have never posted or commented when their "
+                       "overlap is at least this share of the smallest account's voting. Such "
+                       "accounts have no content to vote on each other with, so the inward "
+                       "test can never flag them.")
+    @click.option("--sync-minutes", default=15,
+                  help="Describe a group as voting together in real time when the median gap "
+                       "between members' votes on the same item is under this. Affects wording "
+                       "only.")
+    @click.option("--burst-hours", default=48,
+                  help="Burst search: only compare accounts from the same instance first seen "
+                       "within this many hours of each other.")
+    @click.option("--min-vote-only", default=3,
+                  help="Smallest group of vote-only accounts to report, from either route. "
+                       "Can be below --min-clique: a tight core inside a larger clique counts.")
+    @click.option("--burst-min-shared", default=5,
+                  help="Burst search: ignore pairs sharing fewer items than this.")
+    @click.option("--burst-min-logp", default=10.0,
+                  help="Burst search: edge strength, as -log10 of the chance overlap. Lower than "
+                       "--min-logp because throwaway accounts cast few votes.")
+    @click.option("--no-bursts", is_flag=True, help="Skip the burst search (it takes about a minute).")
     def voting_clusters(days, cap, min_shared, min_communities, min_logp, min_clique, top,
-                        min_inward, min_promoted, min_hub_share, overlap, show_all):
+                        min_inward, min_promoted, min_hub_share, overlap, show_all,
+                        min_vote_only_containment, sync_minutes, burst_hours, min_vote_only,
+                        burst_min_shared, burst_min_logp, no_bursts):
         """Find groups of accounts that vote on the same content far more than chance allows.
 
         The admin dashboard only catches manipulation that is blatant on its own terms - one
@@ -2496,6 +2578,29 @@ def register(app):
         does not drag it down). Above --min-inward the group is reported; below it they are
         people who happen to read the same things, hidden unless you pass --all.
 
+        The inward test has a blind spot: accounts that never post or comment have nothing
+        to vote on each other with, so their inward share is always 0. So within every
+        non-ring clique, the members with no content whose pairwise overlap clears
+        --min-vote-only-containment are reported as a vote-only group (--min-vote-only or
+        more), described by whose content they push up and down. The core is judged on its
+        own because one loosely attached member would otherwise drag the clique's weakest
+        link below the bar. The kid_gojira accounts - namesakes on several servers, no
+        content, voting on the same comments minutes apart - were a clique this test used
+        to hide.
+
+        Every group also gets a timing figure: the median gap between members' votes on the
+        same item. Real coordination tends to be minutes; people reading the same thread
+        are usually hours apart.
+
+        SECOND WAY IN, BURSTS. Throwaway farms never reach Stage 2: each account casts ~20
+        votes, mostly on popular items, so --cap, --min-shared and --min-communities filter
+        out every pair. A separate search picks candidates by who they are rather than what
+        they voted on - accounts from the same instance, first seen within --burst-hours of
+        each other, that have never posted or commented - then compares them on all items,
+        popular ones included, against the same popularity-weighted null. Connected groups
+        of --min-vote-only or more are reported as vote-only groups. This is what catches a
+        lemmy.cafe-style farm: 55 random-name accounts created in batches.
+
         Stage 4, MERGE AND DESCRIBE. One dense blob yields dozens of near-identical cliques,
         so everything pointing at the same beneficiary is merged into a single finding and
         re-described from the union. Each group is then reported as one of two shapes, which
@@ -2518,35 +2623,32 @@ def register(app):
         rows = db.session.execute(text(sql), {'days': days, 'cap': cap,
                                               'min_shared': min_shared,
                                               'min_communities': min_communities}).all()
-        if not rows:
-            print("no candidate pairs")
-            return
-        universe = rows[0].universe
-        print(f"{len(rows):,} candidate pairs over {universe:,} votes on low-traffic items")
-
         edges = {}
         adj = defaultdict(set)
-        for r in rows:
-            # Expected overlap if each account picked items in proportion to their
-            # popularity. Symmetrised over the two directions.
-            mu = (r.n2 * float(r.s1) + r.n1 * float(r.s2)) / (2.0 * universe)
-            strength = poisson_tail_log10(r.shared, mu)
-            if strength < min_logp:
-                continue
-            # Containment: the overlap as a share of the SMALLER account's own
-            # activity. Without this the ranking fills up with the instance's
-            # heaviest voters, who overlap in absolute terms simply because they
-            # all read /new, and real farms sink hundreds of places.
-            containment = r.shared / max(1, min(r.n1, r.n2))
-            edges[(r.u1, r.u2)] = {'shared': r.shared, 'communities': r.communities,
-                                   'strength': strength, 'containment': containment}
-            adj[r.u1].add(r.u2)
-            adj[r.u2].add(r.u1)
-        print(f"{len(edges):,} edges at -log10(p) >= {min_logp}")
-        if not edges:
-            return
+        if rows:
+            universe = rows[0].universe
+            print(f"{len(rows):,} candidate pairs over {universe:,} votes on low-traffic items")
+            for r in rows:
+                # Expected overlap if each account picked items in proportion to their
+                # popularity. Symmetrised over the two directions.
+                mu = (r.n2 * float(r.s1) + r.n1 * float(r.s2)) / (2.0 * universe)
+                strength = poisson_tail_log10(r.shared, mu)
+                if strength < min_logp:
+                    continue
+                # Containment: the overlap as a share of the SMALLER account's own
+                # activity. Without this the ranking fills up with the instance's
+                # heaviest voters, who overlap in absolute terms simply because they
+                # all read /new, and real farms sink hundreds of places.
+                containment = r.shared / max(1, min(r.n1, r.n2))
+                edges[(r.u1, r.u2)] = {'shared': r.shared, 'communities': r.communities,
+                                       'strength': strength, 'containment': containment}
+                adj[r.u1].add(r.u2)
+                adj[r.u2].add(r.u1)
+            print(f"{len(edges):,} edges at -log10(p) >= {min_logp}")
+        else:
+            print("no candidate pairs")
 
-        cliques = maximal_cliques(adj, min_clique)
+        cliques = maximal_cliques(adj, min_clique) if edges else []
         print(f"{len(cliques):,} groups of >= {min_clique} accounts")
 
         def edge(u, v):
@@ -2558,12 +2660,55 @@ def register(app):
                          if (u, v) in edges or (v, u) in edges]
             groups.append({
                 'members': members,
+                'source': 'clique',
                 'containment': min(d['containment'] for d in pair_data),
                 'strength': min(d['strength'] for d in pair_data),
                 'communities': min(d['communities'] for d in pair_data),
                 'shared': max(d['shared'] for d in pair_data),
             })
-        ids = sorted({u for g in groups for u in g['members']})
+
+        # SECOND WAY IN. Throwaway accounts never survive the pair query above, so look
+        # for them by who they are - new, silent, from the same instance at the same time -
+        # and only then by what they voted on.
+        burst_groups = []
+        if not no_bursts:
+            print(f"looking for bursts of new accounts that never post or comment (same instance, "
+                  f"first seen within {burst_hours}h of each other) ...", flush=True)
+            burst_rows = db.session.execute(text(sql_file('account_bursts')),
+                                            {'days': days, 'burst_hours': burst_hours,
+                                             'burst_min_shared': burst_min_shared}).all()
+            burst_edges = {}
+            burst_adj = defaultdict(set)
+            for r in burst_rows:
+                mu = (r.n2 * float(r.s1) + r.n1 * float(r.s2)) / (2.0 * r.universe)
+                strength = poisson_tail_log10(r.shared, mu)
+                containment = r.shared / max(1, min(r.n1, r.n2))
+                if strength < burst_min_logp or containment < min_vote_only_containment:
+                    continue
+                burst_edges[(r.u1, r.u2)] = {'shared': r.shared, 'strength': strength,
+                                             'containment': containment}
+                burst_adj[r.u1].add(r.u2)
+                burst_adj[r.u2].add(r.u1)
+            # Connected components rather than cliques: a throwaway that cast six votes
+            # cannot overlap strongly with every sibling, but it is still part of the batch.
+            # The same-instance, same-time restriction keeps components from percolating.
+            for members in connected_components(burst_adj):
+                if len(members) < min_vote_only:
+                    continue
+                pair_data = [d for (u, v), d in burst_edges.items() if u in members]
+                burst_groups.append({
+                    'members': sorted(members),
+                    'source': 'burst',
+                    'containment': median(d['containment'] for d in pair_data),
+                    'strength': min(d['strength'] for d in pair_data),
+                    'communities': None,
+                    'shared': max(d['shared'] for d in pair_data),
+                })
+            print(f"{len(burst_groups):,} bursts of >= {min_vote_only} silent accounts voting together")
+
+        if not groups and not burst_groups:
+            return
+        ids = sorted({u for group in groups + burst_groups for u in group['members']})
 
         # The clique statistics say a group is coordinated but not what it is
         # DOING, which is the tell. To find out, pull every
@@ -2571,17 +2716,27 @@ def register(app):
         # who they boost, and whether they boost each other.
         votes_by_member = defaultdict(list)
         for row in db.session.execute(text("""
-                SELECT user_id, post_id * 2 AS item, author_id, effect
+                SELECT user_id, post_id * 2 AS item, author_id, effect, created_at
                 FROM post_vote
                 WHERE created_at >= NOW() - make_interval(days => :days)
                   AND effect <> 0 AND author_id IS NOT NULL AND user_id = ANY(:ids)
                 UNION ALL
-                SELECT user_id, post_reply_id * 2 + 1, author_id, effect
+                SELECT user_id, post_reply_id * 2 + 1, author_id, effect, created_at
                 FROM post_reply_vote
                 WHERE created_at >= NOW() - make_interval(days => :days)
                   AND effect <> 0 AND author_id IS NOT NULL AND user_id = ANY(:ids)
                 """), {'days': days, 'ids': ids}).all():
-            votes_by_member[row.user_id].append((row.item, row.author_id, row.effect))
+            votes_by_member[row.user_id].append((row.item, row.author_id, row.effect,
+                                                 row.created_at))
+
+        # Posts + comments ever made, so groups of vote-only accounts can be recognised.
+        content = defaultdict(int)
+        for row in db.session.execute(text("""
+                SELECT user_id, COUNT(*) AS n FROM post WHERE user_id = ANY(:ids) GROUP BY user_id
+                UNION ALL
+                SELECT user_id, COUNT(*) FROM post_reply WHERE user_id = ANY(:ids) GROUP BY user_id
+                """), {'ids': ids}).all():
+            content[row.user_id] += row.n
 
         def describe(members):
             """Who does this set of accounts vote for, and how inward-facing is it?"""
@@ -2590,7 +2745,7 @@ def register(app):
             upvoters_of_item = defaultdict(set)             # item -> members who upvoted it
             item_author = {}
             for u in members:
-                for item, author, effect in votes_by_member.get(u, ()):
+                for item, author, effect, _voted_at in votes_by_member.get(u, ()):
                     if author in members and author != u:
                         internal[(u, author)][0 if effect > 0 else 1] += 1
                     if effect > 0:
@@ -2624,6 +2779,7 @@ def register(app):
                 'internal_total': sum(sum(v) for v in internal.values()),
                 'co_authors': co_authors,
                 'total_co': sum(co_authors.values()),
+                'contentless': all(content.get(u, 0) == 0 for u in members),
                 'inward': median(shares) if shares else 0.0,
                 'beneficiary': top_recv,
                 'ben_votes': received_inside[top_recv] if top_recv else 0,
@@ -2634,13 +2790,82 @@ def register(app):
                               if top_recv else 0.0),
             }
 
-        for group in groups:
+        def vote_pattern(members):
+            """Downvote targets and timing. Only needed for groups that get printed, and
+            costly to build for thousands of cliques, so kept out of describe()."""
+            members = set(members)
+            downvoters_of_item = defaultdict(set)           # item -> members who downvoted it
+            vote_times = defaultdict(list)                  # (item, up?) -> when members voted
+            item_author = {}
+            for u in members:
+                for item, author, effect, voted_at in votes_by_member.get(u, ()):
+                    vote_times[(item, effect > 0)].append(voted_at)
+                    if effect < 0:
+                        downvoters_of_item[item].add(u)
+                        item_author[item] = author
+            down_authors = Counter(item_author[i] for i, us in downvoters_of_item.items()
+                                   if len(us) >= 2)
+            # How far apart in time do members vote the same way on the same item? An operator
+            # cycling through logins, or a script, lands minutes apart; people who merely read
+            # the same thread are typically hours apart.
+            spreads = [(max(ts) - min(ts)).total_seconds() / 60
+                       for ts in vote_times.values() if len(ts) >= 2]
+            return {
+                'down_authors': down_authors,
+                'total_down': sum(down_authors.values()),
+                'sync_minutes': median(spreads) if spreads else None,
+                'sync_items': len(spreads),
+            }
+
+        for group in groups + burst_groups:
             group.update(describe(group['members']))
             group['is_ring'] = group['inward'] >= min_inward and group['ben_votes'] >= min_promoted
+            group['is_voteonly'] = False
 
-        rings = [group for group in groups if group['is_ring']]
-        print(f"{len(rings):,} of them concentrate on one account; "
-              f"the rest look like people who read the same things")
+        # Accounts with no content can't vote on each other, so the inward test is blind
+        # to them. Strong overlap among silent accounts is a finding in its own right.
+        # Judge it on the core, not the whole clique: one loosely attached heavy voter in a
+        # clique drags its weakest-link containment down and would hide a tight farm (the
+        # kid_gojira accounts overlap 64-83%, but share a clique with a lurker at 10%).
+        voteonly = []
+        for group in groups:
+            if group['is_ring']:
+                continue
+            silent = [u for u in group['members'] if content.get(u, 0) == 0]
+            strong = defaultdict(set)
+            for i, u in enumerate(silent):
+                for v in silent[i + 1:]:
+                    d = edges.get((u, v)) or edges.get((v, u))
+                    if d and d['containment'] >= min_vote_only_containment:
+                        strong[u].add(v)
+                        strong[v].add(u)
+            for core in connected_components(strong):
+                if len(core) < min_vote_only:
+                    continue
+                pair_data = [edge(u, v) for u in core for v in strong[u] if u < v]
+                entry = describe(core)
+                entry.update({
+                    'members': sorted(core),
+                    'source': 'clique',
+                    'is_ring': False,
+                    'is_voteonly': True,
+                    'containment': min(d['containment'] for d in pair_data),
+                    'strength': min(d['strength'] for d in pair_data),
+                    'communities': min(d['communities'] for d in pair_data),
+                    'shared': max(d['shared'] for d in pair_data),
+                })
+                voteonly.append(entry)
+                group['has_voteonly_core'] = True
+        # Burst groups are silent by construction and their edges already passed the
+        # containment bar; anything that somehow became a ring is handled with the rings.
+        for group in burst_groups:
+            group['is_voteonly'] = not group['is_ring'] and group['contentless']
+            if group['is_voteonly']:
+                voteonly.append(group)
+
+        rings = [group for group in groups + burst_groups if group['is_ring']]
+        print(f"{len(rings):,} of them concentrate on one account and {len(voteonly):,} are "
+              f"vote-only accounts; the rest look like people who read the same things")
 
         # Clique enumeration emits many overlapping cliques out of one dense
         # blob, so the same ring otherwise gets reported again and again under
@@ -2650,7 +2875,7 @@ def register(app):
         for ring in rings:
             by_beneficiary[ring['beneficiary']].append(ring)
         for beneficiary, gs in by_beneficiary.items():
-            union = set().union(*(g['members'] for g in gs))
+            union = set().union(*(group['members'] for group in gs))
             entry = describe(union)
             # Re-test after merging: a hub that looked dominant inside one small
             # clique can turn out to receive a minority of the merged group's
@@ -2660,47 +2885,91 @@ def register(app):
                             and entry['ben_votes'] >= min_promoted),
                 'merged_from': len(gs),
                 # cohesion stats describe a clique, so quote the best constituent
-                'containment': max(g['containment'] for g in gs),
-                'strength': max(g['strength'] for g in gs),
-                'communities': max(g['communities'] for g in gs),
-                'shared': max(g['shared'] for g in gs),
+                'containment': max(group['containment'] for group in gs),
+                'strength': max(group['strength'] for group in gs),
+                'communities': max(group['communities'] for group in gs),
+                'shared': max(group['shared'] for group in gs),
             })
             merged.append(entry)
         collapsed = len(rings) - len(merged)
         if collapsed > 0:
             print(f"merged {collapsed:,} overlapping groups into the ones below "
                   f"(same beneficiary)")
-        demoted = [g for g in merged if not g['is_ring']]
-        merged = [g for g in merged if g['is_ring']]
+        demoted = [group for group in merged if not group['is_ring']]
+        merged = [group for group in merged if group['is_ring']]
         if demoted:
             print(f"{len(demoted):,} looked like rings per-clique but spread their votes much "
                   f"more widely once merged - treating those as communities")
         # Hub-and-spoke rings first: they are the least ambiguous. Mesh rings,
         # where members boost each other reciprocally, follow.
-        merged.sort(key=lambda g: (-g['hub_share'], -g['inward'], -g['ben_votes']))
+        merged.sort(key=lambda group: (-group['hub_share'], -group['inward'], -group['ben_votes']))
+
+        # Vote-only groups have no beneficiary to merge on, so merge any that share a member -
+        # overlapping cliques from one farm, or a clique and a burst describing the same
+        # accounts - and re-describe the union.
+        voteonly_merged = []
+        pending = list(voteonly)
+        while pending:
+            cluster = [pending.pop(0)]
+            ms = set(cluster[0]['members'])
+            grew = True
+            while grew:
+                grew = False
+                for group in list(pending):
+                    # At least half of the group must already be in the cluster. Merging on
+                    # any shared member lets one well-connected account chain unrelated
+                    # groups into a blob.
+                    if len(ms & set(group['members'])) * 2 >= len(group['members']):
+                        cluster.append(group)
+                        ms |= set(group['members'])
+                        pending.remove(group)
+                        grew = True
+            entry = describe(ms)
+            communities = [group['communities'] for group in cluster if group['communities'] is not None]
+            entry.update({
+                'is_ring': False,
+                'is_voteonly': True,
+                'merged_from': len(cluster),
+                'source': ('burst' if all(group['source'] == 'burst' for group in cluster) else
+                           'mixed' if any(group['source'] == 'burst' for group in cluster) else
+                           'clique'),
+                'containment': max(group['containment'] for group in cluster),
+                'strength': max(group['strength'] for group in cluster),
+                'communities': max(communities) if communities else None,
+                'shared': max(group['shared'] for group in cluster),
+            })
+            voteonly_merged.append(entry)
+        # Biggest first; among equals, the most tightly overlapping.
+        voteonly_merged.sort(key=lambda group: (-len(group['members']), -group['containment']))
 
         kept = merged[:top]
+        kept += voteonly_merged[:max(0, top - len(kept))]
         if show_all:
             # Non-rings stay as individual cliques; suppress near-duplicates so a
             # single blob does not fill the page.
-            others = sorted([g for g in groups if not g['is_ring']] + demoted,
-                            key=lambda g: (-g['containment'], -len(g['members'])))
-            shown_sets = [set(g['members']) for g in kept]
-            for g in others:
+            others = sorted([group for group in groups
+                             if not group['is_ring'] and not group.get('has_voteonly_core')]
+                            + demoted,
+                            key=lambda group: (-group['containment'], -len(group['members'])))
+            shown_sets = [set(group['members']) for group in kept]
+            for group in others:
                 if len(kept) >= top:
                     break
-                ms = set(g['members'])
+                ms = set(group['members'])
                 if any(len(ms & prev) / len(ms) >= overlap for prev in shown_sets):
                     continue
-                g.setdefault('merged_from', 1)
-                kept.append(g)
+                group.setdefault('merged_from', 1)
+                kept.append(group)
                 shown_sets.append(ms)
-        reports = [(g, g['internal'], g['co_authors']) for g in kept]
+        for group in kept:
+            group.update(vote_pattern(group['members']))
+        reports = [(group, group['internal'], group['co_authors']) for group in kept]
 
         # one label lookup covering members and the authors they promote
         label_ids = set(ids)
-        for _g, _internal, co_authors in reports:
+        for group, _internal, co_authors in reports:
             label_ids.update(a for a, _ in co_authors.most_common(4))
+            label_ids.update(a for a, _ in group['down_authors'].most_common(4))
         info = {}
         for row in db.session.execute(text(
                 'SELECT id, COALESCE(ap_id, user_name) AS label, ap_id IS NULL AS is_local, '
@@ -2714,43 +2983,68 @@ def register(app):
                 return f'user {uid}'
             return f'{row.label} (LOCAL)' if row.is_local else str(row.label)
 
-        for i, (g, internal, co_authors) in enumerate(reports, 1):
-            members = sorted(g['members'], key=label)
+        for i, (group, internal, co_authors) in enumerate(reports, 1):
+            members = sorted(group['members'], key=label)
             instances = {'(local)' if info[u].is_local else str(info[u].label).split('@')[-1]
                          for u in members if u in info}
-            merged_note = (f" (merged from {g['merged_from']} overlapping groups)"
-                           if g.get('merged_from', 1) > 1 else "")
+            merged_note = (f" (merged from {group['merged_from']} overlapping groups)"
+                           if group.get('merged_from', 1) > 1 else "")
             print(f"\n=== group {i}: {len(members)} accounts{merged_note} ===")
 
-            total_co = g['total_co']
-            if g['ben_votes'] < min_promoted:
+            total_co = group['total_co']
+            if group.get('is_voteonly'):
+                # Checked first: these accounts never vote on each other, so the
+                # "too few internal votes" branch below would otherwise swallow them.
+                print("    Looks like vote-only accounts working together - none of them has "
+                      "ever posted or commented, but they keep voting the same way on the same "
+                      "content. Judge them by whose content they push up and down (below).")
+            elif group['ben_votes'] < min_promoted:
                 # A "60% of their votes go to X" verdict off five items is noise
                 # dressed as a finding. Say nothing rather than overclaim.
-                print(f"    They only cast {g['ben_votes']} votes on each other - too little "
+                print(f"    They only cast {group['ben_votes']} votes on each other - too little "
                       f"to say what they are doing.")
-            elif g['is_ring'] and g['hub_share'] < min_hub_share:
+            elif group['is_ring'] and group['hub_share'] < min_hub_share:
                 print(f"    Looks like a mutual boosting group - its members upvote each "
                       f"other rather than funnelling to one account "
-                      f"({g['internal_total']} votes cast within the group, top recipient "
-                      f"{label(g['beneficiary'])} on {g['hub_share'] * 100:.0f}%), and the "
-                      f"typical member aims {g['inward'] * 100:.0f}% of all its voting at "
+                      f"({group['internal_total']} votes cast within the group, top recipient "
+                      f"{label(group['beneficiary'])} on {group['hub_share'] * 100:.0f}%), and the "
+                      f"typical member aims {group['inward'] * 100:.0f}% of all its voting at "
                       f"the group.")
-            elif g['is_ring']:
-                top_author = g['beneficiary']
-                inside = ' (one of the group)' if top_author in g['members'] else ''
+            elif group['is_ring']:
+                top_author = group['beneficiary']
+                inside = ' (one of the group)' if top_author in group['members'] else ''
                 print(f"    Looks like a boost ring for {label(top_author)}{inside}: "
-                      f"it received {g['ben_votes']} of the {g['internal_total']} votes this "
-                      f"group cast on its own members ({g['hub_share'] * 100:.0f}%), and the "
-                      f"typical member aims {g['inward'] * 100:.0f}% of all its voting at "
+                      f"it received {group['ben_votes']} of the {group['internal_total']} votes this "
+                      f"group cast on its own members ({group['hub_share'] * 100:.0f}%), and the "
+                      f"typical member aims {group['inward'] * 100:.0f}% of all its voting at "
                       f"the group.")
             else:
                 print(f"    Probably not a ring - the typical member aims only "
-                      f"{g['inward'] * 100:.0f}% of its voting at the group, so they look like "
+                      f"{group['inward'] * 100:.0f}% of its voting at the group, so they look like "
                       f"people who read the same things.")
-            print(f"    Overlap is {g['containment'] * 100:.0f}% of the smallest account's "
-                  f"voting, up to {g['shared']} shared items, spread over at least "
-                  f"{g['communities']} communities (weakest link -log10(p)={g['strength']:.0f}).")
-            if len(instances) == 1:
+            if group['communities'] is not None:
+                print(f"    Overlap is {group['containment'] * 100:.0f}% of the smallest account's "
+                      f"voting, up to {group['shared']} shared items, spread over at least "
+                      f"{group['communities']} communities "
+                      f"(weakest link -log10(p)={group['strength']:.0f}).")
+            else:
+                print(f"    Overlap is {group['containment'] * 100:.0f}% of the typical pair's "
+                      f"smaller account's voting, up to {group['shared']} shared items, popular "
+                      f"items included (weakest link -log10(p)={group['strength']:.0f}).")
+            if group['sync_minutes'] is not None:
+                sync = group['sync_minutes']
+                gap = (f"{sync * 60:.0f} seconds" if sync < 1 else
+                       f"{sync:.0f} minutes" if sync < 120 else f"{sync / 60:.0f} hours")
+                tempo = (" - voting together in real time" if sync <= sync_minutes else "")
+                print(f"    When two or more of them voted the same way on an item, the votes "
+                      f"landed a median of {gap} apart{tempo} ({group['sync_items']} items).")
+            if group.get('source') == 'burst':
+                print(f"    Found by the burst search: all on {', '.join(sorted(instances))}, "
+                      f"each first seen within {burst_hours}h of another member.")
+            elif group.get('source') == 'mixed':
+                print("    Some of these accounts were found by the burst search (new, silent, "
+                      "first seen together on one instance).")
+            elif len(instances) == 1:
                 print("    NOTE: all on one server - could just be that server's regulars.")
 
             print("    Accounts:")
@@ -2772,6 +3066,15 @@ def register(app):
                 for author, n in co_authors.most_common(4):
                     print(f"      {label(author):46} {n} items")
                 rest = total_co - sum(n for _, n in co_authors.most_common(4))
+                if rest > 0:
+                    print(f"      {'everyone else combined':46} {rest} items")
+
+            down_authors = group['down_authors']
+            if down_authors:
+                print("    Whose content two or more of them downvoted:")
+                for author, n in down_authors.most_common(4):
+                    print(f"      {label(author):46} {n} items")
+                rest = group['total_down'] - sum(n for _, n in down_authors.most_common(4))
                 if rest > 0:
                     print(f"      {'everyone else combined':46} {rest} items")
 
@@ -2798,8 +3101,6 @@ def register(app):
                 print(f"  {model_name} id={row_id}: ap_profile_id={ap_profile_id!r} ap_domain={ap_domain!r}")
 
 
-
-
 def poisson_tail_log10(k, mu):
     """-log10 of the chance that Poisson(mu) reaches k or more."""
     if mu <= 0:
@@ -2812,6 +3113,24 @@ def poisson_tail_log10(k, mu):
         if term < 1e-12 * total:
             break
     return -(log_first + math.log(total)) / math.log(10)
+
+
+def connected_components(adj):
+    """Connected components of an undirected graph given as {node: set(neighbours)}."""
+    seen, components = set(), []
+    for start in adj:
+        if start in seen:
+            continue
+        component, stack = set(), [start]
+        while stack:
+            node = stack.pop()
+            if node in component:
+                continue
+            component.add(node)
+            stack.extend(adj[node] - component)
+        seen |= component
+        components.append(component)
+    return components
 
 
 def maximal_cliques(adj, min_size):

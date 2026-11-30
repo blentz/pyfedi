@@ -25,6 +25,12 @@ class _LockOnlyRedis:
     def lock(self, *args, **kwargs):
         return contextlib.nullcontext()
 
+    def set(self, *args, **kwargs):   # mark_site_active: new content stamps the site's ETag clock
+        return True
+
+    def get(self, *args, **kwargs):
+        return None
+
 
 @pytest.fixture
 def scene(app, db_session, monkeypatch):

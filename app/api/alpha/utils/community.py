@@ -296,12 +296,15 @@ def post_community(auth, data):
     question_answer = data['question_answer'] if 'question_answer' in data else False
     kind = data['kind'] if 'kind' in data else COMMUNITY_KIND_DISCUSSION
     podcast_category = data.get('podcast_category', '')
+    ai_generated = data['ai_generated'] if 'ai_generated' in data else False
+    downvote_accept_mode = data['downvote_accept_mode'] if 'downvote_accept_mode' in data else DOWNVOTE_ACCEPT_ALL
 
     input = {'name': name, 'title': title, 'description': description, 'rules': rules,
              'icon_url': icon_url, 'banner_url': banner_url,
              'nsfw': nsfw, 'restricted_to_mods': restricted_to_mods, 'local_only': local_only,
              'discussion_languages': discussion_languages, 'question_answer': question_answer, 'kind': kind,
-             'podcast_category': podcast_category}
+             'podcast_category': podcast_category, 'ai_generated': ai_generated,
+             'downvote_accept_mode': downvote_accept_mode}
 
     user_id, community_id = shared_community.make_community(input, SRC_API, auth)
     community_json = community_view(community=community_id, variant=4, user_id=user_id)

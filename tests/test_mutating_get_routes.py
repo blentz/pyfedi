@@ -58,6 +58,8 @@ KNOWN_GET_MUTATORS = {
     # detector cannot tell from a raw-SQL write.
     'admin.admin_high_posts_per_day', 'admin.admin_no_link_diversity', 'admin.admin_votes_for_noone',
     'admin.admin_votes_serial_downvoters', 'user.user_voting_patterns', 'user.user_voting_patterns_down',
+    # and v1.9.3's, the same way
+    'admin.admin_votes_without_posting', 'admin.admin_old_silent_voters_weekly',
 
     # GET by protocol: an external service redirects the browser here, so the
     # method is not ours to choose. Each carries its own single-use token.

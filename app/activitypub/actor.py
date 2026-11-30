@@ -16,11 +16,12 @@ from app.activitypub.util import get_request, signed_get_request, actor_json_to_
     canonical_handle, webfinger_self_link_allowed
 from app.discovery.podcast import podcast_community_for
 from app.federation_urls import instance_actor_signing
-from app.models import User, Community, Feed
+from app.models import User, Community, Feed, Blocklist
 from app.local_names import find_local_user, local_named  # noqa: F401 -- find_local_user is this module's too
 from app.storefront import acting_domain, current_storefront, domain_for_host, is_hosted_server
 from app.utils import utcnow, get_setting, actor_contains_blocked_words, actor_profile_contains_blocked_words, \
     instance_banned, low_value_reposters, instance_allowed
+import app.shared.blocklist as shared_blocklist   # the module: it reaches this one through app.activitypub
 
 
 def find_local_community(actor_url: str) -> Community:
@@ -41,6 +42,11 @@ def podcast_twin_refused(community: Community) -> bool:
 def find_local_feed(actor_url: str) -> Feed:
     """Find a local feed by URL."""
     return db.session.query(Feed).filter(Feed.ap_profile_id == actor_url).first()
+
+
+def find_local_blocklist(actor_url: str) -> Blocklist:
+    """Find a local blocklist by URL."""
+    return db.session.query(Blocklist).filter(Blocklist.ap_profile_id == actor_url, Blocklist.ap_id == None).first()
 
 
 def validate_remote_actor(actor_url, actor=None, allow_banned=False):
@@ -84,7 +90,7 @@ def validate_remote_actor(actor_url, actor=None, allow_banned=False):
 
     # If we have the actor object, check more conditions
     if actor:
-        if actor.banned and not allow_banned:
+        if getattr(actor, 'banned', False) and not allow_banned:  # Blocklists have no 'banned' attribute
             return False
         if isinstance(actor, Community) and podcast_twin_refused(actor) and not allow_banned:
             return False  # D24: a podcast's banned or deleted User hides its Community, cached or not
@@ -135,6 +141,11 @@ def find_remote_actor(actor_url):
         actor = db.session.query(Feed).filter(Feed.ap_profile_id == actor_url).first()
         if actor:
             return actor
+    elif '/b/' in actor_url:
+        # URL contains /b/ - likely a blocklist
+        actor = db.session.query(Blocklist).filter(Blocklist.ap_profile_id == actor_url).first()
+        if actor:
+            return actor
     
     # Fallback to trying everything
     actor = db.session.query(User).filter(User.ap_profile_id == actor_url).first()
@@ -168,6 +179,9 @@ def find_remote_actor(actor_url):
     if actor is None:
         actor = db.session.query(Feed).filter(Feed.ap_profile_id == actor_url).first()
 
+    if actor is None:
+        actor = db.session.query(Blocklist).filter(Blocklist.ap_profile_id == actor_url).first()
+
     return actor
 
 
@@ -188,6 +202,9 @@ def schedule_actor_refresh(actor, override=False):
                 refresh_community_profile(actor.id)
             elif isinstance(actor, Feed):
                 refresh_feed_profile(actor.id)
+            elif isinstance(actor, Blocklist):
+
+                shared_blocklist.sync_remote_blocklist(actor.id)
 
 
 def fetch_remote_actor_data(url: str, retry=False, retry_count=1):
@@ -247,7 +264,6 @@ def fetch_remote_actor_data(url: str, retry=False, retry_count=1):
                 response.close()
 
     return None
-
 
 
 def fetch_actor_from_webfinger(address: str, server: str, retry=False):
@@ -370,6 +386,12 @@ def find_actor_by_url(actor_url, community_only=False, feed_only=False, allow_ba
     if f"{server_name}/f/" in actor_url:
         actor = find_local_feed(actor_url)
         if actor and not community_only:
+            return actor
+        return None
+
+    if f"{server_name}/b/" in actor_url:
+        actor = find_local_blocklist(actor_url)
+        if actor and not community_only and not feed_only:
             return actor
         return None
 

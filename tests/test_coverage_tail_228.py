@@ -205,11 +205,10 @@ class TestTheDebugBranch:
         response = seeded.client.get(path, query_string={'debug': 'true'})
 
         # The `ValidationError` escapes the view and the app's own handler turns it into a
-        # 400, so the malformed body never goes out. A 400 is also what the closed gate
-        # returns, hence the message check: without it this row would pass against an API
-        # that had simply been switched off.
-        assert response.status_code == 400
-        assert response.get_json()['message'] != GATE
+        # 500, a response that failed its own schema (v1.9.3), so the malformed body never goes
+        # out. The message check keeps this row from passing against any other refusal.
+        assert response.status_code == 500
+        assert response.get_json()['message'] == 'Response validation failed'
         assert 'next_page' in str(response.get_json())
 
     @pytest.mark.parametrize('path,helper,payload', MALFORMED)

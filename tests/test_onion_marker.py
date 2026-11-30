@@ -384,8 +384,8 @@ def test_onion_web_login_leaves_the_stored_ip(app, db_session):
     user = login_user_with_password()
     form = SimpleNamespace(timezone=SimpleNamespace(data='UTC'))
     with proxy_ip(app), onion_context(app):
-        update_user_session(user, form, '', '')
+        update_user_session(user, '', '', form.timezone.data)
     assert (user.ip_address, user.ip_address_country) == ('203.0.113.9', 'NZ')
     with proxy_ip(app), app.test_request_context('/'):
-        update_user_session(user, form, '198.51.100.4', '')
+        update_user_session(user, '198.51.100.4', '', form.timezone.data)
     assert user.ip_address == '198.51.100.4' and user.ip_address_country == 'NZ'

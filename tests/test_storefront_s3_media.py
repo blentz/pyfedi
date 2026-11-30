@@ -281,7 +281,7 @@ def test_an_onion_page_with_an_s3_image_shows_the_placeholder_and_no_s3_host(app
 def test_a_clearnet_page_keeps_its_s3_image_and_preconnect(app, storefront_presentation_onion, s3):
     clearnet = page(app, f'https://{CANONICAL}')
     assert f'<img src="https://{S3}/posts/ab/cd/x.jpg"/>' in clearnet
-    assert f'<link rel="preconnect" href="{S3}">' in clearnet
+    assert f'<link rel="preconnect" href="https://{S3}">' in clearnet
 
 
 def test_browser_host_of_something_that_is_no_url():
@@ -299,7 +299,7 @@ def test_an_onion_page_proxies_rather_than_hides_when_s3_is_not_configured(app, 
 def test_the_layout_writes_no_s3_preconnect_on_an_onion_page(app, storefront_presentation_onion, s3):
     # without the rewrite: the template itself must not contact the S3 host
     assert f'rel="preconnect" href="{S3}"' not in page(app, f'https://{ONION}', rewrite=False)
-    assert f'rel="preconnect" href="{S3}"' in page(app, f'https://{CANONICAL}', rewrite=False)
+    assert f'rel="preconnect" href="https://{S3}"' in page(app, f'https://{CANONICAL}', rewrite=False)
 
 
 def test_nothing_about_domains_is_read_when_s3_is_not_configured(app, storefront_presentation_onion, monkeypatch):

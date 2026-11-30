@@ -13,8 +13,18 @@
 <br>
 <div class="row">
     <div class="col">
-        <h1>{{ _('Users') }}</h1>
-        {% if can_add_user %}<a class="btn btn-primary" href="{{ url_for('admin.admin_users_add') }}" style="float: right;">{{ _('Add local user') }}</a>{% endif %}
+        <div class="row">
+            <div class="col">
+                <h1>{{ _('Users') }}</h1>
+            </div>
+            <div class="col-auto">
+                <div class="btn-group">
+                    {% if can_add_user %}<a class="btn btn-primary" href="{{ url_for('admin.admin_users_add') }}">{{ _('Add local user') }}</a>{% endif %}
+                    <a class="btn btn-outline-secondary" href="{{ url_for('admin.admin_users_mass_ban') }}">{{ _('Mass ban') }}</a>
+                    <a class="btn btn-outline-secondary" href="{{ url_for('admin.admin_users_auto_ban') }}">{{ _('Auto ban') }}</a>
+                </div>
+            </div>
+        </div>
         <form id="searchUsers" method="get">
             <div>
                 <input type="search" name="search" placeholder="{{ _('Search') }}" value="{{ search }}">

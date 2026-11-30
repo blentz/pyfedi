@@ -829,7 +829,7 @@ def test_a_login_records_where_and_when(app, env):
     form.timezone.data = 'Europe/London'
 
     with app.test_request_context('/'):
-        update_user_session(founder, form, '1.2.3.4', 'GB')
+        update_user_session(founder, '1.2.3.4', 'GB', form.timezone.data)
 
     assert founder.ip_address == '1.2.3.4'
     assert founder.ip_address_country == 'GB'
@@ -848,7 +848,7 @@ def test_a_timezone_already_known_is_not_overwritten(app, env):
     form.timezone.data = 'Europe/London'
 
     with app.test_request_context('/'):
-        update_user_session(founder, form, '1.2.3.4', '')
+        update_user_session(founder, '1.2.3.4', '', form.timezone.data)
 
     assert founder.timezone == 'Europe/Berlin'
     assert founder.ip_address_country == 'DE'

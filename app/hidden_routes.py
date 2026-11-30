@@ -31,10 +31,10 @@ from sqlalchemy import func, select
 from werkzeug.exceptions import HTTPException
 
 from app import db
-from app.local_names import default_domain_user, default_domain_users
+from app.local_names import actor_to_blocklist, default_domain_user, default_domain_users
 from app.local_only import conversation_hidden_here, hidden_conversation_clause, hidden_default_domain, hidden_here, \
     hidden_here_clause, hidden_message_clause, hides_anything_here, keep_for_request, message_hidden_here
-from app.models import ChatMessage, Community, Conversation, Feed, Instance, Notification, Post, PostReply, User
+from app.models import Blocklist, ChatMessage, Community, Conversation, Feed, Instance, Notification, Post, PostReply, User
 from app.storefront import current_storefront, default_domain, domain_for_host, host_hidden_here, instance_visible_here, \
     normalise_host, on_domain
 
@@ -72,6 +72,22 @@ def _row_hidden(row) -> bool:
     return hidden_here(row, True)
 
 
+def _blocklist_hidden(blocklist) -> bool:
+    """A blocklist is its owner's: hidden here when its owner is (a local-only account's, off its own domain)."""
+    owner = db.session.get(User, blocklist.user_id) if blocklist.user_id else None
+    return owner is not None and hidden_here(owner, True)
+
+
+def _blocklist_name_hidden(name: str) -> bool:
+    """`_handle_hidden`, and for one of ours, whether the blocklist the `/b/<actor>` and `/blocklist/<actor>/...` views
+    find by it (`actor_to_blocklist`) is hidden here, so a hidden account's list answers as a name nobody holds."""
+    if _handle_hidden(name):
+        return True
+
+    blocklist = actor_to_blocklist(name)
+    return blocklist is not None and _blocklist_hidden(blocklist)
+
+
 # An id argument: the model it names, and whether that row is hidden here
 _IDS = {
     'user_id': (User, _row_hidden), 'to': (User, _row_hidden), 'new_owner': (User, _row_hidden),
@@ -83,6 +99,7 @@ _IDS = {
     'conversation_id': (Conversation, conversation_hidden_here),   # it names its members: the onion side, off the onion
     'message_id': (ChatMessage, message_hidden_here),   # with its conversation's members (m4)
     'instance_id': (Instance, lambda row: not instance_visible_here(row.id)),
+    'blocklist_id': (Blocklist, _blocklist_hidden),   # v1.9.3's blocklists: hidden with their owner
 }
 # A name or host argument: whether its value is hidden here
 _NAMES = {
@@ -94,7 +111,7 @@ _NAMES = {
 _HOSTS = frozenset({'domain', 'instance_domain'})
 # `actor` names a different kind of row by where it is: the rule's first path segment
 _ACTORS = {'/u/': _user_name_hidden, '/c/': _handle_hidden, '/community/': _handle_hidden, '/f/': _handle_hidden,
-           '/feed/': _handle_hidden}
+           '/feed/': _handle_hidden, '/b/': _blocklist_name_hidden, '/blocklist/': _blocklist_name_hidden}
 
 ID_ARGUMENTS = frozenset(_IDS)   # each an `int:` argument wherever it is used (tests/test_hidden_routes_table.py)
 OBJECT_ARGUMENTS = ID_ARGUMENTS | frozenset(_NAMES)
@@ -113,7 +130,11 @@ NON_OBJECT_ARGUMENTS = {
     'offer_id': None, 'subscription_id': None, 'kind': ('/payments/webhook/',),
     'tag': None, 'tag_id': None, 'topic_id': None, 'topic_path': None, 'topic_name': None, 'flair_id': None,
     'emoji_id': None, 'filter_id': None, 'rss_feed_id': None,   # an RssFeed: its community_id is gated
-    'image_id': None, 'file_id': None, 'passkey_id': None, 'entry_id': None, 'category_id': None,
+    'image_id': None, 'file_id': None, 'passkey_id': None,
+    'fid': ('/post_image/',),   # a File, as file_id: a teaser's image measured in the browser
+    # v1.9.3's second factors: the signed-in person's own authenticator app or trusted device (anyone else's is
+    # answered as none: app.user.passkeys)
+    'totp_id': ('/user/totp/delete/',), 'entry_id': None, 'category_id': None,
     'activity_id': None, 'page_id': None, 'revision_id': None, 'slug': None,
     'domain_id': None,   # a link domain (/d/) or, for an admin, a hosted domain's settings
     'role_id': ('/admin/',), 'grant_id': ('/admin/',),   # a role and a grant (RBAC), Admin's pages alone
@@ -146,7 +167,8 @@ NON_OBJECT_ARGUMENTS = {
     # Pixelfed's account by name (plan W1.4a): a hidden account is answered as one nobody holds, Pixelfed's []
     # and gpodder sync's (plan W4): the person signed in, whose own rows alone a call reaches (app.gpodder.auth)
     'username': ('/api/v1.1/accounts/username/', '/api/2/'),
-    'device_id': ('/api/2/',),   # a device of the person signed in, made by its first call
+    # a device of the person signed in, made by its first call; or (v1.9.3) one they trusted at a second-factor login
+    'device_id': ('/api/2/', '/user/trusted_device/delete/'),
     '_anything': ('/api/v3/',),   # Lemmy's API's endpoints not served: every one answers not_found alike (app.lemmy)
     # the reader's own rows, which show a hidden target as text with a note (app/local_names.py)
     'notification_id': None, 'report_id': None,

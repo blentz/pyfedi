@@ -465,6 +465,12 @@ def redis_lock_only_double(monkeypatch):
         def lock(self, *args, **kwargs):
             return contextlib.nullcontext()
 
+        def set(self, *args, **kwargs):   # mark_site_active: new content stamps the site's ETag clock
+            return True
+
+        def get(self, *args, **kwargs):
+            return None
+
     monkeypatch.setattr('app.redis_client', _LockOnly())
 
 
@@ -568,11 +574,12 @@ def test_ban_user_purging_a_remote_target_takes_the_local_deletion_path(
     assert db.session.query(ModLog).one().action == 'delete_user'
 
 
-def test_ban_user_purging_passes_remove_data_false_for_a_remote_target(
+def test_ban_user_purging_passes_remove_data_for_a_remote_target_too(
         app, db_session, no_real_purge, redis_lock_only_double):
-    """The other half of :207's `and`: purge_content is True but the target
-    is remote, so remove_data is False. Paired with the local test above,
-    this is what makes the `and` non-void.
+    """purge_content reaches the ban's Block as removeData whether the target
+    is local or remote: upstream v1.9.3 (4e587165b, "federate remove content
+    more often") dropped the `and to_ban.is_local()` that kept a remote
+    account's purge from federating.
 
     NO REQUEST CONTEXT, for the same reason as the test above: :183 reads
     `if src == SRC_WEB:` since commit fd5b9bcd and this is an SRC_API call,
@@ -587,7 +594,7 @@ def test_ban_user_purging_passes_remove_data_false_for_a_remote_target(
                  SRC_API, bearer(s.admin))
 
     _key, kwargs = calls[0]
-    assert kwargs['remove_data'] is False
+    assert kwargs['remove_data'] is True
 
 
 def test_ban_user_purging_a_local_target_flashes_on_the_web(

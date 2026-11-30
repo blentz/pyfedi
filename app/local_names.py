@@ -8,7 +8,7 @@ from markupsafe import Markup, escape
 from sqlalchemy import and_, false, func, or_, select
 
 from app.atproto.names import DOMAIN as ATPROTO_DOMAIN, looks_atproto
-from app.models import Community, Post, PostReply, User
+from app.models import Blocklist, Community, Post, PostReply, User
 from app import db
 from app.constants import AUTOMATED_REPORTER
 from app.local_only import any_domain_closed, hidden_here
@@ -272,3 +272,19 @@ def notification_href(notification) -> str | None:
     if not isinstance(found, int):
         found = stored_name_id(model, url[3:])
     return None if found is None else url_for(endpoint, **{argument: found})
+
+
+def actor_to_blocklist(actor: str) -> Blocklist:
+    """The blocklist a `/b/<actor>` path or a `%name@host` handle names: one of ours by its name (a blocklist is named
+    on the default domain alone), a remote one by its address. Here, not in app.blocklist, so app.hidden_routes can ask
+    it without importing that blueprint's package (whose routes reach app.activitypub)."""
+    actor = actor.strip().lower()
+    if actor.startswith('%'):
+        actor = actor[1:]
+    if '@' in actor:
+        name, server = actor.split('@', 1)
+        if server == current_app.config['SERVER_NAME'].lower():
+            actor = name
+        else:
+            return db.session.query(Blocklist).filter_by(ap_id=actor).first()
+    return db.session.query(Blocklist).filter_by(machine_name=actor, ap_id=None).first()

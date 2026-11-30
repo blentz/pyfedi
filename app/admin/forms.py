@@ -541,6 +541,7 @@ class EditUserForm(FlaskForm):
     banned = BooleanField(_l('Banned'))
     ban_posts = BooleanField(_l('Ban posts'))
     ban_comments = BooleanField(_l('Ban comments'))
+    ban_votes = BooleanField(_l('Ban votes'))
     can_send_pm = BooleanField(_l('Can send PMs'))
     hide_type_choices = [(0, _l('Show')),
                          (1, _l('Hide completely')),
@@ -903,3 +904,16 @@ class DeleteCommunityForm(FlaskForm):
     reason = StringField(_l('Reason'), validators=[DataRequired(), Length(max=400)],
                          description=_l('Recorded in the modlog.'))
     submit = SubmitField(_l('Delete community'), render_kw={'class': 'btn btn-danger'})
+class MassBanForm(FlaskForm):
+    users_to_ban = TextAreaField(_l('Users'), validators=[DataRequired()],
+                                 render_kw={'placeholder': _l('Actor IDs, one per line or separated by a comma or space.'),
+                                            'rows': 10})
+    reason = StringField(_l('Reason'))
+    purge = BooleanField(_l('Delete all content by these accounts'))
+    submit = SubmitField(_l('Mass ban'))
+
+
+class AutoBanForm(FlaskForm):
+    instances = TextAreaField(_l('Instances to follow'), validators=[Length(max=1000)], render_kw={'placeholder': _l('Instance domains, one per line')})
+    keywords = TextAreaField(_l('Keywords in ban reason which trigger a local ban'), validators=[Length(max=1000)], render_kw={'placeholder': _l('One keyword or phrase per line')})
+    submit = SubmitField(_l('Save'))

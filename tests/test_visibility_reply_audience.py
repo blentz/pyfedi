@@ -215,6 +215,12 @@ class _LockOnly:
     def lock(self, *args, **kwargs):
         return contextlib.nullcontext()
 
+    def set(self, *args, **kwargs):   # mark_site_active: new content stamps the site's ETag clock
+        return True
+
+    def get(self, *args, **kwargs):
+        return None
+
 
 @pytest.mark.parametrize('who, shown', [('alice', True), ('sam', False)])
 def test_the_repliers_profile_lists_the_reply_to_the_post_author(app, world, who, shown):

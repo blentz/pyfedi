@@ -102,6 +102,9 @@ CATALOGUE = (
     BuiltIn('test_email', _l('Test email'),
             _l('When an admin opens the test email page, in debug mode only.'),
             _l('The admin, or the address given'), ()),
+    BuiltIn('old_silent_voters', _l('Old silent voters report'),
+            _l('When an admin asks for the weekly report of old accounts that vote without posting.'),
+            _l('The admin who asked'), ('old_silent_voters',)),
     BuiltIn('admin_message', _l('Messages from the admins'),
             _l('When an admin sends one, at once or at the time they chose (below).'),
             _l('All members who take the newsletter, or those chosen; a service notice reaches those who do not '

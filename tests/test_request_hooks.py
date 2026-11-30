@@ -34,7 +34,7 @@ from sqlalchemy import text
 from app import db, request_hooks
 from app.models import Role, Settings, Site
 from app.rsa_keys import RsaKeys
-from app.utils import etag_stamp, get_site_as_dict, set_setting
+from app.utils import etag_stamp, site_last_active, get_site_as_dict, set_setting
 from tests.factories import a_keypair, make_community, make_instance, make_post, make_user
 
 pytestmark = pytest.mark.usefixtures('site')
@@ -374,7 +374,7 @@ def test_no_csp_header_on_a_304_response(app, db_session):
     # opens the door the 304 comes through.
     site.private_instance = False
     db.session.commit()
-    current_etag = f"home_local_{app.config['SERVER_NAME']}_{etag_stamp(site.last_active)}"
+    current_etag = f"home_local_{app.config['SERVER_NAME']}_{site_last_active()}"
 
     with app.test_client() as client:
         login(client, user)

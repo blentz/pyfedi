@@ -1,6 +1,6 @@
-import datetime
 import os
 import re
+from types import SimpleNamespace
 from datetime import timedelta
 from time import sleep
 from io import BytesIO
@@ -9,7 +9,7 @@ import shutil
 
 from flask import request, flash, json, url_for, current_app, redirect, g, abort, send_file, make_response, session
 from werkzeug.exceptions import HTTPException
-from markupsafe import Markup
+from markupsafe import Markup, escape
 from flask_login import current_user, login_user
 from flask_babel import _, ngettext
 from flask_smorest import abort as abort_with_message
@@ -37,7 +37,7 @@ from app.activitypub.routes import process_inbox_request, process_delete_request
     SIGNATURE_FAILURE_MESSAGES, UNVERIFIED_LOG_MESSAGES
 from app.activitypub.signature import post_request, default_context, RsaKeys
 from app.activitypub.util import extract_domain_and_actor, cross_origin_delete_delay, LD_SIGNED_LOG_PREFIX, \
-    hosted_inbox_hosts
+    hosted_inbox_hosts, find_actor_or_create
 from app.admin.community_deletion import GRACE_DAYS, deletion_pending, pending_deletions, restore, schedule_deletion
 from app.admin.constants import ReportTypes
 from app.payments.offers import offers_on
@@ -47,18 +47,19 @@ from app.admin.forms import ADMIN_SCOPE_ROLE_DEFAULT, DeleteCommunityForm, Feder
     EditInstanceForm, RemoteInstanceScanForm, MoveCommunityForm, EditBlockedImageForm, AddBlockedImageForm, \
     CmsPageForm, CreateOfflineInstanceForm, InstanceChooserForm, CloseInstanceForm, EmojiForm, TopicImportForm, \
     EmojiFilterForm, ContactInstanceForm, MastodonDirectoryScanForm, SiteDomainForm, CustomThemeForm, DomainSettingsForm, \
-    ComplimentaryForm
+    ComplimentaryForm, MassBanForm, AutoBanForm
 from flask_wtf import FlaskForm
 from app.admin.util import ban_list_entries, unsubscribe_from_everything_then_delete, unsubscribe_from_community, \
     topics_for_form, move_community_images_to_here, switch_to_unsilenced, switch_to_silenced, serialize_topic_tree, \
-    create_topic_and_children, fetch_mastodon_directory, directory_candidates, remote_instance_software
+    create_topic_and_children, fetch_mastodon_directory, directory_candidates, remote_instance_software, \
+    get_mass_ban_ids, get_auto_ban_instance_ids, email_old_silent_voters_report
 from app.auth.util import send_email_verification, random_token
 from app.chat.util import send_message
 from app.community.util import save_icon_file, save_banner_file, search_for_community, is_bad_name
 from app.instance.util import bulk_follow
 from app.community.routes import do_subscribe
 from app.constants import REPORT_STATE_NEW, REPORT_STATE_ESCALATED, REPORT_STATE_RESOLVED, REPORT_STATE_DISCARDED, \
-    POST_STATUS_REVIEWING
+    POST_STATUS_REVIEWING, SRC_WEB
 from app.email import send_registration_approved_email
 from app.admin.roles_routes import user_grants_panel
 from app.domain_config import effective, own_config
@@ -71,7 +72,7 @@ from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes
 from app.admin.tenant import may_edit_branding, tenant_for
 from app.roles import grant_role
 from app.oauth_server import admin_scopes
-from app.permissions import domains_for, holds_any_grant, home_domain_id, may_act_on_user
+from app.permissions import domains_for, holds_any_grant, home_domain_id, may_act_on_user, may_ban
 from app.federation_urls import object_base
 from app.complimentary import complimentary_of
 from app.models import FIRST_DEFAULTS, AllowedInstances, CommunityDeletion, BannedInstances, ActivityPubLog, CronJobLog, utcnow, Site, Community, \
@@ -79,13 +80,14 @@ from app.models import FIRST_DEFAULTS, AllowedInstances, CommunityDeletion, Bann
     User, Instance, File, Report, Topic, UserRegistration, Role, Post, PostReply, Language, Domain, \
     Tag, DefederationSubscription, BlockedImage, CmsPage, Notification, Emoji, user_file, InstanceRole, Conversation, SiteDomain, instance_row_referenced, DomainConfig, Referral, CustomTheme, CustomThemeTemplate
 from app.referral import GENERATOR_CHOICES
-from app.storefront import clear_domain_cache, current_storefront, default_domain, storefront_url, canonicalise_text, domain_by_id, hosted_instance_ids, instance_id_of, domain_authority, domain_base_url, acting_as_default, federating_base, is_hosted_uri, registration_mode_of
+from app.storefront import clear_domain_cache, home_storefront, current_storefront, default_domain, storefront_url, canonicalise_text, domain_by_id, hosted_instance_ids, instance_id_of, domain_authority, domain_base_url, acting_as_default, federating_base, is_hosted_uri, registration_mode_of
 from app.onion_media import DEFAULT_CACHE_BYTES
 from app.onion_guard import POW_DIFFICULTY_SETTING, pow_difficulty
 from app.shared.community import hold_community_text
 from app.shared.report import ignore_report, resolve_report
 from app.shared.tasks import task_selector
 from app.shared.upload import process_file_delete
+from app.shared.user import ban_user
 from app.translation import LibreTranslateAPI
 from app.utils import canonical_host, render_template, permission_required, permission_held_anywhere, admin_required, set_setting, get_setting, stored_setting, gibberish, markdown_to_html, \
     moderating_communities, joined_communities, finalize_user_setup, theme_choices, human_filesize, blocked_phrases, \
@@ -1135,6 +1137,7 @@ def admin_misc():
     stored = tenant.stored()
     if not sister and close_form.close_submit.data and close_form.validate():
         before = settings_snapshot()
+        # keyed by SECRET_KEY, as v1.9.3 does: two instances sharing one Redis do not close each other
         app_pkg.redis_client.set('pause_federation', '666', ex=86400 * 365 * 10)
         site.registration_mode = 'Closed'
         # No `if close_form.announcement.data:` guard -- announcement carries
@@ -2551,13 +2554,15 @@ def unsubscribe_everyone_then_delete_task(community_id):
         session = get_task_session()
         try:
             with patch_db_session(session):
-                community = session.get(Community, community_id)
+                # db.session throughout, as v1.9.3: the task session under Celery (patch_db_session), and the
+                # request's in debug mode, where delete_dependencies' db.session would not be this session
+                community = db.session.get(Community, community_id)
                 if community is None:   # gone already: deleted another way while it waited
                     return
                 if not community.is_local():
-                    members = session.query(CommunityMember).filter_by(community_id=community_id).all()
+                    members = db.session.query(CommunityMember).filter_by(community_id=community_id).all()
                     for member in members:
-                        user = session.get(User, member.user_id)
+                        user = db.session.get(User, member.user_id)
                         unsubscribe_from_community(community, user)
                     sleep(5)
                 else:
@@ -2566,9 +2571,10 @@ def unsubscribe_everyone_then_delete_task(community_id):
 
                 discovery_sync.forget_synced_community(community)
                 community.delete_dependencies()
-                session.delete(community)  # todo: when a remote community is deleted it will be able to be re-created by using the 'Add remote' function. Not ideal. Consider soft-delete.
-                session.commit()
+                db.session.delete(community)  # todo: when a remote community is deleted it will be able to be re-created by using the 'Add remote' function. Not ideal. Consider soft-delete.
+                db.session.commit()
         except Exception:
+            db.session.rollback()
             session.rollback()
             raise
         finally:
@@ -3049,6 +3055,7 @@ def admin_user_edit(user_id):
         # `banned` is shown read-only: banning here skipped the ban flow's reason, modlog entry and federation
         user.ban_posts = form.ban_posts.data
         user.ban_comments = form.ban_comments.data
+        user.ban_votes = form.ban_votes.data
         user.hide_nsfw = form.hide_nsfw.data
         user.hide_nsfl = form.hide_nsfl.data
         user.can_send_pm = form.can_send_pm.data
@@ -3094,6 +3101,7 @@ def admin_user_edit(user_id):
         form.banned.data = user.banned
         form.ban_posts.data = user.ban_posts
         form.ban_comments.data = user.ban_comments
+        form.ban_votes.data = user.ban_votes
         form.hide_nsfw.data = user.hide_nsfw
         form.hide_nsfl.data = user.hide_nsfl
         form.can_send_pm.data = user.can_send_pm
@@ -3293,6 +3301,23 @@ REPORT_STATUS_FILTERS = {
     'ignored': (REPORT_STATE_DISCARDED,),
 }
 REPORTS_PER_PAGE = 50
+
+
+@bp.route('/user/<int:user_id>/reset_password', methods=['POST'])
+@login_required
+@permission_held_anywhere('administer all users')
+def admin_user_reset_password(user_id):
+    user = db.session.get(User, user_id) or abort(404)
+    if not may_act_on_user(current_user, user, 'administer all users'):   # RB6, as editing the account is
+        return redirect(url_for('auth.permission_denied'))
+    if user.is_local():
+        with home_storefront(user):   # the link lands on the domain the account logs in on (spec 3.2)
+            link = url_for('auth.reset_password', token=user.get_reset_password_token(1200), _external=True)
+        flash(Markup(_('Provide this link so they can reset their password, or log out and use it for them. It is valid for 20 minutes:<br>%(link)s',
+                       link=escape(link))))
+    else:
+        flash(_('Can only reset passwords of local users.'), 'error')
+    return redirect(url_for('admin.admin_user_edit', user_id=user.id))
 
 
 @bp.route('/reports', methods=['GET'])
@@ -4098,8 +4123,11 @@ def admin_votes():
     if request.args.get('refresh'):
         cache.delete_memoized(_vote_manipulation_findings)   # every storefront's
         return redirect(url_for('admin.admin_votes'))
+    findings = vote_manipulation_findings()
+    if findings['targeting_failed'] or findings['namesake_failed']:
+        cache.delete_memoized(vote_manipulation_findings)
     return render_template('admin/votes.html',
-                           findings=vote_manipulation_findings(),
+                           findings=findings,
                            roles_with=roles_with('view vote analytics'))
 
 
@@ -4123,6 +4151,16 @@ def admin_votes_serial_downvoters():
                            roles_with=roles_with('view vote analytics'))
 
 
+@bp.route('/votes_without_posting', methods=['GET'])
+@login_required
+@permission_required('view vote analytics')
+def admin_votes_without_posting():
+    rows = db.session.execute(text(accounts_shown_here_sql(sql_file('votes_without_posting')))).all()
+    return render_template('admin/votes_without_posting.html',
+                           rows=rows,
+                           roles_with=roles_with('view vote analytics'))
+
+
 @bp.route('/high_posts_per_day', methods=['GET'])
 @login_required
 @permission_required('view vote analytics')
@@ -4141,3 +4179,83 @@ def admin_no_link_diversity():
     return render_template('admin/no_link_diversity.html',
                            rows=rows,
                            roles_with=roles_with('view vote analytics'))
+
+
+@bp.route('/old_silent_voters', methods=['GET'])
+@login_required
+@permission_required('view vote analytics')
+def admin_old_silent_voters():
+    # The all-time query takes ~40s+ on a large instance - too slow for a web request - so it
+    # runs in the background and the results are emailed.
+    if current_app.debug:
+        email_old_silent_voters_report(current_user.id)
+    else:
+        email_old_silent_voters_report.delay(current_user.id)
+    flash(_('The report is being generated and will be emailed to %(email)s.', email=current_user.email))
+    return redirect(referrer(url_for('admin.admin_votes')))
+
+
+@bp.route('/old_silent_voters_weekly', methods=['GET'])
+@login_required
+@permission_required('view vote analytics')
+def admin_old_silent_voters_weekly():
+    rows = db.session.execute(text(sql_file('old_voters_by_community_in_the_last_week'))).all()
+    return render_template('admin/old_silent_voters.html',
+                           rows=rows, title=_('Old silent voters - grouped by community - in the last week'),
+                           roles_with=roles_with('view vote analytics'))
+
+
+@bp.route('/users/mass_ban', methods=['GET', 'POST'])
+@login_required
+@permission_required('administer all users')
+def admin_users_mass_ban():
+    form = MassBanForm()
+    if form.validate_on_submit():
+        count = 0
+        for ap_id in get_mass_ban_ids(form.users_to_ban.data):
+            user_to_ban = find_actor_or_create(ap_id, create_if_not_found=False)
+            # an address can name a community or a feed, and ban_user refuses (403) one this admin may not ban:
+            # each is passed over, not the end of the whole list
+            if not isinstance(user_to_ban, User) or user_to_ban.banned or not may_ban(current_user, user_to_ban):
+                continue
+            # construct form object that ban_user expects
+            ban_form = SimpleNamespace(
+                person_id=user_to_ban.id,
+                purge=SimpleNamespace(data=form.purge.data),
+                ip_address=SimpleNamespace(data=False),
+                reason=SimpleNamespace(data=form.reason.data),
+                flush=SimpleNamespace(data=False),
+            )
+            ban_user(ban_form, SRC_WEB, None, quiet=True)
+            count += 1
+
+        flash(_('Banned %(count)d users.', count=count))
+
+    return render_template('admin/users_mass_ban.html',
+                           form=form,
+                           roles_with=roles_with('administer all users'))
+
+
+@bp.route('/users/auto_ban', methods=['GET', 'POST'])
+@login_required
+@permission_required('administer all users')
+def admin_users_auto_ban():
+    form = AutoBanForm()
+    if form.validate_on_submit():
+        instance_ids = get_auto_ban_instance_ids(form.instances.data.lower())
+        set_setting('auto_ban_instances', instance_ids)
+        set_setting('auto_ban_instances_keywords', form.keywords.data.lower())
+
+        flash(_('Saved'))
+
+        return redirect(url_for('admin.admin_users'))
+
+    if request.method == 'GET':   # a refused post shows what was typed
+        if instance_ids := get_setting('auto_ban_instances', []):
+            instances = Instance.query.filter(Instance.id.in_(instance_ids)).all()
+            form.instances.data = "\n".join([instance.domain for instance in instances])
+        form.keywords.data = get_setting('auto_ban_instances_keywords', '')   # kept even with no instance listed
+
+    return render_template('admin/users_auto_ban.html',
+                           form=form,
+                           roles_with=roles_with('administer all users'))

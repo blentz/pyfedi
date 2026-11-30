@@ -149,8 +149,13 @@ def record_moderation(monkeypatch, *names):
     for name in names:
         monkeypatch.setattr(
             activitypub_routes, name,
-            lambda *args, _n=name, **kwargs: calls[_n].append((args, kwargs)))
+            lambda *args, _n=name, **kwargs: (calls[_n].append((args, kwargs)), RECORDED_RETURNS.get(_n))[1])
     return calls
+
+
+# What a recorded delegate answers: v1.9.3's delete and restore say whether they did it, and the inbox announces the
+# activity only when they did; every other delegate's answer goes unread by these arms
+RECORDED_RETURNS = {'delete_post_or_comment': True, 'restore_post_or_comment': True}
 
 
 def test_record_moderation_gives_each_patched_name_its_own_call_list(monkeypatch):

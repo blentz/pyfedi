@@ -171,7 +171,9 @@ def test_every_teaser_image_waits_for_a_preview(teaser):
     """Both themes' teasers: each block that shows a post's image asks preview_available() first. The low-bandwidth
     magnifier only links to the image, and loads nothing."""
     lines = (Path(__file__).resolve().parent.parent / 'app' / 'templates' / teaser).read_text().splitlines()
-    gates = [(number, line) for number, line in enumerate(lines) if '{% if' in line and 'post.image_id' in line]
+    # an if whose condition names the image; not v1.9.3's inline `{% if ... %}data-fid="{{ post.image_id }}"`, which
+    # only marks an image already gated for the dimensions script
+    gates = [(number, line) for number, line in enumerate(lines) if re.search(r'^\s*\{%-?\s*if[^%]*post\.image_id', line)]
     assert len(gates) >= 6
     for number, line in gates:
         if 'fe-magnify' in lines[number + 1]:

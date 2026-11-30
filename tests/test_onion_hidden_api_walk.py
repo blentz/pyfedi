@@ -76,6 +76,11 @@ NON_OBJECT_FIELDS = {
     'og_image_url': 'an image the post carries', 'include_deleted': 'a switch', 'repeat': 'a schedule',
     'scheduled_for': 'a time', 'matrix_user_id': "the caller's own", 'reposter_visibility': 'a setting',
     'crosspost_to': "the caller's own",   # connected accounts: ids of the author's own connections, others ignored
+    # v1.9.3's fields
+    'include_blocked': 'a switch', 'subscribed_only': 'a switch', 'filter': 'a kind',
+    'filter_id': "the caller's own keyword filter (another's is answered as none)", 'keywords': 'text',
+    'expire_after': 'a time', 'filter_home': 'a switch', 'filter_posts': 'a switch', 'filter_replies': 'a switch',
+    'hide_type': 'a setting',
 }
 # Endpoint fields that name an object but are not looked up by a caller's id or name
 EXEMPT = {
@@ -102,6 +107,18 @@ EXEMPT = {
         "a filter over the caller's own scheduled posts; a community hidden here answers as a missing one",
     ('POST', '/api/alpha/post/scheduled', 'community_id'):
         "the community a new post goes to, through make_post's own checks, as POST /post's",
+    # v1.9.3's blocklists: no account, community, feed, post or reply, and _blocklist_here (app/api/alpha/utils/
+    # blocklist.py) answers one whose owner is hidden here as one nobody holds (tests/test_blocklist_hidden_owner.py)
+    ('GET', '/api/alpha/blocklist', 'id'): 'a blocklist, through _blocklist_here',
+    ('GET', '/api/alpha/blocklist', 'name'): "a blocklist's handle, its owner's hidden one answered as none",
+    ('PUT', '/api/alpha/blocklist', 'blocklist_id'): 'a blocklist, through _blocklist_here',
+    ('POST', '/api/alpha/blocklist/delete', 'blocklist_id'): 'a blocklist, through _blocklist_here',
+    ('POST', '/api/alpha/blocklist/follow', 'blocklist_id'): 'a blocklist, through _blocklist_here',
+    ('POST', '/api/alpha/blocklist', 'name'): 'the name of a blocklist being created',
+    ('POST', '/api/alpha/blocklist', 'members'):
+        "the handles of a new blocklist's accounts: resolve_blocklist_member leaves one hidden here unresolved",
+    ('PUT', '/api/alpha/blocklist', 'members'):
+        "the handles of a blocklist's accounts: resolve_blocklist_member leaves one hidden here unresolved",
 }
 
 # The cases whose visible twin answers as an id nobody holds does, so the positive control cannot tell, and why
@@ -242,6 +259,18 @@ def _cases():
         ('PUT', '/feed', 'parent_feed_id'): ('feed', {'feed_id': 'first_feed'}),
         ('GET', '/post/list', 'feed_id'): ('feed', {}),
         ('GET', '/post/list2', 'feed_id'): ('feed', {}),
+        # v1.9.3's activity alerts: each id through its own subscribe endpoint's finder
+        ('POST', '/user/activity_alert', 'post_id'): ('post', {}),
+        ('POST', '/user/activity_alert', 'comment_id'): ('reply', {}),
+        ('POST', '/user/activity_alert', 'person_id'): ('person', {}),
+        ('POST', '/user/activity_alert', 'community_id'): ('community', {}),
+        ('POST', '/user/activity_alert', 'feed_id'): ('feed', {}),
+        ('POST', '/user/activity_alert/delete', 'post_id'): ('post', {}),
+        ('POST', '/user/activity_alert/delete', 'comment_id'): ('reply', {}),
+        ('POST', '/user/activity_alert/delete', 'person_id'): ('person', {}),
+        ('POST', '/user/activity_alert/delete', 'community_id'): ('community', {}),
+        ('POST', '/user/activity_alert/delete', 'feed_id'): ('feed', {}),
+        ('PUT', '/feed/subscribe', 'feed_id'): ('feed', {}),
     }
     return {(method, p + path, field): case for (method, path, field), case in rows.items()}
 
@@ -471,8 +500,9 @@ def test_a_hidden_id_answers_as_one_nobody_holds_on_every_endpoint(app, walk, su
     world is built once (N7). A hidden or missing id writes nothing, so no case changes the next. A fresh visible row
     of the same kind answers differently from the missing one, for one of the viewers at least, so each case reaches
     its lookup (N6)."""
+    # without ONE_OF_OPTIONAL's field: each case sends the one it names, and a second one would be looked up too
     routes = {(method, path): {name: value for parameter in parameters
-                               for name, value in minimal_payload(parameter['schema']).items()}
+                               for name, value in minimal_payload(parameter['schema'], one_of=False).items()}
               for method, path, parameters in documented_routes(app)}
     for key in sorted(CASES):
         method, path, field = key

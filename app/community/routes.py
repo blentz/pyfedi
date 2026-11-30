@@ -1528,8 +1528,9 @@ def add_post(actor, type=None):
         # notifications on. The cross-post and `?link=` prefills below ran on
         # the refused submission too, overwriting the title and body that had
         # just been typed.
-        target_community_id = request.cookies.get('post_community') or community.id
-        form.communities.data = int(target_community_id)
+        # the community picked before switching post type (scripts.js setupPostTypeSwitcher); a cookie that is not
+        # an id is ignored rather than a ValueError
+        form.communities.data = request.cookies.get('post_community', type=int) or community.id
         form.notify_author.data = True
         if post_type == POST_TYPE_POLL:
             form.finish_in.data = '3d'

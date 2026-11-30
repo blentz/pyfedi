@@ -38,7 +38,7 @@ from app.local_names import actor_handle, local_named
 from app.storefront import current_storefront, domain_for_host, path_name, storefront_link, storefront_url
 from app.shared.upload import is_refused_upload
 from app.local_only import found_here, local_only_visible_rss
-from app.utils import etag_stamp, back, show_ban_message, piefed_markdown_to_lemmy_markdown, markdown_to_html, render_template, \
+from app.utils import site_last_active, back, show_ban_message, piefed_markdown_to_lemmy_markdown, markdown_to_html, render_template, \
     user_filters_posts, joined_communities, menu_instance_feeds, validation_required, feed_membership, \
     gibberish, get_task_session, instance_banned, menu_subscribed_feeds, referrer, community_membership, \
     paginate_post_ids, get_deduped_post_ids, get_request, post_ids_to_models, recently_upvoted_posts, \
@@ -905,7 +905,7 @@ def show_feed_rss(feed_path):
 
         response = make_response(rss_feed.create_feed(posts, server_url))
         response.headers.set('Content-Type', 'application/rss+xml')
-        response.headers.add_header('ETag', f"{feed.id}_{etag_stamp(g.site.last_active)}")
+        response.headers.add_header('ETag', f"{feed.id}_{site_last_active()}")
         response.headers.add_header('Cache-Control', f'public, max-age={calculate_rss_cache_timeout(posts)}')
         return response
     else:

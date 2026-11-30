@@ -288,8 +288,10 @@ def test_marking_a_post_ai_generated_is_recorded_and_told(app, s):
     s.voter.verified = True
     db.session.commit()
 
-    logged_in(app, s.voter).post(f'/post/{s.post.id}/set_ai')
+    client = logged_in(app, s.voter)
+    response = client.post(f'/post/{s.post.id}/set_ai', data={'csrf_token': csrf(app, client)})   # login_required (v1.9.3)
 
+    assert response.status_code == 200
     assert label_entries(s.post)[0].reason == 'AI on'
     assert len(notices(s.author)) == 1
 

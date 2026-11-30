@@ -32,6 +32,8 @@ ai_visibility_list = ["Show", "Hide", "Label", "Transparent"]
 private_message_list = ["None", "Local", "Trusted", "All"]
 search_nsfw = ['Exclude', 'Include', 'Only']
 modlog_type_list = ["All", "ModRemovePost", "ModLockPost", "ModFeaturePost", "ModRemoveComment", "ModRemoveCommunity", "ModBanFromCommunity", "ModAddCommunity", "ModTransferCommunity", "ModAdd", "ModBan", "ModHideCommunity", "AdminPurgePerson", "AdminPurgeCommunity", "AdminPurgePost", "AdminPurgeComment"]
+activity_alert_type_list = ["Posts", "Comments", "Communities", "Topics", "Feeds", "Users"]
+activity_alert_filter_list = ["All", "Mine", "Others"]
 
 
 def validate_datetime_string(text):
@@ -147,6 +149,7 @@ class Community(DefaultSchema):
     name = fields.String(required=True)
     nsfw = fields.Boolean(required=True)
     ai_generated = fields.Boolean(required=True)
+    downvote_accept_mode = fields.Integer(required=True, metadata={'example': '-1 = None, 0 = All, 2 = Community members, 4 = This instance, 6 = Trusted instances'})
     published = fields.String(required=True, validate=validate_datetime_string, metadata={"example": "2025-06-07T02:29:07.980084Z", "format": "datetime"})
     removed = fields.Boolean(required=True)
     restricted_to_mods = fields.Boolean(required=True)
@@ -539,6 +542,29 @@ class ScheduledPostView(PostView):
     scheduled_post = fields.Nested(ScheduledPost, required=True)
 
 
+class PostView2(DefaultSchema):
+    """Leaner post view with creator_id/community_id references instead of full nested objects."""
+    banned_from_community = fields.Boolean(required=True)
+    community_id = fields.Integer(required=True)
+    counts = fields.Nested(PostAggregates, required=True)
+    creator_id = fields.Integer(required=True)
+    creator_banned_from_community = fields.Boolean(required=True)
+    creator_is_admin = fields.Boolean(required=True)
+    creator_is_moderator = fields.Boolean(required=True)
+    hidden = fields.Boolean(required=True)
+    post = fields.Nested(Post, required=True)
+    read = fields.Boolean(required=True)
+    saved = fields.Boolean(required=True)
+    subscribed = fields.String(required=True, validate=validate.OneOf(subscribed_type_list))
+    unread_comments = fields.Integer(required=True)
+    activity_alert = fields.Boolean()
+    my_vote = fields.Integer()
+    blurred = fields.Boolean()
+    filtered = fields.Boolean()
+    flair_list = fields.List(fields.Nested(CommunityFlair))
+    can_auth_user_moderate = fields.Boolean()
+
+
 class CommunityAggregates(DefaultSchema):
     id = fields.Integer(required=True)
     post_count = fields.Integer(required=True)
@@ -718,6 +744,7 @@ class RestrictedCommentStub(DefaultSchema):
 
 class FeedView(DefaultSchema):
     actor_id = fields.Url(required=True)
+    activity_alert = fields.Boolean(required=True)
     ap_domain = fields.String(required=True)
     children = fields.List(fields.Nested(lambda: FeedView()), required=True,
                            metadata={"description": "Always empty list for resolve_object endpoint"})
@@ -836,6 +863,8 @@ class CreateCommunityRequest(DefaultSchema):
     nsfw = fields.Boolean()
     question_answer = fields.Boolean()
     restricted_to_mods = fields.Boolean()
+    ai_generated = fields.Boolean()
+    downvote_accept_mode = fields.Integer(metadata={'example': '-1 = None, 0 = All, 2 = Community members, 4 = This instance, 6 = Trusted instances'})
     rules = fields.String()
     kind = fields.String(validate=validate.OneOf(COMMUNITY_KINDS_OFFERED))
     podcast_category = fields.String(validate=validate.OneOf(('',) + APPLE_PODCAST_CATEGORIES))
@@ -857,6 +886,8 @@ class EditCommunityRequest(DefaultSchema):
     nsfw = fields.Boolean()
     restricted_to_mods = fields.Boolean()
     question_answer = fields.Boolean()
+    ai_generated = fields.Boolean()
+    downvote_accept_mode = fields.Integer(metadata={'example': '-1 = None, 0 = All, 2 = Community members, 4 = This instance, 6 = Trusted instances'})
     rules = fields.String()
     # D641: the settings the web edit form has always set. Each must be one of
     # the values that form offers.
@@ -865,12 +896,10 @@ class EditCommunityRequest(DefaultSchema):
     theme = fields.String()
     posting_warning = fields.String(allow_none=True)
     nsfl = fields.Boolean()
-    ai_generated = fields.Boolean()
     invitations = fields.Integer()
     new_mods_wanted = fields.Boolean()
     default_layout = fields.String()
     default_post_type = fields.String()
-    downvote_accept_mode = fields.Integer()
     post_url_type = fields.String()
     kind = fields.String(validate=validate.OneOf(COMMUNITY_KINDS_OFFERED))
     podcast_category = fields.String(validate=validate.OneOf(('',) + APPLE_PODCAST_CATEGORIES))
@@ -1014,6 +1043,7 @@ class FollowFeedRequest(DefaultSchema):
 
 
 class TopicView(DefaultSchema):
+    activity_alert = fields.Boolean(required=True)
     children = fields.List(fields.Nested(lambda: TopicView()), required=True)
     communities = fields.List(fields.Nested(Community), required=True)
     communities_count = fields.Integer(required=True)
@@ -1022,6 +1052,11 @@ class TopicView(DefaultSchema):
     show_posts_from_children = fields.Boolean(required=True)
     title = fields.String(required=True)
     parent_topic_id = fields.Integer(allow_none=True)
+
+
+class TopicSubscribeResponse(TopicView):
+    class Meta(DefaultSchema.Meta):
+        exclude = ("children",)
 
 
 class TopicListRequest(DefaultSchema):
@@ -1143,8 +1178,6 @@ class MediaView(DefaultSchema):
 class UserMediaRequest(DefaultSchema):
     limit = fields.Integer(metadata={"default": 10})
     page = fields.Integer(metadata={"default": 1})
-    sort = fields.String(validate=validate.OneOf(comment_sort_list), metadata={"default": "New"})
-    unread_only = fields.Boolean(metadata={"default": True})
 
 
 class UserMediaResponse(DefaultSchema):
@@ -1261,7 +1294,8 @@ class UserSaveSettingsRequest(DefaultSchema):
     show_nsfl = fields.Boolean()
     show_read_posts = fields.Boolean()
     searchable = fields.Boolean(metadata={"description": "If profile shows up in the user list on the instance"})
-    matrix_user_id = fields.String(allow_none=True, metadata={"description": "Pass null to remove existing id"})
+    matrix_user_id = fields.String(allow_none=True, validate=validate.Length(max=255),   # the web form's limit
+                                   metadata={"description": "Pass null to remove existing id"})
 
 
 class UserSaveSettingsResponse(DefaultSchema):
@@ -1576,6 +1610,7 @@ class EditPostRequest(DefaultSchema):
     body = fields.String()
     url = fields.String(allow_none=True, metadata={"description": "Pass value of null to remove the post url", "format": "url"})
     nsfw = fields.Boolean()
+    ai_generated = fields.Boolean()
     language_id = fields.Integer()
     event = fields.Nested(PostEvent, allow_none=True)
     poll = fields.Nested(PostPoll, allow_none=True)
@@ -1924,6 +1959,11 @@ class ImageDeleteResponse(DefaultSchema):
 
 class ListPostsResponse(Schema):
     posts = fields.List(fields.Nested(PostView), required=True)
+    next_page = fields.String(allow_none=True)
+
+
+class ListPostsResponse2(Schema):
+    posts = fields.List(fields.Nested(PostView2), required=True)
     next_page = fields.String(allow_none=True)
 
 
@@ -2281,3 +2321,194 @@ class UserUnfollowRequest(DefaultSchema):
 
 class UserUnfollowResponse(DefaultSchema):
     ok = fields.String()
+
+
+class FetchActivityAlertsRequest(DefaultSchema):
+    type_ = fields.String(validate=validate.OneOf(activity_alert_type_list), metadata={"default": "Posts", "description": "Only this type of item will be returned."})
+    filter = fields.String(validate=validate.OneOf(activity_alert_filter_list), metadata={"default": "All", "description": "Ignored with `type_` = `Users`, `Feeds`, `Topics`"})
+    sort = fields.String(validate=validate.OneOf(["New", "Old"]), metadata={"default": "New", "description": "Sorted by date of activity alert creation"})
+    page = fields.Integer(metadata={"default": 1})
+    limit = fields.Integer(metadata={"default": 20})
+
+
+class FetchActivityAlertsResponse(DefaultSchema):
+    next_page = fields.String(allow_none=True)
+    communities = fields.List(fields.Nested(CommunityView))
+    posts = fields.List(fields.Nested(PostView))
+    users = fields.List(fields.Nested(PersonView))
+    comments = fields.List(fields.Nested(CommentView))
+    topics = fields.List(fields.Nested(TopicView), metadata={"description": "Does not include children topics or constituent communities."})
+    feeds = fields.List(fields.Nested(FeedView), metadata={"description": "Does not include children feeds or constituent communities."})
+
+
+class ActivityAlertRequest(DefaultSchema):
+    class Meta(DefaultSchema.Meta):
+        description = "At least one field is required, and only one item per field."
+
+    post_id = fields.Integer()
+    comment_id = fields.Integer()
+    person_id = fields.Integer()
+    topic_id = fields.Integer()
+    feed_id = fields.Integer()
+    community_id = fields.Integer()
+
+    @validates_schema
+    def validate_input(self, data, **kwargs):
+        fields_to_check = ("post_id", "comment_id", "person_id", "topic_id", "feed_id", "community_id")
+        if not any(field in data for field in fields_to_check):
+            raise ValidationError("At least one field must be specified")
+
+
+class ActivityAlertResponse(DefaultSchema):
+    class Meta(DefaultSchema.Meta):
+        description = "Only fields with modified activity alerts are returned."
+
+    community = fields.Nested(CommunityView)
+    post = fields.Nested(PostView)
+    user = fields.Nested(PersonView)
+    comment = fields.Nested(CommentView)
+    topic = fields.Nested(TopicView, metadata={"description": "Does not include children topics or constituent communities."})
+    feed = fields.Nested(FeedView, metadata={"description": "Does not include children feeds or constituent communities."})
+
+
+class FeedSubscribeRequest(DefaultSchema):
+    feed_id = fields.Integer(required=True)
+    subscribe = fields.Boolean(required=True)
+
+
+class BlocklistView(DefaultSchema):
+    id = fields.Integer(required=True)
+    actor_id = fields.Url(required=True)
+    ap_domain = fields.String(required=True)
+    name = fields.String(required=True, metadata={"description": "URL-safe name of the blocklist, as in /b/name"})
+    title = fields.String(required=True)
+    description = fields.String(allow_none=True, metadata={"format": "markdown"})
+    description_html = fields.String(allow_none=True, metadata={"format": "html"})
+    user_id = fields.Integer(required=True, metadata={"description": "user_id of the blocklist creator/owner"})
+    owner = fields.Boolean(required=True, metadata={"description": "Is the authorized user the creator of the blocklist?"})
+    subscribed = fields.Boolean(required=True, metadata={"description": "Is the authorized user subscribed to the blocklist? Always true for the owner."})
+    local = fields.Boolean(required=True)
+    subscriptions_count = fields.Integer(required=True)
+    blocked_count = fields.Integer(required=True)
+    published = fields.String(required=True, validate=validate_datetime_string, metadata={"example": "2025-06-07T02:29:07.980084Z", "format": "datetime"})
+    updated = fields.String(required=True, validate=validate_datetime_string, metadata={"example": "2025-06-07T02:29:07.980084Z", "format": "datetime"})
+    blocked = fields.List(fields.Nested(Person), required=True,
+                          metadata={"description": "Accounts on the blocklist. Empty list when include_blocked is false."})
+    unresolved_members = fields.List(fields.String(),
+                                     metadata={"description": "Only after create/edit: lines of 'members' that could not be found and were not added"})
+
+
+class GetBlocklistRequest(DefaultSchema):
+    id = fields.Integer()
+    name = fields.String(metadata={"description": "name@instance.tld, e.g. spammers@piefed.social"})
+
+
+class BlocklistListRequest(DefaultSchema):
+    mine_only = fields.Boolean(metadata={"description": "only return blocklists created by the authorized user", "default": False})
+    subscribed_only = fields.Boolean(metadata={"description": "only return blocklists the authorized user is subscribed to (including their own)", "default": False})
+    include_blocked = fields.Boolean(metadata={"description": "include the accounts on each blocklist. Can be large.", "default": False})
+    page = fields.Integer(metadata={"default": 1})
+    limit = fields.Integer(metadata={"default": 50})
+
+
+class BlocklistListResponse(DefaultSchema):
+    blocklists = fields.List(fields.Nested(BlocklistView), required=True)
+    next_page = fields.String(allow_none=True)
+
+
+class FollowBlocklistRequest(DefaultSchema):
+    blocklist_id = fields.Integer(required=True)
+    follow = fields.Boolean(required=True)
+
+
+class CreateBlocklistRequest(DefaultSchema):
+    name = fields.String(required=True, metadata={"description": "URL-safe name/slug for the blocklist. Cannot be changed later."})
+    title = fields.String(required=True)
+    description = fields.String(metadata={"format": "markdown"})
+    members = fields.String(metadata={"description": "Newline-separated list of accounts to block, e.g. someone@lemmy.world"})
+
+
+class EditBlocklistRequest(DefaultSchema):
+    blocklist_id = fields.Integer(required=True)
+    title = fields.String()
+    description = fields.String(metadata={"format": "markdown"})
+    members = fields.String(metadata={"description": "Newline-separated list of accounts to block; omit to keep the existing list"})
+
+
+class DeleteBlocklistRequest(DefaultSchema):
+    blocklist_id = fields.Integer(required=True)
+    deleted = fields.Boolean(required=True)
+
+
+class TopicSubscribeRequest(DefaultSchema):
+    topic_id = fields.Integer(required=True)
+    subscribe = fields.Boolean(required=True)
+
+
+class UserAllBlockRequest(DefaultSchema):
+    page = fields.Integer(metadata={"default": 1})
+    limit = fields.Integer(metadata={"default": 20})
+
+
+class Domain(DefaultSchema):
+    id = fields.Integer(required=True)
+    name = fields.String(required=True)
+    post_count = fields.Integer(required=True)
+    banned = fields.Boolean(required=True, metadata={"description": "Banned sitewide by the admins."})
+    blocked = fields.Boolean(required=True, metadata={"description": "Blocked by an individual user."})
+    post_warning = fields.String(metadata={"description": "Reminder/disclaimer displayed on posts pointing to this domain."})
+
+
+class UserAllBlockResponse(DefaultSchema):
+    users = fields.List(fields.Nested(PersonView), required=True)
+    communities = fields.List(fields.Nested(CommunityView), required=True)
+    domains = fields.List(fields.Nested(Domain), required=True)
+    instances = fields.List(fields.Nested(Instance), required=True)
+    flair = fields.List(fields.Nested(CommunityFlair), required=True)
+    next_page = fields.String(allow_none=True)
+
+
+class KeywordFilter(DefaultSchema):
+    id = fields.Integer(required=True)
+    title = fields.String(required=True)
+    filter_home = fields.Boolean(required=True, metadata={"description": "Apply filter to the home feed."})
+    filter_posts = fields.Boolean(required=True, metadata={"description": "Additionally apply filter outside the home feed, like on a community's page."})
+    filter_replies = fields.Boolean(required=True, metadata={"description": "Note that this is currently unimplemented, but included for completeness"})
+    hide_type = fields.String(required=True, validate=validate.OneOf(["Hide", "Transparent"]))
+    expire_after = fields.Date(required=True, allow_none=True, metadata={"description": "ISO8601 formatted date e.g. YYYY-MM-DD"})
+    keywords = fields.String(required=True, metadata={"description": "Newline separated list of keywords (case insensitive)"})
+
+
+class AddFilterRequest(DefaultSchema):
+    # the lengths the web filter form allows (KeywordFilterEditForm), within the columns' sizes
+    title = fields.String(required=True, validate=validate.Length(min=3, max=50))
+    filter_home = fields.Boolean(required=True, metadata={"description": "Apply filter to the home feed."})
+    filter_posts = fields.Boolean(required=True, metadata={"description": "Additionally apply filter outside the home feed, like on a community's page."})
+    filter_replies = fields.Boolean(required=True, metadata={"description": "Note that this is currently unimplemented, but included for completeness"})
+    hide_type = fields.String(required=True, validate=validate.OneOf(["Hide", "Transparent"]))
+    expire_after = fields.Date(required=True, allow_none=True, metadata={"description": "ISO8601 formatted date e.g. YYYY-MM-DD"})
+    keywords = fields.String(required=True, validate=validate.Length(min=3, max=500), metadata={"description": "Newline separated list of keywords (case insensitive)"})
+
+
+class EditFilterRequest(DefaultSchema):
+    filter_id = fields.Integer(required=True)
+    title = fields.String(validate=validate.Length(min=3, max=50))
+    filter_home = fields.Boolean(metadata={"description": "Apply filter to the home feed."})
+    filter_posts = fields.Boolean(metadata={"description": "Additionally apply filter outside the home feed, like on a community's page."})
+    filter_replies = fields.Boolean(metadata={"description": "Note that this is currently unimplemented, but included for completeness"})
+    hide_type = fields.String(validate=validate.OneOf(["Hide", "Transparent"]))
+    expire_after = fields.Date(allow_none=True, metadata={"description": "ISO8601 formatted date e.g. YYYY-MM-DD"})
+    keywords = fields.String(validate=validate.Length(min=3, max=500), metadata={"description": "Newline separated list of keywords (case insensitive)"})
+
+
+class SingleFilterRequest(DefaultSchema):
+    filter_id = fields.Integer(required=True)
+
+class FilterListRequest(DefaultSchema):
+    page = fields.Integer(metadata={"default": 1})
+    limit = fields.Integer(metadata={"default": 20})
+
+
+class FilterListResponse(DefaultSchema):
+    filters = fields.List(fields.Nested(KeywordFilter), required=True)
+    next_page = fields.String(required=True, allow_none=True)

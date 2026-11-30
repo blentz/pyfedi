@@ -7,7 +7,7 @@ from wtforms import StringField, SubmitField, TextAreaField, BooleanField, Selec
 from wtforms.validators import DataRequired, Length, Optional
 
 from app.local_names import local_named
-from app.models import Community, Feed, User
+from app.models import Blocklist, Community, Feed, User
 # The module, not the names: app.shared.feed reaches this file through a blueprint
 # package before they are defined (import cycle: app.shared.feed)
 import app.shared.feed as shared_feed
@@ -52,6 +52,11 @@ class AddCopyFeedForm(FlaskForm):
             community = Community.query.filter(local_named(Community, self.url.data.strip(), domain)).first()
             if community is not None:
                 self.url.errors.append(_l('A community with this url already exists.'))
+                return False
+            blocklist = Blocklist.query.filter(Blocklist.machine_name == self.url.data.strip().lower(),
+                                               Blocklist.ap_id.is_(None)).first()
+            if blocklist is not None:
+                self.url.errors.append(_l('A blocklist with this url already exists.'))
                 return False
             user = User.query.filter(local_named(User, self.url.data.strip(), domain)).first()
             if user is not None:

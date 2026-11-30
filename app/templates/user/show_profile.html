@@ -19,7 +19,7 @@
 {% endblock %}
 
 {% block end_scripts -%}
-    {% if user_access('administer all users', current_user.get_id(), on=user) and user.post_count and posting_pattern_labels %}
+    {% if user_access('administer all users', current_user.get_id(), on=user) and ((user.post_count and posting_pattern_labels) or (user.post_reply_count and comment_pattern_labels) or voting_pattern_labels) %}
         <script src="{{ url_for('static', filename='js/chart.js', changed=getmtime('js/chart.js')) }}" nonce="{{ nonce }}"></script>
     {% endif %}
     <script src="{{ url_for('static', filename='js/media_library.js', changed=getmtime('js/media_library.js')) }}" nonce="{{ nonce }}"></script>
@@ -577,6 +577,67 @@
                                     datasets: [{
                                         label: 'Posts',
                                         data: {{ comment_pattern_values|tojson }}
+                                    }]
+                                },
+                                options: {
+                                    plugins: {
+                                        legend: {
+                                            display: false
+                                        }
+                                    },
+                                    scales: {
+                                        x: {
+                                            title: {
+                                                display: true,
+                                                text: 'Hour of day',
+                                                font: {
+                                                    size: 12
+                                                }
+                                            },
+                                            ticks: {
+                                                font: {
+                                                    size: 10
+                                                }
+                                            },
+                                            grid: {
+                                                display: false
+                                            }
+                                        },
+                                        y: {
+                                            beginAtZero: true,
+                                            ticks: {
+                                                font: {
+                                                    size: 10
+                                                }
+                                            },
+                                            grid: {
+                                                display: false
+                                            }
+                                        }
+                                    }
+                                }
+                            });
+                        });
+                    </script>
+                </div>
+            </div>
+        {% endif %}
+        {% if user_access('administer all users', current_user.get_id(), on=user) and voting_pattern_labels %}
+            <div class="card mb-3">
+                <div class="card-header">
+                     <h2>{{ _('Voting pattern') }}</h2>
+                </div>
+                <div class="card-body">
+                    <canvas id="voting_pattern"></canvas>
+                    <script nonce="{{ nonce }}">
+                        document.addEventListener("DOMContentLoaded", () => {
+                            new Chart(document.getElementById('voting_pattern'), {
+                                type: 'bar',
+                                data: {
+                                    labels: {{ voting_pattern_labels|tojson }},
+                                    datasets: [{
+                                        label: 'Votes',
+                                        data: {{ voting_pattern_values|tojson }}
                                     }]
                                 },
                                 options: {

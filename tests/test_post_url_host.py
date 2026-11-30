@@ -164,6 +164,12 @@ def redis_lock_only_double(monkeypatch):
         def lock(self, *args, **kwargs):
             return contextlib.nullcontext()
 
+        def set(self, *args, **kwargs):   # mark_site_active: new content stamps the site's ETag clock
+            return True
+
+        def get(self, *args, **kwargs):
+            return None
+
     monkeypatch.setattr('app.redis_client', _Lock())
 
 

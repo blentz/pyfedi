@@ -503,7 +503,7 @@ def test_a_validation_failure_reports_the_fields_that_failed(app, db_session):
 
     assert status == 400
     assert body['message'] == 'Validation failed'
-    assert 'Missing data' in body['status']
+    assert body['status'] == {'json': {'name': ['Missing data for required field.']}}
 
 
 def test_an_authorization_refusal_reaches_the_caller_as_its_message(app, db_session):
@@ -574,9 +574,9 @@ def test_sentry_is_told_only_when_it_is_configured(app, db_session, dsn, capture
             assert bool(sentry.capture_exception.call_args_list) is captured
 
 
-def test_a_validation_failure_is_captured_when_sentry_is_configured(app, db_session):
-    """The UnprocessableEntity branch has its own Sentry call, separate from
-    the one in the final else -- so it needs its own row.
+def test_a_request_validation_failure_is_not_sent_to_sentry(app, db_session):
+    """v1.9.3: a request that fails its schema is the caller's mistake, so the
+    UnprocessableEntity branch no longer files it with Sentry.
     """
     from werkzeug.exceptions import UnprocessableEntity
 
@@ -591,7 +591,7 @@ def test_a_validation_failure_is_captured_when_sentry_is_configured(app, db_sess
                 current_app_mock.config = {'SENTRY_DSN': 'https://public@sentry.example/1'}
                 shared_error_handler(error)
 
-            assert sentry.capture_exception.call_args.args[0] is error
+            sentry.capture_exception.assert_not_called()
 
 
 def test_the_founding_account_passes_every_permission_check(app, db_session,

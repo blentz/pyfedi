@@ -40,8 +40,22 @@ def env(app, api_baseline):
     site.private_instance = False
     g.site = site
     db.session.commit()
-    return SimpleNamespace(baseline=api_baseline, client=app.test_client(),
-                           app=app)
+    client = app.test_client()
+    return SimpleNamespace(baseline=api_baseline, client=client, app=app,
+                           post=lambda path: client.post(path, headers={'X-CSRFToken': csrf(app, client)}))
+
+
+def csrf(app, client):
+    """Both routes are login_required (v1.9.3), and the app's login_required checks a POST's CSRF token itself."""
+    from flask import session as flask_session
+    from flask_wtf.csrf import generate_csrf
+
+    with app.test_request_context():
+        token = generate_csrf()
+        raw = flask_session['csrf_token']
+    with client.session_transaction() as session:
+        session['csrf_token'] = raw
+    return token
 
 
 def login(client, user):
@@ -102,7 +116,7 @@ class TestAReplyIdThatDoesNotExist:
         assert env.baseline.user1.is_admin() is True
         login(env.client, env.baseline.user1)
 
-        response = env.client.post(f'/post_reply/999999/{path}')
+        response = env.post(f'/post_reply/999999/{path}')
 
         assert response.status_code == 404
 
@@ -112,7 +126,7 @@ class TestAReplyIdThatDoesNotExist:
         moderator = a_moderator(env, reply.community_id)
         login(env.client, moderator)
 
-        response = env.client.post(f'/post_reply/999999/{path}')
+        response = env.post(f'/post_reply/999999/{path}')
 
         assert response.status_code == 404
 
@@ -122,21 +136,20 @@ class TestAReplyIdThatDoesNotExist:
         `choose_answer`, on `post_reply.user_id`."""
         login(env.client, env.baseline.user3)
 
-        response = env.client.post(f'/post_reply/999999/{path}')
+        response = env.post(f'/post_reply/999999/{path}')
 
         assert response.status_code == 404
 
     @pytest.mark.parametrize('path', ['choose_answer', 'unchoose_answer'])
-    def test_an_anonymous_caller_gets_a_404_too(self, env, path):
-        """It used to be a 403: `current_user.is_authenticated` short-circuited
-        before anything was read. Now the row is looked up first, so a caller
-        learns the reply does not exist -- which is not a disclosure, since a reply
-        id that does not exist tells nobody anything."""
+    def test_an_anonymous_caller_is_sent_to_log_in_first(self, env, path):
+        """v1.9.3 made both routes login_required, so an anonymous caller is sent
+        to log in before any row is read: a reply that does not exist and one
+        that does get the same answer."""
         logout(env.client)
 
-        response = env.client.post(f'/post_reply/999999/{path}')
+        response = env.post(f'/post_reply/999999/{path}')
 
-        assert response.status_code == 404
+        assert response.status_code == 302 and '/auth/login' in response.headers['Location']
 
 
 class TestWhoMayChooseAnAnswer:
@@ -146,9 +159,9 @@ class TestWhoMayChooseAnAnswer:
         post, reply = a_question_and_answer(env)
         logout(env.client)
 
-        response = env.client.post(f'/post_reply/{reply.id}/choose_answer')
+        response = env.post(f'/post_reply/{reply.id}/choose_answer')
 
-        assert response.status_code == 403
+        assert response.status_code == 302 and '/auth/login' in response.headers['Location']   # login_required
         db.session.refresh(reply)
         assert reply.answer is False
 
@@ -156,7 +169,7 @@ class TestWhoMayChooseAnAnswer:
         post, reply = a_question_and_answer(env)
         login(env.client, env.baseline.user4)
 
-        response = env.client.post(f'/post_reply/{reply.id}/choose_answer')
+        response = env.post(f'/post_reply/{reply.id}/choose_answer')
 
         assert response.status_code == 403
         db.session.refresh(reply)
@@ -166,7 +179,7 @@ class TestWhoMayChooseAnAnswer:
         post, reply = a_question_and_answer(env)
         login(env.client, env.baseline.user1)
 
-        response = env.client.post(f'/post_reply/{reply.id}/choose_answer')
+        response = env.post(f'/post_reply/{reply.id}/choose_answer')
 
         assert response.status_code == 200
         db.session.refresh(reply)
@@ -177,7 +190,7 @@ class TestWhoMayChooseAnAnswer:
         moderator = a_moderator(env, reply.community_id)
         login(env.client, moderator)
 
-        response = env.client.post(f'/post_reply/{reply.id}/choose_answer')
+        response = env.post(f'/post_reply/{reply.id}/choose_answer')
 
         assert response.status_code == 200
         db.session.refresh(reply)
@@ -191,7 +204,7 @@ class TestWhoMayChooseAnAnswer:
         assert reply.user_id != post.user_id
         login(env.client, db.session.get(User, reply.user_id))
 
-        response = env.client.post(f'/post_reply/{reply.id}/choose_answer')
+        response = env.post(f'/post_reply/{reply.id}/choose_answer')
 
         assert response.status_code == 403
         db.session.refresh(reply)
@@ -203,7 +216,7 @@ class TestWhoMayChooseAnAnswer:
         post, reply = a_question_and_answer(env)
         login(env.client, db.session.get(User, post.user_id))
 
-        response = env.client.post(f'/post_reply/{reply.id}/choose_answer')
+        response = env.post(f'/post_reply/{reply.id}/choose_answer')
 
         assert response.status_code == 200
         db.session.refresh(reply)
@@ -217,7 +230,7 @@ class TestUnchoosing:
         db.session.commit()
         login(env.client, env.baseline.user1)
 
-        response = env.client.post(f'/post_reply/{reply.id}/unchoose_answer')
+        response = env.post(f'/post_reply/{reply.id}/unchoose_answer')
 
         assert response.status_code == 200
         db.session.refresh(reply)
@@ -229,7 +242,7 @@ class TestUnchoosing:
         db.session.commit()
         login(env.client, env.baseline.user4)
 
-        response = env.client.post(f'/post_reply/{reply.id}/unchoose_answer')
+        response = env.post(f'/post_reply/{reply.id}/unchoose_answer')
 
         assert response.status_code == 403
         db.session.refresh(reply)
@@ -241,7 +254,7 @@ class TestUnchoosing:
         db.session.commit()
         login(env.client, db.session.get(User, post.user_id))
 
-        response = env.client.post(f'/post_reply/{reply.id}/unchoose_answer')
+        response = env.post(f'/post_reply/{reply.id}/unchoose_answer')
 
         assert response.status_code == 200
         db.session.refresh(reply)
@@ -254,7 +267,7 @@ class TestUnchoosing:
         db.session.commit()
         login(env.client, db.session.get(User, reply.user_id))
 
-        response = env.client.post(f'/post_reply/{reply.id}/unchoose_answer')
+        response = env.post(f'/post_reply/{reply.id}/unchoose_answer')
 
         assert response.status_code == 403
         db.session.refresh(reply)
@@ -265,7 +278,7 @@ class TestUnchoosing:
         post, reply = a_question_and_answer(env)
         login(env.client, env.baseline.user1)
 
-        response = env.client.post(f'/post_reply/{reply.id}/unchoose_answer')
+        response = env.post(f'/post_reply/{reply.id}/unchoose_answer')
 
         assert response.status_code == 200
         db.session.refresh(reply)
@@ -279,7 +292,7 @@ class TestWhatChoosingSends:
         post, reply = a_question_and_answer(env)
         login(env.client, env.baseline.user1)
 
-        env.client.post(f'/post_reply/{reply.id}/choose_answer')
+        env.post(f'/post_reply/{reply.id}/choose_answer')
 
         notification = Notification.query.filter_by(user_id=reply.user_id).order_by(
             Notification.id.desc()).first()
@@ -292,7 +305,7 @@ class TestWhatChoosingSends:
         before = author.unread_notifications
         login(env.client, env.baseline.user1)
 
-        env.client.post(f'/post_reply/{reply.id}/choose_answer')
+        env.post(f'/post_reply/{reply.id}/choose_answer')
 
         db.session.refresh(author)
         assert author.unread_notifications == before + 1

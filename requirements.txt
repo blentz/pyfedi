@@ -60,13 +60,14 @@ pygments~=2.21.0
 fastapi~=0.143.0
 sqlakeyset~=2.0.0
 rich
-pendulum~=3.2.0
+pendulum~=3.3.0
 py-svg-hush~=0.3.0
 fastfeedparser~=0.6.5
 c2pa-python~=0.38.0
 pwinput
 pillow-jxl-plugin
 certifi==2026.10.19
+pyotp
 segno
 # Not used directly, but pulled in by others: held at their first releases without known vulnerabilities
 msgpack>=1.2.3

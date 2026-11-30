@@ -1,3 +1,4 @@
+from collections import defaultdict
 from datetime import timedelta, date
 import random
 import re
@@ -7,6 +8,7 @@ import time
 import httpx
 import boto3
 import orjson
+from botocore.exceptions import ClientError
 from flask import current_app
 from sqlalchemy import text, select, func, or_
 from sqlalchemy.exc import SQLAlchemyError
@@ -17,8 +19,9 @@ from app.constants import NOTIF_UNBAN, SRC_WEB
 from app.models import Notification, SendQueue, CommunityBan, CommunityMember, User, Community, Post, PostReply, \
     DefederationSubscription, Instance, ActivityPubLog, InstanceRole, utcnow, InstanceChooser, \
     InstanceBan, Emoji, RevokedToken, BotChallenge
-from app.shared.post import delete_post
-from app.storefront import acting_as_default, hosted_instance_ids, is_local_host
+from app.shared.post import delete_post, delete_rss_feed_post
+from app.local_names import local_named
+from app.storefront import acting_as_default, default_domain, hosted_instance_ids, is_local_host
 from app.utils import _capped_request, get_task_session, download_defeds, instance_banned, get_request_instance, get_request, \
     shorten_string, patch_db_session, archive_post, get_setting, set_setting, communities_banned_from_all_users, \
     banned_instances, blocked_or_banned_instances, get_emoji_replacements, store_files_in_s3, ensure_directory_exists
@@ -173,19 +176,29 @@ def remove_old_community_content():
     session = get_task_session()
     try:
         communities = session.query(Community).filter(Community.content_retention > 0).all()
+        reduce_post_count = defaultdict(int)
 
         with patch_db_session(session):
+            # the default domain's feed bot: user names are per hosted domain, so a bare name can match another's
+            feed_bot = session.query(User).filter(local_named(User, 'feed_bot', default_domain())).first()
             for community in communities:
                 cut_off = utcnow() - timedelta(days=community.content_retention)
-                post_ids = [p[0] for p in session.query(Post.id).filter_by(
+                posts = session.query(Post.id, Post.user_id).filter_by(
                     deleted=False,
                     sticky=False,
                     community_id=community.id
-                ).filter(Post.posted_at < cut_off).all()]
+                ).filter(Post.posted_at < cut_off).all()
 
-                for post_id in post_ids:
-                    delete_post(post_id, community.is_local(), SRC_WEB, None)
+                for post_id, post_author_id in posts:
+                    if feed_bot and post_author_id == feed_bot.id:
+                        delete_rss_feed_post(post_id, post_author_id)     # rss feed posts are deleted by their author, to avoid polluting the modlog with irrellivent entries
+                        reduce_post_count[community.id] += 1
+                    else:
+                        delete_post(post_id, community.is_local(), SRC_WEB, None)
 
+        for community_id, reduce_post_count_by in reduce_post_count.items():
+            session.execute(text('UPDATE "community" SET post_count = post_count - :reduce_post_count_by WHERE id = :community_id'),
+                            {'reduce_post_count_by': reduce_post_count_by, 'community_id': community_id})
         session.commit()
     except Exception:
         session.rollback()
@@ -721,7 +734,7 @@ def monitor_healthy_instances():
                 session.commit()
 
             # Handle admin roles for Lemmy/PieFed instances
-            if instance.online() and (instance.software == 'lemmy' or instance.software == 'piefed' or instance.software == 'pylova'):
+            if instance.online() and (instance.software == 'lemmy' or instance.software == 'piefed' or instance.software == 'pylova' or instance.software == 'catodon'):
                 response = None
                 try:
                     response = get_request(f'https://{instance.domain}/api/v3/site', retry=True)
@@ -1069,7 +1082,10 @@ def archive_old_posts():
                     aws_secret_access_key=current_app.config['S3_ACCESS_SECRET'],
                 )
             for post_id in post_ids:
-                archive_post(post_id, s3)
+                try:
+                    archive_post(post_id, s3)
+                except ClientError:  # s3 randomly fails sometimes
+                    continue
 
         except Exception:
             session.rollback()
@@ -1405,7 +1421,7 @@ def delete_from_s3(s3_files_to_delete):
 
 @celery.task
 def clean_up_tmp(directory=None):
-    DELETABLE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".mp3", ".mp4"}
+    DELETABLE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".mp3", ".mp4", ".avif", ".jxl"}
     ONE_DAY = 24 * 60 * 60
 
     now = time.time()

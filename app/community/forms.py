@@ -19,7 +19,7 @@ from app.constants import APPLE_PODCAST_CATEGORIES, COMMUNITY_KIND_DISCUSSION, C
     COMMUNITY_KIND_VIDEO_CHANNEL, DOWNVOTE_ACCEPT_ALL, DOWNVOTE_ACCEPT_MEMBERS, DOWNVOTE_ACCEPT_INSTANCE, \
     DOWNVOTE_ACCEPT_TRUSTED, DOWNVOTE_ACCEPT_NONE, MAX_ALBUM_IMAGES_CEILING
 from app.local_names import local_named
-from app.models import Community, utcnow, User, Feed, storable_alt_text
+from app.models import Blocklist, Community, utcnow, User, Feed, storable_alt_text
 from app.storefront import current_storefront
 from app.utils import domain_from_url, MultiCheckboxField, get_timezones, get_request, url_is_parseable, is_hex_color, max_album_images
 from app.form_choices import select_choices
@@ -131,6 +131,11 @@ class AddCommunityForm(PodcastCategoryMixin, FlaskForm):
             if community is not None:
                 self.url.errors.append(_l('A community with this url already exists.'))
                 return False
+            blocklist = Blocklist.query.filter(Blocklist.machine_name == self.url.data.strip().lower(),
+                                               Blocklist.ap_id.is_(None)).first()
+            if blocklist is not None:
+                self.url.errors.append(_l('A blocklist with this url already exists.'))
+                return False
             user = User.query.filter(local_named(User, self.url.data.strip(), domain)).first()
             if user is not None:
                 if user.deleted:
@@ -140,7 +145,7 @@ class AddCommunityForm(PodcastCategoryMixin, FlaskForm):
                 return False
             feed = Feed.query.filter(local_named(Feed, self.url.data.strip(), domain)).first()
             if feed is not None:
-                self.url.errors.append(_('This name is in use already.'))
+                self.url.errors.append(_l('This name is in use already.'))
                 return False
         return True
 
@@ -459,9 +464,8 @@ class CreateAudioForm(EpisodeFieldsMixin, MediaUrlOrFileMixin, CreatePostForm):
 
 def is_chan_screenshot(uploaded_file) -> bool:
     """Whether the chan image filter (an admin setting) reads `uploaded_file` as a 4chan screenshot: OCR finds
-    'Anonymous' and a post number. An SVG or GIF is not read."""
-    if not uploaded_file or uploaded_file.filename == '' or uploaded_file.filename.endswith('.svg') or \
-            uploaded_file.filename.endswith('.gif'):
+    'Anonymous' and a post number. An SVG, GIF or AVIF (which may be animated, v1.9.3) is not read."""
+    if not uploaded_file or uploaded_file.filename == '' or uploaded_file.filename.endswith(('.svg', '.gif', '.avif')):
         return False
     if not domain_config.here('enable_chan_image_filter'):   # the domain the upload is made on
         return False

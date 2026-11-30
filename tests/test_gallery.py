@@ -311,6 +311,26 @@ def test_the_teaser_badge_reads_no_post_file_rows(app, ingest, post_file_queries
     assert post_file_queries == []
 
 
+def test_the_gallery_teaser_opens_the_post_rather_than_a_lightbox_of_its_rows(app, ingest):
+    """v1.9.3's teaser put the gallery in a lightbox, reading `post.gallery` four times a teaser (`[0]` three times,
+    then every row). The teaser keeps the post's own image and opens the post, whose page shows the whole gallery."""
+    site = db.session.get(Site, 1)
+    site.private_instance = False
+    db.session.add(Language(code='und', name='Undetermined'))
+    db.session.commit()
+    post = ingest(album(image(FIRST, 'a'), image(SECOND, 'b'), image(THIRD, 'c')))
+    assert post.type == POST_TYPE_GALLERY
+    assert post.image.preview_available()
+
+    html = app.test_client().get(f'/c/{post.community.link()}').get_data(as_text=True)
+
+    preview = re.search(r'<div class="post_teaser_image_preview">\s*<a href="([^"]+)"', html)
+    assert preview is not None
+    assert preview.group(1) == (post.slug or f'/post/{post.id}')
+    assert 'hidden_gallery_image' not in html
+    assert 'class="post_gallery"' not in html
+
+
 def test_the_api_reads_no_post_file_rows_for_a_post_without_a_gallery(app, ingest, post_file_queries):
     from app.api.alpha.views import post_view
     post = ingest(album(image(FIRST, 'a')))
@@ -589,3 +609,21 @@ def test_twenty_images_of_more_are_kept_in_order():
 
     assert [image['url'] for image in found] == [f'https://pix.example/storage/{n}.jpg' for n in range(20)]
     assert len(found) == MAX_GALLERY_IMAGES
+
+
+def test_a_gallery_teaser_shows_its_content_warning_not_its_body(app, ingest):
+    """The gallery teaser printed the post's body under its warning; every other teaser shows the warning in its place
+    (and a reader's language variant, through shown())."""
+    site = db.session.get(Site, 1)
+    site.private_instance = False
+    db.session.add(Language(code='und', name='Undetermined'))
+    db.session.commit()
+    post = ingest(album(image(FIRST, 'a'), image(SECOND, 'b')))
+    post.body_html = '<p>WARNEDBODY</p>'
+    post.content_warning = 'Spoilers ahead'
+    db.session.commit()
+
+    html = app.test_client().get(f'/c/{post.community.link()}').get_data(as_text=True)
+
+    assert 'Spoilers ahead' in html
+    assert 'WARNEDBODY' not in html

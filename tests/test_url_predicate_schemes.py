@@ -219,6 +219,8 @@ def test_every_extension_sniffing_predicate_checks_the_scheme_first():
         ('app/shared/post.py', 'edit_post'),
         # ...and the upload itself, moved out of edit_post so each album picture is stored the same way
         ('app/shared/post.py', 'store_post_image'),
+        # ...and the chan image filter's, which passes over an upload's own name ending .svg, .gif or .avif (v1.9.3)
+        ('app/community/forms.py', 'is_chan_screenshot'),
         # A `source_url` that is ALREADY STORED, asked only whether to skip resizing a
         # gif or to accept an avif's octet-stream Content-Type. Every producer of that
         # column now checks the scheme (D1405, D1407, D1408), and by this point the fetch

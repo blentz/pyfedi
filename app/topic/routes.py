@@ -21,7 +21,7 @@ from app.storefront import current_storefront, storefront_link, storefront_query
 from app.topic import bp
 from app.topic.forms import SuggestTopicsForm
 from app.local_only import found_here, local_only_visible_rss, without_local_only, without_local_only_actors
-from app.utils import etag_stamp, render_template, user_filters_posts, validation_required, login_required, \
+from app.utils import site_last_active, render_template, user_filters_posts, validation_required, login_required, \
     gibberish, get_deduped_post_ids, paginate_post_ids, post_ids_to_models, blocked_communities, \
     recently_upvoted_posts, recently_downvoted_posts, blocked_or_banned_instances, blocked_users, \
     joined_or_modding_communities, \
@@ -256,7 +256,7 @@ def show_topic_rss(topic_path):
 
         response = make_response(feed.create_feed(posts, server_url))
         response.headers.set('Content-Type', 'application/rss+xml')
-        response.headers.add_header('ETag', f"{topic.id}_{etag_stamp(g.site.last_active)}")
+        response.headers.add_header('ETag', f"{topic.id}_{site_last_active()}")
         response.headers.add_header('Cache-Control', f'public, max-age={calculate_rss_cache_timeout(posts)}')
         return response
     else:

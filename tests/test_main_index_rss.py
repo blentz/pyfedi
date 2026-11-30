@@ -20,7 +20,7 @@ from flask import current_app, g
 
 from app import db
 from app.models import Community, CommunityMember, Post, Site, User, utcnow
-from app.utils import etag_stamp
+from app.utils import etag_stamp, site_last_active
 
 
 @pytest.fixture
@@ -79,7 +79,7 @@ class TestTheFeedAnyoneCanRead:
     def test_the_etag_is_offered(self, env):
         response = env.client.get('/index/feed')
 
-        assert response.headers['ETag'] == f"home_local_{current_app.config['SERVER_NAME']}_{etag_stamp(env.site.last_active)}"
+        assert response.headers['ETag'] == f"home_local_{current_app.config['SERVER_NAME']}_{site_last_active()}"
 
     def test_a_matching_etag_gets_a_304(self, env):
         etag = env.client.get('/index/feed').headers['ETag']

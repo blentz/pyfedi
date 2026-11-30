@@ -46,6 +46,10 @@ CANONICAL_USES: dict[str, dict[str, int]] = {
         'private_message_view': 1,
         'reply_removal_ack_view': 1,
     },
+    'app/blocklist/util.py': {
+        # the canonical host in a "this is ours" test: a blocklist is named on the default domain alone
+        'search_for_blocklist': 1,
+    },
     'app/cli.py': {
         'register.config_check': 2,
         'register.init_db': 2,   # the local Instance row, and the default SiteDomain row init-db seeds
@@ -74,6 +78,7 @@ CANONICAL_USES: dict[str, dict[str, int]] = {
     },
     'app/local_names.py': {
         'default_domain_user_url': 1,   # a bare name on the default domain is found by the actor URL SERVER_URL builds
+        'actor_to_blocklist': 1,   # the canonical host in a "this is ours" test: a blocklist is named on the default domain alone
     },
     'app/local_only.py': {
         'outbound_refusal': 1,   # the canonical host is ours in the "names our post or comment" test (plan B task 7)
@@ -84,6 +89,7 @@ CANONICAL_USES: dict[str, dict[str, int]] = {
         'test_hashing': 1,
     },
     'app/models.py': {
+        'Blocklist.local_url': 1,   # a remote blocklist's local copy, as Community.local_url and Feed.local_url name theirs
         'Community.local_url': 1,
         'Feed.local_url': 1,
         'File.delete_from_disk': 3,   # the CDN purge URLs of file_path, thumbnail_path and the converted JPEG

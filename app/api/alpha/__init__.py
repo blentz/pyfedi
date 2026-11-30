@@ -71,6 +71,13 @@ feed_bp = ApiBlueprint(
     description="",
 )
 
+blocklist_bp = ApiBlueprint(
+    "Blocklist",
+    __name__,
+    url_prefix="/api/alpha",
+    description="Shared lists of accounts. Subscribing to a blocklist blocks everyone on it, including accounts added later.",
+)
+
 topic_bp = ApiBlueprint(
     "Topic",
     __name__,
@@ -132,12 +139,16 @@ def shared_error_handler(e):
     elif isinstance(e, BlockingIOError):
         response = {"code": 400, "message": str(e), "status": "Bad credentials"}
         return jsonify(response), 400
-    elif isinstance(e, UnprocessableEntity):
-        # Log using the standard logging mechanism
+    elif isinstance(e, ValidationError):
+        # Response schema validation failed - a server-side bug, worth reporting
+        current_app.logger.exception("API response validation failed")
         if current_app.config['SENTRY_DSN']:
             sentry_sdk.capture_exception(e)
-        
-        response = {"code": 400, "message": "Validation failed", "status": str(e.data['messages'])}
+        response = {"code": 500, "message": "Response validation failed", "status": e.messages}
+        return jsonify(response), 500
+    elif isinstance(e, UnprocessableEntity):
+        # Request validation failed - a client-side bug, not reported to Sentry
+        response = {"code": 400, "message": "Validation failed", "status": e.data['messages']}
         return jsonify(response), 400
     elif isinstance(e, HTTPException) and isinstance(getattr(e, 'data', None), dict) \
             and 'message' in e.data:
@@ -178,6 +189,7 @@ blueprints = [
     misc_bp,
     comm_bp,
     feed_bp,
+    blocklist_bp,
     topic_bp,
     user_bp,
     reply_bp,

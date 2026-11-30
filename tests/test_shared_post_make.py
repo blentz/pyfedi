@@ -81,6 +81,8 @@ import os
 from datetime import datetime
 from types import SimpleNamespace
 
+import time
+
 import pytest
 
 from flask import g
@@ -109,7 +111,7 @@ from tests.factories import (
     web_ctx,
 )
 from tests.test_shared_post_edit import _OMIT, _Field, _api_input, _web_form
-from app.utils import get_setting, set_setting
+from app.utils import get_setting, set_setting, site_last_active
 
 import app.shared.post as post_module
 from app.shared.post import make_post
@@ -997,17 +999,18 @@ def test_creating_a_post_increments_both_counters(db_session):
     s.author.post_count = 7
     db.session.commit()
 
-    before = utcnow()
+    before, before_ms = utcnow(), time.time() * 1000
     make_post(_api_input(), s.community, POST_TYPE_ARTICLE, SRC_API,
               auth=bearer(s.author))
-    after = utcnow()
+    after, after_ms = utcnow(), time.time() * 1000
 
     db.session.refresh(s.community)
     db.session.refresh(s.author)
     assert s.community.post_count == 6
     assert s.author.post_count == 8
     assert before <= s.community.last_active <= after
-    assert before <= s.site.last_active <= after
+    # the site's own clock is redis's since v1.9.3 (mark_site_active), which the ETags read
+    assert before_ms - 1 <= int(site_last_active()) <= after_ms + 1
     assert before <= s.author.last_seen <= after
     assert s.author.ip_address == ''
 

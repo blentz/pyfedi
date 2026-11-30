@@ -21,7 +21,7 @@ from sqlalchemy import desc, or_, text, func, select, union_all, literal_column
 from app import db, cache, celery, limiter
 from app.atproto import actors as atproto_actors
 from app.activitypub import bp
-from app.onion import apply_audit, audit_field, is_onion_request
+from app.onion import KEEP, apply_audit, audit_field, is_onion_request
 from app.project_links import project_links
 from app.onion_store import onion_store_optional
 from app.activitypub.actor import find_actor_by_url
@@ -44,7 +44,8 @@ from app.activitypub.util import MEDIA_OBJECT_TYPES, NEW_CONTENT_TYPES, follow_a
     process_quote_boost, object_has_missing_fields, find_microblogging_community, process_announce_of_uri, \
     announce_target_uri, undo_boost, undo_reaction, withdraw_flag, LD_SIGNED_LOG_PREFIX, current_ld_signed, current_as_sent, normalise_activity_types, \
     NO_STRING_TYPE_MESSAGE, names_actor, find_actor_or_create, remote_object_to_json, refresh_user_profile_task, delete_remote_group, GROUP_DELETED_MESSAGE, \
-    may_delete_group, ANNOUNCED_GROUP_DELETE_REFUSED, user_followers_count, user_following_count, user_liked_count, create_activity_of
+    may_delete_group, ANNOUNCED_GROUP_DELETE_REFUSED, user_followers_count, user_following_count, user_liked_count, create_activity_of, \
+    _activitypub_response, _local_blocklist_or_404
 # The module, not the name: app.community.routes reaches this file through
 # app.activitypub.signature before show_community is defined (U-circular-import)
 import app.chat.util as chat_util
@@ -54,21 +55,24 @@ import app.microblog_feed as microblog_feed
 import app.profile_privacy as profile_privacy
 import app.community.routes as community_routes
 import app.plain_names as plain_names
+# The module, not the name, as app.community.routes above: safe whichever of the two is imported first
+import app.blocklist.routes as blocklist_routes
 from app.community.util import send_to_remote_instance, send_to_remote_instance_fast
 from app.discovery import SYNC_ACCEPTED, SYNC_REJECTED
 from app.discovery.instance_answers import instance_actor_answer, record_answer
 from app.relays import current_relay_id
 from app.relays import inbound as relay_inbound
 from app.local_only import community_local_only, federated_mentions, federating_clause, \
-    refused_outbound, user_local_only
+    refused_outbound, user_local_only, without_hidden_here
 from app.local_names import actor_handle, local_clause, split_local_name
 import app.client_identity as client_identity
 from app.mastodon import instance as mastodon_instance
 from app.mastodon.pixelfed_config import pixelfed_configuration
 from app.federation_urls import activity_id, domain_site_name, federating_storefront, instance_actor_url, \
     is_federating_url, object_base, owned_elsewhere, owner_base, owner_domain
-from app.storefront import acting_for, current_storefront, domain_authority, domain_base_url, domain_for_host, federating_base, \
-    hosted_instance_ids, is_served_name, open_registrations, registration_mode_on, storefront_cache_key
+from app.storefront import acting_for, current_storefront, default_domain, domain_authority, domain_base_url, \
+    domain_for_host, federating_base, hosted_instance_ids, is_served_name, open_registrations, registration_mode_on, \
+    storefront_cache_key
 from app.discovery.podcast import PODCAST_DROP, podcast_person_follow_target, podcast_route_for, podcast_twin_user
 from app.constants import *
 # The module, not the name: app.feed.routes reaches this file through
@@ -79,7 +83,8 @@ from app.feed_domains import federating_feed_clause, feed_local_only
 from app.models import User, Community, CommunityJoinRequest, CommunityMember, ActivityPubLog, Post, \
     PostReply, Instance, AllowedInstances, BannedInstances, utcnow, Site, Notification, \
     ChatMessage, Conversation, UserFollower, UserBlock, Poll, PollChoice, Feed, FeedItem, FeedMember, FeedJoinRequest, \
-    IpBan, ActivityBatch, InstanceBan, UserFollowRequest, votes_cast_today, QuoteAuthorization
+    IpBan, ActivityBatch, InstanceBan, UserFollowRequest, votes_cast_today, QuoteAuthorization, \
+    Blocklist, BlocklistItem, BlocklistMember, BlocklistJoinRequest, blocklist_base
 # The module, not the names: app.post.routes reaches this file through
 # app.activitypub.signature before they are defined (import cycle: post.routes)
 import app.post.routes as post_routes
@@ -100,10 +105,12 @@ from app.utils import FETCH_MAX_BYTES, user_banned_from_community, gibberish, ge
     feed_membership, feed_readable_by, get_task_session, patch_db_session, \
     blocked_phrases, orjson_response, moderating_communities, joined_communities, moderating_communities_ids, \
     moderating_communities_ids_all_users, publish_sse_event, blocked_users, block_honey_pot, instance_allowed, \
-    requestor_domain, accepted_media_ranges, url_host
+    requestor_domain, accepted_media_ranges, url_host, markdown_to_html, allowlist_html, blocklist_membership, \
+    activity_is_type
 from app.permissions import user_access
 import urllib.parse
 import app as app_pkg
+import app.shared.blocklist as shared_blocklist   # the module: it reaches this one through app.activitypub
 
 # D160/D180/D195 (owner ruling): one Cache-Control policy for every ActivityPub document served here, by kind.
 # A miss (404 or 410) is never cached, so a peer asking before an object exists does not keep the answer.
@@ -200,12 +207,16 @@ def process_webfinger_request(resource, host):
     404 an unknown one gets, and a local-only domain (the onion) answers none."""
 
     feed = False
+    blocklist = False
     query = resource  # acct:alice@tada.club
     if query.startswith('acct:'):
         actor = query.split(':')[1].split('@')[0]  # alice
         domain = query.split(':')[1].partition('@')[2]  # tada.club
         if actor.startswith('~'):
             feed = True
+            actor = actor[1:]
+        elif actor.startswith('%'):
+            blocklist = True
             actor = actor[1:]
     elif 'https:' in query or 'http:' in query:
         actor = query.split('/')[-1]
@@ -251,7 +262,12 @@ def process_webfinger_request(resource, host):
         return resp
 
     object = None
-    if not feed:
+    if blocklist:
+        # blocklists are named on the default domain only (Blocklist.public_url), so no other domain answers for one
+        object = Blocklist.query.filter_by(machine_name=actor.strip().lower(), ap_id=None).first() \
+            if served.is_default else None
+        type = 'Blocklist'
+    elif not feed:
         # look for the User first, then the Community, then the Feed that matches
         type = 'Person'
         # not alt_user_name: that is the private-voting pseudonym, and resolving it would name its owner (D166)
@@ -309,7 +325,6 @@ def process_webfinger_request(resource, host):
     resp.headers.set('Cache-Control', 'public, max-age=15')
     resp.content_type = 'application/jrd+json'
     return resp
-
 
 
 # The discovery documents below describe the federating domain the request came in on (plan C3): its URLs, its name
@@ -1019,13 +1034,20 @@ def shared_inbox():
         return '', 200
 
     try:
-        if actor.instance_id:
+        # the instance's stats are written at most once a minute, to reduce DB writes
+        now_minute = utcnow().replace(second=0, microsecond=0)
+        if actor.instance_id and (actor.instance.last_seen is None or
+                                  actor.instance.last_seen.replace(second=0, microsecond=0) != now_minute):
             actor.instance.last_seen = utcnow()
             actor.instance.dormant = False
             actor.instance.gone_forever = False
             actor.instance.failures = 0
-            if not request.environ.get(PARKED_RERUN_ENVIRON):   # a re-run has no sender address of its own (M6)
-                apply_audit(actor.instance, 'ip_address', '' if bounced else audit_field(ip_address()))
+        # the address is the audit trail, so it is not held to the minute above: written whenever it changes (a bounced
+        # or LD-signed activity blanks it at once), and not otherwise, which keeps upstream's fewer writes
+        if actor.instance_id and not request.environ.get(PARKED_RERUN_ENVIRON):   # a re-run has no sender address (M6)
+            address = '' if bounced else audit_field(ip_address())
+            if address is not KEEP and address != actor.instance.ip_address:
+                apply_audit(actor.instance, 'ip_address', address)
         db.session.commit()
 
         # When a user is deleted, the only way to be fairly sure they get deleted everywhere is to tell the whole fediverse.
@@ -1274,14 +1296,16 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                         log_incoming_ap(id, APLOG_NOTYPE, APLOG_FAILURE, saved_json, 'Actor object has no id')
                         return
                     actor_id = actor_id['id']
-                feed = community = user = None
+                feed = community = user = blocklist = None
                 if request_json['type'] == 'Announce' or request_json['type'] == 'Accept' or request_json['type'] == 'Reject':
                     community = find_actor_or_create_cached(actor_id, community_only=True, create_if_not_found=False)
                     if not community:
                         feed = find_actor_or_create_cached(actor_id, feed_only=True, create_if_not_found=False)
                         if not feed:
-                            user = find_actor_or_create_cached(actor_id, create_if_not_found=False)
-                    if not community and not feed and not user:
+                            blocklist = session.query(Blocklist).filter_by(ap_profile_id=actor_id.lower()).first()
+                            if not blocklist:
+                                user = find_actor_or_create_cached(actor_id, create_if_not_found=False)
+                    if not community and not feed and not user and not blocklist:
                         aplog_type = {'Announce': APLOG_ANNOUNCE, 'Accept': APLOG_ACCEPT, 'Reject': APLOG_REJECT}[request_json['type']]
                         log_incoming_ap(id, aplog_type, APLOG_FAILURE, saved_json, 'Actor was not a user, feed or a community')
                         return
@@ -1317,9 +1341,9 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                             log_incoming_ap(id, APLOG_ADD, APLOG_IGNORED, saved_json, 'NodeBB Topic Management')
                             return
                         elif request_json['type'] == 'Update' and isinstance(request_json['object'], dict) and 'type' in request_json['object']:
-                            if request_json['object']['type'] == 'Group':
+                            if activity_is_type(request_json['object'], 'Group'):
                                 community = actor  # process it same as Update/Group from Lemmy
-                            elif request_json['object']['type'] == 'OrderedCollection':
+                            elif activity_is_type(request_json['object'], 'OrderedCollection'):
                                 log_incoming_ap(id, APLOG_ADD, APLOG_IGNORED, saved_json, 'Follower count update from a.gup.pe')
                                 return
                             else:
@@ -1334,6 +1358,9 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
 
                 # Announce: take care of inner objects that are just a URL (PeerTube, a.gup.pe), or find the user if the inner object is a dict
                 if request_json['type'] == 'Announce':
+                    if blocklist:
+                        _process_blocklist_announce(request_json, blocklist, id, saved_json)
+                        return
                     if twin := podcast_twin_user(community):   # D24 R2: a podcast's boost is a person's, not its community's
                         community, user = None, twin
                     if isinstance(request_json['object'], str):
@@ -1454,6 +1481,7 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                 user.last_seen = utcnow()
                                 session.commit()
                                 cache.delete_memoized(community_membership, user, community)
+                                community.invalidate_following_instances()
                                 mark_accepted(core_activity, announced)   # R-UNDORELEASE: an Undo may release it
                             # send accept message to acknowledge the follow - again, if they are already a member, as
                             # a peer that lost our Accept retries the Follow (D66, owner ruling)
@@ -1500,6 +1528,28 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                               f"{feed.public_url()}#main-key")
                         log_incoming_ap(id, APLOG_FOLLOW, APLOG_SUCCESS, saved_json,
                                         'Already a member, Accept re-sent' if already_member else None)
+                        return
+                    elif isinstance(target, Blocklist):
+                        blocklist = target
+                        if not blocklist.is_local():
+                            log_incoming_ap(id, APLOG_FOLLOW, APLOG_FAILURE, saved_json, 'Follow request for remote blocklist received')
+                            return
+                        existing_member = session.query(BlocklistMember).filter_by(user_id=user.id, blocklist_id=blocklist.id).first()
+                        if not existing_member:
+                            session.add(BlocklistMember(user_id=user.id, blocklist_id=blocklist.id))
+                            blocklist.subscriptions_count = (blocklist.subscriptions_count or 0) + 1
+                            session.commit()
+                            cache.delete_memoized(blocklist_membership, user, blocklist)
+                        # send accept message to acknowledge the follow (also if they were already a member - maybe our previous Accept got lost)
+                        accept = {"@context": default_context(), "actor": blocklist.public_url(),
+                                  "to": [user.public_url()],
+                                  "object": {"actor": user.public_url(), "to": None, "object": blocklist.public_url(),
+                                             "type": "Follow", "id": follow_id},
+                                  "type": "Accept",
+                                  # the Blocklist actor's own domain, the default one, which alone names blocklists
+                                  "id": activity_id('accept', default_domain(), gibberish(32))}
+                        send_post_request(follow_answer_inbox(user), accept, blocklist.private_key, f"{blocklist.public_url()}#main-key")
+                        log_incoming_ap(id, APLOG_FOLLOW, APLOG_SUCCESS, saved_json)
                         return
                     elif isinstance(target, User):
                         local_user = target
@@ -1643,6 +1693,12 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                 session.commit()
                                 cache.delete_memoized(feed_membership, requestor_user, feed)
                             log_incoming_ap(id, APLOG_ACCEPT, APLOG_SUCCESS, saved_json)
+                    elif blocklist:
+                        # BlocklistMember was already created when the user subscribed, so the join request can be dropped
+                        session.query(BlocklistJoinRequest).filter_by(user_id=requestor_user.id, blocklist_id=blocklist.id).delete()
+                        session.commit()
+                        cache.delete_memoized(blocklist_membership, requestor_user, blocklist)
+                        log_incoming_ap(id, APLOG_ACCEPT, APLOG_SUCCESS, saved_json)
                     elif user:
                         join_request = session.query(UserFollowRequest).filter_by(user_id=requestor_user.id,
                                                                                   follow_id=user.id).first()
@@ -1722,6 +1778,17 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                 session.delete(existing_membership)
                                 cache.delete_memoized(feed_membership, requestor_user, feed)
                             session.commit()
+                            log_incoming_ap(id, APLOG_REJECT, APLOG_SUCCESS, saved_json)
+                        elif blocklist:
+                            session.query(BlocklistJoinRequest).filter_by(user_id=requestor_user.id, blocklist_id=blocklist.id).delete()
+                            existing_membership = session.query(BlocklistMember).filter_by(user_id=requestor_user.id, blocklist_id=blocklist.id).first()
+                            if existing_membership:
+                                session.delete(existing_membership)
+                                blocklist.subscriptions_count = max((blocklist.subscriptions_count or 1) - 1, 0)
+                            session.commit()
+
+                            shared_blocklist.unapply_blocklist_from_user(blocklist.id, requestor_user.id)
+                            cache.delete_memoized(blocklist_membership, requestor_user, blocklist)
                             log_incoming_ap(id, APLOG_REJECT, APLOG_SUCCESS, saved_json)
                         elif user:
                             join_request = session.query(UserFollowRequest).filter_by(user_id=requestor_user.id,
@@ -1877,7 +1944,7 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                             return
 
                         # make sure the user sending the delete owns the feed
-                        if not user.id == feed.user_id:
+                        if feed and not user.id == feed.user_id:
                             log_incoming_ap(id, APLOG_DELETE, APLOG_FAILURE, saved_json, 'Delete rejected, request came from non-owner.')
                             return
 
@@ -1898,6 +1965,21 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                         session.delete(feed)
                         session.commit()
                         log_incoming_ap(id, APLOG_DELETE, APLOG_SUCCESS, saved_json, f"Delete: Feed {core_activity['object']['id']} deleted")
+                        return
+                    elif isinstance(core_activity['object'], dict) and core_activity['object'].get('type') == 'Blocklist':
+                        blocklist_ap_id = _id_of(core_activity['object'])
+                        blocklist = session.query(Blocklist).filter_by(ap_profile_id=blocklist_ap_id.lower()).first() \
+                            if blocklist_ap_id else None
+                        if blocklist is None:
+                            log_incoming_ap(id, APLOG_DELETE, APLOG_IGNORED, saved_json, f"Delete: cannot find {blocklist_ap_id}")
+                            return
+                        # an Announced Delete's inner actor is unverified, so only the owner's own Delete counts
+                        if announced or blocklist.is_local() or user is None or user.id != blocklist.user_id:
+                            log_incoming_ap(id, APLOG_DELETE, APLOG_FAILURE, saved_json, 'Delete rejected, request came from non-owner.')
+                            return
+
+                        shared_blocklist.remove_blocklist_locally(blocklist)
+                        log_incoming_ap(id, APLOG_DELETE, APLOG_SUCCESS, saved_json, f"Delete: Blocklist {blocklist_ap_id} deleted")
                         return
                     elif isinstance(core_activity['object'], str):
                         ap_id = core_activity['object']  # lemmy
@@ -1929,13 +2011,16 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                             log_incoming_ap(id, APLOG_DELETE, APLOG_IGNORED, saved_json,
                                             'Activity about local content which is already deleted')
                         else:
+                            # v1.9.3 refuses every Delete Announced by another community. Not taken: verify_announced_inner
+                            # has refetched such an inner Delete from its origin, which answered 404 or 410 (a Delete of an
+                            # object it still serves was refused there), so the Delete is the origin's own
                             reason = core_activity['summary'] if 'summary' in core_activity else ''
-                            delete_post_or_comment(user, to_delete, store_ap_json, request_json, reason)
                             # A followers-only object's Create was never relayed (process_new_content), so no
                             # community follower holds it and its Delete has no one to reach there either.
-                            if not announced and to_delete.visibility in OPEN_VISIBILITIES:
+                            if delete_post_or_comment(user, to_delete, store_ap_json, request_json, reason) \
+                                    and not announced and to_delete.visibility in OPEN_VISIBILITIES:
                                 announce_activity_to_followers(to_delete.community, user, request_json)
-                    else:
+                    elif not announced:
                         # no content found. check if it was a PM
                         updated_message = session.query(ChatMessage).filter_by(ap_id=ap_id, sender_id=user.id).first()
                         if updated_message:
@@ -2024,7 +2109,10 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                             post_reply = PostReply.get_by_ap_id(core_activity['object'])
                     reason = core_activity['summary'] if 'summary' in core_activity else ''
                     if post:
-                        if post.community.is_moderator(mod) or post.community.is_instance_admin(mod):
+                        # When Announced, the inner actor is unverified so only the post's own community can vouch for it
+                        if announced and (community is None or post.community_id != community.id):
+                            log_incoming_ap(id, APLOG_LOCK, APLOG_FAILURE, saved_json, 'Lock: Announced by a different community')
+                        elif post.community.is_moderator(mod) or post.community.is_instance_admin(mod):
                             post.comments_enabled = False
                             session.commit()
                             add_to_modlog('lock_post', actor=mod, target_user=post.author, reason=reason,
@@ -2034,7 +2122,9 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                         else:
                             log_incoming_ap(id, APLOG_LOCK, APLOG_FAILURE, saved_json, 'Lock: Does not have permission')
                     elif post_reply:
-                        if post_reply.community.is_moderator(mod) or post_reply.community.is_instance_admin(mod):
+                        if announced and (community is None or post_reply.community_id != community.id):
+                            log_incoming_ap(id, APLOG_LOCK, APLOG_FAILURE, saved_json, 'Lock: Announced by a different community')
+                        elif post_reply.community.is_moderator(mod) or post_reply.community.is_instance_admin(mod):
                             post_reply.replies_enabled = False
                             session.execute(text(
                                 'update post_reply set replies_enabled = :replies_enabled where path @> ARRAY[:parent_id]'),
@@ -2143,10 +2233,27 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                 log_incoming_ap(id, APLOG_USERBAN, APLOG_MONITOR, request_json,
                                                 'Remote Admin in banning one of our users from their site')
                                 return
+                            auto_ban = False
                             if blocked.instance_id != blocker.instance_id:
+                                reason = shorten_string(core_activity['summary'], 255) if 'summary' in core_activity else ''
+                                add_to_modlog('ban_user', actor=blocker, target_user=blocked, reason=reason,
+                                              link_text=blocked.display_name(), link=f'u/{blocked.link()}')
                                 log_incoming_ap(id, APLOG_USERBAN, APLOG_MONITOR, request_json,
                                                 'Remote Admin is banning a user of a different instance from their site')
-                                return
+
+                                # Auto ban - see /admin/user/auto_ban
+                                accept_ban = False
+                                if blocker.instance_id in get_setting('auto_ban_instances', []):
+                                    if get_setting('auto_ban_instances_keywords', '').strip() == '':    # if no keywords specified, accept all bans
+                                        accept_ban = True
+                                    else:
+                                        for kw in get_setting('auto_ban_instances_keywords', '').split('\n'):
+                                            if kw.strip() != '' and kw.strip() in reason.lower():
+                                                accept_ban = True
+                                                break
+                                if not accept_ban:
+                                    return
+                                auto_ban = True
 
                             if not already_banned:
                                 blocked.banned = True
@@ -2154,6 +2261,19 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                 # It does not set User.banned, so that stays here.
                                 ban_user(blocker, blocked, None, core_activity)
                                 session.commit()
+
+                            if auto_ban and not already_banned:
+                                # Record which instance's ban triggered this, so a later Undo from that instance can reverse it
+                                existing_ban = session.query(InstanceBan).filter_by(user_id=blocked.id,
+                                                                                    instance_id=blocker.instance_id).first()
+                                if not existing_ban:
+                                    marker = InstanceBan(user_id=blocked.id, instance_id=blocker.instance_id)
+                                    if 'expires' in core_activity:
+                                        marker.banned_until = core_activity['expires']
+                                    elif 'endTime' in core_activity:
+                                        marker.banned_until = core_activity['endTime']
+                                    session.add(marker)
+                                    session.commit()
 
                             if remove_data:
                                 site_ban_remove_data(blocker.id, blocked)
@@ -2230,6 +2350,16 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                 _release_undone(core_activity, announced, FOLLOW_TYPES)
                             log_incoming_ap(id, APLOG_UNDO_FOLLOW, APLOG_SUCCESS, saved_json)
                             return
+                        if isinstance(target, Blocklist):
+                            blocklist = target
+                            member = session.query(BlocklistMember).filter_by(user_id=user.id, blocklist_id=blocklist.id).first()
+                            if member and not member.is_owner:
+                                session.delete(member)
+                                blocklist.subscriptions_count = max((blocklist.subscriptions_count or 1) - 1, 0)
+                                session.commit()
+                                cache.delete_memoized(blocklist_membership, user, blocklist)
+                            log_incoming_ap(id, APLOG_UNDO_FOLLOW, APLOG_SUCCESS, saved_json)
+                            return
                         if isinstance(target, User):
                             local_user = target
                             remote_user = user
@@ -2260,12 +2390,15 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                             if not to_restore.deleted:
                                 log_incoming_ap(id, APLOG_UNDO_DELETE, APLOG_IGNORED, saved_json,
                                                 'Activity about local content which is already restored')
+                            elif announced and (community is None or to_restore.community_id != community.id):
+                                # When Announced, the inner actor is unverified so only the content's own community can vouch for it
+                                log_incoming_ap(id, APLOG_UNDO_DELETE, APLOG_FAILURE, saved_json, 'Restore: Announced by a different community')
                             else:
                                 reason = core_activity['object']['summary'] if 'summary' in core_activity['object'] else ''
-                                restore_post_or_comment(restorer, to_restore, store_ap_json, request_json, reason)
-                                if not announced and to_restore.visibility in OPEN_VISIBILITIES:
+                                if restore_post_or_comment(restorer, to_restore, store_ap_json, request_json, reason) \
+                                        and not announced and to_restore.visibility in OPEN_VISIBILITIES:
                                     announce_activity_to_followers(to_restore.community, user, request_json)
-                        else:
+                        elif not announced:
                             # no content found. check if it was a PM
                             updated_message = session.query(ChatMessage).filter_by(ap_id=ap_id, sender_id=restorer.id).first()
                             if updated_message:
@@ -2331,7 +2464,10 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                         # The reason travels on the inner Lock; the outer Undo's is a fallback (D111)
                         reason = core_activity['object'].get('summary') or core_activity.get('summary', '')
                         if post:
-                            if post.community.is_moderator(mod) or post.community.is_instance_admin(mod):
+                            # When Announced, the inner actor is unverified so only the post's own community can vouch for it
+                            if announced and (community is None or post.community_id != community.id):
+                                log_incoming_ap(id, APLOG_LOCK, APLOG_FAILURE, saved_json, 'Unlock: Announced by a different community')
+                            elif post.community.is_moderator(mod) or post.community.is_instance_admin(mod):
                                 post.comments_enabled = True
                                 session.commit()
                                 add_to_modlog('unlock_post', actor=mod, target_user=post.author, reason=reason,
@@ -2340,8 +2476,10 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                 log_incoming_ap(id, APLOG_LOCK, APLOG_SUCCESS, saved_json)
                             else:
                                 log_incoming_ap(id, APLOG_LOCK, APLOG_FAILURE, saved_json, 'Unlock: Does not have permission')
-                        if post_reply:
-                            if post_reply.community.is_moderator(mod) or post_reply.community.is_instance_admin(mod):
+                        elif post_reply:
+                            if announced and (community is None or post_reply.community_id != community.id):
+                                log_incoming_ap(id, APLOG_LOCK, APLOG_FAILURE, saved_json, 'Unlock: Announced by a different community')
+                            elif post_reply.community.is_moderator(mod) or post_reply.community.is_instance_admin(mod):
                                 post_reply.replies_enabled = True
                                 session.execute(text(
                                     'update post_reply set replies_enabled = :replies_enabled where path @> ARRAY[:parent_id]'),
@@ -2384,11 +2522,27 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                     'Remote Admin in unbanning one of our users from their site: ' + str(request_json))
                                 return
                             if unblocked.instance_id != unblocker.instance_id:
-                                log_incoming_ap(id, APLOG_USERBAN, APLOG_MONITOR, request_json,
-                                                'Remote Admin is unbanning a user of a different instance from their site')
-                                current_app.logger.error(
-                                    'Remote Admin is unbanning a user of a different instance from their site: ' + str(
-                                        request_json))
+                                # Only reverse the ban if it was auto-applied because of this instance (see /admin/user/auto_ban) -
+                                # also don't let a remote instance unban someone our own admins banned
+                                auto_ban_marker = session.query(InstanceBan).filter_by(user_id=unblocked.id,
+                                                                                       instance_id=unblocker.instance_id).first()
+                                if auto_ban_marker:
+                                    session.delete(auto_ban_marker)
+                                    unblocked.banned = False
+                                    unblocked.banned_until = None
+                                    session.commit()
+                                    reason = shorten_string(core_activity['object']['summary'], 255) \
+                                        if 'summary' in core_activity['object'] else ''
+                                    add_to_modlog('unban_user', actor=unblocker, target_user=unblocked, reason=reason,
+                                                  link_text=unblocked.display_name(), link=f'u/{unblocked.link()}')
+                                    log_incoming_ap(id, APLOG_USERBAN, APLOG_SUCCESS, saved_json,
+                                                    'Auto-ban reversed by the instance that issued the ban')
+                                else:
+                                    log_incoming_ap(id, APLOG_USERBAN, APLOG_MONITOR, request_json,
+                                                    'Remote Admin is unbanning a user of a different instance from their site')
+                                    current_app.logger.error(
+                                        'Remote Admin is unbanning a user of a different instance from their site: ' + str(
+                                            request_json))
                                 return
 
                             unblocked.banned = False
@@ -2598,6 +2752,7 @@ def announce_activity_to_followers(community: Community, creator: User, activity
         instances = community.following_instances(include_dormant=True)
 
     send_async = []
+    batched = []
     for instance in instances:
         # awaken dormant instances if they've been sleeping for long enough to be worth trying again
         awaken_dormant_instance(instance)
@@ -2606,9 +2761,8 @@ def announce_activity_to_followers(community: Community, creator: User, activity
         if instance and instance.online() and instance.inbox and not instance_banned(instance.inbox):
             if creator.instance_id != instance.id:  # don't send it to the instance that hosts the creator as presumably they already have the content
                 if can_batch and (instance.software == 'piefed' or instance.software == 'pylova'):
-                    db.session.add(ActivityBatch(instance_id=instance.id, community_id=community.id,
+                    batched.append(ActivityBatch(instance_id=instance.id, community_id=community.id,
                                                  payload=activity))
-                    db.session.commit()
                 else:
                     if current_app.config['NOTIF_SERVER'] and is_vote(announce_activity):   # Votes make up a very high percentage of activities, so it is more efficient to send them via piefed_notifs. However piefed_notifs does not retry failed sends. For votes this is acceptable.
                         send_async.append(HttpSignature.signed_request(instance.inbox, announce_activity,
@@ -2617,6 +2771,10 @@ def announce_activity_to_followers(community: Community, creator: User, activity
                                                                        send_via_async=True))
                     else:
                         send_to_remote_instance_fast(instance.inbox, community.private_key, community.ap_profile_id, announce_activity)
+
+    if batched:   # one commit for every batched instance, not one each
+        db.session.add_all(batched)
+        db.session.commit()
 
     # send announce_activity via redis pub/sub to piefed_notifs service, none for one of our domains (plan C4)
     publish_async_posts(send_async)
@@ -3480,11 +3638,50 @@ def process_question_answer(user, store_ap_json, request_json, announced):
         log_incoming_ap(id, APLOG_QA, APLOG_IGNORED, saved_json, 'Cannot set answer')
 
 
-
 def may_moderate(community: Community, actor) -> bool:
     """The authority an inbound Add or Remove asks of its actor, and so does an Undo of either: a moderator of
     the community, or an admin of the community's instance (interop C1 item 3)."""
     return community.is_moderator(actor) or community.is_instance_admin(actor)
+
+
+def _process_blocklist_announce(request_json, blocklist, id, saved_json):
+    """An Announce(Add) or Announce(Remove) from a remote blocklist that some of our users subscribe to.
+
+    The outer Announce was signed by the blocklist, so the inner activity is trusted as long as it is the
+    blocklist's own and only changes that blocklist: its actor must be the blocklist and its target the
+    blocklist's following collection. Anything else is refused before any account is looked up or fetched."""
+    inner = request_json['object']
+    if not isinstance(inner, dict):
+        log_incoming_ap(id, APLOG_ANNOUNCE, APLOG_FAILURE, saved_json, 'Blocklist Announce object is not an activity')
+        return
+    inner_type = inner.get('type')
+    if inner_type not in ('Add', 'Remove'):
+        log_incoming_ap(id, APLOG_ANNOUNCE, APLOG_IGNORED, saved_json, f'Unexpected {inner_type} from blocklist')
+        return
+    log_type = APLOG_ADD if inner_type == 'Add' else APLOG_REMOVE
+    inner_actor = _id_of(inner.get('actor'))
+    if not inner_actor or inner_actor.lower() != blocklist.ap_profile_id.lower():
+        log_incoming_ap(id, log_type, APLOG_FAILURE, saved_json, 'Blocklist Add/Remove is not by the blocklist')
+        return
+    target_id = _id_of(inner.get('target'))
+    if not target_id or not blocklist.ap_following_url \
+            or target_id.lower() != blocklist.ap_following_url.lower():
+        log_incoming_ap(id, log_type, APLOG_FAILURE, saved_json, 'Blocklist Add/Remove has wrong target')
+        return
+    object_id = _id_of(inner.get('object'))
+    if not object_id:
+        log_incoming_ap(id, log_type, APLOG_FAILURE, saved_json, 'Blocklist Add/Remove names no account')
+        return
+    blocked_user = find_actor_or_create_cached(object_id, create_if_not_found=inner_type == 'Add')
+    if not blocked_user or not isinstance(blocked_user, User):
+        log_incoming_ap(id, log_type, APLOG_FAILURE, saved_json, f'Could not find account {object_id}')
+        return
+
+    if inner_type == 'Add':
+        shared_blocklist.add_to_blocklist(blocklist, blocked_user.id, federate=False)
+    else:
+        shared_blocklist.remove_from_blocklist(blocklist, blocked_user.id, federate=False)
+    log_incoming_ap(id, log_type, APLOG_SUCCESS, saved_json)
 
 
 def process_add(core_activity, user, community, feed, announced, id, saved_json, session, undo=False):
@@ -3791,14 +3988,26 @@ def process_chat(user, store_ap_json, core_activity, session):
                 existing_conversation = membership.start_conversation(sender, recipient)
             # Save ChatMessage to DB
             encrypted = core_activity['object']['encrypted'] if 'encrypted' in core_activity['object'] else None
+            # the Markdown source, when the sender gave one as a non-empty string; else the HTML content is sanitised
+            source = core_activity['object'].get('source')
+            markdown_source = source.get('content') if isinstance(source, dict) else None
+            if not isinstance(markdown_source, str):
+                markdown_source = None
             updated_message = session.query(ChatMessage).filter_by(ap_id=core_activity['object']['id']).first()
+            if updated_message and (updated_message.sender_id != sender.id or updated_message.recipient_id != recipient.id):
+                log_incoming_ap(id, APLOG_CHATMESSAGE, APLOG_FAILURE, saved_json, 'Message belongs to a different sender or recipient')
+                return True
             if not updated_message:
                 new_message = ChatMessage(sender_id=sender.id, recipient_id=recipient.id,
                                           conversation_id=existing_conversation.id,
-                                          body_html=core_activity['object']['content'],
-                                          body=html_to_text(core_activity['object']['content']),
                                           encrypted=encrypted,
                                           ap_id=core_activity['object']['id'])
+                if markdown_source:
+                    new_message.body = markdown_source
+                    new_message.body_html = markdown_to_html(markdown_source, allow_img=False)
+                else:
+                    new_message.body_html = allowlist_html(core_activity['object']['content'])
+                    new_message.body = html_to_text(core_activity['object']['content'])
                 session.add(new_message)
                 existing_conversation.updated_at = utcnow()
                 session.commit()
@@ -3807,8 +4016,12 @@ def process_chat(user, store_ap_json, core_activity, session):
                 notification_text = 'New message from '
                 message_id = new_message.id
             else:
-                updated_message.body_html = core_activity['object']['content']
-                updated_message.body = html_to_text(core_activity['object']['content'])
+                if markdown_source:
+                    updated_message.body = markdown_source
+                    updated_message.body_html = markdown_to_html(markdown_source, allow_img=False)
+                else:
+                    updated_message.body_html = allowlist_html(core_activity['object']['content'])
+                    updated_message.body = html_to_text(core_activity['object']['content'])
                 updated_message.read = False
                 existing_conversation.updated_at = utcnow()
                 session.commit()
@@ -4028,7 +4241,7 @@ def feed_moderators_route(actor):
     if feed is not None and (feed_local_only(feed) or owned_elsewhere(feed) or not feed.public):
         abort(404)   # as feed_profile
     if feed is not None:
-        # currently feeds only have the one owner, but lets make this a list in case we want to 
+        # currently feeds only have the one owner, but lets make this a list in case we want to
         # expand that in the future
         # D170: a feed whose user_id is null or dangling has no owner to list
         owner = db.session.get(User, feed.user_id) if feed.user_id is not None else None
@@ -4084,6 +4297,132 @@ def feed_followers(actor):
             return resp
         else:
             abort(404)
+
+
+# blocklists
+def _blocklists_federate_here():
+    """404 unless the request came in on the default domain, the one blocklists are named on (Blocklist.public_url):
+    another of our domains serves no blocklist document, and a local-only one (the onion) none at all."""
+    if not federating_storefront().is_default:
+        abort(404)
+
+
+def _served_blocklist_or_404(actor: str) -> Blocklist:
+    _blocklists_federate_here()
+    return _local_blocklist_or_404(actor)
+
+
+@bp.route('/b/<actor>', methods=['GET'])
+def blocklist_profile(actor):
+    """ Requests to this endpoint can be for a JSON representation of the blocklist, or an HTML rendering of it.
+        The two types of requests are differentiated by the header """
+    actor = actor.strip().lower()
+    if '@' in actor:
+        if is_activitypub_request():
+            abort(400)  # don't provide activitypub info for remote blocklists
+        blocklist: Blocklist = db.session.query(Blocklist).filter_by(ap_id=actor).first()
+    else:
+        blocklist: Blocklist = db.session.query(Blocklist).filter_by(machine_name=actor, ap_id=None).first()
+    if blocklist is None:
+        abort(404)
+
+    if is_activitypub_request():
+        _blocklists_federate_here()
+        actor_url = blocklist.public_url()
+        owner = db.session.get(User, blocklist.user_id)
+        actor_data = {"@context": default_context(),
+                      "type": "Blocklist",
+                      "id": actor_url,
+                      "name": blocklist.title,
+                      "preferredUsername": blocklist.machine_name,
+                      "inbox": f"{actor_url}/inbox",
+                      "outbox": f"{actor_url}/outbox",
+                      "followers": f"{actor_url}/followers",
+                      "following": f"{actor_url}/following",
+                      "moderators": f"{actor_url}/moderators",
+                      "attributedTo": owner.public_url(),
+                      "url": actor_url,
+                      "publicKey": {
+                          "id": f"{actor_url}#main-key",
+                          "owner": actor_url,
+                          "publicKeyPem": blocklist.public_key
+                      },
+                      "endpoints": {
+                          "sharedInbox": f"{blocklist_base()}/inbox"
+                      },
+                      "published": ap_datetime(blocklist.created_at),
+                      "updated": ap_datetime(blocklist.last_edit),
+                      }
+        if blocklist.description_html:
+            actor_data["summary"] = blocklist.description_html
+            actor_data['source'] = {'content': blocklist.description, 'mediaType': 'text/markdown'}
+        resp = _activitypub_response(actor_data, max_age=5)
+        resp.headers.set('Link', f'<{actor_url}>; rel="alternate"; type="text/html"')
+        return resp
+    else:  # browser request - return html
+        return blocklist_routes.show_blocklist(blocklist)
+
+
+@bp.route('/b/<actor>/inbox', methods=['POST'])
+def blocklist_inbox(actor):
+    return shared_inbox()
+
+
+@bp.route('/b/<actor>/outbox', methods=['GET'])
+def blocklist_outbox(actor):
+    # every AP actor has to have an /outbox. Changes to the list are only sent to subscribers so this is always empty.
+    blocklist = _served_blocklist_or_404(actor)
+    return _activitypub_response({
+        "@context": default_context(),
+        "id": f"{blocklist.public_url()}/outbox",
+        "type": "OrderedCollection",
+        "totalItems": 0,
+        "orderedItems": []
+    })
+
+
+@bp.route('/b/<actor>/following', methods=['GET'])
+def blocklist_following(actor):
+    # The accounts that are on the blocklist
+    blocklist = _served_blocklist_or_404(actor)
+    blocked_users = db.session.query(User).join(BlocklistItem, BlocklistItem.user_id == User.id).\
+        filter(BlocklistItem.blocklist_id == blocklist.id)
+    # no account this domain hides (a local-only one): another server is told of none of them
+    blocked_users = without_hidden_here(blocked_users, User, True).order_by(desc(BlocklistItem.id)).all()
+    items = [u.public_url() for u in blocked_users]
+    return _activitypub_response({
+        "@context": default_context(),
+        "id": blocklist.ap_following_url,
+        "type": "Collection",
+        "totalItems": len(items),
+        "items": items
+    })
+
+
+@bp.route('/b/<actor>/moderators', methods=['GET'])
+def blocklist_moderators_route(actor):
+    blocklist = _served_blocklist_or_404(actor)
+    # currently blocklists only have the one owner, but lets make this a list in case we want to expand that in the future
+    moderators = [db.session.get(User, blocklist.user_id)]
+    return _activitypub_response({
+        "@context": default_context(),
+        "type": "OrderedCollection",
+        "id": f"{blocklist.public_url()}/moderators",
+        "totalItems": len(moderators),
+        "orderedItems": [moderator.public_url() for moderator in moderators]
+    })
+
+
+@bp.route('/b/<actor>/followers', methods=['GET'])
+def blocklist_followers(actor):
+    blocklist = _served_blocklist_or_404(actor)
+    return _activitypub_response({
+        "@context": default_context(),
+        "id": f'{blocklist.public_url()}/followers',
+        "type": "Collection",
+        "totalItems": db.session.query(BlocklistMember).filter_by(blocklist_id=blocklist.id).count(),
+        "items": []
+    }, max_age=15)
 
 
 @bp.route('/activitypub/externalInteraction', methods=['GET'])

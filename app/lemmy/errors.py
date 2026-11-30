@@ -3,6 +3,7 @@ names on its login screen (spec 2026-11-10-lemmy-v3-design §3). Alpha's handler
 Lemmy's where Lemmy has the same one; alpha's own handler decides what is logged and what is an internal error, and
 this one only reshapes its answer. An endpoint not served answers 404 not_found, never a 500 (plan §3)."""
 from flask import jsonify
+from marshmallow import ValidationError
 from sqlalchemy.orm.exc import NoResultFound
 from werkzeug.exceptions import HTTPException
 
@@ -23,6 +24,10 @@ def refusal(code: str, status: int = 400):
 def lemmy_error(error):
     if isinstance(error, NoResultFound) or (isinstance(error, HTTPException) and error.code == 404):
         return refusal('not_found', 404)
+    if isinstance(error, ValidationError):
+        # this API loads its request bodies and queries itself (app.lemmy.arguments), so its ValidationError is the
+        # caller's: alpha's handler takes one for a response that failed its own schema, a 500 (v1.9.3)
+        return refusal(str(error), 400)
     answer, status = shared_error_handler(error)
     message = answer.get_json()['message']
     if _names_nothing(message):

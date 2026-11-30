@@ -909,6 +909,14 @@ def continue_discussion(post_id, comment_id):
                 else:
                     flash(_('This post has been deleted and is only visible to staff and admins.'), 'warning')
 
+    # the post page's own gates (NSFW/NSFL login, restricted country, private community), as show_post applies them
+    refusal = post_refusal(post)
+    if refusal == NEEDS_LOGIN:
+        flash(_('This post is only visible to logged in users.'))
+        return redirect(url_for("auth.login", next=f"/post/{post_id}"))
+    if refusal is not None:
+        abort(refusal)
+
     mods = post.community.moderators()
     is_moderator = current_user.is_authenticated and any(mod.user_id == current_user.id for mod in mods)
     if post.community.private_mods:
@@ -2178,9 +2186,10 @@ def post_flair_list(post_id):
 
         flair_choices = flair_for_form(post.community.id)
         if not flair_choices:
-            return ""
+            flair_objs = None   # the NSFW/NSFL/AI checkboxes are still offered
+        else:
+            flair_objs = [db.session.get(CommunityFlair, choice[0]) for choice in flair_choices]
 
-        flair_objs = [db.session.get(CommunityFlair, choice[0]) for choice in flair_choices]
         post_flair = [flair.id for flair in post.flair]
 
         return render_template('post/_flair_choices.html', post_id=post.id, post_preview=post_preview,
@@ -3203,6 +3212,7 @@ def post_check_ai(post_id):
 
 
 @bp.route('/post/<int:post_id>/set_ai', methods=['POST'])
+@login_required
 def post_set_ai(post_id):
     # D1127. `db.session.get` answers None and the test below reads
     # `post.user_id`; and a caller who is not permitted was told **'Done'**
@@ -3260,6 +3270,7 @@ def post_reply_check_ai(post_reply_id):
 
 
 @bp.route('/post_reply/<int:post_reply_id>/choose_answer', methods=['POST'])
+@login_required
 def post_reply_choose_answer(post_reply_id):
     # D1357, which is D1127's repair on the two siblings it missed. `db.session.get`
     # answers None, and an ADMIN or MODERATOR -- whose permission is the FIRST
@@ -3278,6 +3289,7 @@ def post_reply_choose_answer(post_reply_id):
 
 
 @bp.route('/post_reply/<int:post_reply_id>/unchoose_answer', methods=['POST'])
+@login_required
 def post_reply_unchoose_answer(post_reply_id):
     post_reply = db.session.get(PostReply, post_reply_id) or abort(404)  # D1357
     refuse_invisible(post_reply)
@@ -3318,3 +3330,25 @@ def post_share_mastodon(post_id):
 
     form.domain.data = request.cookies.get('mastodon_share', 'mastodon.social')
     return render_template('generic_form.html', form=form, title=_('Share on Mastodon'))
+
+
+MAX_MEASURED_DIMENSION = 100_000   # pixels; past any real image or video
+
+
+@bp.route('/post_image/<int:fid>/set_dimensions', methods=['POST'])
+@login_required
+def post_image_set_dimensions(fid):
+    # A teaser's image or video measured in the reader's browser (scripts.js setupGetDimensions). Only a dimension the
+    # file lacks is set, so a reader cannot change one already known; a missing, non-numeric or absurd value is a 400,
+    # not a 500 from int(None)
+    file = db.session.get(File, fid) or abort(404)
+    width = request.form.get('width', type=int)
+    height = request.form.get('height', type=int)
+    if not all(value is not None and 0 < value <= MAX_MEASURED_DIMENSION for value in (width, height)):
+        abort(400)
+    if not file.width:
+        file.width = width
+    if not file.height:
+        file.height = height
+    db.session.commit()
+    return ''

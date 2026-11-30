@@ -82,7 +82,7 @@
             <div class="w-100 d-block d-sm-none"></div>
             <div class="col-auto align-self-end ps-2 ps-sm-0 mt-2 mt-lg-0">
                 <button type="submit" class="btn btn-primary">
-                    {{ _("Submit") }}
+                    {{ _("Search") }}
                 </button>
             </div>
             <div class="col-auto align-self-end ps-0 mt-2 mt-lg-0">
@@ -194,6 +194,12 @@
                                         <option value="peertube" {{ 'selected' if platform == 'peertube' }}>PeerTube</option>
                                         <option value="castopod" {{ 'selected' if platform == 'castopod' }}>Castopod</option>
                                     </select>
+                                </div>
+                                <div class="col-12 col-sm-6 col-lg-4 mb-2 px-1 pt-4">
+                                    <label for="faves_checkbox">
+                                        <input id="faves_checkbox" type="checkbox" name="faves" value="1" {{ 'checked' if faves }}>
+                                        {{ _('My favourite communities') }}
+                                    </label>
                                 </div>
                             </div>
                         </div>

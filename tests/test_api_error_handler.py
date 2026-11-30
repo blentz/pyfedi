@@ -39,6 +39,7 @@ follow-up) and it is a 400 again.
 """
 import pytest
 from flask import current_app
+from marshmallow import ValidationError
 from unittest.mock import patch
 
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
@@ -231,7 +232,15 @@ class TestTheEarlierBranches:
 
         assert code == 400
         assert body['message'] == 'Validation failed'
-        assert 'page' in body['status']
+        assert body['status'] == {'json': {'page': ['Not a valid integer.']}}   # the fields, as data (v1.9.3)
+
+    def test_a_response_that_fails_its_own_schema_is_a_500(self, app):
+        """v1.9.3: a marshmallow ValidationError escaping a view is the response's own schema refusing it, a bug here."""
+        code, body = handled(app, ValidationError({'next_page': ['Not a valid string.']}))
+
+        assert code == 500
+        assert body['message'] == 'Response validation failed'
+        assert body['status'] == {'next_page': ['Not a valid string.']}
 
     def test_a_smorest_abort_keeps_its_reason(self, app):
         """flask_smorest's `abort()` stashes the reason in `e.data`, and all 117

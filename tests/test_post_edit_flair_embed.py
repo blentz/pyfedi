@@ -494,12 +494,16 @@ def test_the_flair_list_knows_where_it_was_called_from(app, env):
 
 
 def test_a_community_with_no_flair_offers_none(app, env):
+    """No flair to choose, but v1.9.3 still offers the post's NSFW, NSFL and AI-generated boxes here."""
     anon, community, post, mod, author, outsider = env
 
     response = as_user(app, author).get(f'/post/{post.id}/get_flair')
 
     assert response.status_code == 200
-    assert response.data == b''
+    body = response.get_data(as_text=True)
+    assert 'name="flair-' not in body
+    for box in ('nsfw', 'nsfl', 'ai_generated'):
+        assert f'name="{box}"' in body
 
 
 def test_only_the_author_and_the_moderators_may_set_flair(app, env):

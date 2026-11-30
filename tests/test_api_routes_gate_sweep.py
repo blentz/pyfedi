@@ -14,7 +14,7 @@ holding for the wrong reason.
 
 No defect found: every route refuses.
 """
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 from flask import current_app, g
@@ -60,6 +60,8 @@ def a_value(field):
     if isinstance(field, ma_fields.Nested):
         return minimal_payload(field.nested if not callable(field.nested)
                                else field.nested())
+    if isinstance(field, ma_fields.Date):   # before DateTime, its base class: a date takes no time of day
+        return date(2026, 1, 1).isoformat()
     if isinstance(field, ma_fields.DateTime):
         return datetime(2026, 1, 1).isoformat()
     if isinstance(field, ma_fields.Dict):
@@ -67,12 +69,18 @@ def a_value(field):
     return 'x'
 
 
-def minimal_payload(schema):
-    """Every required field on `schema`, and nothing else."""
+# Schemas whose `validates_schema` wants one of several optional fields: the one sent. v1.9.3's activity alert
+# routes take "at least one" of six ids, none of them required, so `{}` is refused before the gate is reached.
+ONE_OF_OPTIONAL = {'ActivityAlertRequest': 'post_id'}
+
+
+def minimal_payload(schema, one_of: bool = True):
+    """Every required field on `schema`, and (unless `one_of` is False: a caller that sends one of them itself) the one
+    optional field ONE_OF_OPTIONAL names for it, and nothing else."""
     instance = schema() if isinstance(schema, type) else schema
     payload = {}
     for name, field in instance.fields.items():
-        if field.required:
+        if field.required or (one_of and ONE_OF_OPTIONAL.get(type(instance).__name__) == name):
             payload[field.data_key or name] = a_value(field)
     return payload
 
@@ -183,6 +191,17 @@ class TestTheSweepItself:
         assert a_value(ma_fields.String()) == 'x'
         assert a_value(ma_fields.Float()) == 1
         assert 'T' in a_value(ma_fields.DateTime())
+        assert a_value(ma_fields.Date()) == '2026-01-01'   # a Date is a DateTime subclass, and refuses a time
+
+    def test_a_schema_that_wants_one_of_several_optional_fields_gets_one(self, env):
+        from app.api.alpha.schema import ActivityAlertRequest
+        payload = minimal_payload(ActivityAlertRequest)
+        assert payload == {'post_id': 1}
+        assert ActivityAlertRequest().validate(payload) == {}
+
+    def test_the_filter_schemas_payload_passes_validation(self, env):
+        from app.api.alpha.schema import AddFilterRequest
+        assert AddFilterRequest().validate(minimal_payload(AddFilterRequest)) == {}
 
     def test_a_field_that_only_accepts_certain_values(self, env):
         field = ma_fields.String(validate=OneOf(['New', 'Old']))

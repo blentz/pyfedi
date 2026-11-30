@@ -6,7 +6,7 @@ from sqlalchemy import desc, or_, select, text
 from app import db
 from app.chat import bp, membership
 from app.chat.forms import AddReply, ReportConversationForm
-from app.chat.util import send_message
+from app.chat.util import send_message, pm_warnings
 from app.constants import NOTIF_REPORT, SRC_WEB, REPORT_TYPE_MESSAGE
 from app.local_only import refuses_remote_contact, remote_contact_refusal_message, without_hidden_conversations
 from app.models import Site, User, Report, ChatMessage, Notification, Conversation, conversation_member, \
@@ -86,6 +86,9 @@ def chat_home(conversation_id=None):
                     conversation_member.c.state == membership.REQUEST,
                     conversation_member.c.conversation_id.in_([c.id for c in conversations]))).scalars())
             mine = membership.member(conversation_id, current_user.id)
+            for warning in pm_warnings(current_user, conversation.members):
+                flash(warning, 'warning')
+
             return render_template('chat/conversation.html',
                                    title=_('Chat with %(name)s', name=conversation.member_names(current_user.id)),
                                    conversations=conversations, messages=messages, form=form, alone=alone,
@@ -130,6 +133,8 @@ def new_message(to):
         send_message(form.message.data, conversation.id)
         return redirect(url_for('chat.chat_home', conversation_id=conversation.id, _anchor='message'))
     else:
+        for warning in pm_warnings(current_user, [recipient]):
+            flash(warning, 'warning')
         return render_template('chat/new_message.html', form=form,
                                title=_('New message to "%(recipient_name)s"', recipient_name=recipient.link()),
                                recipient=recipient,

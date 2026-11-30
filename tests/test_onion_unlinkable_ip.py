@@ -51,7 +51,7 @@ def account(two, domain, name, ip=CLEARNET_IP, country='NZ'):
 
 
 def web_login(user):
-    update_user_session(user, FORM, '198.51.100.4', 'FR')
+    update_user_session(user, '198.51.100.4', 'FR', FORM.timezone.data)
 
 
 def oauth_login(user):
@@ -103,7 +103,7 @@ def test_clearnet_login_still_updates_the_ip(app, onion_unlinkable_ip_world, act
 def test_a_clearnet_account_keeps_its_country_when_login_finds_none(app, onion_unlinkable_ip_world):
     user = account(onion_unlinkable_ip_world, onion_unlinkable_ip_world.domains[0], 'clearuser')
     with default_request(app):
-        update_user_session(user, FORM, '198.51.100.4', '')
+        update_user_session(user, '198.51.100.4', '', FORM.timezone.data)
     assert refreshed(user).ip_address_country == 'NZ'
 
 

@@ -4,7 +4,7 @@ from typing import List, Tuple
 
 import boto3
 import httpx
-from flask import current_app
+from flask import current_app, render_template
 from flask_babel import _
 from sqlalchemy import text
 
@@ -15,10 +15,12 @@ from app.community.routes import do_subscribe
 from app.community.util import search_for_community
 from app.constants import POST_TYPE_IMAGE
 from app.federation_urls import activity_id
-from app.storefront import acting_as_default, federating_base, hosted_instance_ids
+from app.storefront import acting_as_default, federating_base, home_storefront, hosted_instance_ids, storefront_host, \
+    storefront_url
+from app.email import mail_name, send_email
 from app.models import User, Community, Instance, CommunityMember, Post, Topic
 from app.utils import gibberish, topic_tree, get_request, store_files_in_s3, ensure_directory_exists, guess_mime_type, get_task_session, patch_db_session, sanitize_svg_bytes, \
-    remote_instance_software, MEDIA_MAX_BYTES, MEDIA_MAX_SECONDS, PAGE_MAX_BYTES, canonical_host
+    remote_instance_software, MEDIA_MAX_BYTES, MEDIA_MAX_SECONDS, PAGE_MAX_BYTES, canonical_host, sql_file
 import shutil
 
 
@@ -598,3 +600,46 @@ def ban_list_entries(contents: str | bytes) -> dict | None:
     entries['banned_tags'] = [{'name': tag['name'], 'display_as': tag.get('display_as')}
                               for tag in section('banned_tags', _is_ban_list_tag)]
     return entries
+def get_mass_ban_ids(to_ban):
+    if not to_ban:
+        return ''
+    to_ban = to_ban.strip()
+
+    results = []
+    results.append(to_ban.split('\n'))
+    results.append(to_ban.split(','))
+    results.append(to_ban.split(' '))
+
+    results = [[item.strip() for item in lst if item and item.strip()] for lst in results]  # remove empty elements from all lists
+
+    return max(results, key=len)    # return longest list
+
+
+def get_auto_ban_instance_ids(domains):
+    domains = get_mass_ban_ids(domains)     # written for account lists, but it splits a list of domains just as well
+    return [instance.id for instance in Instance.query.filter(Instance.domain.in_(domains))]
+
+
+@celery.task
+def email_old_silent_voters_report(user_id):
+    with current_app.app_context():
+        session = get_task_session()
+        try:
+            user = session.get(User, user_id)
+            if user is None or not user.email:
+                return
+            rows = session.execute(text(sql_file('old_voters_by_community'))).all()
+            # mail to one account names its home domain, where its links land (spec §3.2), as send_email's own do
+            with home_storefront(user):
+                context = dict(user=user, rows=rows, domain=storefront_host(), server_url=storefront_url())
+                # named as the admin's home domain names itself (mail_name), not the shared Site row
+                send_email(_('[%(name)s] Old silent voters report', name=mail_name(user)),
+                           sender=f'{mail_name(user)} <{current_app.config["MAIL_FROM"]}>',
+                           recipients=[user.email],
+                           text_body=render_template('email/old_silent_voters.txt', **context),
+                           html_body=render_template('email/old_silent_voters.html', **context))
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()

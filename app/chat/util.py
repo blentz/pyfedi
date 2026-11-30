@@ -56,6 +56,21 @@ def message_attachments(reply: ChatMessage) -> list[dict]:
     return [image_document(file, owner_base(reply.sender)) for file in reply.files if file.source_url]
 
 
+def pm_warnings(user: User, recipients) -> list:
+    # Warnings to show when composing a message
+    warnings = []
+    for recipient in recipients:
+        if recipient.id == user.id:
+            continue
+        if not user.accepts_pm_from(recipient):
+            warnings.append(_('You will not receive a reply from %(name)s while your "Accept private messages from" setting does not allow messages from them. You can change this in your settings.',
+                              name=recipient.display_name()))
+        if not recipient.is_local() and not recipient.accepts_pm_from(user):
+            warnings.append(_('%(name)s will not receive your messages because they do not allow messages from your instance.',
+                              name=recipient.display_name()))
+    return warnings
+
+
 def send_message(message: str, conversation_id: int, user: User = current_user, src=SRC_WEB,
                  files: list | None = None) -> ChatMessage:
     """`files`: the message's pictures, in order (W1.4b2), already the sender's uploads."""

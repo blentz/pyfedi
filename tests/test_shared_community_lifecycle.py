@@ -362,6 +362,7 @@ def _web_input(**overrides):
         'local_only': False,
         'languages': [],
         'question_answer': False,
+        'ai_generated': False,   # v1.9.3's AddCommunityForm field, which make_community's web arm also reads
     }
     values.update(overrides)
     return SimpleNamespace(**{key: _Field(value) for key, value in values.items()})

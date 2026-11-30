@@ -78,6 +78,27 @@ class TestWhatAFilterMatches:
         assert post_says(env, content) is False
         assert reply_says(env, content) is False
 
+    @pytest.mark.parametrize('content', ['the red wedding scene', 'RED WEDDING!', 'red wedding'])
+    def test_a_phrase_keyword_matches_the_whole_phrase(self, env, content):
+        """v1.9.3 let a keyword of several words match; it still matches only whole words."""
+        filters = {'spoilers': ['Red Wedding']}
+
+        assert post_says(env, content, filters) == 'spoilers'
+        assert reply_says(env, content, filters) == 'spoilers'
+
+    @pytest.mark.parametrize('content', ['red weddings', 'shred wedding', 'red\nwedding', 'wedding red'])
+    def test_a_phrase_keyword_is_not_part_of_other_words(self, env, content):
+        filters = {'spoilers': ['red wedding']}
+
+        assert post_says(env, content, filters) is False
+        assert reply_says(env, content, filters) is False
+
+    def test_a_keyword_with_regex_characters_is_taken_literally(self, env):
+        filters = {'spoilers': ['c++', 'a.b']}
+
+        assert post_says(env, 'learning c++ today', filters) == 'spoilers'
+        assert post_says(env, 'aXb', filters) is False
+
     def test_punctuation_does_not_hide_a_match(self, env):
         """`\\w+` splits on it, so the word is still a token."""
         assert post_says(env, 'what an (ass).') == 'spoilers'

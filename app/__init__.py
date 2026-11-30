@@ -369,12 +369,14 @@ def create_app(config_class=Config):
 
     # Initialize redis_client
     global redis_client, onion_redis_client
-    from app.utils import get_redis_connection  # cycle: app.utils imports db and the other extensions from this package
+    from app.utils import get_redis_connection, get_notable_accounts  # cycle: app.utils imports db and the other extensions from this package
     redis_client = get_redis_connection(app.config['CACHE_REDIS_URL'])
     onion_redis_client = get_redis_connection(app.config['ONION_REDIS_URL'],
                                               socket_connect_timeout=app.config['ONION_REDIS_TIMEOUT'],
                                               socket_timeout=app.config['ONION_REDIS_TIMEOUT']) \
         if onion_store_ok else RefusedOnionStore()
+
+    app.notable = get_notable_accounts()
 
     oauth.init_app(app)
     if app.config['GOOGLE_OAUTH_CLIENT_ID']:
@@ -457,6 +459,9 @@ def create_app(config_class=Config):
     from app.feed import bp as feed_bp  # cycle: blueprint modules import db and the other extensions from this package
     app.register_blueprint(feed_bp)
 
+    from app.blocklist import bp as blocklist_bp  # cycle: blueprint modules import db and the other extensions from this package
+    app.register_blueprint(blocklist_bp)
+
     from app.instance import bp as instance_bp  # cycle: blueprint modules import db and the other extensions from this package
     app.register_blueprint(instance_bp)
 
@@ -486,11 +491,12 @@ def create_app(config_class=Config):
     # API Namespaces
     # cycle: blueprint modules import db and the other extensions from this package
     from app.api.alpha import site_bp, misc_bp, comm_bp, feed_bp, topic_bp, user_bp, \
-                              reply_bp, post_bp, upload_bp, private_message_bp, admin_bp
+                              reply_bp, post_bp, upload_bp, private_message_bp, admin_bp, blocklist_bp
     rest_api.register_blueprint(site_bp)
     rest_api.register_blueprint(misc_bp)
     rest_api.register_blueprint(comm_bp)
     rest_api.register_blueprint(feed_bp)
+    rest_api.register_blueprint(blocklist_bp)
     rest_api.register_blueprint(topic_bp)
     rest_api.register_blueprint(user_bp)
     rest_api.register_blueprint(reply_bp)

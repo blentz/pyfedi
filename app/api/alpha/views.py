@@ -16,12 +16,14 @@ from app.constants import *
 import app.discovery.credits as discovery_credits   # the module, not names: app.discovery.credits imports this package indirectly
 from app.models import ChatMessage, Community, Language, Instance, Post, PostReply, User, utcnow, federation_base, \
     AllowedInstances, BannedInstances, Site, Feed, FeedItem, Topic, CommunityFlair, \
-    UserNote, Poll, Event, PollChoice, Conversation, Report, File, post_file
+    UserNote, Poll, Event, PollChoice, Conversation, Report, File, post_file, NotificationSubscription, Blocklist, \
+    BlocklistItem, Domain, Filter
 from app.post.util import tags_to_string, flair_to_string
 from app.utils import blocked_communities, blocked_or_banned_instances, blocked_users, communities_banned_from, \
     get_setting, \
     num_topics, moderating_communities_ids, moderating_communities, joined_communities, \
-    moderating_communities_ids_all_users, community_membership_private, months_since, user_filters_replies
+    moderating_communities_ids_all_users, community_membership_private, months_since, user_filters_replies, \
+    in_sorted_list
 # The module, not the names: app.shared.community reaches this file through a blueprint
 # package before they are defined (import cycle: app.shared.community)
 import app.shared.community as shared_community
@@ -711,7 +713,8 @@ def community_view(community: Community | int | str, variant, stub=False, user_i
                    'instance_id': community.instance_id if community.instance_id else 1,
                    'ap_domain': community.ap_domain,
                    'ai_generated': bool(v1['ai_generated']),
-                   'podcast_category': community.podcast_category or ''})
+                   'podcast_category': community.podcast_category or '',
+                   'downvote_accept_mode': community.downvote_accept_mode})
         if community.description and not stub:
             v1['description'] = community.description
         if not stub:
@@ -956,7 +959,7 @@ def reply_view(reply: PostReply | int, variant: int, user_id=None,
         if is_creator_blocked is not None:
             creator_blocked = is_creator_blocked
         else:
-            creator_blocked = reply.user_id in blocked_users(user_id) if user_id else False
+            creator_blocked = in_sorted_list(blocked_users(user_id), reply.user_id) if user_id else False
 
         if vote_effect is not None:
             my_vote = vote_effect
@@ -1153,7 +1156,7 @@ def reply_report_view(report, reply_id, user_id, variant=1) -> dict:
     # similar to a reply_view in many ways, except that the 'creator' is the report creator,
     # not the reported comment's creator.
     reporter_id = shown_reporter_id(report)
-    is_creator_blocked = reporter_id in blocked_users(user_id)
+    is_creator_blocked = in_sorted_list(blocked_users(user_id), reporter_id)
     is_creator_banned_from_community = report.suspect_community_id in communities_banned_from(reporter_id)
     is_creator_moderator = report.suspect_community_id in moderating_communities_ids(reporter_id)
     is_creator_admin = reporter_id in g.admin_ids
@@ -1303,6 +1306,17 @@ def feed_view(feed: Feed | int, variant: int, user_id, subscribed, include_commu
         v1['owner'] = user_id == feed.user_id
         v1['local'] = feed.is_local()
 
+        if user_id:
+            existing_notification = NotificationSubscription.query.filter(
+                NotificationSubscription.entity_id == feed.id,
+                NotificationSubscription.user_id == user_id,
+                NotificationSubscription.type == NOTIF_FEED).first()
+
+            v1["activity_alert"] = bool(existing_notification)
+
+        else:
+            v1["activity_alert"] = False
+
         v1['communities'] = []
         if include_communities:
             listed = Community.query.filter(Community.banned == False, Community.private == False).\
@@ -1328,6 +1342,39 @@ def feed_view(feed: Feed | int, variant: int, user_id, subscribed, include_commu
         
         v2["feed"]["children"] = []
         return v2
+
+
+def blocklist_view(blocklist: Blocklist | int, user_id, subscribed: list, include_blocked: bool) -> dict:
+    if isinstance(blocklist, int):
+        blocklist = db.session.get(Blocklist, blocklist)
+        if blocklist is None:
+            raise NoResultFound
+
+    v1 = {
+        'id': blocklist.id,
+        'actor_id': blocklist.public_url(),
+        'ap_domain': blocklist.ap_domain,
+        'name': blocklist.machine_name,
+        'title': blocklist.title,
+        'description': blocklist.description,
+        'description_html': blocklist.description_html,
+        'user_id': blocklist.user_id,
+        'owner': user_id is not None and user_id == blocklist.user_id,
+        'subscribed': blocklist.id in subscribed,
+        'local': blocklist.is_local(),
+        'subscriptions_count': blocklist.subscriptions_count or 0,
+        'blocked_count': blocklist.num_blocked or 0,
+        'published': blocklist.created_at.isoformat(timespec="microseconds") + 'Z',
+        'updated': blocklist.last_edit.isoformat(timespec="microseconds") + 'Z',
+        'blocked': []
+    }
+    if include_blocked:
+        listed = User.query.join(BlocklistItem, BlocklistItem.user_id == User.id).\
+            filter(BlocklistItem.blocklist_id == blocklist.id).order_by(User.user_name)
+        # no local-only account to a logged-out caller, nor off its own domain, as every other user list
+        for user in without_local_only_actors(listed, User, user_id is not None):
+            v1['blocked'].append(user_view(user, variant=1, stub=True))
+    return v1
 
 
 def private_message_view(cm: ChatMessage, variant, report=None) -> dict:
@@ -1469,7 +1516,7 @@ def conversation_report_view(report: int | Report, variant=1) -> dict:
 
 def topic_view(topic: Topic | int, variant: int, communities_moderating, banned_from,
                communities_joined, blocked_community_ids, blocked_instance_ids,
-               include_communities, user_id=None) -> dict:
+               include_communities, user_id: int | None = None) -> dict:
     if isinstance(topic, int):
         topic = db.session.get(Topic, topic)
         if topic is None:  # D1367
@@ -1497,6 +1544,16 @@ def topic_view(topic: Topic | int, variant: int, communities_moderating, banned_
                         community.id not in banned_from:
                     v1['communities'].append(community_view(community, variant=1, stub=True))
 
+        if user_id:
+            existing_notification = NotificationSubscription.query.filter(NotificationSubscription.entity_id == topic.id,
+                                                                          NotificationSubscription.user_id == user_id,
+                                                                          NotificationSubscription.type == NOTIF_TOPIC).first()
+
+            v1["activity_alert"] = bool(existing_notification)
+
+        else:
+            v1["activity_alert"] = False
+
         return v1
 
 
@@ -1520,7 +1577,7 @@ def site_view(user) -> dict:
     sidebar_html = own_value(storefront, 'sidebar_html') or g.site.sidebar_html
     description = own_value(storefront, 'description') or g.site.description
 
-    site = {
+    site_response = {
         "enable_downvotes": g.site.enable_downvotes,
         "icon": f"{storefront_url()}{logo}",
         "registration_mode": advertised_registration_mode(),
@@ -1532,25 +1589,25 @@ def site_view(user) -> dict:
 
     if sidebar and sidebar_html:
         if sidebar == sidebar_html:
-            site['sidebar'] = sidebar_html
+            site_response['sidebar'] = sidebar_html
         else:
-            site['sidebar_md'] = sidebar
-            site['sidebar'] = sidebar_html
+            site_response['sidebar_md'] = sidebar
+            site_response['sidebar'] = sidebar_html
     elif sidebar:
-        site['sidebar'] = sidebar
+        site_response['sidebar'] = sidebar
     
     announcement = get_setting('announcement')
     if announcement:
-        site['announcement_md'] = announcement
+        site_response['announcement_md'] = announcement
     
     announcement_html = get_setting('announcement_html')
     if announcement_html:
-        site['announcement'] = announcement_html
+        site_response['announcement'] = announcement_html
     
     if description:
-        site['description'] = description
+        site_response['description'] = description
     for language in Language.query.all():
-        site["all_languages"].append({
+        site_response["all_languages"].append({
             "id": language.id,
             "code": language.code,
             "name": language.name
@@ -1559,7 +1616,7 @@ def site_view(user) -> dict:
     v1 = {
         "version": current_app.config['VERSION'],
         "admins": [],
-        "site": site
+        "site": site_response
     }
     for admin in admins_shown_on(storefront):   # a sister domain's own, and the holders of `shown as admin` there (RB12)
         if not hidden_here(admin, user is not None):   # no local-only account to a logged-out caller, nor off its domain
@@ -1828,3 +1885,63 @@ def registration_view(registration) -> dict:
         v1["status"] = "awaiting review"
     
     return v1
+
+
+def captcha_view(captcha) -> dict:
+    v1 = dict()
+
+    v1["png"] = captcha["image"].split(",")[-1]
+    v1["wav"] = captcha["audio"].split(",")[-1]
+    v1["uuid"] = captcha["uuid"]
+
+    return v1
+
+
+def domain_view(domain: Domain | int, variant: int, user_id: int | None = None) -> dict:
+    if isinstance(domain, int):
+        domain = db.session.get(Domain, domain)
+        if domain is None:
+            raise NoResultFound
+    if user_id:
+        user = db.session.get(User, user_id)
+
+    if variant == 1:
+        v1 = dict()
+        v1["id"] = domain.id
+        v1["name"] = domain.name
+        v1["post_count"] = domain.post_count
+        v1["banned"] = domain.banned
+
+        if domain.post_warning:
+            v1["post_warning"] = domain.post_warning
+
+        if user_id:
+            v1["blocked"] = domain.blocked_by(user=user)
+        else:
+            v1["blocked"] = False
+
+        return v1
+
+
+def filter_view(filter: Filter | int, variant: int) -> dict:
+    if isinstance(filter, int):
+        filter = db.session.get(Filter, filter)
+        if filter is None:
+            raise NoResultFound
+
+    if variant == 1:
+        v1 = dict()
+        v1["id"] = filter.id
+        v1["title"] = filter.title
+        v1["filter_home"] = filter.filter_home
+        v1["filter_posts"] = filter.filter_posts
+        v1["filter_replies"] = filter.filter_replies
+        v1["expire_after"] = str(filter.expire_after) if filter.expire_after else None
+        v1["keywords"] = filter.keywords
+
+        if filter.hide_type == 0:
+            v1["hide_type"] = "Transparent"
+        else:
+            v1["hide_type"] = "Hide"
+
+        return v1

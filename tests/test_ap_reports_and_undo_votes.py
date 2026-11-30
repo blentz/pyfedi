@@ -423,6 +423,12 @@ class TestAnUndoHoldsTheVoteLock:
             def lock(self, name, **kwargs):
                 return Lock(name)
 
+            def set(self, *args, **kwargs):   # mark_site_active: new content stamps the site's ETag clock
+                return True
+
+            def get(self, *args, **kwargs):
+                return None
+
         real = util._users_vote
 
         def users_vote(voted_on, user):

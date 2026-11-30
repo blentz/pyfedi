@@ -295,6 +295,12 @@ def make_community(input, src, auth=None, uploaded_icon_file=None, uploaded_bann
         local_only = input['local_only']
         discussion_languages = input['discussion_languages']
         question_answer = input['question_answer']
+        # the API's callers pass both; .get keeps an older caller's input (without them) valid, at the model defaults
+        ai_generated = input.get('ai_generated', False)
+        downvote_accept_mode = input.get('downvote_accept_mode', DOWNVOTE_ACCEPT_ALL)
+        # held to the edit form's choices, as an edit's is (_refuse_community_settings_the_form_would_not_offer)
+        if downvote_accept_mode not in [value for value, label in EditCommunityForm.downvote_accept_modes]:
+            raise Exception('downvote_accept_mode is not one of the allowed values')
         user = authorise_api_user(auth, return_type='model')
     else:
         if input.url.data.strip().lower().startswith('/c/'):
@@ -308,6 +314,8 @@ def make_community(input, src, auth=None, uploaded_icon_file=None, uploaded_bann
         local_only = input.local_only.data
         discussion_languages = input.languages.data
         question_answer = input.question_answer.data
+        ai_generated = input.ai_generated.data
+        downvote_accept_mode = DOWNVOTE_ACCEPT_ALL   # AddCommunityForm does not offer it; the edit form does
         user = current_user
 
     if not user.verified or user.private_key is None:
@@ -345,6 +353,7 @@ def make_community(input, src, auth=None, uploaded_icon_file=None, uploaded_bann
                           ap_domain=domain_authority(home), site_domain_id=home.id,
                           subscriptions_count=1, instance_id=instance_id_of(home), low_quality='memes' in name,
                           question_answer=question_answer, first_federated_at=utcnow(),
+                          ai_generated=ai_generated, downvote_accept_mode=downvote_accept_mode,
                           kind=kind, user_id=user.id)
     if src == SRC_API:
         refusal = apply_podcast_category(community, podcast_category)

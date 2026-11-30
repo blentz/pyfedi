@@ -145,7 +145,7 @@ def test_copying_a_shipped_theme(custom_themes_admin_world):
     copy = db.session.query(CustomTheme).filter_by(site_domain_id=custom_themes_admin_world['onion'].id,
                                                    base_theme='hacker_bbs_amber').one()
     assert copy.name == f'Copy of {shipped_name("hacker_bbs_amber")}'
-    assert '@import url("/static/themes/hacker_bbs_shared/base.css?v=4")' in copy.css
+    assert '@import url("/static/themes/hacker_bbs_shared/base.css?v=6")' in copy.css
     assert '../' not in copy.css
     assert copy.retired is False and copy.updated_by == custom_themes_admin_world['holder'].user.id
     log = db.session.query(ModLog).filter_by(action='create_theme').one()

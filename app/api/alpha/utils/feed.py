@@ -286,3 +286,15 @@ def post_feed_delete(auth, data):
         shared_feed.delete_feed(feed_id, SRC_API, auth)
 
     return feed_json
+
+
+def put_feed_subscribe(auth, data):
+    feed_id = data["feed_id"]
+    subscribe = data["subscribe"]
+
+    # Auth is done in subscribe_feed and get_feed. A feed hidden here (an onion feed off the onion, per-domain feeds
+    # Task 7) is answered as one nobody holds, before anything is subscribed to.
+    a_feed(feed_id, 'feed_not_found')
+    _ = shared_feed.subscribe_feed(feed_id, subscribe, SRC_API, auth)
+
+    return get_feed(auth, {'id': feed_id})

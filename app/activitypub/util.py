@@ -24,7 +24,7 @@ import httpx
 import pillow_jxl
 import pytesseract
 from PIL import Image, ImageOps
-from flask import current_app, request, g, url_for, json
+from flask import current_app, request, g, url_for, json, abort, jsonify
 from flask_babel import _, force_locale, gettext
 from furl import furl
 from redis.exceptions import LockNotOwnedError
@@ -52,7 +52,8 @@ from app.models import User, Post, Community, File, PostReply, Instance, utcnow,
     UserFollower, PostBoost, QuoteAuthorization, Relay, storable_alt_text, parse_ap_timestamp, parse_ap_published, image_url_from, video_preview, markdown_source, \
     _as_text, _as_int, _as_float, _as_dict, _as_url, property_value_fields, public_key_pem, \
     more_info_link, is_more_info_link, more_info_url_from, \
-    language_from_ap, mark_audio_attachment, adjust_domain_post_count, actor_name_from_ap, PostReplyValidationError, post_file, GALLERY_BLOCKED_WEIGHT
+    language_from_ap, mark_audio_attachment, adjust_domain_post_count, actor_name_from_ap, PostReplyValidationError, post_file, GALLERY_BLOCKED_WEIGHT, \
+    Blocklist
 from app.utils import mimetype_from_url, strip_quote_fallback, FETCH_MAX_BYTES, get_request, get_request_capped, allowlist_html, get_setting, ap_datetime, markdown_to_html, \
     MEDIA_MAX_SECONDS, PAGE_MAX_BYTES, REMOTE_IMAGE_MAX_BYTES, \
     sanitise_posting_warning, \
@@ -66,7 +67,7 @@ from app.utils import mimetype_from_url, strip_quote_fallback, FETCH_MAX_BYTES, 
     instance_community_ids, banned_instances, communities_run_by_inactive_mods, inspect_image_c2pa, \
     url_is_storable, can_create_post, can_create_post_reply, retrieve_image_hash, hash_matches_blocked_image, \
     is_activitypub_request, instance_allowed, instance_banned, community_moderators, moderating_communities_ids, \
-    moderating_communities_ids_all_users
+    moderating_communities_ids_all_users, can_downvote, can_upvote, activity_is_type
 import app.activitypub.actor as activitypub_actor
 import app.discovery.credits as discovery_credits   # the module: app.discovery.credits imports this one
 import app.activitypub.serializers.microblog as microblog_serializer   # the module: it imports this one
@@ -685,6 +686,8 @@ def find_actor_or_create_cached(actor: str, create_if_not_found=True, community_
             actor_obj = db.session.get(Community, actor_id)
         elif actor_type == 'Feed':
             actor_obj = db.session.get(Feed, actor_id)
+        elif actor_type == 'Blocklist':
+            actor_obj = db.session.get(Blocklist, actor_id)
 
         # The cache holds only the id, so an actor banned or deleted since it was cached must be refused here, with
         # the same checks the uncached path applies: find_local_user for local users, validate_remote_actor otherwise
@@ -1119,6 +1122,7 @@ def community_actor_data(community: Community) -> dict:
                   "tag": community.flair_for_ap(version=2),
                   "postUrlType": community.post_url_type if community.post_url_type else "friendly",
                   "defaultHashtag": community.default_hashtag,
+                  "contentRetention": community.content_retention,   # days a peer keeps its posts, -1 for ever
                   }
     if community.kind == COMMUNITY_KIND_VIDEO_CHANNEL and community.user_id:
         # PeerTube subscribes only to a Group naming its owner Person, the channel's account (spec 2026-10-14 §6.2)
@@ -1747,6 +1751,12 @@ def refresh_community_profile_task(community_id, activity_json=None):
                             community.ap_followers_url = activity_json['followers']
                         if 'featured' in activity_json:
                             community.ap_featured_url = activity_json['featured']
+                        # Upstream's contentRetention (days a peer keeps a community's posts, -1 for ever). Only a whole
+                        # number of days in [1, 36500] or -1 is stored: anything else is a DataError at commit, or an
+                        # OverflowError where the retention task subtracts it from today.
+                        retention = _as_int(activity_json.get('contentRetention'), None)
+                        if retention is not None and (retention == -1 or 1 <= retention <= 36500):
+                            community.content_retention = retention
                         community.ap_fetched_at = utcnow()
                         # D1355, D1354's twin: a community that cannot be refreshed keeps
                         # its stale name, icon, description, moderator list AND key.
@@ -2285,7 +2295,6 @@ def canonical_handle(actor_json, address: str, server: str, prefix: str = '') ->
     return origin_name.lower(), id_server, origin
 
 
-
 def is_instance_or_relay_actor(activity_json) -> bool:
     """True for an actor that stands for a whole server: the actor at the domain root (Lemmy's site), one whose
     preferredUsername is its own domain (Mastodon's and PieFed's /actor), or a relay this instance subscribes to."""
@@ -2305,14 +2314,14 @@ def is_user_actor(activity_json) -> bool:
     bots such as robot.villas publish as Application) unless it stands for a whole server."""
     if not isinstance(activity_json, dict):   # a peer's JSON body may be a list or a scalar
         return False
-    actor_type = activity_json.get('type')
-    if actor_type in ('Person', 'Service', 'Podcast'):
+    # activity_is_type: a type may be a list of them (upstream's activity_is_type, ActivityStreams 2.0 "type")
+    if activity_is_type(activity_json, ('Person', 'Service', 'Podcast')):
         return True
-    return actor_type == 'Application' and not is_instance_or_relay_actor(activity_json)
+    return activity_is_type(activity_json, 'Application') and not is_instance_or_relay_actor(activity_json)
 
 
 def is_bot_actor(activity_json) -> bool:
-    return activity_json.get('type') in ('Service', 'Application')
+    return activity_is_type(activity_json, ('Service', 'Application'))
 
 def actor_json_to_model(activity_json, address, server):
     if 'type' not in activity_json:  # some Akkoma instances return an empty actor?! e.g. https://donotsta.re/users/april
@@ -2463,7 +2472,7 @@ def actor_json_to_model(activity_json, address, server):
         if is_castopod_podcast(activity_json, user.instance):
             ensure_podcast_community(user, activity_json)  # D24: a podcast is also a community
         return user
-    elif activity_json['type'] == 'Group':
+    elif activity_is_type(activity_json, 'Group'):
         community = db.session.query(Community).filter(Community.ap_profile_id == activity_json['id'].lower()).first()
         if community:
             return community
@@ -2676,7 +2685,7 @@ def actor_json_to_model(activity_json, address, server):
         plugins.fire_hook("new_remote_community", community)
 
         return community
-    elif activity_json['type'] == 'Feed':
+    elif activity_is_type(activity_json, 'Feed'):
         feed = db.session.query(Feed).filter(Feed.ap_profile_id == activity_json['id'].lower()).first()
         if feed:
             return feed
@@ -2915,6 +2924,73 @@ def actor_json_to_model(activity_json, address, server):
                     f"{type(activity_json['childFeeds']).__name__}, not a list, "
                     f"so no child feed is linked to this feed")
         return feed
+    elif activity_is_type(activity_json, 'Blocklist'):
+        blocklist = db.session.query(Blocklist).filter(Blocklist.ap_profile_id == activity_json['id'].lower()).first()
+        if blocklist:
+            return blocklist
+
+        # find the owner. attributedTo is the owner's actor url, 'moderators' is a collection of them.
+        owner = None
+        if isinstance(activity_json.get('attributedTo'), str):
+            owner = find_actor_or_create(activity_json['attributedTo'])
+        elif activity_json.get('moderators'):
+            try:
+                owners_data = get_request(activity_json['moderators'], headers={'Accept': 'application/activity+json'})
+                if owners_data.status_code == 200:
+                    owners_json = owners_data.json()
+                    if owners_json.get('orderedItems'):
+                        owner = find_actor_or_create(owners_json['orderedItems'][0])
+                owners_data.close()
+            except Exception:
+                owner = None
+        if owner is None or not isinstance(owner, User):
+            return None
+
+        blocklist = Blocklist(user_id=owner.id,
+                              title=activity_json.get('name', activity_json['preferredUsername']).strip(),
+                              machine_name=activity_json['preferredUsername'].strip().lower(),
+                              created_at=activity_json['published'] if 'published' in activity_json else utcnow(),
+                              last_edit=activity_json['updated'] if 'updated' in activity_json else utcnow(),
+                              num_blocked=0,
+                              subscriptions_count=0,
+                              ap_id=f"{address[1:].lower()}@{server.lower()}" if address.startswith('%') else f"{address.lower()}@{server.lower()}",
+                              ap_public_url=activity_json['id'],
+                              ap_profile_id=activity_json['id'].lower(),
+                              ap_preferred_username=activity_json['preferredUsername'],
+                              ap_followers_url=activity_json.get('followers'),
+                              ap_following_url=activity_json.get('following'),
+                              ap_inbox_url=activity_json['endpoints']['sharedInbox'] if 'endpoints' in activity_json else activity_json['inbox'],
+                              ap_outbox_url=activity_json.get('outbox'),
+                              ap_moderators_url=activity_json.get('moderators'),
+                              ap_fetched_at=utcnow(),
+                              ap_domain=server.lower(),
+                              public_key=activity_json['publicKey']['publicKeyPem'],
+                              instance_id=find_instance_id(server)
+                              )
+
+        description_html = activity_json.get('summary') or ''
+        if description_html:
+            blocklist.description_html = allowlist_html(description_html)
+            if 'source' in activity_json and activity_json['source'].get('mediaType') == 'text/markdown':
+                blocklist.description = activity_json['source']['content']
+                blocklist.description_html = markdown_to_html(blocklist.description)  # prefer Markdown if provided, overwrite version obtained from HTML
+            else:
+                blocklist.description = html_to_text(blocklist.description_html)
+
+        try:
+            db.session.add(blocklist)
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return db.session.query(Blocklist).filter_by(ap_profile_id=activity_json['id'].lower()).one()
+
+        # get the accounts on the list, from the remote blocklist's /following collection. Nobody here is subscribed
+        # yet so this won't create any UserBlocks.
+
+        from app.shared.blocklist import sync_remote_blocklist_items  # cycle: app.shared.blocklist reaches app.blocklist, whose routes import from this module
+        sync_remote_blocklist_items(blocklist)
+
+        return blocklist
 
 
 MAX_GALLERY_IMAGES = 20  # extra images kept per post; a peer chooses how many it sends
@@ -3143,7 +3219,7 @@ def _make_image_sizes(file_id, thumbnail_width, medium_width, directory, toxic_c
             with patch_db_session(session):
                 file: File = session.get(File, file_id)
                 if file and file.source_url:
-                    if file.source_url.endswith('.gif'):    # don't resize gifs, it breaks their animation
+                    if file.source_url.endswith('.gif'):    # don't resize gifs, it breaks their animation (an avif is resized: v1.9.3's skip would keep its EXIF and skip the checks below)
                         return SKIPPED
                     try:
                         # a Celery task, off the request and inbox paths: a lost thumbnail is permanent, so retry
@@ -3791,8 +3867,10 @@ def delete_post_or_comment(deletor, to_delete, store_ap_json, request_json, reas
                               link_text=f'comment on {shorten_string(to_delete.post.title)}',
                               link=f'post/{to_delete.post.id}#comment_{to_delete.id}')
         log_incoming_ap(id, APLOG_DELETE, APLOG_SUCCESS, saved_json)
+        return True
     else:
         log_incoming_ap(id, APLOG_DELETE, APLOG_FAILURE, saved_json, 'Deletor did not have permisson')
+        return False
 
 
 def restore_post_or_comment(restorer, to_restore, store_ap_json, request_json, reason):
@@ -3836,7 +3914,8 @@ def restore_post_or_comment(restorer, to_restore, store_ap_json, request_json, r
                 if not to_restore.author.bot:
                     with app_pkg.redis_client.lock(f"lock:post:{to_restore.post_id}", timeout=10, blocking_timeout=6):
                         to_restore.post.reply_count += 1
-                        to_restore.post.reply_count_cross_posted += 1
+                        if to_restore.post.reply_count_cross_posted is not None:
+                            to_restore.post.reply_count_cross_posted += 1
                         db.session.commit()
             if not to_restore.author.bot:
                 with app_pkg.redis_client.lock(f"lock:community:{community.id}", timeout=10, blocking_timeout=6):
@@ -3848,8 +3927,10 @@ def restore_post_or_comment(restorer, to_restore, store_ap_json, request_json, r
                               link_text=f'comment on {shorten_string(to_restore.post.title)}',
                               link=f'post/{to_restore.post_id}#comment_{to_restore.id}')
         log_incoming_ap(id, APLOG_UNDO_DELETE, APLOG_SUCCESS, saved_json)
+        return True
     else:
         log_incoming_ap(id, APLOG_UNDO_DELETE, APLOG_FAILURE, saved_json, 'Restorer did not have permisson')
+        return False
 
 
 def site_ban_remove_data(blocker_id, blocked):
@@ -4316,7 +4397,8 @@ def create_post_reply(store_ap_json, community: Community, in_reply_to, request_
                     # if checking for previous comments seems overly-involved, a cheaper solution is perhaps to just be to reject Mentions from MBIN in comments with a depth > 0
 
                 blocked_senders = blocked_users(recipient.id)
-                if post_reply.user_id not in blocked_senders:
+                if post_reply.user_id not in blocked_senders and \
+                        post_reply.instance_id not in blocked_or_banned_instances(recipient.id):
                     author = db.session.get(User, post_reply.user_id)
                     targets_data = {'gen': '0',
                                     'post_id': post_reply.post_id,
@@ -4895,7 +4977,7 @@ def update_post_reply_from_activity(reply: PostReply, request_json: dict):
                                             continue
 
                                 blocked_senders = blocked_users(recipient.id)
-                                if reply.user_id not in blocked_senders:
+                                if reply.user_id not in blocked_senders and reply.instance_id not in blocked_or_banned_instances(recipient.id):
                                     existing_notification = Notification.query.filter(Notification.user_id == recipient.id,
                                                                                       Notification.url == f"{current_app.config['SERVER_URL']}/comment/{reply.id}").first()
                                     if not existing_notification and recipient.id not in notified_ids:
@@ -5076,7 +5158,7 @@ def update_post_from_activity(post: Post, request_json: dict):
                             # mentioning themselves, a block, and a notification already sent (D254)
                             if recipient and recipient.id != post.user_id and can_view(post, recipient.id):
                                 blocked_senders = blocked_users(recipient.id)
-                                if post.user_id not in blocked_senders:
+                                if post.user_id not in blocked_senders and post.instance_id not in blocked_or_banned_instances(recipient.id):
                                     existing_notification = Notification.query.filter(Notification.user_id == recipient.id,
                                                                                       Notification.url == f"{current_app.config['SERVER_URL']}/post/{post.id}").first()
                                     if not existing_notification and recipient.id not in notified_ids:
@@ -5605,6 +5687,13 @@ def undo_vote(comment, post, target_ap_id, user):
     with vote_lock(voted_on):   # as Post.vote and PostReply.vote: the vote is read and taken back by one of them at a time
         existing_vote = _users_vote(voted_on, user)
         if existing_vote:
+            # Upstream 877cc1d19 (ban from voting): an account that may not cast a vote of this kind here may not take
+            # one back either. As process_downvote asks it, a peer's downvote is weighed by the storage rule.
+            if existing_vote.effect < 0:
+                if not can_downvote(user, voted_on.community, incoming=True):
+                    return None
+            elif not can_upvote(user, voted_on.community):
+                return None
             _take_back_vote(voted_on, existing_vote)
     return voted_on
 
@@ -6638,7 +6727,11 @@ def create_resolved_object(uri, post_data, uri_domain, community, announce_id, s
     # A peer can attribute a document to a Group; the posting gates below read User-only fields.
     if isinstance(user, User) and community and post_data:
         activity = 'update' if 'updated' in post_data else 'create'
+        # make a fake activity, to feed in to the usual content creation functions
         request_json = {'id': f"https://{uri_domain}/activities/{activity}/{gibberish(15)}", 'object': post_data}
+        for field in ('to', 'cc'):      # to / cc are used to determine if a post is private
+            if field in post_data:
+                request_json[field] = post_data[field] if isinstance(post_data[field], list) else [post_data[field]]
         if 'inReplyTo' in request_json['object'] and request_json['object']['inReplyTo']:
             # PERM-3: the gate an inbound Create or Update of a reply passes (process_new_content)
             if not can_create_post_reply(user, community):
@@ -7444,7 +7537,7 @@ def find_community(request_json, author=None):
                 return comment_being_replied_to.community
 
     # Update / Video from PeerTube (possibly an edit, more likely an invite to query Likes / Replies endpoints)
-    if rj.get('type') == 'Video':
+    if activity_is_type(rj, 'Video'):
         if 'attributedTo' in rj and isinstance(rj['attributedTo'], list):
             for a in rj['attributedTo']:
                 if isinstance(a, str):
@@ -7454,7 +7547,7 @@ def find_community(request_json, author=None):
                 # D1397. `a['type']` after the `isinstance(a, str)` arm above, so
                 # `a` is not a string -- but a dict without `type`, or a number, or
                 # a nested list, was a KeyError or a TypeError out of the inbox.
-                elif _as_dict(a).get('type') == 'Group' and isinstance(_as_dict(a).get('id'), str):
+                elif activity_is_type(_as_dict(a), 'Group') and isinstance(_as_dict(a).get('id'), str):
                     potential_community = db.session.query(Community).filter_by(ap_profile_id=a['id'].lower()).first()
                     if potential_community:
                         return potential_community
@@ -7607,3 +7700,20 @@ def object_has_missing_fields(object):
     if 'type' in object and object['type'] == 'OrderedCollection':
         return not 'id' in object  # a collection has no actor/object, but the inbox still reads its id (D42)
     return not 'id' in object or not 'type' in object or not 'actor' in object or not 'object' in object
+
+
+def _local_blocklist_or_404(actor: str) -> Blocklist:
+    actor = actor.strip().lower()
+    if '@' in actor:
+        abort(400)  # don't provide activitypub info for remote blocklists
+    blocklist = db.session.query(Blocklist).filter_by(machine_name=actor, ap_id=None).first()
+    if blocklist is None:
+        abort(404)
+    return blocklist
+
+
+def _activitypub_response(data, max_age=10):
+    resp = jsonify(data)
+    resp.content_type = 'application/activity+json'
+    resp.headers.set('Cache-Control', f'public, max-age={max_age}')
+    return resp

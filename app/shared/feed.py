@@ -16,7 +16,7 @@ from app.federation_urls import activity_id, owner_base, owner_domain
 from app.feed_domains import community_shown_here, feed_local_only, feed_may_join
 from app.local_only import community_local_only
 from app.models import User, Feed, FeedMember, FeedItem, Community, FeedJoinRequest, CommunityMember, \
-    CommunityJoinRequest, Instance, File, _as_url
+    CommunityJoinRequest, Instance, File, NotificationSubscription, _as_url
 from app.shared.tasks import task_selector
 # The module, not the names: app.shared.community reaches this file through a blueprint
 # package before they are defined (import cycle: app.shared.community)
@@ -27,7 +27,7 @@ from app.storefront import acting_domain, acting_for, canonical_link, domain_aut
     instance_id_of
 from app.utils import authorise_api_user, feed_membership, get_request, menu_subscribed_feeds, joined_communities, \
     community_membership, gibberish, get_task_session, instance_banned, menu_instance_feeds, \
-    piefed_markdown_to_lemmy_markdown, markdown_to_html, is_image_url
+    piefed_markdown_to_lemmy_markdown, markdown_to_html, is_image_url, render_template, feed_readable_by
 import app.community.routes as community_routes
 from app.community.util import search_for_community
 from app.feed.util import actor_to_feed
@@ -930,6 +930,7 @@ def existing_communities(feed_id: int) -> List:
     return db.session.execute(text('SELECT community_id FROM feed_item WHERE feed_id = :feed_id'),
                               {'feed_id': feed_id}).scalars()
 
+
 def form_communities_to_ids(form_communities: str) -> set:
     result = set()
     parts = form_communities.strip().split('\n')
@@ -944,3 +945,49 @@ def form_communities_to_ids(form_communities: str) -> set:
         if community and community_shown_here(community, True):   # a writer is signed in; a hidden one is skipped as a missing one is
             result.add(community.id)
     return result
+
+
+def subscribe_feed(feed_id: int, subscribe, src, auth=None):
+    user_id = authorise_api_user(auth) if src == SRC_API else current_user.id
+    feed = db.session.get(Feed, feed_id)
+    if feed is None:
+        raise Exception('feed_not_found')
+
+    if src == SRC_WEB:
+        subscribe = False if feed.notify_new_posts(user_id) else True
+
+    existing_notification = NotificationSubscription.query.filter(NotificationSubscription.entity_id == feed.id,
+                                                                    NotificationSubscription.user_id == user_id,
+                                                                    NotificationSubscription.type == NOTIF_FEED).first()
+
+    if subscribe == False:
+        if existing_notification:
+            db.session.delete(existing_notification)
+            db.session.commit()
+        else:
+            msg = 'A subscription for this feed did not exist.'
+            if src == SRC_API:
+                raise Exception(msg)
+            else:
+                flash(_(msg))
+
+    elif not feed_readable_by(feed, user_id):
+        # as the web toggle (feed_notification): a feed the caller may not read is answered as one nobody holds (D1394)
+        raise Exception('feed_not_found')
+    else:
+        if existing_notification:
+            msg = 'A subscription for this feed already existed.'
+            if src == SRC_API:
+                raise Exception(msg)
+            else:
+                flash(_(msg))
+        else:
+            new_notification = NotificationSubscription(name=feed.name, user_id=user_id, entity_id=feed.id,
+                                                        type=NOTIF_FEED)
+            db.session.add(new_notification)
+            db.session.commit()
+
+    if src == SRC_API:
+        return user_id
+    else:
+        return render_template("feed/_notification_toggle.html", feed=feed)

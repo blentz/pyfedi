@@ -51,6 +51,7 @@ def get_search(auth, data):
     search_type = 'Posts' if type == 'Url' else type
     search_json = search_view(search_type)
     if type == 'Communities':
+        data['show_nsfw'] = data.get('nsfw') in ('Include', 'Only')
         search_json['communities'] = get_community_list(auth, data)['communities']
     elif type == 'Posts' or type == 'Url':
         search_json['posts'] = get_post_list(auth, data, search_type=type)['posts']
@@ -639,6 +640,9 @@ def get_suggestion(data, auth=None):
                                                 Community, visible)
         for community in communities.order_by(desc(Community.active_monthly)).limit(7).all():
             result.append(community.lemmy_link()[1:])
+    elif query.startswith('~'):
+        for feed in Feed.query.filter(Feed.public == True, Feed.name.ilike(f'{query[1:]}%')).order_by(desc(Feed.subscriptions_count)).limit(7).all():
+            result.append(feed.lemmy_link()[1:])
     return {'result': result}
 
 

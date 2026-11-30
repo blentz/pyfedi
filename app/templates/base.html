@@ -112,7 +112,7 @@
         <link rel="preconnect" href='{{ preconnect }}'>
       {% endif -%}
       {% if config["S3_PUBLIC_URL"] and not low_bandwidth and not (g.storefront and g.storefront.is_onion) -%}
-        <link rel="preconnect" href="{{ config['S3_PUBLIC_URL'] }}">
+        <link rel="preconnect" href="https://{{ config['S3_PUBLIC_URL'] }}">
       {% endif -%}
       {% if branding.additional_css -%}
       <style>
@@ -261,6 +261,9 @@
                                     </li>
                                     <li>
                                         <a class="dropdown-item{% if active_child == 'hidden_posts' %} active{% endif %}" href="/hidden_posts">{{ _('Hidden posts') }}</a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item{% if active_child == 'blocklists' %} active{% endif %}" href="/blocklists">{{ _('Blocklists') }}</a>
                                     </li>
                                     {% if current_user.is_authenticated -%}
                                         {% if donations_menu_shown() -%}
@@ -420,7 +423,7 @@
             <!-- -->
         {% endif -%}
         <script src="{{ url_for('static', filename='js/lightbox/baguetteBox.js') }}" nonce="{{ nonce }}"></script>
-        {% if current_user.is_authenticated -%}
+        {% if current_user.is_authenticated and current_user.markdown_editor -%}
             <script type="text/javascript" src="{{ url_for('static', filename='js/markdown/downarea.js', changed=getmtime('js/markdown/downarea.js')) }}" nonce="{{ nonce }}"></script>
         {% endif -%}
         {% if notif_server and current_user.is_authenticated -%}
