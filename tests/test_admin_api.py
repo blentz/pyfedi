@@ -31,7 +31,7 @@ from sqlalchemy.orm.exc import NoResultFound
 
 from app import db
 from app.api.alpha.utils.admin import get_registration_list, put_registration_approve
-from app.models import Notification, User, UserRegistration
+from app.models import ModLog, Notification, User, UserRegistration
 from tests.factories import (bearer, grant_permission, make_user_registration,
                              make_instance, make_user)
 
@@ -287,8 +287,8 @@ def test_approving_an_application_records_who_approved_it(app, db_session,
     applicant, registration = _applicant(instance)
 
     with app.test_request_context('/'):
-        with patch('app.api.alpha.utils.admin.finalize_user_setup'):
-            with patch('app.api.alpha.utils.admin.send_registration_approved_email'):
+        with patch('app.shared.registration.finalize_user_setup'):
+            with patch('app.shared.registration.send_registration_approved_email'):
                 put_registration_approve(bearer(admin),
                                          {'user_id': applicant.id, 'approve': True})
 
@@ -310,8 +310,8 @@ def test_approving_a_verified_applicant_finishes_their_setup(app, db_session,
     applicant, registration = _applicant(instance, verified=True)
 
     with app.test_request_context('/'):
-        with patch('app.api.alpha.utils.admin.finalize_user_setup') as finalize:
-            with patch('app.api.alpha.utils.admin.send_registration_approved_email') as email:
+        with patch('app.shared.registration.finalize_user_setup') as finalize:
+            with patch('app.shared.registration.send_registration_approved_email') as email:
                 put_registration_approve(bearer(admin),
                                          {'user_id': applicant.id, 'approve': True})
 
@@ -330,8 +330,8 @@ def test_approving_an_unverified_applicant_does_not_finish_their_setup(app, db_s
     applicant, registration = _applicant(instance, verified=False)
 
     with app.test_request_context('/'):
-        with patch('app.api.alpha.utils.admin.finalize_user_setup') as finalize:
-            with patch('app.api.alpha.utils.admin.send_registration_approved_email') as email:
+        with patch('app.shared.registration.finalize_user_setup') as finalize:
+            with patch('app.shared.registration.send_registration_approved_email') as email:
                 put_registration_approve(bearer(admin),
                                          {'user_id': applicant.id, 'approve': True})
 
@@ -680,3 +680,35 @@ def test_the_denial_path_deletes_the_registration_twice_over(app, db_session,
     db.session.expire_all()
     assert db.session.get(UserRegistration, registration_id) is None
     assert db.session.get(User, applicant_id) is None
+
+
+# --------------------------------------------------------------------------
+# The API's decisions are the queue's (app.shared.admin): each is in the modlog
+# --------------------------------------------------------------------------
+
+
+def test_an_api_approval_is_in_the_modlog_as_the_queue_writes_it(app, db_session, api_baseline):
+    """put_registration_approve approved an application without the modlog entry the web's queue writes (it kept a
+    copy of the queue's code that had lost it). It calls the queue's function now."""
+    instance = api_baseline.instance_local
+    admin = _permitted_approver(instance)
+    applicant, _registration = _applicant(instance)
+
+    with app.test_request_context('/'):
+        with patch('app.shared.registration.finalize_user_setup'), patch('app.shared.registration.send_registration_approved_email'):
+            put_registration_approve(bearer(admin), {'user_id': applicant.id, 'approve': True})
+
+    (entry,) = ModLog.query.filter_by(action='approve_registration').all()
+    assert entry.user_id == admin.id and entry.target_user_id == applicant.id
+
+
+def test_an_api_denial_is_in_the_modlog_as_the_queue_writes_it(app, db_session, api_baseline):
+    instance = api_baseline.instance_local
+    admin = _permitted_approver(instance)
+    applicant, _registration = _applicant(instance, name='turnedaway')
+
+    with app.test_request_context('/'):
+        put_registration_approve(bearer(admin), {'user_id': applicant.id, 'approve': False})
+
+    (entry,) = ModLog.query.filter_by(action='deny_registration').all()
+    assert entry.user_id == admin.id and entry.link_text == 'turnedaway'

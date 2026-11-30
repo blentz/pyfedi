@@ -80,8 +80,8 @@ def test_someone_who_approves_nothing_sees_no_application(applied):
 
 
 def test_an_application_is_approved(applied):
-    with patch('app.api.alpha.utils.admin.send_registration_approved_email'), \
-            patch('app.api.alpha.utils.admin.finalize_user_setup'):
+    with patch('app.shared.registration.send_registration_approved_email'), \
+            patch('app.shared.registration.finalize_user_setup'):
         body = _call(applied, 'put', '/api/v3/admin/registration_application/approve',
                      {'id': applied['registration'].id, 'approve': True}, 'RegistrationApplicationResponse')
     assert body['registration_application']['registration_application']['admin_id'] == applied['admin'].id

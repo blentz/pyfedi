@@ -70,6 +70,13 @@ REPORT_STATE_ESCALATED = 1
 REPORT_STATE_APPEALED = 2
 REPORT_STATE_RESOLVED = 3
 REPORT_STATE_DISCARDED = -1
+# The admin reports queue's filters, by a report's state (app.admin.routes, app.shared.admin)
+REPORT_STATUS_FILTERS = {
+    'open': (REPORT_STATE_NEW, REPORT_STATE_ESCALATED),
+    'escalated': (REPORT_STATE_ESCALATED,),
+    'resolved': (REPORT_STATE_RESOLVED,),
+    'ignored': (REPORT_STATE_DISCARDED,),
+}
 
 REPORT_TYPE_USER = 0
 REPORT_TYPE_POST = 1

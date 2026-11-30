@@ -59,6 +59,7 @@ from app.community.util import save_icon_file, save_banner_file, search_for_comm
 from app.instance.util import bulk_follow
 from app.community.routes import do_subscribe
 from app.constants import REPORT_STATE_NEW, REPORT_STATE_ESCALATED, REPORT_STATE_RESOLVED, REPORT_STATE_DISCARDED, \
+    REPORT_STATUS_FILTERS, \
     POST_STATUS_REVIEWING, SRC_WEB
 from app.email import send_registration_approved_email
 from app.admin.roles_routes import user_grants_panel
@@ -85,6 +86,7 @@ from app.storefront import clear_domain_cache, home_storefront, current_storefro
 from app.onion_media import DEFAULT_CACHE_BYTES
 from app.onion_guard import POW_DIFFICULTY_SETTING, pow_difficulty
 from app.shared.community import hold_community_text
+from app.shared.registration import approve_registration, deny_registration
 from app.shared.report import ignore_report, resolve_report
 from app.shared.tasks import task_selector
 from app.shared.upload import process_file_delete
@@ -2968,28 +2970,10 @@ def admin_approve_registrations_approve(user_id):
     user = db.session.get(User, user_id) or abort(404)
     if not user_access('approve registrations', current_user.get_id(), on=user):   # the application's domain (RB13)
         return redirect(url_for('auth.permission_denied'))
-    if approve_registration(user):
+    if approve_registration(user, current_user):
         flash(_('Registration approved.'))
 
     return redirect(url_for('admin.admin_approve_registrations'))
-
-
-def approve_registration(user: User) -> bool:
-    """Approve `user`'s waiting application, as `current_user`; False when none is waiting. The caller checks that
-    `current_user` may (one at a time here, or several from the queue, app/admin/bulk_routes.py)."""
-    registration = UserRegistration.query.filter_by(status=0, user_id=user.id).first()
-    if not registration:
-        return False
-    registration.status = 1
-    registration.approved_at = utcnow()
-    registration.approved_by = current_user.id
-    db.session.commit()
-    add_to_modlog('approve_registration', actor=current_user, target_user=user, link=f'u/{user.link()}',
-                  link_text=user.user_name)
-    if user.verified:
-        finalize_user_setup(user)
-        send_registration_approved_email(user)   # renders under the applicant's home domain
-    return True
 
 
 @bp.route('/approve_registrations/<int:user_id>/deny', methods=['POST'])
@@ -2999,42 +2983,10 @@ def admin_approve_registrations_denied(user_id):
     user = db.session.get(User, user_id) or abort(404)
     if not user_access('approve registrations', current_user.get_id(), on=user):   # the application's domain (RB13)
         return redirect(url_for('auth.permission_denied'))
-    if deny_registration(user):
+    if deny_registration(user, current_user):
         flash(_('Registration denied. User removed from the database.'))
 
     return redirect(url_for('admin.admin_approve_registrations'))
-
-
-def deny_registration(user: User) -> bool:
-    """Deny `user`'s waiting application and remove the account, as `current_user`; False when none is waiting."""
-    registration = UserRegistration.query.filter_by(status=0, user_id=user.id).first()
-    if not registration:
-        return False
-    # the account is deleted below, so the entry names it rather than pointing at it
-    add_to_modlog('deny_registration', actor=current_user, link_text=user.user_name,
-                  site_domain_id=home_domain_id(user))
-    # remove the registration attempt
-    db.session.delete(registration)
-
-    # remove notifications caused by the registration attempt
-    notifications = db.session.execute(
-        delete(Notification)
-        .where(Notification.author_id == user.id)
-        .returning(Notification.user_id, Notification.read)
-    ).all()
-    # D1360. This list holds one entry per unread notification, so an admin
-    # with two of them appears twice -- and `User.id.in_(...)` took only one
-    # off. `decrement_unread_counts` counts the ids and floors the result at 0.
-    decrement_unread_counts([n.user_id for n in notifications if not n.read])
-
-    # remove the user from the db so the username is available again
-    user.deleted = True
-    user.delete_dependencies()
-    db.session.delete(user)
-
-    # save that to the db
-    db.session.commit()
-    return True
 
 
 @bp.route('/user/<int:user_id>/edit', methods=['GET', 'POST'])
@@ -3296,12 +3248,6 @@ def admin_user_delete_task(user_id, current_user_id):
 
 
 # The queue's status filter: which states each choice shows. Open, the default, is what the queue always showed.
-REPORT_STATUS_FILTERS = {
-    'open': (REPORT_STATE_NEW, REPORT_STATE_ESCALATED),
-    'escalated': (REPORT_STATE_ESCALATED,),
-    'resolved': (REPORT_STATE_RESOLVED,),
-    'ignored': (REPORT_STATE_DISCARDED,),
-}
 REPORTS_PER_PAGE = 50
 
 

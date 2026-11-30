@@ -1,12 +1,10 @@
-from sqlalchemy import desc, asc, delete, update
+from sqlalchemy import desc, asc
 
-from app import db
 from app.api.alpha.views import registration_view
-from app.utils import authorise_api_user, user_access, finalize_user_setup, \
-    decrement_unread_counts
-from app.email import send_registration_approved_email
+from app.utils import authorise_api_user, user_access
 from app.local_only import found_here, without_local_only_actors
-from app.models import utcnow, UserRegistration, User, Notification
+from app.models import UserRegistration, User
+import app.shared.registration as shared_registration
 from app.permissions import domain_clause, domains_for
 
 
@@ -57,33 +55,8 @@ def put_registration_approve(auth, data):
     if not registration:
         raise Exception("Problem finding registration for this user")
 
+    # the web's approve and deny (app.shared.admin), so the modlog records each as the queue's buttons do
     if approve:
-        # Registration approved
-        registration.status = 1
-        registration.approved_at = utcnow()
-        registration.approved_by = user.id
-        db.session.commit()
-        if new_user.verified:
-            finalize_user_setup(new_user)
-            send_registration_approved_email(new_user)   # renders under the applicant's home domain
+        shared_registration.approve_registration(new_user, user)
     else:
-        # Registration denied
-        # remove the registration attempt
-        db.session.delete(registration)
-
-        # remove notifications caused by the registration attempt
-        notifications = db.session.execute(
-            delete(Notification)
-            .where(Notification.author_id == new_user.id)
-            .returning(Notification.user_id, Notification.read)
-        ).all()
-        # D1360, the API's copy of the same decrement.
-        decrement_unread_counts([n.user_id for n in notifications if not n.read])
-
-        # remove the user from the db so the username is available again
-        new_user.deleted = True
-        new_user.delete_dependencies()
-        db.session.delete(new_user)
-
-        # save that to the db
-        db.session.commit()
+        shared_registration.deny_registration(new_user, user)

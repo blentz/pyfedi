@@ -21,8 +21,8 @@ from flask_login import current_user
 from app import db
 from app.admin import bp
 from app.admin.community_deletion import GRACE_DAYS, schedule_deletion
-from app.admin.routes import (REPORT_STATUS_FILTERS, _open_report_in_scope, approve_registration, delete_user_account,
-                              deny_registration)
+from app.admin.routes import REPORT_STATUS_FILTERS, _open_report_in_scope, delete_user_account
+from app.shared.registration import approve_registration, deny_registration
 from app.admin.scope import scope_for
 from app.constants import SRC_WEB
 from app.models import Community, CommunityDeletion, Report, User, UserRegistration
@@ -93,7 +93,8 @@ def admin_approve_registrations_bulk():
         user = db.session.get(User, user_id)
         if not eligible(user):
             return False
-        return approve_registration(user) if action == 'approve' else deny_registration(user)
+        decide = approve_registration if action == 'approve' else deny_registration
+        return decide(user, current_user)
 
     # only applications still waiting that the actor may decide: no one else's name is shown
     waiting = User.query.join(UserRegistration, UserRegistration.user_id == User.id).filter(

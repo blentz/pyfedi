@@ -49,8 +49,8 @@ def test_an_admin_lists_and_reads_the_applications(applied):
 
 
 def test_an_application_is_approved_or_denied(applied):
-    with patch('app.api.alpha.utils.admin.send_registration_approved_email'), \
-            patch('app.api.alpha.utils.admin.finalize_user_setup'):
+    with patch('app.shared.registration.send_registration_approved_email'), \
+            patch('app.shared.registration.finalize_user_setup'):
         body = call(applied, 'put', '/admin/registration_application/approve',
                     {'id': applied['registration'].id, 'approve': True}, 'RegistrationApplicationResponse')
     assert body['registration_application']['admin']['id'] == applied['admin'].id
