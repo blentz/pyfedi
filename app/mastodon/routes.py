@@ -11,7 +11,7 @@ from app.models import User, UserExtraField
 from app.oauth_server.protect import require_oauth
 from app.reads import users as reads_users
 from app.user.profile_images import replace_avatar, replace_cover
-from app.user.profile_text import set_profile_text
+from app.user.profile_text import set_indexable, set_profile_text
 
 _PG_INT_MAX = 2 ** 31 - 1
 
@@ -136,13 +136,19 @@ def _upload(name: str):
     return upload if upload is not None and upload.filename else None
 
 
-@bp.route('/api/v1/accounts/update_credentials', methods=['PATCH'])
-@require_oauth('write:accounts')
-def update_credentials():
-    """Display name, bio, avatar, banner, profile fields and the bot, discoverable and indexable flags. Everything is
-    checked before anything changes, the images saved first so a refused one changes nothing."""
+def profile_fields():
+    """The request's fields: a JSON object or a form (a form's MultiDict is a dict too); None for JSON that is no
+    object."""
     fields = request.get_json(silent=True) if request.is_json else request.form
-    if not isinstance(fields, dict) and fields is not request.form:
+    return fields if isinstance(fields, dict) or fields is request.form else None
+
+
+def apply_profile(user: User, fields):
+    """Display name, bio, avatar, banner, profile fields and the bot, locked (followers approved one by one),
+    discoverable and indexable flags, as update_credentials and PATCH /api/v1/profile set them. Everything is checked
+    before anything changes, the images saved first so a refused one changes nothing. A refusal's response, or None
+    once all of it is saved."""
+    if fields is None:
         return _refuse('the body is not an object')
     try:
         display_name = _text(fields, 'display_name', MAX_DISPLAY_NAME, 'Display name')
@@ -150,7 +156,6 @@ def update_credentials():
         profile_fields = _profile_fields(fields)
     except _Invalid as invalid:
         return _refuse(str(invalid))
-    user = g.oauth_user
     try:
         for name, replace in (('avatar', replace_avatar), ('header', replace_cover)):
             if (upload := _upload(name)) is not None:
@@ -159,11 +164,22 @@ def update_credentials():
         return _refuse('the image could not be read')
     if profile_fields is not None:
         user.extra_fields = [UserExtraField(label=name, text=value) for name, value in profile_fields]
-    for name, column in (('bot', 'bot'), ('discoverable', 'searchable'), ('indexable', 'indexable')):
+    for name, column in (('bot', 'bot'), ('locked', 'ap_manually_approves_followers'), ('discoverable', 'searchable')):
         if (value := _flag(fields, name)) is not None:
             setattr(user, column, value)
+    if (value := _flag(fields, 'indexable')) is not None:
+        set_indexable(user, value)   # carried to their posts, as the settings page does
     set_profile_text(user, display_name, note)   # commits the rest too
-    return jsonify(entities.account(user, user.id, with_source=True))
+    return None
+
+
+@bp.route('/api/v1/accounts/update_credentials', methods=['PATCH'])
+@require_oauth('write:accounts')
+def update_credentials():
+    refusal = apply_profile(g.oauth_user, profile_fields())
+    if refusal is not None:
+        return refusal
+    return jsonify(entities.account(g.oauth_user, g.oauth_user.id, with_source=True))
 
 
 @bp.route('/api/v1/apps/verify_credentials')

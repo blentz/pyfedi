@@ -39,15 +39,17 @@ def record_use(token: OAuthToken) -> None:
         db.session.commit()
 
 
-def require_oauth(scope: str | None = None, user_required: bool = True, optional: bool = False):
+def require_oauth(scope: str | None = None, user_required: bool = True, optional: bool = False, public: bool = False):
     """The route needs a token covering `scope`, and one acting for a person unless `user_required` is False. Sets
     g.oauth_token and g.oauth_user (None for an app's own token, or for nobody). With `optional`, a request with no
     Authorization header comes in as nobody, as Mastodon's public reads do, except on a private instance; a header
-    that does not check out is still refused."""
+    that does not check out is still refused. With `public`, the route answers what the web serves logged out on a
+    private instance too (its about, privacy and sign-up pages: app.login_gate.OPEN), so neither nobody nor an app's
+    own token is refused there."""
     def decorator(view):
         @wraps(view)
         def guarded(*args, **kwargs):
-            if optional and 'Authorization' not in request.headers and not login_required_here():
+            if optional and 'Authorization' not in request.headers and (public or not login_required_here()):
                 g.oauth_token, g.oauth_user = None, None
                 return view(*args, **kwargs)
             token = bearer_token()
@@ -55,7 +57,7 @@ def require_oauth(scope: str | None = None, user_required: bool = True, optional
                 return _refuse(401, 'The access token is invalid')
             if scope is not None and not covers(token.scope, scope):
                 return _refuse(403, 'This action is outside the authorized scopes')
-            if token.user_id is None and login_required_here():
+            if token.user_id is None and login_required_here() and not public:
                 return _refuse(401, 'The access token is invalid')   # spec §5: on a private instance, a person's only
             if user_required and token.user_id is None:
                 return _refuse(422, 'This method requires an authenticated user')
