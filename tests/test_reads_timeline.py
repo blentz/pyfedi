@@ -320,3 +320,57 @@ class TestAncestors:
         middle.visibility, middle.user_id = VISIBILITY_FOLLOWERS, world['stranger'].id   # someone the viewer does not follow
         db.session.commit()
         assert timeline.reply_ancestors(leaf, world['viewer'].id) == [top]
+
+
+class TestSecurityReview:
+    """The P2 security review's findings 4, 5, 6 and 8 (2026-11-30)."""
+
+    def test_a_thread_counts_only_what_the_viewer_may_see(self, world):
+        post = world['note'](world['stranger'], 30)
+        open_reply = make_post_reply(post, world['stranger'], '2/')
+        hidden = make_post_reply(post, world['stranger'], '3/')
+        hidden.parent_id, hidden.depth, hidden.visibility = open_reply.id, 1, VISIBILITY_FOLLOWERS
+        db.session.commit()
+        assert timeline.thread_lengths([post], world['viewer'].id) == {post.id: 2}   # not 3: the viewer does not follow
+        make_follow(world['viewer'], world['stranger'])
+        assert timeline.thread_lengths([post], world['viewer'].id) == {post.id: 3}
+        hidden.visibility, hidden.local_only = 'public', True
+        db.session.commit()
+        assert timeline.thread_lengths([post], None) == {post.id: 2}   # this-server-only: not for a visitor
+
+    def test_a_thread_reads_a_bounded_number_of_rows(self, world, monkeypatch):
+        monkeypatch.setattr(timeline, 'THREAD_ROWS', 2)
+        post = world['note'](world['stranger'], 30)
+        parent = None
+        for number in range(5):
+            reply = make_post_reply(post, world['stranger'], f'{number}/')
+            if parent:
+                reply.parent_id, reply.depth = parent.id, number
+            parent = reply
+        db.session.commit()
+        assert timeline.thread_lengths([post], None) == {post.id: 3}
+
+    def test_ancestors_leave_out_whom_the_viewer_blocked(self, world):
+        top, middle, leaf = TestAncestors().chain(world)
+        make_user_block(world['viewer'], world['neighbour'])   # middle's author
+        assert timeline.reply_ancestors(leaf, world['viewer'].id) == [top]
+
+    def test_a_muted_authors_post_does_not_come_back_as_a_boost(self, world):
+        group_post = world['note'](world['stranger'], 60, community=world['group'])
+        boost(world['friend'], group_post, 5)
+        db.session.add(UserMute(muter_id=world['viewer'].id, muted_id=world['stranger'].id))
+        db.session.commit()
+        assert timeline.following(world['viewer']).entries == []
+
+    def test_a_blocked_person_followed_still_leaves_the_timeline_and_the_lane(self, world):
+        world['note'](world['friend'], 60 * 24 * 3)
+        make_user_block(world['viewer'], world['friend'])
+        assert timeline.following(world['viewer']).entries == []
+        assert timeline.quiet_friends(world['viewer']) == []
+
+    def test_a_boost_of_a_post_in_a_banned_community_is_left_out(self, world):
+        group_post = world['note'](world['stranger'], 60, community=world['group'])
+        boost(world['friend'], group_post, 5)
+        world['group'].banned = True
+        db.session.commit()
+        assert timeline.following(world['viewer']).entries == []

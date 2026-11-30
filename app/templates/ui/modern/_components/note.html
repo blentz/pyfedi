@@ -38,14 +38,15 @@
               or post.spoiler_flair() -%}
 {% if not (blocked and blocked == '-1') -%}
 {% set v = shown(item) -%}
+{% set original = sees_deleted(item) -%}   {#- D1085: who wrote a deleted note is staff's to see, as on a Community post #}
 {% set href = url_for('post.continue_discussion', post_id=post.id, comment_id=reply.id) if reply else (post.slug or '/post/' ~ post.id) -%}
 {% set id = ('note-r' ~ reply.id) if reply else ('note-p' ~ post.id) -%}
 <article class="m-note{{ ' m-note-compact' if compact }}" id="{{ id }}" aria-labelledby="{{ id }}-by" lang="{{ v.code }}">
-  {{ avatar(item.author) }}
+  {% if original %}{{ avatar(item.author) }}{% else %}<span class="m-avatar" aria-hidden="true">?</span>{% endif %}
   <div class="m-note-main">
     {%- if blocked %}<details class="m-filtered"><summary>{{ _('Hidden by your filters: %(why)s', why=blocked if blocked is string else _('content settings')) }}</summary>{% endif %}
     <header class="m-note-head" id="{{ id }}-by">
-      {{ username(item.author) }} <span class="m-note-handle">{{ handle(item.author) }}</span>
+      {% if original %}{{ username(item.author) }} <span class="m-note-handle">{{ handle(item.author) }}</span>{% else %}<span>{{ _('[deleted]') }}</span>{% endif %}
       <span aria-hidden="true"> · </span><a class="m-note-time" href="{{ href }}"><time datetime="{{ item.posted_at.isoformat() if item.posted_at else '' }}">{{ localize_datetime(item.posted_at or item.created_at, locale) }}</time></a>
       {%- if item.visibility == 'followers' %} <span class="m-mark">{{ _('Followers only') }}</span>{% endif -%}
       {%- if item.local_only %} <span class="m-mark">{{ _('This server only') }}</span>{% endif -%}

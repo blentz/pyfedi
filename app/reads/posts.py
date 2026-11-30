@@ -223,8 +223,10 @@ def _scope(b: _Builder, user_id, restrictions: Restrictions, listing: Listing, n
 
     def in_communities(*clauses):
         """Every block, joined to the post's community and narrowed by `clauses`."""
+        # a banned community lists nothing, as the raw-SQL path has it (c.banned = FALSE); the query path left it out
         return Post.query.filter(*published, person, community, domain, instance). \
-            join(Community, Community.id == Post.community_id).filter(*clauses, community_instance)
+            join(Community, Community.id == Post.community_id).filter(*clauses, community_instance,
+                                                                      Community.banned.isnot(True))
 
     def by_membership(blocks, *membership):
         return Post.query.filter(*published, *blocks). \

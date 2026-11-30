@@ -240,7 +240,9 @@ def current_mode() -> str:
     if surface:
         flask.request.environ[_MODE] = (surface, 'page')
         return surface
-    remembered = flask.request.cookies.get(MODE_COOKIE)
+    # A visitor's pages may be cached for everyone (Cache-Control public, and no Vary: Cookie for them, see
+    # StripCookieVaryForAnonymous), so their layout never depends on a cookie: the last mode is a member's alone
+    remembered = flask.request.cookies.get(MODE_COOKIE) if current_user.is_authenticated else None
     return remembered if remembered in MODES else 'community'
 
 
@@ -248,8 +250,11 @@ def remember_mode(response):
     """An after_request hook: a modern HTML page that is a mode's surface remembers that mode for the pages that belong
     to none. Session-length, like the `ui` cookie; set only when it changes."""
     claimed = flask.request.environ.get(_MODE) if has_request_context() else None
+    # status first: an error answer (a 429's) never reaches current_user and its session; a public answer, one a
+    # shared cache may keep, never carries a Set-Cookie for the next visitor (security review)
     if (claimed and response.mimetype == 'text/html' and response.status_code == 200
-            and flask.request.cookies.get(MODE_COOKIE) != claimed[0]):
+            and 'public' not in (response.headers.get('Cache-Control') or '')
+            and current_user.is_authenticated and flask.request.cookies.get(MODE_COOKIE) != claimed[0]):
         response.set_cookie(MODE_COOKIE, claimed[0], httponly=True, samesite='Lax',
                             secure=flask.current_app.config.get('SESSION_COOKIE_SECURE', False))
     return response
@@ -289,6 +294,34 @@ def viewer_reply_ancestors(reply) -> list:
     return reply_ancestors(reply, current_user.get_id() if has_request_context() else None)
 
 
+def sees_deleted(item) -> bool:
+    """Whether the viewer sees a deleted post's or reply's author and words: staff only, as _post_full.html's
+    `sees_deleted_original` (D1085). True for anything not deleted."""
+    if not item.deleted:
+        return True
+    if not current_user.is_authenticated:
+        return False
+    community = item.community
+    return bool(community.is_moderator() or community.is_owner() or
+                utils.user_access('administer all communities', current_user.get_id(), on=item) or
+                utils.user_access('remove and restore content', current_user.get_id(), on=item))
+
+
+def shows_bio(person) -> bool:
+    """Whether the viewer is shown a person's bio and fields: the profile page's rule, for every place that shows them
+    (a local person banned from posting shows none but to themselves and admins; an untrusted new account's only to
+    members, so link spam does not reach visitors and search engines)."""
+    viewer_id = current_user.get_id()
+    own_or_admin = person.id == viewer_id or utils.user_access('administer all users', viewer_id, on=person)
+    gated = own_or_admin or not (person.is_local() and person.ban_posts)
+    return bool(gated and (person.trustworthy() or current_user.is_authenticated))
+
+
+def viewer_content_filters() -> dict:
+    """The viewer's keyword filters for posts, for pages whose route does not pass them."""
+    return utils.user_filters_posts(current_user.id) if has_request_context() and current_user.is_authenticated else {}
+
+
 def boostable(post) -> bool:
     """Whether the post's boost can reach other servers (app.shared.tasks.boosts.boostable), for the boost control."""
     from app.shared.tasks.boosts import boostable as can_reach   # the tasks import app.ui's importers
@@ -302,7 +335,8 @@ def register_template_globals(app) -> None:
                                  modern_offered=modern_offered, score_visible=score_visible,
                                  page_language=page_language, claim_mode=claim_mode,
                                  boostable=boostable, is_microblog_post=is_microblog_post,
-                                 reply_ancestors=viewer_reply_ancestors)
+                                 reply_ancestors=viewer_reply_ancestors, sees_deleted=sees_deleted, shows_bio=shows_bio,
+                                 viewer_content_filters=viewer_content_filters)
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts
     app.after_request(vary_on_page)
     app.after_request(remember_mode)

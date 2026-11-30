@@ -25,7 +25,7 @@
     {%- endif -%}
     {%- if current_user.is_authenticated and user.get_note(current_user) %}<span>{{ _('Note') }}: {{ user.get_note(current_user) }}</span>{% endif -%}
   </span>
-  {%- if user.about_html %}<span class="m-hovercard-bio m-prose">{{ user.about_html | safe }}</span>{% endif %}
+  {%- if user.about_html and shows_bio(user) %}<span class="m-hovercard-bio m-prose">{{ user.about_html | safe }}</span>{% endif %}
   <span class="m-row">
     <a class="m-button m-button-secondary" href="/u/{{ user.link() }}">{{ _('View profile') }}</a>
     {%- if current_user.is_authenticated and current_user.id != user.id -%}

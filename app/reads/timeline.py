@@ -20,7 +20,8 @@ from app.reads.posts import KEYSET_PAGES, Listing, post_listing
 from app.reads.replies import CommentListing, comment_listing
 from app.reads.viewer import Restrictions
 from app.storefront import hosted_instance_ids
-from app.visibility import can_view
+from app.local_only import hidden_here
+from app.visibility import can_view, visible_to_clause
 
 PAGE = 20
 KINDS = {'post': 0, 'reply': 1, 'boost': 2}
@@ -138,8 +139,10 @@ def following(user, before: tuple | None = None, limit: int = PAGE) -> Timeline:
     muted = _muted(user)
     take = limit + 1
 
+    # an author's listing leaves the person block out (a profile is still shown); a timeline does not, as its replies
+    # (comment_listing) and boosts do not (security review)
     posts = _posts(user, restrictions, Listing(sort='', person_ids=authors, ignore_sticky=True)) \
-        .filter(_microblog_posts(), feed_posts_clause())
+        .filter(_microblog_posts(), feed_posts_clause(), Post.user_id.not_in(restrictions.blocked_person_ids))
     # A conversation entry shows its root as well, so a root must be one the viewer may list: the microblogs
     # community's own listing for them (visibility, blocks, published, not deleted), not merely in the lens
     # (security review, 2026-11-30: a reply to a followers-only or blocked author's post named that post)
@@ -149,7 +152,7 @@ def following(user, before: tuple | None = None, limit: int = PAGE) -> Timeline:
     replies = comment_listing(user.id, restrictions, CommentListing(person_ids=authors)).replies \
         .filter(feed_replies_clause(), PostReply.deleted.is_(False), PostReply.post_id.in_(roots))
     boosted = _posts(user, restrictions, Listing(sort='', boosted_by=authors, ignore_sticky=True)) \
-        .with_entities(Post.id).order_by(None)
+        .filter(Post.user_id.not_in(muted)).with_entities(Post.id).order_by(None)   # a muted author, boosted or not
     boosts = db.session.query(PostBoost).filter(PostBoost.user_id.in_(authors), PostBoost.post_id.in_(boosted))
     if muted:
         posts = posts.filter(Post.user_id.not_in(muted))
@@ -214,8 +217,10 @@ def quiet_friends(user, shown: int = QUIET_SHOWN) -> list[tuple[User, Post]]:
     if not people:
         return []
     now = utcnow()
-    posts = _posts(user, Restrictions(user.id), Listing(sort='', person_ids=people, ignore_sticky=True)) \
-        .filter(_microblog_posts(), feed_posts_clause(), Post.posted_at > now - QUIET_SINCE)
+    restrictions = Restrictions(user.id)
+    posts = _posts(user, restrictions, Listing(sort='', person_ids=people, ignore_sticky=True)) \
+        .filter(_microblog_posts(), feed_posts_clause(), Post.posted_at > now - QUIET_SINCE,
+                Post.user_id.not_in(restrictions.blocked_person_ids))
     recent = func.count(case((Post.posted_at > now - QUIET_WINDOW, 1)))
     rows = posts.order_by(None).with_entities(Post.user_id, recent, func.max(Post.posted_at)) \
         .group_by(Post.user_id).all()
@@ -230,18 +235,26 @@ def quiet_friends(user, shown: int = QUIET_SHOWN) -> list[tuple[User, Post]]:
     return [(people_rows[pid], by_person[pid]) for _, pid in quiet if pid in by_person]
 
 
-def thread_lengths(posts: list[Post]) -> dict[int, int]:
-    """For each post with a self-thread, how many notes it has: the post and its author's own replies, each to the one
-    before (idea 6, "Thread · 1 of N"). Posts without one are left out."""
+THREAD_ROWS = 200   # a self-thread longer than this many of the author's replies is counted to here
+
+
+def thread_lengths(posts: list[Post], viewer_id=None) -> dict[int, int]:
+    """For each post with a self-thread, how many notes the viewer may see in it: the post and its author's own replies,
+    each to the one before (idea 6, "Thread · 1 of N"). Posts without one are left out.
+
+    In SQL, the author's own replies that the viewer may see (a followers-only or this-server-only one counts only for
+    whom it shows to), at most THREAD_ROWS per page of posts: a popular post's thousands of replies are never read
+    (security review)."""
     if not posts:
         return {}
-    authors = {post.id: post.user_id for post in posts}
-    rows = db.session.query(PostReply.id, PostReply.post_id, PostReply.parent_id, PostReply.user_id) \
-        .filter(PostReply.post_id.in_(list(authors)), PostReply.deleted.is_(False)).order_by(PostReply.depth, PostReply.id)
+    authored = or_(*(and_(PostReply.post_id == post.id, PostReply.user_id == post.user_id) for post in posts))
+    rows = db.session.query(PostReply.id, PostReply.post_id, PostReply.parent_id) \
+        .filter(authored, PostReply.deleted.is_(False), visible_to_clause(PostReply, viewer_id))
+    if not viewer_id:   # this server's own posts are its members'
+        rows = rows.filter(PostReply.local_only.isnot(True))
+    rows = rows.order_by(PostReply.depth, PostReply.id).limit(THREAD_ROWS)
     chain_end, lengths = {}, {}
-    for reply_id, post_id, parent_id, user_id in rows:
-        if user_id != authors[post_id]:
-            continue
+    for reply_id, post_id, parent_id in rows:
         if parent_id is None and post_id not in chain_end:
             chain_end[post_id], lengths[post_id] = reply_id, 2
         elif parent_id is not None and chain_end.get(post_id) == parent_id:
@@ -267,4 +280,8 @@ def reply_ancestors(reply: PostReply, viewer_id) -> list[PostReply]:
             chain.append(parent)
             parent_id = parent.parent_id
         chain.reverse()
-    return [row for row in chain if can_view(row, viewer_id)]
+    # what the viewer blocked, or what is hidden here, is left out as their own pages leave it (security review)
+    restrictions = Restrictions(viewer_id)
+    blocked_people, blocked_instances = set(restrictions.blocked_person_ids), set(restrictions.blocked_instance_ids)
+    return [row for row in chain if can_view(row, viewer_id) and not hidden_here(row, signed_in=bool(viewer_id))
+            and row.user_id not in blocked_people and row.instance_id not in blocked_instances]

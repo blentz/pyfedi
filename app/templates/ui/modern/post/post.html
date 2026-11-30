@@ -83,11 +83,13 @@
 
   {% if conversation -%}
   <aside class="m-side" aria-label="{{ _('About the author') }}">
+    {% if sees_deleted(post) -%}
     {% call side_card(post.author.display_name(), 'about_author') %}
       <p>{{ username(post.author, user_notes=user_notes) }}</p>
-      {% if post.author.about_html %}<div class="m-prose">{{ post.author.about_html|safe }}</div>{% endif %}
+      {% if post.author.about_html and shows_bio(post.author) %}<div class="m-prose">{{ post.author.about_html|safe }}</div>{% endif %}
       <p><a class="m-button m-button-secondary" href="/u/{{ post.author.link() }}">{{ _('View profile') }}</a></p>
     {% endcall %}
+    {%- endif %}
   </aside>
   {%- else %}
   <aside class="m-side" aria-label="{{ _('About this community') }}">

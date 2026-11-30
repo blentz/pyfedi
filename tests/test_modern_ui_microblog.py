@@ -70,9 +70,13 @@ class TestModes:
 
     @pytest.mark.parametrize('cookie, mode', [('microblog', 'microblog'), ('community', 'community'),
                                               ('tube', 'community'), ('<x>', 'community'), (None, 'community')])
-    def test_elsewhere_it_is_the_last_mode(self, app, cookie, mode):
+    def test_elsewhere_it_is_a_members_last_mode(self, app, world, cookie, mode):
+        from flask_login import login_user
         headers = {'Cookie': f'{ui.MODE_COOKIE}={cookie}'} if cookie else {}
         with app.test_request_context('/u/someone', headers=headers):
+            assert ui.current_mode() == 'community'   # a visitor's page never depends on the cookie
+        with app.test_request_context('/u/someone', headers=headers):
+            login_user(world['member'])
             assert ui.current_mode() == mode
 
     def test_a_page_can_claim_its_mode(self, app):
@@ -458,3 +462,52 @@ class TestConversationReplies:
         db.session.commit()
         _response, soup = fetch(app, f"/post/{world['post'].id}", world['member'])
         assert soup.find('section', id='post_replies').find('h2').get_text() == '1 comment'
+
+
+class TestSecurityReview:
+    """The P2 security review's findings 1, 2, 3 and 7 (2026-11-30)."""
+
+    def test_a_deleted_note_names_nobody_but_to_staff(self, app, world):
+        post = world['note'](world['friend'], deleted=True, deleted_by=world['friend'].id)
+        world['friend'].about_html = '<p>my bio</p>'
+        db.session.commit()
+        response, soup = fetch(app, f'/post/{post.id}', world['member'])
+        assert response.status_code == 200   # D1085: the page stays, with a placeholder
+        card = soup.find('article', id=f'note-p{post.id}')
+        assert card.find(string='[deleted]') and not card.find('a', class_='m-name-link')
+        assert not soup.find('section', id='about_author') and 'my bio' not in soup.get_text()
+
+    def test_the_author_card_keeps_the_profiles_bio_rules(self, app, world):
+        local = make_user(world['member'].instance, 'spammer', local=True)
+        local.about_html = '<p>BUY NOW</p>'
+        local.ban_posts = True
+        db.session.commit()
+        post = world['note'](local)
+        _response, soup = fetch(app, f'/post/{post.id}', world['member'])
+        assert soup.find('section', id='about_author') and 'BUY NOW' not in soup.get_text()
+        _response, soup = fetch(app, f'/user/{local.id}/preview', world['member'], headers=MODERN)
+        assert 'BUY NOW' not in soup.get_text()
+
+    def test_an_unpublished_post_cannot_be_boosted(self, app, world):
+        post = world['note'](world['friend'], status=0)
+        client, token = signed_in(app, world['member'])
+        assert client.post(f'/post/{post.id}/boost', data={'csrf_token': token}, headers=MODERN).status_code == 404
+        assert PostBoost.query.count() == 0
+        from app.shared.tasks.boosts import boostable
+        assert not boostable(post)
+
+    def test_a_visitor_never_gets_a_mode_cookie_or_a_page_shaped_by_one(self, app, world):
+        forget_login()
+        client = app.test_client()
+        response = client.get('/timeline/local')
+        assert 'mode=' not in (response.headers.get('Set-Cookie') or '')
+        client.set_cookie(ui.MODE_COOKIE, 'microblog', domain=HOST)
+        soup = soup_of(client.get(f"/u/{world['member'].link()}"))
+        assert soup.find('nav', class_='m-modes').find(attrs={'aria-current': 'page'}).get_text(strip=True) == 'Community'
+
+    def test_a_public_answer_never_sets_the_cookie(self, app, world):
+        from flask import Response
+        with app.test_request_context('/timeline'):
+            ui.claim_mode('microblog')
+            response = Response('<p>', mimetype='text/html', headers={'Cache-Control': 'public, max-age=30'})
+            assert 'Set-Cookie' not in ui.remember_mode(response).headers

@@ -772,6 +772,8 @@ def _boost(post_id: int, undo: bool):
     """Boost or take back a boost of a post the viewer may see (modern UI P2 task 3). The shared code refuses a post
     that cannot be boosted (banned, blocked by its author, not open); that is a 403 here."""
     refuse_invisible_ids(post_id=post_id)
+    if not undo:   # a scheduled or held post is not there yet: 404, as on its page (security review)
+        refuse_unpublished_post(db.session.get(Post, post_id))
     try:
         (shared_post.unboost_post if undo else shared_post.boost_post)(post_id, SRC_WEB)
     except HTTPException:

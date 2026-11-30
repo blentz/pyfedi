@@ -576,7 +576,11 @@ class TestHovercards:
         body = soup.find('span', class_='m-hovercard-body')
         assert body['role'] == 'group' and body['aria-label'] == member.display_name()
         assert body.find('a', class_='m-hovercard-name')['href'] == f'/u/{member.link()}'
-        assert 'Posts: ' in body.get_text() and body.find(class_='m-hovercard-bio').get_text() == 'I build benches'
+        assert 'Posts: ' in body.get_text()
+        assert not body.find(class_='m-hovercard-bio')   # a new account's bio is members' only, as on the profile
+        client, _token = signed_in(app, world['member'])
+        member_view = soup_of(client.get(f'/user/{member.id}/preview', headers=MODERN))
+        assert member_view.find(class_='m-hovercard-bio').get_text() == 'I build benches'
         assert not body.find('form') and not body.find('h1')
         assert body.find('a', string='View profile')
 

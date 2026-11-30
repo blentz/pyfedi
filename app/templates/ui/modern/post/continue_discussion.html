@@ -5,6 +5,7 @@
 {% set context_tokens = ('community', post.community.id) %}
 {% set conversation = is_microblog_post(post) %}
 {% set claimed = claim_mode('microblog') if conversation else '' %}
+{% set content_filters = content_filters or viewer_content_filters() %}
 {% from 'ui/modern/_components/note.html' import note with context %}
 {% block app_content %}
 <div class="m-page">

@@ -67,7 +67,7 @@ def _page(tab: str, form: NoteForm | None = None, status: int = 200):
     posts = [entry.post for entry in result.entries]
     context = dict(tab=tab, entries=result.entries, older=result.older, caught_up=caught_up,
                    seen_at=viewer.timeline_seen_at if viewer and caught_up is not None else None,
-                   thread_lengths=timeline.thread_lengths(posts),
+                   thread_lengths=timeline.thread_lengths(posts, viewer.id if viewer else None),
                    recently_upvoted=sorted(recently_upvoted_posts(viewer.id)) if viewer else [],
                    recently_upvoted_replies=sorted(recently_upvoted_post_replies(viewer.id)) if viewer else [],
                    content_filters=user_filters_home(viewer.id) if viewer else {},
