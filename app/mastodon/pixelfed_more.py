@@ -361,16 +361,12 @@ def groups(_rest=''):
 
 
 @bp.route('/api/admin/<path:_rest>')
-@bp.route('/api/v1/admin/domain_blocks')
-@bp.route('/api/v1/admin/domain_blocks/<int:block_id>')
 @require_oauth('read')
 def administration(**kwargs):
     return _refused(ADMINISTERED, 403)
 
 
 @bp.route('/api/admin/<path:_rest>', methods=['POST'])
-@bp.route('/api/v1/admin/domain_blocks', methods=['POST'])
-@bp.route('/api/v1/admin/domain_blocks/<int:block_id>', methods=['PUT', 'DELETE'])
 @require_oauth('write')
 def administration_write(**kwargs):
     return _refused(ADMINISTERED, 403)

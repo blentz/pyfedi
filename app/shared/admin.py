@@ -1,0 +1,131 @@
+"""What an admin does, for the web's admin pages and every API that maps an admin endpoint onto them (owner
+instruction 2026-11-30: one write, one permission check, whichever way it is asked).
+
+Each function takes the acting person (`actor`) instead of reading the session, so a token's person acts as the
+signed-in admin does. Each list is what the web's admin page lists the person: the RBAC permission the page asks
+(app/permissions.py), narrowed to the domains they hold it on, with nothing hidden on this storefront
+(app/local_only.py)."""
+from sqlalchemy import desc
+
+from app import db
+from app.admin.audit import allowlist_text, blocklist_text, parse_list, sync_allowlist, sync_blocklist
+from app.admin.scope import Scope
+from app.constants import REPORT_STATUS_FILTERS
+from app.local_only import reporter_hidden_here, without_hidden_reports, without_local_only_actors
+from app.models import AllowedInstances, BannedInstances, Report, User
+from app.permissions import domains_for, may_act_on_user, user_access
+
+
+
+def scope_of(permission: str, actor: User) -> Scope | None:
+    """`actor`'s reach for `permission`, as the admin pages filter their lists by it (app.admin.scope); None when they
+    hold it nowhere, which the page refuses."""
+    scope = Scope(domains_for(permission, actor.id), [], None)
+    return scope if scope.held else None
+
+
+# Registration applications (the approve registrations page; 'approve registrations' on the applicant's home): the
+# decisions themselves are app.shared.registration's
+
+def may_decide_application(actor: User, applicant: User) -> bool:
+    return user_access('approve registrations', actor.id, on=applicant)
+
+
+# Accounts (the admin users page; 'administer all users', 'ban users')
+
+def accounts(actor: User):
+    """The accounts the admin users page lists `actor` (not deleted, homed where they administer users, none hidden
+    here); None when they administer none."""
+    scope = scope_of('administer all users', actor)
+    if scope is None:
+        return None
+    return without_local_only_actors(User.query.filter(User.deleted.is_(False))
+                                     .filter(scope.clause(User.site_domain_id)), User, True)
+
+
+def may_administer(actor: User, person: User) -> bool:
+    """Whether `actor` administers `person` as the users page lets them: 'administer all users' on the person's home
+    domain, and only an admin acts on an admin (RB6)."""
+    return may_act_on_user(actor, person, 'administer all users')
+
+
+def may_delete_account(actor: User, person: User) -> bool:
+    """The users page's delete: never the first account, and only by someone who administers this one."""
+    return person.id != 1 and may_administer(actor, person)
+
+
+# Reports (the admin reports queue; 'administer all users')
+
+def reports(actor: User, status: str = 'open'):
+    """The reports the admin queue lists `actor` in `status` (REPORT_STATUS_FILTERS, or 'closed': resolved or
+    ignored), newest first, none about a row hidden here; None when they administer users nowhere."""
+    states = REPORT_STATUS_FILTERS['resolved'] + REPORT_STATUS_FILTERS['ignored'] if status == 'closed' else \
+        REPORT_STATUS_FILTERS.get(status)
+    scope = scope_of('administer all users', actor)
+    if scope is None or states is None:
+        return None
+    return without_hidden_reports(Report.query.filter(Report.status.in_(states), scope.report_clause())) \
+        .order_by(desc(Report.id))
+
+
+def report_of(actor: User, report_id: int, status: str | None = None) -> Report | None:
+    """One report the queue shows `actor` (of any state, or of `status`), or None: one outside their reach, about a
+    row hidden here, filed by an account hidden here, or none at all, alike."""
+    found = None
+    for state in ([status] if status else REPORT_STATUS_FILTERS):
+        listed = reports(actor, state)
+        if listed is not None and (found := listed.filter(Report.id == report_id).first()) is not None:
+            break
+    return None if found is None or reporter_hidden_here(found) else found
+
+
+# The federation page's lists ('change instance settings'): the blocklist and the allowlist
+
+def may_change_federation(actor: User) -> bool:
+    return user_access('change instance settings', actor.id)
+
+
+def instance_blocks():
+    """The blocks the federation page lists, made by a local admin (a subscription's are its own), as a query."""
+    return BannedInstances.query.filter(BannedInstances.subscription_id.is_(None))
+
+
+def instance_allows():
+    return AllowedInstances.query
+
+
+def _as_text(listed: dict) -> str:
+    return '\n'.join(f'{domain}  # {reason}' if reason else domain for domain, reason in listed.items())
+
+
+def normalised_domain(raw) -> str | None:
+    """A domain as the federation page keeps it, or None for anything that is not one domain."""
+    if not isinstance(raw, str) or not raw.strip() or any(mark in raw.strip() for mark in ' \t\n#'):
+        return None
+    return next(iter(parse_list(raw.strip())))
+
+
+def block_instance(actor: User, domain: str, reason: str = '') -> None:
+    """`domain` on the blocklist with `reason` (a new block, or a block given a new reason), as the federation page's
+    save makes it (sync_blocklist: its modlog entry and its cache)."""
+    listed = parse_list(blocklist_text())
+    listed[domain] = reason.strip().replace('\n', ' ')
+    sync_blocklist(_as_text(listed), actor)
+
+
+def unblock_instance(actor: User, domain: str) -> None:
+    listed = parse_list(blocklist_text())
+    listed.pop(domain, None)
+    sync_blocklist(_as_text(listed), actor)
+
+
+def allow_instance(actor: User, domain: str) -> None:
+    listed = parse_list(allowlist_text())
+    listed[domain] = ''
+    sync_allowlist(_as_text(listed), actor)
+
+
+def disallow_instance(actor: User, domain: str) -> None:
+    listed = parse_list(allowlist_text())
+    listed.pop(domain, None)
+    sync_allowlist(_as_text(listed), actor)

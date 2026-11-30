@@ -1,0 +1,617 @@
+"""Mastodon's admin API (`/api/v1/admin/*`, `/api/v2/admin/accounts`), mapped onto what PieFed's admin pages do
+(owner instruction 2026-11-30; spec 2026-11-07-mastodon-client-api-design §8.4).
+
+A token reaches it only with Mastodon's admin scopes, which are granted to a person holding the role an admin maps them
+to, and reach no further than that role's permissions the person holds (app.oauth_server.admin_scopes, ruling
+2026-11-09). Each route then asks the permission its web page asks, on the row acted on (RBAC, app/permissions.py), and
+writes through that page's code (app.shared.admin, app.shared.registration, app.shared.report, the profile's ban):
+
+- accounts: the admin users page ('administer all users'); a suspension is PieFed's ban ('ban users' or 'manage
+  users', the ban page's rule), an approval or rejection the approve registrations page's ('approve registrations'),
+  a deletion the users page's (never the first account);
+- reports: the admin reports queue ('administer all users');
+- domain blocks and allows: the federation page's lists ('change instance settings').
+
+What PieFed has no form of is refused (422) or, for a state it never has, answered as Mastodon answers an account not
+in it. Ids name rows through the gate in front of every id argument (app/hidden_routes.py); a list leaves out what is
+hidden on this domain, as the web's admin pages do."""
+import hashlib
+
+from flask import g, jsonify, request
+from sqlalchemy import false, func, or_, select
+
+from app import db
+from app.admin.routes import delete_user_account
+from app.constants import REPORT_STATE_DISCARDED, REPORT_STATE_RESOLVED, SRC_API
+from app.local_only import found_here, reporter_hidden_here
+from app.mastodon import bp, keyed, paging
+from app.mastodon.entities import account, timestamp
+from app.mastodon.errors import failure
+from app.mastodon.reports import CATEGORIES
+from app.mastodon.statuses import Page
+from app.mastodon.readable import readable
+from app.models import AllowedInstances, BannedInstances, Post, PostReply, Report, Role, RoleGrant, User, \
+    UserRegistration, unexpired_grant
+from app.oauth_server.admin_scopes import admin_permissions
+from app.oauth_server.protect import require_oauth
+from app.permissions import ban_refusal, unban_refusal, user_access
+from app.shared import admin as shared_admin
+from app.shared import user as shared_user
+from app.shared.registration import approve_registration, deny_registration
+from app.shared.report import resolve_report
+from app.storefront import domain_for_host
+from app.utils import Authorised
+
+DEFAULT_LIMIT, MAX_LIMIT = 100, 200   # Mastodon's admin lists: 100 a page, at most 200
+_PG_INT_MAX = 2 ** 31 - 1
+REPORT_ON_COMMUNITY = 3   # Report.type: a community, which no Mastodon report can name
+_CLOSED = (REPORT_STATE_RESOLVED, REPORT_STATE_DISCARDED)
+NOTHING_TO_UNDO = ('enable', 'unsilence', 'unsensitive')   # states PieFed never puts an account in
+NO_SUCH_STATE = {'disable': 'PieFed does not disable logins: suspend the account instead',
+                 'silence': 'PieFed does not limit accounts: suspend the account instead',
+                 'sensitive': 'PieFed does not force media sensitive'}
+
+
+def _refused(reason: str, status: int = 422):
+    return jsonify({'error': reason}), status
+
+
+def _not_found():
+    return _refused('Record not found', 404)
+
+
+def _forbidden():
+    return _refused('This action is not allowed', 403)
+
+
+def _may(permission: str, writing: bool) -> bool:
+    """Whether the token may use `permission` at all: the admin scopes' role grants it and the person holds it."""
+    return permission in admin_permissions(g.oauth_token.scope, g.oauth_user, writing)
+
+
+def _fields() -> dict:
+    """The request's fields: a JSON body, a form, or the query string, merged as Mastodon reads them."""
+    fields = {**request.args.to_dict(), **request.form.to_dict()}
+    body = request.get_json(silent=True)
+    if isinstance(body, dict):
+        fields.update(body)
+    return fields
+
+
+def _truthy(value) -> bool:
+    return str(value).lower() in ('true', '1', 'on')
+
+
+def _id(raw) -> int | None:
+    raw = str(raw if raw is not None else '')
+    return int(raw) if raw.isdigit() and int(raw) <= _PG_INT_MAX else None
+
+
+def _paged(query, column, entity):
+    """A page of `query` by `column` (an id), cut at `max_id`, `since_id` and `min_id`, which are positions, and sized
+    by `limit`; answered with Mastodon's Link header. A row `entity` answers None for is left out of the page."""
+    limit = keyed.limit_of(request.args, DEFAULT_LIMIT, MAX_LIMIT)
+    max_id, since_id, min_id = (_id(request.args.get(name)) for name in ('max_id', 'since_id', 'min_id'))
+    if max_id is not None:
+        query = query.filter(column < max_id)
+    if since_id is not None:
+        query = query.filter(column > since_id)
+    if min_id is not None:
+        rows = query.filter(column > min_id).order_by(column.asc()).limit(limit).all()[::-1]
+    else:
+        rows = query.order_by(column.desc()).limit(limit).all()
+    response = jsonify([shown for shown in (entity(row) for row in rows) if shown is not None])
+    if rows:
+        response.headers['Link'] = paging.links(str(rows[0].id), str(rows[-1].id))
+    return response
+
+
+# Entities ------------------------------------------------------------------------------------------------------------
+
+def _role(person: User) -> dict:
+    """Mastodon's Role: the person's first unexpired role, or Mastodon's everyone role. Only an admin's carries
+    Mastodon's administrator bit, as no other PieFed role maps onto Mastodon's permission bits."""
+    role = Role.query.join(RoleGrant, RoleGrant.role_id == Role.id).filter(
+        RoleGrant.user_id == person.id, unexpired_grant(RoleGrant.__table__)).order_by(Role.id).first()
+    if role is None:
+        return {'id': '-99', 'name': '', 'color': '', 'permissions': '0', 'highlighted': False}
+    return {'id': str(role.id), 'name': role.name, 'color': '', 'permissions': '1' if role.built_in else '0',
+            'highlighted': True}
+
+
+def admin_account(person: User) -> dict:
+    """Mastodon's Admin::Account. The address the account signed in from only to someone who may see account details
+    ('view user details', which shows the accounts sharing it on the web)."""
+    actor = g.oauth_user
+    application = UserRegistration.query.filter_by(user_id=person.id).order_by(UserRegistration.id.desc()).first()
+    shows_ip = person.is_local() and bool(person.ip_address) and _may('view user details', False) and \
+        user_access('view user details', actor.id, on=person)
+    return {
+        'id': str(person.id), 'username': person.user_name,
+        'domain': None if person.is_local() else person.ap_domain, 'created_at': timestamp(person.created),
+        'email': (person.email or '') if person.is_local() else '', 'ip': person.ip_address if shows_ip else None,
+        'ips': [{'ip': person.ip_address, 'used_at': timestamp(person.last_seen or person.created)}] if shows_ip
+        else [],
+        'locale': person.interface_language or '', 'invite_request': application.answer if application else None,
+        'role': _role(person), 'confirmed': bool(person.verified),
+        'approved': application is None or application.status != 0, 'disabled': False, 'silenced': False,
+        'suspended': bool(person.banned), 'sensitized': False, 'created_by_application_id': None,
+        'invited_by_account_id': None, 'account': account(person, actor.id),
+    }
+
+
+def _category(report: Report) -> str:
+    return next((key for key, words in CATEGORIES.items() if words == report.reasons), 'other')
+
+
+def _suspect(report: Report) -> tuple[User | None, list]:
+    """The account a report is about, and the post or comment it names, if any."""
+    row = None
+    if report.suspect_post_reply_id:
+        row = db.session.get(PostReply, report.suspect_post_reply_id)
+    elif report.suspect_post_id:
+        row = db.session.get(Post, report.suspect_post_id)
+    person = row.author if row is not None else \
+        (db.session.get(User, report.suspect_user_id) if report.suspect_user_id else None)
+    return person, [row] if row is not None else []
+
+
+def admin_report(report: Report) -> dict | None:
+    """Mastodon's Admin::Report, or None for one with no account to name (its suspect gone)."""
+    target, rows = _suspect(report)
+    reporter = db.session.get(User, report.reporter_id) if report.reporter_id else None
+    if target is None or reporter is None or reporter_hidden_here(report):
+        return None
+    readable_rows = [row for row in rows if readable(row, g.oauth_user.id)]
+    closed = report.status in _CLOSED
+    return {
+        'id': str(report.id), 'action_taken': closed,
+        'action_taken_at': timestamp(report.updated or report.created_at) if closed else None,
+        'category': _category(report), 'comment': report.description or '', 'forwarded': False,
+        'created_at': timestamp(report.created_at), 'updated_at': timestamp(report.updated or report.created_at),
+        'account': admin_account(reporter), 'target_account': admin_account(target), 'assigned_account': None,
+        'action_taken_by_account': None,
+        'statuses': Page(g.oauth_user, readable_rows).statuses(readable_rows) if readable_rows else [], 'rules': [],
+    }
+
+
+def _digest(domain: str) -> str:
+    return hashlib.sha256(domain.encode()).hexdigest()
+
+
+def domain_block(row) -> dict:
+    """Mastodon's Admin::DomainBlock for a block on the federation page: a suspension, PieFed's only kind, with the
+    reason the page keeps as its public comment."""
+    return {'id': str(row.id), 'domain': row.domain, 'digest': _digest(row.domain),
+            'created_at': timestamp(row.created_at), 'severity': 'suspend', 'reject_media': True,
+            'reject_reports': True, 'private_comment': None, 'public_comment': row.reason, 'obfuscate': False}
+
+
+def domain_allow(row) -> dict:
+    return {'id': str(row.id), 'domain': row.domain, 'created_at': timestamp(row.created_at)}
+
+
+# Accounts ------------------------------------------------------------------------------------------------------------
+
+def _accounts_listed(origin: str | None, status: str | None, staff: bool):
+    """The accounts the admin users page lists the person, by Mastodon's filters; None when they administer none. A
+    state PieFed never puts an account in (disabled, silenced, sensitized) lists nobody."""
+    people = shared_admin.accounts(g.oauth_user)
+    if people is None:
+        return None
+    if origin == 'local':
+        people = people.filter(User.ap_id.is_(None))
+    elif origin == 'remote':
+        people = people.filter(User.ap_id.isnot(None))
+    pending = select(UserRegistration.user_id).where(UserRegistration.status == 0)
+    if status == 'active':
+        people = people.filter(User.banned.is_(False), User.id.not_in(pending))
+    elif status == 'pending':
+        people = people.filter(User.id.in_(pending))
+    elif status == 'suspended':
+        people = people.filter(User.banned.is_(True))
+    elif status in ('disabled', 'silenced', 'sensitized'):
+        people = people.filter(false())
+    if staff:
+        people = people.filter(or_(User.id == 1, User.id.in_(
+            select(RoleGrant.user_id).where(unexpired_grant(RoleGrant.__table__)))))
+    args = request.args
+    for name, column in (('username', User.user_name), ('display_name', User.title), ('email', User.email)):
+        if args.get(name):
+            people = people.filter(column.ilike(f'%{args[name]}%'))
+    if args.get('by_domain'):
+        people = people.filter(func.lower(User.ap_domain) == args['by_domain'].strip().lower())
+    if args.get('ip'):
+        if not _may('view user details', False):
+            return people.filter(false())
+        people = people.filter(User.ip_address == args['ip'].strip())
+    return people
+
+
+def _list_accounts(origin, status, staff):
+    if not _may('administer all users', False):
+        return _forbidden()
+    people = _accounts_listed(origin, status, staff)
+    if people is None:
+        return _forbidden()
+    return _paged(people, User.id, admin_account)
+
+
+@bp.route('/api/v1/admin/accounts')
+@require_oauth('admin:read:accounts')
+def admin_accounts_v1():
+    args = request.args
+    origin = 'local' if _truthy(args.get('local')) else 'remote' if _truthy(args.get('remote')) else None
+    status = next((name for name in ('active', 'pending', 'disabled', 'silenced', 'suspended', 'sensitized')
+                   if _truthy(args.get(name))), None)
+    return _list_accounts(origin, status, _truthy(args.get('staff')))
+
+
+@bp.route('/api/v2/admin/accounts')
+@require_oauth('admin:read:accounts')
+def admin_accounts_v2():
+    args = request.args
+    origin = args.get('origin') if args.get('origin') in ('local', 'remote') else None
+    status = args.get('status') if args.get('status') in ('active', 'pending', 'disabled', 'silenced', 'suspended') \
+        else None
+    return _list_accounts(origin, status, args.get('permissions') == 'staff')
+
+
+def _administered(account_id: int, permission: str = 'administer all users', writing: bool = False):
+    """The account `account_id` names, if the token may use `permission` and the person administers it on the web
+    (a row they may not act on is answered as none, as the users page does not list it); else a refusal."""
+    if not _may(permission, writing):
+        return None, _forbidden()
+    person = found_here(User, account_id)
+    if person is None or person.deleted or shared_admin.accounts(g.oauth_user) is None or \
+            not user_access('administer all users', g.oauth_user.id, on=person):
+        return None, _not_found()
+    return person, None
+
+
+@bp.route('/api/v1/admin/accounts/<int:account_id>')
+@require_oauth('admin:read:accounts')
+def admin_account_one(account_id):
+    person, refusal = _administered(account_id)
+    return refusal or jsonify(admin_account(person))
+
+
+def _resolve_named_report(fields: dict) -> None:
+    """The report an action names (`report_id`) resolved, as the queue's resolve does, when the person may see it."""
+    report_id = _id(fields.get('report_id'))
+    report = shared_admin.report_of(g.oauth_user, report_id, 'open') if report_id is not None else None
+    if report is not None:
+        resolve_report(report, also_resolve_others=False, actor=g.oauth_user, note=str(fields.get('text') or ''))
+
+
+@bp.route('/api/v1/admin/accounts/<int:account_id>/action', methods=['POST'])
+@require_oauth('admin:write:accounts')
+def admin_account_action(account_id):
+    """Mastodon's moderation actions. `suspend` is PieFed's ban, by the profile's ban page's rule; `none` only closes
+    the report it names. PieFed sends no warning, so a text with `none` is refused rather than dropped."""
+    fields = _fields()
+    kind = fields.get('type', 'none')
+    if kind in NO_SUCH_STATE:
+        return _refused(f'Validation failed: {NO_SUCH_STATE[kind]}')
+    if kind not in ('none', 'suspend'):
+        return _refused('Validation failed: type is not one Mastodon knows')
+    writing_permission = 'ban users' if kind == 'suspend' else 'administer all users'
+    person, refusal = _administered(account_id, writing_permission, writing=True)
+    if refusal:
+        return refusal
+    if kind == 'none' and fields.get('text') and _id(fields.get('report_id')) is None:
+        return _refused('Validation failed: PieFed sends no warnings')
+    try:
+        if kind == 'suspend':
+            why = ban_refusal(g.oauth_user, person)
+            if why == 'forbidden':
+                return _forbidden()
+            if why is not None:
+                return _refused(f'Validation failed: {why}')
+            shared_user.ban_user({'person_id': person.id, 'ban_ip_address': False, 'purge_content': False,
+                                  'reason': str(fields.get('text') or '')}, SRC_API, Authorised(g.oauth_user))
+        _resolve_named_report(fields)
+    except Exception as error:
+        return failure(error)
+    return jsonify({})
+
+
+@bp.route('/api/v1/admin/accounts/<int:account_id>/<any(enable, unsilence, unsensitive):change>', methods=['POST'])
+@require_oauth('admin:write:accounts')
+def admin_account_nothing_to_undo(account_id, change):
+    """Lifting a state PieFed never puts an account in: the account as it is."""
+    person, refusal = _administered(account_id, writing=True)
+    return refusal or jsonify(admin_account(person))
+
+
+@bp.route('/api/v1/admin/accounts/<int:account_id>/unsuspend', methods=['POST'])
+@require_oauth('admin:write:accounts')
+def admin_account_unsuspend(account_id):
+    """The profile's unban, by its rule ('ban users')."""
+    person, refusal = _administered(account_id, 'ban users', writing=True)
+    if refusal:
+        return refusal
+    if not person.banned:
+        return _refused('Validation failed: the account is not suspended')
+    why = unban_refusal(g.oauth_user, person)
+    if why is not None:
+        return _forbidden() if why == 'forbidden' else _refused(f'Validation failed: {why}')
+    shared_user.unban_user({'person_id': person.id}, SRC_API, Authorised(g.oauth_user))
+    return jsonify(admin_account(person))
+
+
+def _application_decided(account_id: int, approve: bool):
+    if not _may('approve registrations', True):
+        return _forbidden()
+    person = found_here(User, account_id)
+    if person is None or person.deleted or not shared_admin.may_decide_application(g.oauth_user, person):
+        return _not_found()
+    entity = admin_account(person)   # taken before a rejection deletes the account
+    decided = (approve_registration if approve else deny_registration)(person, g.oauth_user)
+    if not decided:
+        return _refused('Validation failed: the account is not pending', 403)
+    return jsonify(admin_account(person) if approve else {**entity, 'approved': False})
+
+
+@bp.route('/api/v1/admin/accounts/<int:account_id>/approve', methods=['POST'])
+@require_oauth('admin:write:accounts')
+def admin_account_approve(account_id):
+    return _application_decided(account_id, True)
+
+
+@bp.route('/api/v1/admin/accounts/<int:account_id>/reject', methods=['POST'])
+@require_oauth('admin:write:accounts')
+def admin_account_reject(account_id):
+    return _application_decided(account_id, False)
+
+
+@bp.route('/api/v1/admin/accounts/<int:account_id>', methods=['DELETE'])
+@require_oauth('admin:write:accounts')
+def admin_account_delete(account_id):
+    """The admin users page's delete, which Mastodon allows only of a suspended account; never the first account."""
+    person, refusal = _administered(account_id, writing=True)
+    if refusal:
+        return refusal
+    if not shared_admin.may_delete_account(g.oauth_user, person):
+        return _forbidden()
+    if not person.banned:
+        return _refused('Validation failed: suspend the account first', 403)
+    entity = admin_account(person)
+    delete_user_account(person, g.oauth_user)
+    return jsonify(entity)
+
+
+# Reports -------------------------------------------------------------------------------------------------------------
+
+@bp.route('/api/v1/admin/reports')
+@require_oauth('admin:read:reports')
+def admin_reports():
+    """The admin reports queue: open ones, or with `resolved` the closed (resolved or ignored); a community's report,
+    which names no account, is not listed."""
+    if not _may('administer all users', False):
+        return _forbidden()
+    query = shared_admin.reports(g.oauth_user, 'closed' if _truthy(request.args.get('resolved')) else 'open')
+    if query is None:
+        return _forbidden()
+    query = query.filter(Report.type != REPORT_ON_COMMUNITY, Report.reporter_id.isnot(None))
+    if (reporter_id := _id(request.args.get('account_id'))) is not None:
+        query = query.filter(Report.reporter_id == reporter_id)
+    if (target_id := _id(request.args.get('target_account_id'))) is not None:
+        query = query.filter(or_(Report.suspect_user_id == target_id,
+                                 Report.suspect_post_id.in_(select(Post.id).where(Post.user_id == target_id)),
+                                 Report.suspect_post_reply_id.in_(
+                                     select(PostReply.id).where(PostReply.user_id == target_id))))
+    return _paged(query, Report.id, admin_report)
+
+
+def _report(report_id: int, status: str | None = None):
+    """The report `report_id` names, as the queue shows it to the person (with the account it is about and the one
+    that filed it), or a refusal."""
+    if not _may('administer all users', status is not None):
+        return None, _forbidden()
+    report = shared_admin.report_of(g.oauth_user, report_id, status)
+    if report is None or report.type == REPORT_ON_COMMUNITY or admin_report(report) is None:
+        return None, _not_found()
+    return report, None
+
+
+@bp.route('/api/v1/admin/reports/<int:report_id>')
+@require_oauth('admin:read:reports')
+def admin_report_one(report_id):
+    report, refusal = _report(report_id)
+    return refusal or jsonify(admin_report(report))
+
+
+@bp.route('/api/v1/admin/reports/<int:report_id>/resolve', methods=['POST'])
+@require_oauth('admin:write:reports')
+def admin_report_resolve(report_id):
+    """The queue's resolve (app.shared.report.resolve_report), of an open report."""
+    report, refusal = _report(report_id, 'open')
+    if refusal:
+        return refusal
+    resolve_report(report, also_resolve_others=False, actor=g.oauth_user)
+    return jsonify(admin_report(report))
+
+
+@bp.route('/api/v1/admin/reports/<int:report_id>/<any(reopen, assign_to_self, unassign):change>', methods=['POST'])
+@require_oauth('admin:write:reports')
+def admin_report_unkept(report_id, change):
+    """PieFed never reopens a report, and keeps no one assigned to it."""
+    _report_row, refusal = _report(report_id)
+    if refusal:
+        return refusal
+    return _refused('Validation failed: PieFed never reopens a report' if change == 'reopen' else
+                    'Validation failed: PieFed assigns no report to anyone')
+
+
+# Domain blocks and allows: the federation page's lists -------------------------------------------------------------
+
+def _may_federate(writing: bool) -> bool:
+    return _may('change instance settings', writing) and shared_admin.may_change_federation(g.oauth_user)
+
+
+@bp.route('/api/v1/admin/domain_blocks')
+@require_oauth('admin:read:domain_blocks')
+def admin_domain_blocks():
+    if not _may_federate(False):
+        return _forbidden()
+    return _paged(shared_admin.instance_blocks(), BannedInstances.id, domain_block)
+
+
+def _block(block_id: int, writing: bool):
+    if not _may_federate(writing):
+        return None, _forbidden()
+    row = shared_admin.instance_blocks().filter(BannedInstances.id == block_id).first()
+    return row, (None if row is not None else _not_found())
+
+
+@bp.route('/api/v1/admin/domain_blocks/<int:block_id>')
+@require_oauth('admin:read:domain_blocks')
+def admin_domain_block(block_id):
+    row, refusal = _block(block_id, False)
+    return refusal or jsonify(domain_block(row))
+
+
+def _block_refusal(fields: dict) -> str | None:
+    """What the federation page's block cannot be: anything but a suspension, a hidden domain, or a private comment
+    (the page keeps one reason, shown with the block)."""
+    if fields.get('severity', 'suspend') != 'suspend':
+        return 'Validation failed: PieFed blocks a domain outright: severity must be suspend'
+    if _truthy(fields.get('obfuscate')):
+        return 'Validation failed: PieFed does not obfuscate a blocked domain'
+    if str(fields.get('private_comment') or '').strip():
+        return 'Validation failed: PieFed keeps one comment for a block, the public one'
+    for flag in ('reject_media', 'reject_reports'):
+        if flag in fields and not _truthy(fields[flag]):
+            return f'Validation failed: a suspension rejects everything, so {flag} cannot be false'
+    return None
+
+
+@bp.route('/api/v1/admin/domain_blocks', methods=['POST'])
+@require_oauth('admin:write:domain_blocks')
+def admin_domain_block_create():
+    """A block added to the federation page's blocklist, as its save adds one (its modlog entry and its cache)."""
+    if not _may_federate(True):
+        return _forbidden()
+    fields = _fields()
+    domain = shared_admin.normalised_domain(fields.get('domain'))
+    if domain is None:
+        return _refused("Validation failed: Domain can't be blank")
+    if domain_for_host(domain) is not None:
+        return _refused('Validation failed: a domain of this site cannot be blocked')
+    refusal = _block_refusal(fields)
+    if refusal:
+        return _refused(refusal)
+    if shared_admin.instance_blocks().filter(BannedInstances.domain == domain).first() is not None:
+        return _refused('Validation failed: Domain has already been taken')
+    shared_admin.block_instance(g.oauth_user, domain, str(fields.get('public_comment') or ''))
+    return jsonify(domain_block(shared_admin.instance_blocks().filter(BannedInstances.domain == domain).one()))
+
+
+@bp.route('/api/v1/admin/domain_blocks/<int:block_id>', methods=['PUT'])
+@require_oauth('admin:write:domain_blocks')
+def admin_domain_block_update(block_id):
+    """A block's public comment changed, as the federation page changes a block's reason."""
+    row, refusal = _block(block_id, True)
+    if refusal:
+        return refusal
+    fields = _fields()
+    refused = _block_refusal(fields)
+    if refused:
+        return _refused(refused)
+    if 'public_comment' in fields:
+        shared_admin.block_instance(g.oauth_user, row.domain, str(fields.get('public_comment') or ''))
+    return jsonify(domain_block(shared_admin.instance_blocks().filter(BannedInstances.domain == row.domain).one()))
+
+
+@bp.route('/api/v1/admin/domain_blocks/<int:block_id>', methods=['DELETE'])
+@require_oauth('admin:write:domain_blocks')
+def admin_domain_block_delete(block_id):
+    row, refusal = _block(block_id, True)
+    if refusal:
+        return refusal
+    shared_admin.unblock_instance(g.oauth_user, row.domain)
+    return jsonify({})
+
+
+@bp.route('/api/v1/admin/domain_allows')
+@require_oauth('admin:read:domain_allows')
+def admin_domain_allows():
+    """The federation page's allowlist, which decides only in its allowlist mode, as on the page."""
+    if not _may_federate(False):
+        return _forbidden()
+    return _paged(shared_admin.instance_allows(), AllowedInstances.id, domain_allow)
+
+
+def _allow(allow_id: int, writing: bool):
+    if not _may_federate(writing):
+        return None, _forbidden()
+    row = shared_admin.instance_allows().filter(AllowedInstances.id == allow_id).first()
+    return row, (None if row is not None else _not_found())
+
+
+@bp.route('/api/v1/admin/domain_allows/<int:allow_id>')
+@require_oauth('admin:read:domain_allows')
+def admin_domain_allow(allow_id):
+    row, refusal = _allow(allow_id, False)
+    return refusal or jsonify(domain_allow(row))
+
+
+@bp.route('/api/v1/admin/domain_allows', methods=['POST'])
+@require_oauth('admin:write:domain_allows')
+def admin_domain_allow_create():
+    """A domain added to the allowlist; one listed already is answered as it is, as Mastodon answers it."""
+    if not _may_federate(True):
+        return _forbidden()
+    domain = shared_admin.normalised_domain(_fields().get('domain'))
+    if domain is None:
+        return _refused("Validation failed: Domain can't be blank")
+    if shared_admin.instance_allows().filter(AllowedInstances.domain == domain).first() is None:
+        shared_admin.allow_instance(g.oauth_user, domain)
+    return jsonify(domain_allow(shared_admin.instance_allows().filter(AllowedInstances.domain == domain).one()))
+
+
+@bp.route('/api/v1/admin/domain_allows/<int:allow_id>', methods=['DELETE'])
+@require_oauth('admin:write:domain_allows')
+def admin_domain_allow_delete(allow_id):
+    row, refusal = _allow(allow_id, True)
+    if refusal:
+        return refusal
+    shared_admin.disallow_instance(g.oauth_user, row.domain)
+    return jsonify({})
+
+
+# What PieFed keeps no form of ----------------------------------------------------------------------------------------
+
+UNKEPT = {
+    'ip_blocks': 'PieFed keeps no list of blocked addresses to manage: a ban blocks the address it was made from',
+    'email_domain_blocks': 'PieFed keeps no list of blocked e-mail domains',
+    'canonical_email_blocks': 'PieFed keeps no list of blocked e-mail addresses',
+}
+
+
+@bp.route('/api/v1/admin/<any(ip_blocks, email_domain_blocks, canonical_email_blocks):kind>')
+@bp.route('/api/v1/admin/<any(ip_blocks, email_domain_blocks, canonical_email_blocks):kind>/<int:_ref>')
+@require_oauth('admin:read')
+def admin_unkept_read(kind, _ref=None):
+    """None kept: an empty list, and no entry by id."""
+    if not _may('administer all users', False):
+        return _forbidden()
+    return _not_found() if _ref is not None else jsonify([])
+
+
+@bp.route('/api/v1/admin/canonical_email_blocks/test', methods=['POST'])
+@require_oauth('admin:read')
+def admin_canonical_email_test():
+    """None kept, so no address matches one."""
+    return _forbidden() if not _may('administer all users', False) else jsonify([])
+
+
+@bp.route('/api/v1/admin/<any(ip_blocks, email_domain_blocks, canonical_email_blocks):kind>', methods=['POST'])
+@bp.route('/api/v1/admin/<any(ip_blocks, email_domain_blocks, canonical_email_blocks):kind>/<int:_ref>',
+          methods=['PUT', 'DELETE'])
+@require_oauth('admin:write')
+def admin_unkept_write(kind, _ref=None):
+    if not _may('administer all users', True):
+        return _forbidden()
+    return _not_found() if _ref is not None else _refused(f'Validation failed: {UNKEPT[kind]}')

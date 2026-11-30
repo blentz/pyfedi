@@ -127,7 +127,9 @@ NON_OBJECT_ARGUMENTS = {
     # secrets and one-time values: a token, a nonce, a signature
     'token': None, 'nonce': None, 'sig': None, 'key': None, 'uuid': None,
     # rows that are not an account, community, feed, post or reply
-    'offer_id': None, 'subscription_id': None, 'kind': ('/payments/webhook/',),
+    'offer_id': None, 'subscription_id': None,
+    # a payment provider's webhook; or which of Mastodon's admin lists PieFed keeps none of (app.mastodon.admin)
+    'kind': ('/payments/webhook/', '/api/v1/admin/'),
     'tag': None, 'tag_id': None, 'topic_id': None, 'topic_path': None, 'topic_name': None, 'flair_id': None,
     'emoji_id': None, 'filter_id': None, 'rss_feed_id': None,   # an RssFeed: its community_id is gated
     'image_id': None, 'file_id': None, 'passkey_id': None,
@@ -181,7 +183,9 @@ NON_OBJECT_ARGUMENTS = {
     # the person's own (anyone else's answered as none), an instance ban
     '_rest': ('/api/v0/groups/', '/api/admin/'),
     'place_id': ('/api/v1.1/places/', '/api/pixelfed/v1/places/'), 'token_id': ('/api/v1.1/accounts/',),
-    'block_id': ('/api/v1/admin/domain_blocks/',),
+    # Mastodon's admin API (app.mastodon.admin): a block or allow on the federation page's lists, which name no row of
+    # a domain of ours; a report's id is the admin queue's, answered as none when hidden here (app.shared.admin)
+    'block_id': ('/api/v1/admin/domain_blocks/',), 'allow_id': ('/api/v1/admin/domain_allows/',),
     'playlist_id': ('/api/v1/video-playlists/',),
     # its sign-up's application, whose account the check refuses when hidden here (app.peertube.signup)
     'registration_id': ('/api/v1/users/registrations/',),
@@ -206,7 +210,8 @@ NON_OBJECT_ARGUMENTS = {
     'id': ('/activity_result/', '/activities/'),
     'filename': ('/static/', '/bootstrap/static/', '/theme/'),   # a static file, or a custom theme's image or font
     # a domain's custom themes (custom themes spec): a theme, a shipped theme's name and what to do to one
-    'theme_id': ('/admin/domains/', '/theme/'), 'name': ('/admin/domains/', '/api/v1/tags/'), 'change': ('/admin/domains/',),
+    'theme_id': ('/admin/domains/', '/theme/'), 'name': ('/admin/domains/', '/api/v1/tags/'),
+    'change': ('/admin/domains/', '/api/v1/admin/'),   # what to do: a theme's, or an admin API's undo of a state
 }
 
 # Routes that answer every id alike, so they tell nothing, and that an onion account must still reach wherever the link
