@@ -72,3 +72,4 @@ segno
 # Not used directly, but pulled in by others: held at their first releases without known vulnerabilities
 msgpack>=1.2.3
 setuptools>=78.1.1
+coloraide==8.17

@@ -1,6 +1,6 @@
 # Modern UI: modes, design tokens and customization
 
-Status: DRAFT. Owner rulings MU1-MU21 given 2026-11-29, MU22-MU28 on 2026-11-30 (§2). Open questions in §13. Nothing is built.
+Status: DRAFT. Owner rulings MU1-MU21 given 2026-11-29, MU22-MU28 on 2026-11-30 (§2). Open questions in §13. P0 (foundations) is built on `feat/modern-ui`; see the P0 plan's "As built" section.
 
 Date: 2026-11-29. Builds on custom themes (`2026-11-18-custom-themes-design.md`), theme code
 (`2026-11-18-theme-code-import-export-design.md`), RBAC (`2026-11-03-rbac-design.md`), the microblog views
@@ -174,7 +174,7 @@ The schema is published as JSON Schema with a version. It has these groups; each
 
 | Group | Tokens |
 |---|---|
-| color | Semantic roles (surface, surface-raised, text, text-muted, accent, accent-text, link, border, focus, danger, success, flair-1 to flair-8), each with light and dark values. |
+| color | Semantic roles (surface, surface-raised, text, text-muted, accent, accent-text, link, border, control-border, focus, danger, success, flair-1 to flair-8), each with light and dark values. `border` is decorative and unchecked; `control-border`, a form control's boundary, is held to 3:1. A set that sets any colour sets every role, so its contrast is checked whole. |
 | type | Body and heading families, each from an allowlist plus fonts uploaded to this site; a scale step; line height within bounds. |
 | shape | Corner radius (none, small, medium, large, pill); border weight. |
 | density | Compact, comfortable, spacious. |

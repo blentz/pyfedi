@@ -486,6 +486,9 @@ def create_app(config_class=Config):
     from app.custom_themes_routes import bp as custom_themes_bp  # cycle: blueprint modules import db from this package
     app.register_blueprint(custom_themes_bp)
 
+    app.register_blueprint(tokens_bp)   # imported at the end of this module, below
+    app.register_blueprint(ui_bp)
+
     from app.api.alpha import bp as app_api_bp  # cycle: blueprint modules import db and the other extensions from this package
     app.register_blueprint(app_api_bp)
 
@@ -562,3 +565,5 @@ def create_app(config_class=Config):
 from app import models
 from app.storefront import storefront_url
 from app.onion_media_routes import bp as onion_media_bp   # down here: it imports db and celery from this package
+from app.tokens.routes import bp as tokens_bp   # down here, as above: it imports db from this package
+from app.ui_routes import bp as ui_bp   # down here, as above

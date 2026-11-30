@@ -69,7 +69,8 @@ def test_every_field_of_the_form_is_in_exactly_one_section(app, member):
     with app.test_request_context():
         fields = {field.name for field in SettingsForm(meta={'csrf': False})} - {'submit'}
     # in the form class but never drawn on this page, before the regrouping either: Blocks & Filters has its own
-    never_shown = {'nsfw', 'nsfl', 'ignore_bots', 'reply_collapse_threshold', 'reply_hide_threshold'}
+    # 'ui' is drawn only where the modern UI is offered, in Appearance (tests/test_modern_ui.py)
+    never_shown = {'nsfw', 'nsfl', 'ignore_bots', 'reply_collapse_threshold', 'reply_hide_threshold', 'ui'}
     assert set().union(*SECTIONS.values()) == fields - never_shown
 
 

@@ -2469,6 +2469,7 @@ class User(UserMixin, db.Model):
     default_filter = db.Column(db.String(25), default='subscribed')
     theme = db.Column(db.String(20), default='')
     font = db.Column(db.String(25), default='')
+    ui = db.Column(db.String(10), nullable=False, default='', server_default='')   # '' = the domain's default UI
     allow_community_themes = db.Column(db.Boolean, default=True, server_default="1")
     # Single-key shortcuts (j, k, a, z, x, l, Enter, ?) can be turned off: WCAG 2.1.4, speech input types letters
     keyboard_shortcuts = db.Column(db.Boolean, nullable=False, default=True, server_default='true')
@@ -5791,6 +5792,20 @@ class UserMute(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
 
+class TokenSet(db.Model):
+    """A design token set of the modern UI (modern UI spec §5.4, plan P0 task 6): a domain's (owner_id its instance
+    row), a local community's, a profile's or a user's own. `published` is the set as validated JSON; `version` rises with every change
+    and names the stylesheet's URL, so browsers cache it for good. Drafts and history come with P5."""
+    __tablename__ = 'token_set'
+    __table_args__ = (db.UniqueConstraint('owner_kind', 'owner_id', name='uq_token_set_owner'),)
+    id = db.Column(db.Integer, primary_key=True)
+    owner_kind = db.Column(db.String(10), nullable=False)   # domain, community, profile, user (app.tokens.KINDS)
+    owner_id = db.Column(db.Integer, nullable=False)
+    published = db.Column(JSONB, nullable=False)
+    version = db.Column(db.Integer, nullable=False, default=1, server_default='1')
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
 class Settings(db.Model):
     name = db.Column(db.String(50), primary_key=True)
     value = db.Column(db.String(1024))
@@ -6486,6 +6501,8 @@ class DomainConfig(db.Model):
     # Look
     default_theme = db.Column(db.String(20))
     default_filter = db.Column(db.String(20))
+    default_ui = db.Column(db.String(10))      # 'classic' or 'modern': what visitors and undecided members get
+    offer_modern_ui = db.Column(db.Boolean)    # members may choose the modern UI (modern UI spec §11)
     additional_css = db.Column(db.Text)
     additional_js = db.Column(db.Text)
     home_sidebar = db.Column(db.Text)        # the home page sidebar's boxes in order (app/sidebar.py)
@@ -6558,7 +6575,7 @@ FIRST_DEFAULTS = {
     'legal_information': '', 'legal_information_html': '', 'tos_url': None, 'source_url': '', 'bug_report_url': '',
     'get_involved_url': '', 'contact_email': '', 'logo': '', 'logo_180': '', 'logo_152': '', 'logo_32': '',
     'logo_16': '', 'logo_192': None, 'logo_512': None, 'logo_dark': '', 'logo_dark_152': '', 'default_theme': '',
-    'default_filter': '', 'additional_css': None, 'additional_js': None, 'home_sidebar': '', 'community_sidebar': '',
+    'default_filter': '', 'default_ui': 'classic', 'offer_modern_ui': False, 'additional_css': None, 'additional_js': None, 'home_sidebar': '', 'community_sidebar': '',
     'language_id': None, 'show_inoculation_block': True, 'registration_mode': 'Closed', 'application_question': '',
     'auto_decline_referrers': 'rdrama.net\nahrefs.com\nkiwifarms.net\nkiwifarms.st', 'private_instance': True,
     'enable_downvotes': True, 'enable_gif_reply_rep_decrease': False, 'enable_chan_image_filter': False,

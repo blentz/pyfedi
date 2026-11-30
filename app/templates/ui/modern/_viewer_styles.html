@@ -1,0 +1,15 @@
+{#- The viewer's own settings, last of all (MU5; §3.3's `viewer` layer). The text size comes from the classic UI's
+    font size control, a number the cookie holds: anything that is not a number between 0.5 and 3 is ignored. The
+    user's own additional CSS is theirs and unlayered, so it beats every layer, as in the classic UI. -#}
+{% set size = viewer_font_scale() -%}
+{% if size or current_user.font -%}
+<style>
+@layer viewer {
+  {% if size %}:root { font-size: {{ size }}%; }{% endif %}
+  {% if current_user.font in ('inter', 'atkinson', 'roboto', 'dyslexic') %}{% include 'fonts/' + current_user.font + '.css' %}{% endif %}
+}
+</style>
+{% endif -%}
+{% if current_user.is_authenticated and current_user.additional_css -%}
+<style>{{ current_user.additional_css | safe }}</style>
+{% endif -%}

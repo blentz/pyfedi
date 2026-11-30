@@ -98,6 +98,7 @@ from app.discovery.cli import register_discovery_commands
 from app.relays.cli import register_relay_commands
 from app.cms_cli import register_cms_commands
 from app.theme_cli import register_theme_commands
+from app.tokens.cli import register_token_commands
 import app as app_pkg
 
 logger = logging.getLogger(__name__)
@@ -119,6 +120,7 @@ def register(app):
     register_relay_commands(app)   # fork: flask relays
     register_cms_commands(app)   # fork: flask cms export / import
     register_theme_commands(app)   # fork: flask themes import
+    register_token_commands(app)   # fork: flask tokens (modern UI P0)
     register_discovery_commands(app)   # fork (interop D24): flask refresh_discovery
     register_atproto_commands(app)   # fork (ATProto spec 2026-11-23): flask atproto-jetstream
 

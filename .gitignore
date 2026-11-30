@@ -208,3 +208,9 @@ interop/apps/results/
 interop/conformance/results/
 !tests/fixtures/media/
 .crash-diagnostics/
+
+# The modern UI browser checks (run_ui_tests.sh)
+node_modules/
+tests/ui/test-results/
+test-results/
+playwright-report/

@@ -82,6 +82,7 @@ from app.local_names import local_clause, local_named, named_by_actor, notificat
 from app.storefront import current_storefront, domain_for_host, hosted_instance_ids, is_local_host, path_name, storefront_query_cache_key, \
     storefront_url
 from app.utils import ap_alternate_url
+from app import ui
 from app.utils import canonical_host
 import app as app_pkg
 from app.form_choices import select_choices
@@ -746,6 +747,8 @@ def user_settings():
         ('uk', _l('Ukrainian')),
     ])
     form.read_languages.choices = select_choices(read_language_choices())
+    form.ui.choices = ui.ui_choices()
+    ui_chosen = False
     if form.validate_on_submit():
         old_read_languages = current_user.read_language_ids
         current_user.newsletter = form.newsletter.data
@@ -756,6 +759,10 @@ def user_settings():
         current_user.default_comment_sort = form.default_comment_sort.data
         current_user.default_filter = form.default_filter.data
         current_user.theme = form.theme.data
+        if 'ui' in request.form and request.form['ui'] in ('', ui.CLASSIC) or \
+                (request.form.get('ui') == ui.MODERN and ui.modern_offered()):
+            current_user.ui = request.form['ui']   # anything else posted keeps the stored choice
+            ui_chosen = True
         current_user.allow_community_themes = form.allow_community_themes.data
         current_user.show_instance_details = form.show_instance_details.data
         current_user.email_unread = form.email_unread.data
@@ -860,6 +867,8 @@ def user_settings():
         resp.set_cookie('compact_level', form.compaction.data, expires=datetime(year=2099, month=12, day=30))
         resp.set_cookie('low_bandwidth', '1' if form.low_bandwidth_mode.data else '0',
                         expires=datetime(year=2099, month=12, day=30))
+        if ui_chosen:
+            ui.forget_choice(resp)   # the setting decides from now on, not an earlier switch
         return resp
 
     elif request.method == 'GET':
@@ -872,6 +881,7 @@ def user_settings():
         form.default_comment_sort.data = current_user.default_comment_sort
         form.default_filter.data = current_user.default_filter
         form.theme.data = current_user.theme
+        form.ui.data = current_user.ui
         form.allow_community_themes.data = current_user.allow_community_themes
         form.show_instance_details.data = current_user.show_instance_details
         form.markdown_editor.data = current_user.markdown_editor

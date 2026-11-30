@@ -221,7 +221,7 @@
         </ul>
         <div class="tab-content">
           {% if overview_items %}
-            <div class="tab-pane border-0 {{ 'active' if post_prev_url is none and replies_prev_url is none and show_posts_tab is none }}" id="overview_tab" role="tabpanel" aria-labelled-by="overview-pill">
+            <div class="tab-pane border-0 {{ 'active' if post_prev_url is none and replies_prev_url is none and show_posts_tab is none }}" id="overview_tab" role="tabpanel" aria-labelledby="overview-pill">
               {% if rss_feed -%}
                   <p class="mt-2 d-block" style="float: right;">
                       <a class="no-underline" href="{{ rss_feed }}" rel="nofollow"><span class="fe fe-rss"></span> RSS feed</a>
@@ -255,12 +255,12 @@
               </nav>
             </div>
           {% else %}
-            <div class="tab-pane border-0 {{ 'active' if post_prev_url is none and replies_prev_url is none }}" id="overview_tab" role="tabpanel" aria-labelled-by="overview-pill">
+            <div class="tab-pane border-0 {{ 'active' if post_prev_url is none and replies_prev_url is none }}" id="overview_tab" role="tabpanel" aria-labelledby="overview-pill">
               <p>{{ _('No posts or comments yet.') }}</p>
             </div>
           {% endif %}
           {% if posts %}
-            <div class="tab-pane border-0 {{ 'active' if post_prev_url is not none or show_posts_tab }}" id="post_list_tab" role="tabpanel" aria-labelled-by="post-pill">
+            <div class="tab-pane border-0 {{ 'active' if post_prev_url is not none or show_posts_tab }}" id="post_list_tab" role="tabpanel" aria-labelledby="post-pill">
               {% if rss_feed -%}
                   <p class="mt-2 d-block" style="float: right;">
                       <a class="no-underline" href="{{ rss_feed }}" rel="nofollow"><span class="fe fe-rss"></span> {{ _('RSS feed') }}</a>
@@ -286,13 +286,13 @@
               </nav>
             </div>
           {% else %}
-            <div class="tab-pane border-0 {{ 'active' if replies_prev_url is none }}" id="post_list_tab" role="tabpanel" aria-labelled-by="post-pill">
+            <div class="tab-pane border-0 {{ 'active' if replies_prev_url is none }}" id="post_list_tab" role="tabpanel" aria-labelledby="post-pill">
               <p>{{ _('No posts yet.') }}</p>
             </div>
           {% endif %}
 
           {% if post_replies and shows_comments %}
-            <div class="tab-pane border-0 {{ 'active' if replies_prev_url is not none }}" id="comments_tab" role="tabpanel" aria-labelled-by="comments-pill">
+            <div class="tab-pane border-0 {{ 'active' if replies_prev_url is not none }}" id="comments_tab" role="tabpanel" aria-labelledby="comments-pill">
               <h4 class="mt-2" id="comments">{{ _('Comments by %(user_name)s', user_name=user.display_name() if user.is_local()  else user.display_name() + ', ' + user.ap_id) }}</h4>
               <div class="post_list comments">
                   {% for post_reply in post_replies.items %}
@@ -315,7 +315,7 @@
               </nav>
             </div>
           {% elif shows_comments %}
-            <div class="tab-pane border-0 {{ 'active' if replies_prev_url is not none }}" id="comments_tab" role="tabpanel" aria-labelled-by="comments-pill">
+            <div class="tab-pane border-0 {{ 'active' if replies_prev_url is not none }}" id="comments_tab" role="tabpanel" aria-labelledby="comments-pill">
               <p>{{ _('No comments yet.') }}</p>
             </div>
           {% endif %}
@@ -329,7 +329,7 @@
             </ul>-->
           {% endif %}
           {% if len(following) %}
-            <div class="tab-pane border-0 " id="following_tab" role="tabpanel" aria-labelled-by="post-pill" aria-labelledby="following-pill">
+            <div class="tab-pane border-0 " id="following_tab" role="tabpanel" aria-labelledby="following-pill">
                 <h4 class="mt-2">{{ _('Following') }}</h4>
                 <ul class="list-group list-group-flush">
                     {% for follow in following -%}
@@ -348,7 +348,7 @@
             </div>
           {% endif %}
           {% if len(followers) %}
-            <div class="tab-pane border-0 " id="followers_tab" role="tabpanel" aria-labelled-by="post-pill" aria-labelledby="followers-pill">
+            <div class="tab-pane border-0 " id="followers_tab" role="tabpanel" aria-labelledby="followers-pill">
                 <h4 class="mt-2">{{ _('Followers') }}</h4>
                 <ul class="list-group list-group-flush">
                     {% for user in followers -%}

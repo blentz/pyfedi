@@ -88,6 +88,7 @@ from app.storefront import ON_DOMAIN_PARAM, URL_STRIPPED_BY_BROWSERS, DomainInfo
     boosted_order_by, boosted_top_sql, domain_by_id, hosted_instance_ids, is_hosted_uri, is_local_host, is_local_link, on_domain, storefront_host, storefront_html, storefront_url
 from app.branding import branding_for
 from app import theme_code
+from app import ui
 import app.domain_config as domain_config
 from app.custom_themes import THEME_PREVIEW, custom_identifier, custom_theme_here, custom_theme_id, custom_themes_for, \
     is_shipped, manages_themes, theme_counts, theme_version
@@ -104,6 +105,8 @@ def render_template(template_name: str, skip_protocol_replacement: bool = False,
     if isinstance(context.get('rss_feed'), str) and login_required_here() and current_user.is_authenticated:
         context['rss_feed'] += f"?token={ensure_rss_token(current_user)}"
     def render():
+        if ui.is_modern():   # the modern UI (modern UI spec §3.2): its own template, else the classic one in its shell
+            return ui.render_modern(template_name, context)
         override = theme_code.override_for(template_name)   # a custom theme's own template first (phase 6)
         if override is not None:
             return flask.render_template(override, **context)

@@ -1,0 +1,13 @@
+<footer class="m-footer">
+  <nav aria-label="{{ _('Site') }}">
+    <a href="/about">{{ _('About') }}</a>
+    {%- for link in cms_nav_links(current_user.is_authenticated).footer %} <a href="{{ link.url }}">{{ link.title }}</a>{% endfor %}
+    <a href="/instances">{{ _('Instances') }}</a>
+    <a href="/modlog">{{ _('Modlog') }}</a>
+    {%- if g.site.tos_url %} <a href="{{ g.site.tos_url }}">{{ _('Terms of service') }}</a>{% endif %}
+    <a href="/privacy">{{ _('Privacy policy') }}</a>
+    <a href="/keyboard_shortcuts">{{ _('Keyboard shortcuts') }}</a>
+  </nav>
+  {% set links = project_links() -%}
+  <p><a href="{{ links.source_url }}">{{ _('PieFed v%(version)s is free and open source', version=VERSION) }}</a></p>
+</footer>

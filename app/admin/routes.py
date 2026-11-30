@@ -413,6 +413,32 @@ PROFILE_FIELDS = ('announcement', 'legal_information', 'contact_email', 'tos_url
 MARKDOWN_FIELDS = ('sidebar', 'about', 'announcement', 'legal_information')
 
 
+def ui_setting_choices(is_first: bool) -> tuple[list, list]:
+    """The modern UI settings' options (modern UI spec §11): a sister domain may also leave each to the first domain."""
+    inherit = [] if is_first else [('', _("The first domain's"))]
+    return (inherit + [('classic', _('Classic')), ('modern', _('Modern'))],
+            inherit + [('no', _('No')), ('yes', _('Yes'))])
+
+
+def ui_setting_values(form, stored, is_first: bool) -> dict:
+    """`default_ui` and `offer_modern_ui` as the form posted them, each checked against its options: a value not on
+    offer, or none posted, keeps what is stored. A sister's '' is None, the first domain's value."""
+    ui_options, offer_options = ui_setting_choices(is_first)
+    stored_ui = getattr(stored, 'default_ui', None)
+    stored_offer = getattr(stored, 'offer_modern_ui', None)
+    posted_ui = request.form.get('default_ui')
+    posted_offer = request.form.get('offer_modern_ui')
+    default_ui = (posted_ui or None) if posted_ui in {value for value, _label in ui_options} else stored_ui
+    if posted_offer in {value for value, _label in offer_options}:
+        offer = None if posted_offer == '' else posted_offer == 'yes'
+    else:
+        offer = stored_offer
+    if is_first:   # the first domain's row holds a value for every setting (MT3)
+        default_ui = default_ui or 'classic'
+        offer = bool(offer)
+    return {'default_ui': default_ui, 'offer_modern_ui': offer}
+
+
 def _markdown_html(field: str, text: str) -> str:
     if not text:
         return ''
@@ -438,6 +464,8 @@ def admin_site():
     stored_theme = getattr(stored, 'default_theme', None) or ''
     themes = ([] if tenant.is_first else [('', _("The first domain's"))]) + theme_choices(domain.id, stored_theme)
     form.default_theme.choices = select_choices(themes)
+    ui_options, offer_options = ui_setting_choices(tenant.is_first)
+    form.default_ui.choices, form.offer_modern_ui.choices = ui_options, offer_options
     if form.validate_on_submit():
         before = settings_snapshot()   # before any value reaches a row: the snapshot reads the same objects
         # A field the post leaves out is blank, as an emptied one is: on a sister domain it is the first domain's
@@ -491,6 +519,8 @@ def admin_site():
                     setattr(target, field, dark_logos[field])
             for field, value in values.items():
                 setattr(target, field, value)
+            for field, value in ui_setting_values(form, stored, tenant.is_first).items():
+                setattr(target, field, value)
             for field, value in html.items():
                 setattr(target, f'{field}_html', value)
             site = db.session.get(Site, 1)
@@ -509,8 +539,10 @@ def admin_site():
     elif request.method == 'GET' and stored is not None:
         for field in BRANDING_FIELDS + PROFILE_FIELDS:
             getattr(form, field).data = getattr(stored, field) or ''
+        form.default_ui.data = stored.default_ui or ''
+        form.offer_modern_ui.data = '' if stored.offer_modern_ui is None else ('yes' if stored.offer_modern_ui else 'no')
     return render_template('admin/site.html', title=_('Site profile'), form=form, tenant=tenant, stored=stored,
-                           editable=set(editable), inherited=tenant.inherited(),
+                           editable=set(editable) | {'default_ui', 'offer_modern_ui'}, inherited=tenant.inherited(),
                            roles_with=roles_with('change instance settings'))
 
 

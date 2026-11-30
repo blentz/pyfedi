@@ -1,0 +1,46 @@
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/static/fonts/inter/InterVariable.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Source Serif 4";
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("/static/fonts/modern/SourceSerif4-latin-wght.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Fraunces";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/static/fonts/modern/Fraunces-latin-wght.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: light dark;
+  --m-space: calc(1rem * var(--m-density, 1));
+  --m-radius-small: calc(var(--m-radius, 16px) / 2);
+  --m-target: 2.75rem;   /* 44 px at the default size: WCAG 2.5.5 */
+  --m-measure: 66ch;
+  --m-rail: 15rem;
+  --m-column: 40rem;
+}
+body.m-body {
+  background: var(--m-color-surface);
+  color: var(--m-color-text);
+  font-family: var(--m-font-body);
+  font-size: calc(1rem * var(--m-type-scale, 1));
+  line-height: var(--m-line-height, 1.5);
+}
+h1, h2, h3 { font-family: var(--m-font-heading); line-height: 1.2; font-weight: 600; }
+h1 { font-size: 2rem; }
+h2 { font-size: 1.375rem; }
+h3 { font-size: 1.125rem; }
+a { color: var(--m-color-link); text-underline-offset: 0.15em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--m-color-focus); outline-offset: 2px; }
+::selection { background: var(--m-color-accent); color: var(--m-color-accent-text); }

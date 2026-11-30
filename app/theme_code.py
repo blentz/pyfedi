@@ -28,6 +28,7 @@ from sqlalchemy import or_, update
 import app.models as models
 import app.storefront as storefront
 import app.utils as utils   # app.utils imports this module: its names are looked up when called
+import app.ui as ui
 from app import db
 from app.clock import utcnow
 from app.custom_themes import clean_filename, custom_theme_here, read_stored, sniff_type, theme_version
@@ -184,6 +185,8 @@ def join_path(template, parent):
     """Jinja's name resolution for `extends`, `include` and `import`: a plain name inside a code theme's override is
     the same theme's override if it has one, else its base theme's shipped one, else the app's; in any other template,
     the request's code theme's override if it has one. Names under `themes/` are never changed."""
+    if ui.rendering_modern():   # a modern page: the shell for a classic base, and never theme code (modern UI §3.2, MU11)
+        return ui.modern_name(template, parent)
     if template.startswith(('themes/', PREFIX)):
         return template
     found = _LOADER_NAME.fullmatch(parent) if isinstance(parent, str) else None

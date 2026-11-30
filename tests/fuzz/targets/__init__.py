@@ -17,11 +17,12 @@ replay runs in the ordinary suite, under coverage, without the fuzzer.
 
 from tests.fuzz.targets import (ap_json, ap_models, api, branding, discovery, images, imports, markdown, nntp,
                                 onion_media, podcasts, project_links, routes, sanitizers, sidebar, signatures, theme_archives,
-                                urls, video_channels)
+                                tokens, urls, video_channels)
 from tests.fuzz.targets._target import Target
 
 SURFACE_MODULES = [sanitizers, signatures, ap_json, ap_models, markdown, urls, discovery, nntp, api, imports, images,
-                  video_channels, podcasts, onion_media, branding, sidebar, project_links, routes, theme_archives]
+                  video_channels, podcasts, onion_media, branding, sidebar, project_links, routes, theme_archives,
+                  tokens]
 
 
 def collect(modules) -> dict[str, Target]:

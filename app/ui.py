@@ -1,0 +1,198 @@
+"""Which UI a page renders in: the classic UI or the modern one (modern UI spec §3.1, §11; plan P0 task 2).
+
+Asked once per request, only by `app.utils.render_template`, so federation, the APIs, feeds and every other response
+that is not an HTML page never change. In order:
+
+1. The browser's override, the `ui` cookie `POST /ui/switch` sets ("Switch to classic", "Try the modern interface"). A
+   cookie of its own, not the session: visitors never get a session cookie here. It lasts the browser session.
+2. A signed-in member's own choice, `User.ui` ('' is "the domain's default").
+3. The domain's `default_ui`.
+4. Classic.
+
+`modern` is honoured at steps 1 and 2 only while the domain offers it (`modern_offered`). Anything else in the
+cookie or on the user, a value that is not one of the two names, is passed over, never trusted.
+"""
+from __future__ import annotations
+
+import os
+import re
+
+import flask
+from flask import has_request_context, request
+from flask_babel import lazy_gettext as _l
+from flask_login import current_user
+
+from app import storefront
+import app.custom_themes as custom_themes
+import app.tokens as tokens
+from app.constants import MICROBLOGS_COMMUNITY_NAME
+from app.domain_config import effective
+
+CLASSIC, MODERN = 'classic', 'modern'
+UIS = (CLASSIC, MODERN)
+COOKIE = 'ui'
+
+
+def domain_default(domain) -> str:
+    """The UI `domain` shows visitors and members who have not chosen: its `default_ui`, classic if unset or unknown."""
+    value = effective(domain).get('default_ui')
+    return value if value in UIS else CLASSIC
+
+
+def modern_offered(domain=None) -> bool:
+    """Whether members on `domain` (the request's, by default) may choose the modern UI: the domain offers it, or
+    shows it by default, or the viewer manages the domain and is trying it before it is offered (§11)."""
+    domain = domain or storefront.current_storefront()
+    if effective(domain).get('offer_modern_ui') or domain_default(domain) == MODERN:
+        return True
+    if not current_user.is_authenticated:
+        return False
+    return custom_themes.manages_themes(current_user.id, domain)
+
+
+def _allowed(value, domain) -> bool:
+    return value == CLASSIC or (value == MODERN and modern_offered(domain))
+
+
+def resolve() -> str:
+    """The UI for this request, worked out afresh (`current_ui` memoises it)."""
+    domain = storefront.current_storefront()
+    override = flask.request.cookies.get(COOKIE)
+    if _allowed(override, domain):
+        return override
+    if current_user.is_authenticated and _allowed(current_user.ui, domain):
+        return current_user.ui
+    return domain_default(domain)
+
+
+_MEMO = 'pyfedi.ui'   # in the request's environ: one answer per request (g can outlive a request, as in tests)
+
+
+def current_ui() -> str:
+    """The UI this request's page renders in. Outside a request, classic."""
+    if not has_request_context():
+        return CLASSIC
+    environ = flask.request.environ
+    if _MEMO not in environ:
+        environ[_MEMO] = resolve()
+    return environ[_MEMO]
+
+
+def is_modern() -> bool:
+    return current_ui() == MODERN
+
+
+def ui_choices() -> list[tuple[str, str]]:
+    """The user settings select: the domain's default, classic, modern."""
+    return [('', _l("This site's default")), (CLASSIC, _l('Classic')), (MODERN, _l('Modern'))]
+
+
+def set_choice(value: str, response) -> bool:
+    """Record `value` as this browser's UI (the `ui` cookie, on `response`) and, for a signed-in member, as their own
+    choice. False, and nothing recorded, for a value that is not allowed here."""
+    if not _allowed(value, storefront.current_storefront()):
+        return False
+    response.set_cookie(COOKIE, value, httponly=True, samesite='Lax')
+    if current_user.is_authenticated:
+        current_user.ui = value
+    return True
+
+
+def forget_choice(response) -> None:
+    """Drop the browser's override, so the member's saved setting decides from the next page on."""
+    if has_request_context() and COOKIE in flask.request.cookies:
+        response.delete_cookie(COOKIE)
+
+
+# --- Rendering (§3.2, MU11, MU20)
+
+MODERN_DIR = 'ui/modern/'
+SHELL = MODERN_DIR + 'compat_base.html'
+_TEMPLATE_ROOT = os.path.join(os.path.dirname(__file__), 'templates')
+_RENDERING = 'pyfedi.ui.rendering'
+# The classic bases a classic page extends: the app's, and a shipped theme's (`themes/<theme>/base.html`)
+_CLASSIC_BASE = re.compile(r'(?:themes/[^/]+/)?base\.html')
+
+
+def has_modern(template_name: str) -> bool:
+    return os.path.isfile(os.path.join(_TEMPLATE_ROOT, MODERN_DIR, template_name))
+
+
+def render_modern(template_name: str, context: dict) -> str:
+    """Page `template_name` in the modern UI: `ui/modern/<name>` where it has been ported, otherwise the classic
+    template, whose base `compat_shell_for` swaps for the shell. Classic theme overrides and theme code never apply
+    (MU11). Only pages rendered through here get the shell: a classic template rendered any other way (an email, an
+    error page before the request was set up) keeps its own base."""
+    environ = flask.request.environ
+    environ[_RENDERING] = environ.get(_RENDERING, 0) + 1
+    try:
+        if has_modern(template_name):
+            return flask.render_template(MODERN_DIR + template_name, **context)
+        return flask.render_template(template_name, **context)
+    finally:
+        environ[_RENDERING] -= 1
+
+
+def rendering_modern() -> bool:
+    """Whether a page is being rendered as a modern page right now (inside `render_modern`)."""
+    return has_request_context() and bool(flask.request.environ.get(_RENDERING))
+
+
+def modern_name(template: str, parent) -> str:
+    """What name `template`, extended, included or imported by `parent`, means on a modern page: the shell for a
+    classic base, and the name itself otherwise. Names inside the modern tree are never changed."""
+    if isinstance(parent, str) and parent.startswith(MODERN_DIR):
+        return template
+    return SHELL if _CLASSIC_BASE.fullmatch(template) else template
+
+
+# --- What the chrome shows
+
+def current_mode() -> str:
+    """The mode the page is in, for the mode pill (MU24). P0 has no lenses yet: the microblogs community's pages are
+    Microblog, everything else Community. Tube arrives with P3."""
+    path = request.path if has_request_context() else ''
+    prefix = f'/c/{MICROBLOGS_COMMUNITY_NAME}'
+    return 'microblog' if path == prefix or path.startswith(prefix + '/') else 'community'
+
+
+def viewer_font_scale() -> float | None:
+    """The text size the viewer picked with the classic font size control (its `fontSize` cookie, a multiple of the
+    default), as a percentage; None when unset or not a sensible number. The cookie is the browser's to send, so
+    anything in it is untrusted: it reaches the page only as a number this function made."""
+    if not has_request_context():
+        return None
+    raw = request.cookies.get('fontSize')
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if not 0.5 <= value <= 3:   # NaN and the infinities fail this too
+        return None
+    return round(value * 100, 2)
+
+
+def register_template_globals(app) -> None:
+    """The names the modern templates read, set once by register_request_hooks."""
+    app.jinja_env.globals.update(ui=current_ui, ui_mode=current_mode, viewer_font_scale=viewer_font_scale,
+                                 token_stylesheets=tokens.token_stylesheets, microblogs_name=MICROBLOGS_COMMUNITY_NAME,
+                                 modern_offered=modern_offered)
+
+
+# Modules that call Flask's render_template themselves, not app.utils.render_template, and so always render classic.
+# A test fails when this list and the code disagree, so a new direct caller is a decision, not an accident.
+DIRECT_RENDERERS = {
+    'app/admin/roles_routes.py': 'admin role pages; classic until they are ported',
+    'app/auth/oauth_util.py': 'OAuth authorise pages; classic until they are ported',
+    'app/cli.py': 'emails',
+    'app/community/routes.py': 'emails and htmx fragments',
+    'app/email.py': 'emails',
+    'app/errors/handlers.py': 'error pages, which can render before a request is set up',
+    'app/main/routes.py': 'emails',
+    'app/messaging/render.py': 'emails',
+    'app/payments/shortcodes.py': 'a fragment inside CMS pages',
+    'app/shared/community.py': 'emails and an htmx fragment',
+    'app/tag/routes.py': 'an htmx fragment',
+    'app/ui.py': 'this module: the modern UI itself',
+    'app/utils.py': 'render_template itself',
+}

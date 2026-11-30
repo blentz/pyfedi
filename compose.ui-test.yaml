@@ -1,0 +1,22 @@
+# The browser checks of the modern UI (plan P0 task 9), layered over compose.test.yaml:
+#
+#   podman-compose -f compose.test.yaml -f compose.ui-test.yaml ...
+#
+# run_ui_tests.sh drives it. test-runner migrates and seeds the test database, then serves the app on port 80;
+# ui-browser is the pinned Playwright image, the same version as package.json's @playwright/test, so screenshots render
+# with the same browser and fonts on every machine.
+services:
+  ui-browser:
+    image: mcr.microsoft.com/playwright:v1.65.1-noble
+    depends_on:
+      - test-runner
+    working_dir: /work
+    environment:
+      UI_TEST_HOST: test.piefed.local
+      UI_TEST_TARGET: test-runner
+      CI: "1"
+    volumes:
+      - ./:/work:z
+    command: ["sleep", "infinity"]
+    networks:
+      - pf_test_network

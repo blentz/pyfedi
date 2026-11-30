@@ -190,8 +190,10 @@ NON_OBJECT_ARGUMENTS = {
 }
 
 # Routes that answer every id alike, so they tell nothing, and that an onion account must still reach wherever the link
-# was built: the unsubscribe links of an email, which a task builds on the default domain for every account
-EXEMPT_ENDPOINTS = frozenset({'user.user_newsletter_unsubscribe', 'user.user_email_notifs_unsubscribe'})
+# was built: the unsubscribe links of an email, which a task builds on the default domain for every account. And a
+# modern UI token stylesheet, named by its owner's kind and id: it decides itself who may see that owner, hidden-here
+# included, and answers every refusal with the same 404 (app.tokens.access)
+EXEMPT_ENDPOINTS = frozenset({'user.user_newsletter_unsubscribe', 'user.user_email_notifs_unsubscribe', 'tokens.stylesheet'})
 
 
 def _junk(name: str, value) -> bool:

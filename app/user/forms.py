@@ -134,6 +134,8 @@ class SettingsForm(FlaskForm):
     default_filter = SelectField(_l('Default home filter'), choices=select_choices(filters), validators=[DataRequired()], coerce=str,
                                  render_kw={'class': 'form-select'})
     theme = SelectField(_l('Theme'), coerce=str, render_kw={'class': 'form-select'})
+    # Shown only where the modern UI is offered; the route checks the value (app.ui.set_choice's rule)
+    ui = SelectField(_l('Interface'), choices=[], validate_choice=False, coerce=str, render_kw={'class': 'form-select'})
     compact_levels = [
         ('', _l('Not compact - expand images')),
         ('compact-min', _l('More compact - only thumbnails for images')),

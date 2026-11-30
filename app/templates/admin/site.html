@@ -46,6 +46,10 @@
             {{ render_field(form.remove_logo_dark) }}
             <h2>{{ _('Look') }}</h2>
             {{ tenant_field(form.default_theme, tenant, editable, inherited) }}
+            {{ tenant_field(form.default_ui, tenant, editable, inherited) }}
+            <p class="small field_hint">{{ _('What visitors and members who have not chosen see. Members can switch on any page.') }}</p>
+            {{ tenant_field(form.offer_modern_ui, tenant, editable, inherited) }}
+            <p class="small field_hint">{{ _('Lets members choose the modern interface in their settings. People who manage this domain can always try it.') }}</p>
             {{ tenant_field(form.additional_css, tenant, editable, inherited) }}
             <p class="small field_hint">{{ _('CSS in this field will be added to every page.') }}</p>
             <h2>{{ _('About this instance') }}</h2>

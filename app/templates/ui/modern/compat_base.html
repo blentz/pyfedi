@@ -1,0 +1,74 @@
+{#- The compatibility shell (modern UI spec §3.2, MU20; plan P0 task 3): a classic page that has no modern template
+    renders inside modern chrome. Its `extends "base.html"` resolves here (app.ui.modern_name). The page's own blocks
+    (app_content, extra_css, schema_org, scripts, end_scripts; content or navbar where a page replaces them) land in
+    modern base.html's blocks of the same names. Bootstrap's CSS loads into the bottom cascade layer, so every modern
+    rule beats it; its JS and the classic scripts load in `compat_scripts`, a block no classic page defines, so a page's own
+    end_scripts still follow them. -#}
+{% extends 'ui/modern/base.html' %}
+{% block styles -%}
+    <link href="{{ url_for('static', filename='css/modern/classic-compat.css', changed=getmtime('css/modern/classic-compat.css')) }}" rel="stylesheet">
+    {% if not low_bandwidth -%}
+    <link href="{{ url_for('static', filename='js/markdown/downarea.css', changed=getmtime('js/markdown/downarea.css')) }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='js/lightbox/baguetteBox.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='pygments/' + (current_user.code_style or 'fruity') + '.css', v='1') }}" rel="stylesheet">
+    {% endif -%}
+{% endblock %}
+{% block content -%}
+  <main id="m-main" class="m-main m-compat" tabindex="-1">
+    {% include 'ui/modern/_flashes.html' %}
+    {% if theme_preview_name() %}{% include '_theme_preview.html' %}{% endif %}
+    <div id="outer_container" class="m-compat-content">
+      {% block app_content %}{% endblock %}
+    </div>
+    {%- if roles_with %}<p><a href="/admin/roles">{{ _('Roles') }}</a>: {{ roles_with }}</p>{% endif %}
+  </main>
+  {%- include "translation.html" -%}
+  {%- include "svg_sprites.html" -%}
+  {% if current_user.is_authenticated -%}
+  <template id="alt_text_words"
+            data-one="{{ _('An image has no description, so people who cannot see it will not know what it shows. Send it anyway?') }}"
+            data-many="{{ _('{num} images have no description, so people who cannot see them will not know what they show. Send anyway?') }}"></template>
+  {% endif -%}
+  <dialog id="voting_dialog" aria-labelledby="voting_dialog_title">
+    <div class="p-3">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 mb-0" id="voting_dialog_title">{{ _('Voting Options') }}</h2>
+        <button type="button" class="btn-close" aria-label="{{ _('Close') }}" id="voting_dialog_close"></button>
+      </div>
+      <div class="d-grid gap-2">
+        <button type="button" class="btn btn-success" id="voting_dialog_upvote_public">{{ _('Upvote (federated)') }}</button>
+        <button type="button" class="btn btn-outline-success" id="voting_dialog_upvote_private">{{ _('Upvote (local)') }}</button>
+        <button type="button" class="btn btn-outline-danger" id="voting_dialog_downvote_private">{{ _('Downvote (local)') }}</button>
+        <button type="button" class="btn btn-danger" id="voting_dialog_downvote_public">{{ _('Downvote (federated)') }}</button>
+      </div>
+      <p class="mt-3 mb-0 small">{{ _('Local votes are a bit more private.') }}</p>
+    </div>
+  </dialog>
+  <dialog id="reaction_dialog" aria-labelledby="reaction_dialog_title">
+    <div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h5 mb-0" id="reaction_dialog_title">{{ _('React with an emoji') }}</h2><button type="button" class="btn-close" aria-label="{{ _('Close') }}" id="reaction_dialog_close"></button></div>
+    <div id="reaction_dialog_contents"></div>
+  </dialog>
+  <div id="loading_animation" class="hidden"><img src="/static/images/spinner.svg" alt=""></div>
+{% endblock %}
+{% block compat_scripts -%}
+    {{ str(bootstrap.load_js()).replace('<script ', '<script nonce="' + nonce + '" ')|safe }}
+    <script src="{{ url_for('static', filename='js/user-mentions.js', changed=getmtime('js/user-mentions.js')) }}" nonce="{{ nonce }}"></script>
+    <script src="{{ url_for('static', filename='js/scripts.js', changed=getmtime('js/scripts.js')) }}" nonce="{{ nonce }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/form_errors.js', changed=getmtime('js/form_errors.js')) }}" nonce="{{ nonce }}"></script>
+    {% if current_user.is_authenticated -%}
+    <script type="module" src="{{ url_for('static', filename='js/compose_drafts.js', changed=getmtime('js/compose_drafts.js')) }}" nonce="{{ nonce }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/vote_feedback.js', changed=getmtime('js/vote_feedback.js')) }}" nonce="{{ nonce }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/alt_text.js', changed=getmtime('js/alt_text.js')) }}" nonce="{{ nonce }}"></script>
+    {% endif -%}
+    {% if not low_bandwidth -%}
+    <script src="{{ url_for('static', filename='js/lightbox/baguetteBox.js') }}" nonce="{{ nonce }}"></script>
+    {% if current_user.is_authenticated -%}
+    <script src="{{ url_for('static', filename='js/markdown/downarea.js', changed=getmtime('js/markdown/downarea.js')) }}" nonce="{{ nonce }}"></script>
+    {% endif -%}
+    {% if notif_server and current_user.is_authenticated -%}
+    <script nonce="{{ nonce }}">
+        {% include "notifs.js" %}
+    </script>
+    {% endif -%}
+    {% endif -%}
+{% endblock %}
