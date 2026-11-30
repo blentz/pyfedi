@@ -26,6 +26,7 @@ from app.oauth_server.protect import require_oauth
 from app.reads.users import directory_people
 from app.storefront import current_storefront, domain_base_url
 from app.user.profile_images import replace_avatar
+import app.shared.account as shared_account
 
 ADMINISTERED = 'PieFed is administered on its web pages, not through this API'
 MENTION_LIMIT = 10   # Pixelfed's
@@ -133,6 +134,9 @@ def mention_autocomplete():
 # the person's own account
 
 SECURITY_READ, SECURITY_WRITE = 'security:read', 'security:write'
+PASSWORD_REFUSALS = {'incorrect_login': 'The password you entered is incorrect',
+                     'passwords_do_not_match': 'The confirm password field must match new password',
+                     'invalid_password': 'The new password field must be at least 8 characters'}
 
 
 @bp.route('/api/v1.1/accounts/two-factor')
@@ -216,7 +220,18 @@ def revoke_authorised_app(token_id):
 @bp.route('/api/pixelfed/v1/accounts/change-password', methods=['POST'])
 @require_oauth(SECURITY_WRITE)
 def change_password():
-    return _refused('The password is changed on the web here, with the current one', 403)
+    """Pixelfed's change-password screen, through the code every app's change runs (app.shared.account): the current
+    password, a new one confirmed. The answer is the person's account, as Pixelfed's; every token ends with the old
+    password, the app's own too, as on the web."""
+    fields = request.get_json(silent=True)
+    if not isinstance(fields, dict):
+        fields = request.form.to_dict()
+    try:
+        shared_account.change_password(g.oauth_user, fields.get('current_password'), fields.get('new_password'),
+                                       fields.get('confirm_password'))
+    except Exception as refused:
+        return _refused(PASSWORD_REFUSALS.get(str(refused), str(refused)), 422)
+    return jsonify(account(g.oauth_user, g.oauth_user.id))
 
 
 @bp.route('/api/v2.1/account/remove/permanent', methods=['POST'])
