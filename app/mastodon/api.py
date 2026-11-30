@@ -3,8 +3,8 @@ apart from the package's __init__, so a module that needs only a helper of the p
 app.mastodon.instance) does not load every route, and through them the read layer, part way through its own import."""
 import app.push_delivery  # noqa: F401  registers the listeners that push each new notification
 from app.mastodon import bp
-from app.mastodon import accounts, actions, chats, compose, direct, extras, filters, grouped, media, notifications, \
-    people, pixelfed, polls, push, relations, reports, routes, saved, scheduled, search, status_extras, stories, \
-    timelines  # noqa: F401  each registers its routes on bp
+from app.mastodon import about, accounts, actions, chats, compose, direct, discover, extras, filters, grouped, media, \
+    notifications, people, pixelfed, polls, push, relations, reports, routes, saved, scheduled, search, \
+    status_extras, stories, timelines  # noqa: F401  each registers its routes on bp
 
 __all__ = ['bp']

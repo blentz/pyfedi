@@ -7,6 +7,7 @@ so a viewer is shown here exactly what their blocks, memberships and visibility 
   microblog feed setting carries them (app.microblog_feed).
 - list/:id (M2): a community the viewer joined is a list; its timeline is the community's posts.
 - tag/:name: posts carrying the hashtag.
+- link?url=: posts linking that URL.
 - accounts/:id/statuses: a person's posts and, unless `exclude_replies`, comments; for a local person, only what their
   microblog feed setting carries."""
 from flask import g, jsonify, request
@@ -104,6 +105,18 @@ def public_timeline():
 def tag_timeline(tag):
     posts = _posts(Listing(sort='', ignore_sticky=True, tag=tag.lower().lstrip('#')))
     return _respond(_without_muted([Source(_only_media(posts), Post)]))
+
+
+@bp.route('/api/v1/timelines/link')
+@require_oauth('read:statuses', optional=True)
+def link_timeline():
+    """The posts linking the URL `url` that All shows (Mastodon lists a trending link's statuses; PieFed computes no
+    trends, so any link's)."""
+    url = request.args.get('url', '').strip()
+    if not url:
+        return jsonify({'error': 'Validation failed: url is missing'}), 422
+    posts = _posts(Listing(type='All', sort='', ignore_sticky=True)).filter(Post.url == url)
+    return _respond(_without_muted([Source(posts, Post)]))
 
 
 def _followed_ids(user_id: int) -> tuple[int, ...]:
