@@ -11,7 +11,8 @@ Each runs through the shared create, edit and delete functions the alpha API and
 followers-only (microblogs alone take it); `direct` is a chat message (app.mastodon.chats). A repeat with the same `Idempotency-Key` within
 an hour answers the status the first one made, as Mastodon's does (Tusky sends one with every status). `media_ids`
 (the person's own uploads, app.mastodon.media) make an image post (one) or a gallery (two to four), and go
-in a comment's body as pictures. A `poll` makes a poll post (app.mastodon.polls)."""
+in a comment's body as pictures. A `poll` makes a poll post (app.mastodon.polls), and `scheduled_at` a
+scheduled post (app.mastodon.scheduled)."""
 import re
 
 from flask import g, jsonify, request
@@ -19,7 +20,7 @@ from sqlalchemy import func
 
 from app import cache, db
 from app.activitypub.util import find_microblogging_community
-from app.constants import POST_TYPE_ARTICLE, POST_TYPE_GALLERY, POST_TYPE_LINK, POST_TYPE_POLL, SRC_API, \
+from app.constants import POST_STATUS_SCHEDULED, POST_TYPE_ARTICLE, POST_TYPE_GALLERY, POST_TYPE_LINK, POST_TYPE_POLL, SRC_API, \
     VISIBILITY_FOLLOWERS, VISIBILITY_PUBLIC
 from app.local_names import local_named
 from app.local_only import hidden_here
@@ -31,6 +32,7 @@ from app.mastodon.ids import find_status
 from app.mastodon.instance import MAX_CHARACTERS, MAX_MEDIA_ATTACHMENTS   # what apps are told
 from app.mastodon.media import own_uploads
 from app.mastodon.polls import PollRefused, poll_input
+from app.mastodon.scheduled import TooSoon, scheduled_at, scheduled_entity
 from app.mastodon.statuses import Page
 from app.mastodon.timelines import readable
 from app.models import ChatMessage, Community, Language, Post, PostReply
@@ -118,6 +120,8 @@ def _respond(row, status: int = 200):
     db.session.expire(row)
     if isinstance(row, ChatMessage):
         return jsonify(chat_status(row, g.oauth_user.id)), status
+    if isinstance(row, Post) and row.status == POST_STATUS_SCHEDULED:
+        return jsonify(scheduled_entity(row)), status   # Mastodon answers a ScheduledStatus
     entity = Page(g.oauth_user, [row]).statuses([row])[0]
     return jsonify(entity), status
 
@@ -165,6 +169,12 @@ def write_status(fields: dict):
         raise _Refused("Validation failed: Text can't be blank")
     if len(text) > MAX_CHARACTERS:
         raise _Refused(f'Validation failed: Text is longer than {MAX_CHARACTERS} characters')
+    try:
+        when = scheduled_at(fields.get('scheduled_at'))
+    except TooSoon as refusal:
+        raise _Refused(str(refusal)) from None
+    if when is not None and (fields.get('in_reply_to_id') or fields.get('visibility') == 'direct'):
+        raise _Refused('Validation failed: PieFed schedules posts, not comments or direct messages')
     if fields.get('visibility') == 'direct':   # a chat message (app.mastodon.chats)
         if fields.get('poll') is not None:
             raise _Refused('Validation failed: a direct message has no poll')
@@ -196,6 +206,8 @@ def write_status(fields: dict):
     fields_in = {'title': _title(text), 'body': text, 'url': None, 'nsfw': _truthy(fields.get('sensitive')),
                  'language_id': language_id, 'notify_author': True, 'ai_generated': False, 'visibility': visibility,
                  'content_warning': warning}
+    if when is not None:   # a scheduled post, due at that instant (app.mastodon.scheduled)
+        fields_in.update(scheduled_for=when, timezone='UTC')
     if fields.get('local_only') is not None:   # glitch-soc's name; left out, the author's setting decides
         fields_in['local_only'] = _truthy(fields['local_only'])
     kind, album = POST_TYPE_ARTICLE, None
