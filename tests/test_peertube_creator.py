@@ -213,6 +213,6 @@ def test_stats_need_a_token_on_a_private_instance(world, api_baseline):
 def test_on_an_onion_a_video_is_an_upload_alone(world, monkeypatch):
     """V1: a remote file is never offered on an onion, where a viewer must reach nothing but the onion."""
     monkeypatch.setattr(entities, 'current_storefront', lambda: SimpleNamespace(is_onion=True))
-    assert ' LIKE ' not in str(entities.playable_clause()).upper()
+    assert 'LOWER(POST.URL)' not in str(entities.playable_clause()).upper()
     monkeypatch.setattr(entities, 'current_storefront', lambda: SimpleNamespace(is_onion=False))
-    assert ' LIKE ' in str(entities.playable_clause()).upper()
+    assert 'LOWER(POST.URL)' in str(entities.playable_clause()).upper()

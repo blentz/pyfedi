@@ -1,7 +1,7 @@
 # PeerTube and Pixelfed client APIs: the gaps closed
 
 Date: 2026-11-30
-Status: design and build on `feat/peertube-pixelfed`, step 6 of the API-completeness plan
+Status: built on `feat/peertube-pixelfed` (§9), step 6 of the API-completeness plan
 (`docs/superpowers/plans/2026-11-07-api-completeness.md`). The rulings recorded in the earlier specs are settled and
 apply unchanged: `2026-11-09-peertube-read-api-design.md` (D4, V1-V3), `2026-11-09-peertube-login-design.md` (P1-P5
 and the two-factor ruling of 2026-11-30), `2026-11-10-peertube-upload-design.md` (U1-U4),
@@ -30,7 +30,7 @@ claims a success that did not happen.
     with its `httpService` method: 97 operations of the openapi file, plus `/client/locales/{locale}/server.json`
     (served) and `/api/v1/users/autocomplete` (not in the openapi file, not served: the collaborator picker, refused
     with it, §3.6). NewPipe's use (W2.1) is a subset, already all served.
-  - Pixelfed's app: `pixelfed/pixelfed-rn` tag v2.0.1 (`src/lib/api.ts` and the sign-up screens): 93 operations of
+  - Pixelfed's app: `pixelfed/pixelfed-rn` tag v2.0.1 (`src/lib/api.ts` and the sign-up screens): 94 operations of
     `routes/api.php`, plus `/api/v2/config` (served; it is in Pixelfed's web routes) and `/api/v2.1/config` with
     `/api/v1.1/direct/conversations/*`, which the 2.0.1 release calls (found on the emulator, spec
     2026-11-10-pixelfed-app-design §5) and which are served.
@@ -43,9 +43,9 @@ claims a success that did not happen.
 | | Operations | Served before | App's operations | App's served before |
 |---|---|---|---|---|
 | PeerTube | 305 | 56 | 97 | 54 |
-| Pixelfed | 324 | 129 | 93 | 73 |
+| Pixelfed | 324 | 129 | 94 | 73 |
 
-The full list of what was not served, each with its answer, is the appendix (§9). Tier A is what the official app
+The full list of what was not served, each with its answer, is the appendix (§10). Tier A is what the official app
 calls, R the rest, X out of scope.
 
 ## 3. PeerTube: how each maps
@@ -106,8 +106,8 @@ existing `entities.paged`: one query with an offset and a limit, never several l
 - **Blocks**: `users/me/blocklist/accounts` lists, adds and removes the person's account blocks, and
   `users/me/blocklist/servers` their instance blocks, through the shared block functions the web and the Mastodon API
   call. `blocklist/status` answers for the asked accounts and hosts whether the person blocks them; the server-level
-  half (`blockedByServer`) says what the person could already see (a banned account is not found at all), so it is
-  false.
+  half (`blockedByServer`) is, for a host, whether the site banned it (its public list of blocked instances, which
+  the web's instances page shows anyone), and for an account false, as a banned account is not found here at all.
 - **Subscriptions**: `GET users/me/subscriptions/{handle}` is the channel when the person has joined it, else 404.
 - **Reports**: `GET users/me/abuses` lists the person's own reports (`Report.reporter_id`), newest first. A report's
   messages are empty: PieFed keeps none.
@@ -170,12 +170,17 @@ operations as `/api/v1.1/*`: each served one is registered under both.
 - `login-activity`, `emails-from-pixelfed`, `compose/search/location`, `archive/list`, `collections/accounts/{id}`:
   `[]`. `two-factor` says whether two-factor login is on. `apps-and-applications` lists the apps the person has
   authorised here and revokes one, as the web's settings page.
-- `directory/listing` and `/api/landing/v1/directory`: the people page's directory (`directory_people`), the people
-  who chose to be listed.
+- `/api/landing/v1/directory`: this domain's own people who chose to be found, as the web's people page lists them
+  (`directory_people`), twenty a page by a cursor that is a position, in Laravel's cursor-page shape, which PieFed's
+  own discovery reads from Pixelfed servers.
+- `directory/listing` is Pixelfed's listing for pixelfed.org's server directory, given to a holder of its submission
+  key: none is set up here, which Pixelfed answers 404.
 - `/api/v2.1/account/timeline/settings`: GET the defaults PieFed's timelines follow; POST refused unless it asks for
   exactly those.
 - `/api/pixelfed/v1/web/settings`: GET the defaults; POST refused. `POST /api/pixelfed/v1/app/settings` refused.
-- `POST /api/v1.1/status/create`: `POST /api/v1/statuses`, its fields renamed.
+- `POST /api/v1.1/status/create`: `POST /api/v1/statuses`, the same fields.
+- The older stories carousel (`/api/v1.1/stories/carousel`, `/api/pixelfed/v1/stories/carousel`) is Pixelfed's
+  `carousel`, whose shape is its `selfCarousel`'s, served (S5).
 - Refused: change-password, `remove/permanent`, collections add, archive add, in-app registration and invites
   (`/api/v1.1/auth/*`), `/api/v1/admin/domain_blocks`. 404: groups (`/api/v0/groups/*`, as a Pixelfed with groups
   off), collections and places by id, archive remove.
@@ -183,8 +188,13 @@ operations as `/api/v1.1/*`: each served one is registered under both.
 
 ## 5. Shared code
 
-Where a web view did a write inline that an API now needs, it moves into a shared function both call, and the web's
-behaviour does not change: the profile report (`app.shared.user.report_user`). The rest already were shared.
+Every write runs through a shared function the web or an earlier API already calls: reports
+(`app.shared.post.report_post`, `app.shared.reply.report_reply`, `app.shared.user.report_user`), blocks, joining,
+community create, edit and delete, the avatar, the chat's send. Two checks moved:
+
+- `app.shared.community.creation_restricted`: the web's create page's admin-only rule, which that page now calls and
+  the shared create (every API's) asks too, with the page's day-old-account rule (§9.2).
+- `app.mastodon.direct.mark_read`: the conversations API's read marking, which the older thread API calls.
 
 ## 6. Security
 
@@ -212,7 +222,12 @@ Built the conservative way; each can be revisited.
   does not send.
 - **O7. `GET /api/v1/accounts`** stays Mastodon's; PeerTube's account list, an admin listing, is not served there.
 - **O8. The video file token** is an empty string: files need none here.
-- **O9. `blockedByServer`** is always false (see §3.2).
+- **O9. `blockedByServer`** is the site's public instance ban for a host and false for an account (see §3.2).
+- **O10. Community creation through every API** now follows the web's create page: refused to a non-admin on a site
+  that keeps creation to its admins, and to an account less than a day old (unless exempt from account limits). This
+  closes a gap that predates this branch (§9.2); apps that made communities for brand-new accounts now get a 400.
+- **O11. Pixelfed's in-app sign-up, groups and the server-directory listing** answer 404, as a Pixelfed with each
+  switched off does; Pixelfed's apps read that as "not offered".
 
 ## 8. Gates
 
@@ -220,7 +235,54 @@ Tests first for every endpoint and bug; the full suite with no failure and no wa
 covered (`tests/check_changed_line_coverage.py`); every new module's floor in `coverage_floors.ini` at 100; fuzz seeds
 for every new rule; ruff clean.
 
-## 9. Appendix: the gap
+## 9. What was built
+
+### 9.1 Served, before and after
+
+Counted as §2 counts them, with every rule the url map has (decorators and the two tables, `app.peertube.absent` and
+`app.mastodon.pixelfed_more`'s aliases):
+
+| | Operations | Before | After | Not served, and why | App's operations, before → after |
+|---|---|---|---|---|---|
+| PeerTube | 305 | 56 | 300 | `/static/*` (4): PeerTube's file paths, PieFed's files are at its own (Flask's static route answers 404); `GET /api/v1/accounts` is Mastodon's (O7) | 54 → 97 of 97 |
+| Pixelfed | 324 | 129 | 314 | 9 federation and storage paths of Pixelfed's own (§2); `POST /api/v1.2/stories/publish`, ruled unbuilt (S4/S5) | 73 → 93 of 94 (the ruled one) |
+
+Of PeerTube's 244 newly served operations, 42 are mapped onto what PieFed has (reports, the avatar, replies,
+sign-up, channels, blocks, sessions, ratings, followers, statistics, the single-request upload) and 202 are §3.4's
+honest answers: 77 administration refused, 71 writes refused, 32 404s, 20 empty answers, 2 accepted. Of Pixelfed's
+185: 28 mapped (with the older chat API), 22 aliases of served operations, 78 404s (groups alone are 62), 27
+administration refused, 18 writes refused, 12 empty lists.
+
+### 9.2 Bugs found and fixed
+
+- **Security, predates this branch:** every API's community create (alpha's, Lemmy's v3 and v4, and now PeerTube's
+  channels) made a community for a non-admin on a site that keeps community creation to its admins, and for an account
+  less than a day old, both of which the web's create page refuses. The shared create now asks both (O10).
+- **Security, found in review of this branch:** PeerTube's download (`/download/videos/generate/<id>`) redirected to
+  its video's first file whatever it was: a peer's URL for a remote file's video, or a post's `javascript:` or `data:`
+  URL, an open redirect on our domain; a video with no file was a 500. It redirects now only to an http(s) URL on one
+  of this site's hosts, else 404 in PeerTube's shape.
+
+### 9.3 Gates
+
+Measured with the local runner (`./run_tests.sh`, six workers), the full suite with branch coverage:
+
+- 38,858 passed, 6 skipped, no warnings. Four failed in that run: one test of this branch's own assertion (a
+  `startswith` compiles to `LIKE`; fixed and passing since), and the three tests of `test_no_first_domain_literal`,
+  which list tracked files with `git ls-files` and cannot inside the local container from a git worktree (its `.git`
+  names a directory outside the mount). Run on the host, all three pass. The first full run also met
+  `test_lemmy_v4_account::test_the_password_is_reset_and_changed` once (a token checked in the second its password
+  changed); it passes alone and passed in the second run, and nothing of this branch touches it.
+- `tests/check_changed_line_coverage.py coverage.json myfedi --branches`: every added line executed and every branch
+  taken.
+- `tests/check_coverage_floors.py`: all 299 floors met; every `app/peertube` module and the two new Pixelfed modules
+  have a floor of 100.
+- `ruff check .`: clean.
+- Fuzz seeds: 183 new for `routes_peertube`, 98 for `routes_mastodon`; every seed replays within the oracle.
+  `KEPT` (inline imports) unchanged at 84. Allowlists changed: `app/hidden_routes.py` names each new argument and
+  `app/login_gate.py` opens PeerTube's sign-up, check and reset (as the web's pages are) and Pixelfed's health check.
+
+## 10. Appendix: the gap
 
 Every operation not served before this step, with its tier and answer. "Admin: refused" is 401 without a token and
 403 with one.
@@ -350,7 +412,7 @@ Every operation not served before this step, with its tier and answer. "Admin: r
 | R | `GET /api/v1.1/places/posts/{id}/{slug}`, `GET /api/pixelfed/v1/places/posts/{id}/{slug}` | 404 | no places are kept |
 | R | `GET /api/v1.1/stories/carousel`, `GET /api/pixelfed/v1/stories/carousel` | alias | v1.2 carousel |
 | R | `GET /api/v1.1/compose/search/location`, `GET /api/pixelfed/v1/compose/search/location` | empty | [] |
-| R | `GET /api/v1.1/directory/listing`, `GET /api/pixelfed/v1/directory/listing` | mapped | the people page's directory |
+| R | `GET /api/v1.1/directory/listing`, `GET /api/pixelfed/v1/directory/listing` | 404 | pixelfed.org's server-directory listing: no submission key is set up here |
 | R | `GET /api/v1.1/auth/iarpfc`, `POST /api/v1.1/auth/iar`, `POST /api/v1.1/auth/iarc`, `GET /api/v1.1/auth/iarer`, `POST /api/v1.1/auth/invite/admin/verify`, `POST /api/v1.1/auth/invite/admin/uc`, `POST /api/v1.1/auth/invite/admin/ec` | refused | in-app registration and admin invites are off |
 | R | `POST /api/v1.1/status/create` | alias | POST /api/v1/statuses |
 | R | `GET /api/v2.1/account/timeline/settings` | mapped | the defaults PieFed's timelines follow |
