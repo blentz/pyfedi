@@ -46,7 +46,7 @@ v4 is a second adapter over the same handlers v3 uses. Nothing is forked:
 | `POST site`, `PUT site`, site icon and banner | refused (§7) |
 | `GET /nodeinfo/2.1` | the existing nodeinfo route (outside `/api/v4`, as the client calls it) |
 | `POST account/auth/login` | v3's login (TOTP for an account with two-factor login) |
-| `POST account/auth/logout`, `register`, `get_captcha`, `password_reset`, `password_change`, `verify_email`, `PUT change_password`, `totp/generate`, `totp/edit` | v3's |
+| `POST account/auth/logout`, `register`, `get_captcha`, `password_reset`, `password_change`, `verify_email`, `PUT change_password`, `totp/generate`, `totp/edit` | v3's (totp refused since R1, 2026-11-30: no password in the request) |
 | `POST account/auth/resend_verification_email` | the web's resend page (`auth.resend_email`): the same answer whether or not an account has the address |
 | `GET account` | v3's `my_user`, as MyUserInfo |
 | `DELETE account`, `GET validate_auth`, `GET login/list`, `POST donation_dialog_shown`, settings export, import, save | v3's |

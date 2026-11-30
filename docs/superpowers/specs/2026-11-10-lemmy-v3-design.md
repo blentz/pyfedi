@@ -209,10 +209,13 @@ Over the code the web's own page runs (moved, where it was inline in the view, i
   password; a new token comes back, as a new password ends every token.
 - `user/password_reset`, `user/password_change`, `user/verify_email`: the web's reset request (the same answer whether
   an account has the address or not), reset page and emailed check.
-- `user/delete_account`: the settings page's deletion, after the password; never the first account.
+- `user/delete_account`: the settings page's deletion, after the password (and, since ruling R1 of 2026-11-30, a
+  current code under `totp_2fa_token` on an account with two-factor login); never the first account.
+  `user/change_password` asks the same.
 - `user/export_settings`, `user/import_settings`: the settings page's file, which is Lemmy's format.
-- `user/totp/generate`, `user/totp/update`: two-factor login as the security page sets it up; the secret waits in
-  Redis (the onion store over the onion) until a code from it turns it on, and a code from it turns it off.
+- `user/totp/generate`, `user/totp/update`: refused since ruling R1 (2026-11-30; `couldnt_generate_totp`,
+  `couldnt_update_user`): two-factor login changes only by a request that carries the current password, and Lemmy's
+  carry none. As first built, they set it up as the security page does.
 - `account/list_media`, `admin/list_all_media`: alpha's media list and the admin media page's ('manage media'); each
   upload is named by the signed name `/pictrs/image` serves it by.
 - The login now asks an account with two-factor login for its code (`missing_totp_token`, `incorrect_totp_token`), as

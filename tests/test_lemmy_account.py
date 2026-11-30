@@ -218,29 +218,12 @@ def test_the_logins_are_none_and_the_dialog_is_marked(world):
         assert _refused(world, method, path, headers={}) == 'incorrect_login'
 
 
-def test_two_factor_login_is_turned_on_and_off(world):
-    generated = _call(world, 'post', '/api/v3/user/totp/generate', model='GenerateTotpSecretResponse')
-    totp = pyotp.parse_uri(generated['totp_secret_url'])
-    assert _refused(world, 'post', '/api/v3/user/totp/update', {'totp_token': '000000', 'enabled': True}) == \
-        'incorrect_totp_token'
-    assert _call(world, 'post', '/api/v3/user/totp/update', {'totp_token': totp.now(), 'enabled': True},
-                 'UpdateTotpResponse') == {'enabled': True}
-    assert UserTotpSecret.query.filter_by(user_id=world['person'].id).count() == 1
-    assert _refused(world, 'post', '/api/v3/user/totp/generate') == 'totp_already_enabled'
-    site = _call(world, 'get', '/api/v3/site', model='GetSiteResponse')
-    assert site['my_user']['local_user_view']['local_user']['totp_2fa_enabled'] is True
-    assert _refused(world, 'post', '/api/v3/user/totp/update', {'totp_token': '000000', 'enabled': False}) == \
-        'incorrect_totp_token'
-    assert _call(world, 'post', '/api/v3/user/totp/update', {'totp_token': totp.now(), 'enabled': False},
-                 'UpdateTotpResponse') == {'enabled': False}
+def test_two_factor_login_is_not_changed_by_a_token_alone(world):
+    """R1: Lemmy's generate and update carry no password, so they are refused; the web sets it up."""
+    assert _refused(world, 'post', '/api/v3/user/totp/generate') == 'couldnt_generate_totp'
+    for body in ({'totp_token': '123456', 'enabled': True}, {'totp_token': '123456', 'enabled': False}, {}):
+        assert _refused(world, 'post', '/api/v3/user/totp/update', body) == 'couldnt_update_user'
     assert UserTotpSecret.query.filter_by(user_id=world['person'].id).count() == 0
-
-
-def test_turning_two_factor_on_needs_a_secret_generated_first(world):
-    assert _refused(world, 'post', '/api/v3/user/totp/update', {'totp_token': '123456', 'enabled': True}) == \
-        'missing_totp_secret'
-    assert _refused(world, 'post', '/api/v3/user/totp/update', {'totp_token': '123456'}) == 'invalid_request'
-    assert _refused(world, 'post', '/api/v3/user/totp/update', {'enabled': True}) == 'invalid_request'
 
 
 def test_the_persons_uploads_are_listed_by_the_name_pictrs_serves(world):

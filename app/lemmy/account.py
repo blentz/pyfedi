@@ -82,7 +82,9 @@ def password_changed():
     user = authorise_api_user(arguments.auth(), return_type='model')
     fields = arguments.fields()
     new, again, old = (text(fields, name) for name in ('new_password', 'new_password_verify', 'old_password'))
-    shared_account.change_password(user, old, new, again)   # every app's (app.shared.account)
+    # R1: an account with two-factor login sends its code under the login's name, `totp_2fa_token` (Lemmy's form has
+    # none, so such an account changes its password on the web; app.shared.account.reauthenticate)
+    shared_account.change_password(user, old, new, again, fields.get('totp_2fa_token'))
     return user
 
 
@@ -158,7 +160,8 @@ def account_deleted() -> None:
     """The account deleted as its settings page deletes it, after the password. PieFed's deletion takes the account's
     content as the web's does, whatever `delete_content` says; the first account is never deleted."""
     user = authorise_api_user(arguments.auth(), return_type='model')
-    shared_account.delete_account(user, text(arguments.fields(), 'password'))   # every app's (app.shared.account)
+    fields = arguments.fields()   # R1: the code, on an account with two-factor login, under the login's name
+    shared_account.delete_account(user, text(fields, 'password'), fields.get('totp_2fa_token'))
 
 
 @bp.route('/api/v3/user/delete_account', methods=['POST'])
@@ -220,8 +223,10 @@ def list_logins():
 
 
 def totp_generated() -> str:
-    """A new two-factor secret for the person, as the web's setup page makes one (app.shared.account): its URL."""
-    return shared_account.totp_begin(authorise_api_user(arguments.auth(), return_type='model'))[1]
+    """Refused (R1): two-factor login is changed only by a request that carries the current password, and Lemmy's
+    generate and update carry none, so an app's token alone would do it. The web's settings page sets it up."""
+    authorise_api_user(arguments.auth())
+    raise Exception('couldnt_generate_totp')
 
 
 @bp.route('/api/v3/user/totp/generate', methods=['POST'])
@@ -235,17 +240,9 @@ def update_totp():
 
 
 def totp_updated() -> bool:
-    """Two-factor login on, by a code from the secret just generated, or off, by a code from the person's own."""
-    user = authorise_api_user(arguments.auth(), return_type='model')
-    fields = arguments.fields()
-    code, enabled = text(fields, 'totp_token').strip(), fields.get('enabled')
-    if not isinstance(enabled, bool):
-        raise Exception('invalid_request')
-    if enabled:
-        shared_account.totp_enable(user, code)
-    else:
-        shared_account.totp_disable_by_code(user, code)
-    return enabled
+    """Refused (R1), as totp_generated: Lemmy's update carries a code but never the password."""
+    authorise_api_user(arguments.auth())
+    raise Exception('couldnt_update_user')
 
 
 def media_view(url: str, person: dict, owner_id: int) -> dict:

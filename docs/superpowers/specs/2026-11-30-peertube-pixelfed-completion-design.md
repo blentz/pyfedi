@@ -182,7 +182,7 @@ operations as `/api/v1.1/*`: each served one is registered under both.
 - `POST /api/v1.1/status/create`: `POST /api/v1/statuses`, the same fields.
 - The older stories carousel (`/api/v1.1/stories/carousel`, `/api/pixelfed/v1/stories/carousel`) is Pixelfed's
   `carousel`, whose shape is its `selfCarousel`'s, served (S5).
-- Refused: change-password, `remove/permanent`, collections add, archive add, in-app registration and invites
+- Change-password and `remove/permanent`: served since ruling R1 (§11.5). Refused: collections add, archive add, in-app registration and invites
   (`/api/v1.1/auth/*`), `/api/v1/admin/domain_blocks`. 404: groups (`/api/v0/groups/*`, as a Pixelfed with groups
   off), collections and places by id, archive remove.
 - `GET /api/service/health-check`: `OK`.
@@ -400,7 +400,7 @@ Every operation not served before this step, with its tier and answer. "Admin: r
 | R | `GET /api/v2/streaming/config` | mapped | streaming off |
 | R | `GET /api/v1.1/accounts/timelines/home`, `GET /api/pixelfed/v1/accounts/timelines/home` | alias | home timeline, Pixelfed statuses |
 | R | `GET /api/v1.1/accounts/{id}/posts`, `GET /api/pixelfed/v1/accounts/{id}/posts` | alias | an account's statuses, Pixelfed statuses |
-| R | `POST /api/v1.1/accounts/change-password`, `POST /api/pixelfed/v1/accounts/change-password` | refused | the password is changed on the web |
+| S | `POST /api/v1.1/accounts/change-password`, `POST /api/pixelfed/v1/accounts/change-password` | served (R1) | re-authenticated: §11.5 |
 | R | `GET /api/v1.1/accounts/login-activity`, `GET /api/pixelfed/v1/accounts/login-activity` | empty | no record of each login is kept |
 | R | `GET /api/v1.1/accounts/two-factor`, `GET /api/pixelfed/v1/accounts/two-factor` | mapped | whether two-factor login is on |
 | R | `GET /api/v1.1/accounts/emails-from-pixelfed`, `GET /api/pixelfed/v1/accounts/emails-from-pixelfed` | empty | no record of mail sent is kept |
@@ -420,7 +420,7 @@ Every operation not served before this step, with its tier and answer. "Admin: r
 | R | `POST /api/v1.1/status/create` | alias | POST /api/v1/statuses |
 | R | `GET /api/v2.1/account/timeline/settings` | mapped | the defaults PieFed's timelines follow |
 | R | `POST /api/v2.1/account/timeline/settings` | refused | unless it asks for those defaults |
-| R | `POST /api/v2.1/account/remove/permanent` | refused | an account is deleted on the web |
+| S | `POST /api/v2.1/account/remove/permanent` | served (R1) | re-authenticated: §11.5 |
 | R | `POST /api/admin/moderate/post/{id}`, `GET /api/admin/supported`, `POST /api/admin/instances/moderate`, `POST /api/admin/instances/refresh-stats`, `GET /api/admin/instance/stats`, `GET /api/admin/posts/list`, `GET /api/admin/posts/get`, `GET /api/admin/profiles/list`, `GET /api/admin/profiles/get`, `POST /api/admin/profiles/moderate` | admin: refused | administration is the web's admin pages |
 | R | `GET /api/landing/v1/directory` | mapped | the people who opted into the directory |
 | R | `POST /api/pixelfed/v1/report`, `DELETE /api/pixelfed/v1/accounts/avatar`, `GET /api/pixelfed/v1/compose/settings`, `POST /api/pixelfed/v1/direct/lookup`, `GET /api/pixelfed/v1/discover/accounts/popular`, `GET /api/pixelfed/v1/discover/posts/trending`, `GET /api/pixelfed/v1/discover/posts/hashtags`, `POST /api/pixelfed/v1/stories/add`, `POST /api/pixelfed/v1/stories/publish`, `POST /api/pixelfed/v1/stories/seen`, `POST /api/pixelfed/v1/stories/self-expire/{id}`, `POST /api/pixelfed/v1/stories/comment`, `GET /api/pixelfed/v1/stories/viewers` | alias |  |
@@ -482,23 +482,46 @@ Mastodon's admin API, now served (§11.3).
 publish (a post of the photo to the author's microblog with no words) in one. Text drawn over the photo (`overlays`) is
 refused (422) rather than dropped.
 
-Change-password and `account/remove/permanent` stay refused: Pixelfed's app registers a client of its own, and account
-security is kept to the instance's own local client (O13).
+Change-password and `account/remove/permanent` are served since ruling R1 (§11.5); as first built they were refused
+by O13.
 
-### 11.5 Account security (O5 revised; `app/shared/account.py`)
+### 11.5 Account security (O5 revised; ruling R1; `app/shared/account.py`)
 
 The password change, the account deletion and two-factor setup moved out of Lemmy's module into
-`app.shared.account`, which Lemmy v3 and v4 and PeerTube call. Each asks the current password (one bucket per address,
-`PASSWORD_LIMIT`); turning two-factor on asks a code from the new secret, off asks the password and a code from the
-person's own secret (both in the shared TOTP bucket); the first account is never deleted.
+`app.shared.account`, which Lemmy v3 and v4, PeerTube and Pixelfed call.
 
-- PeerTube: `PUT /users/me` with `currentPassword` and `password` changes the password (it answered 204 and changed
-  nothing before: a bug); `two-factor/request`, `confirm-request` and `disable` serve one's own account. All of them
-  only for a token of this instance's local client (O13); another app gets 403. `DELETE /users/me` stays refused:
-  PeerTube sends no password.
-- Lemmy: tokens are JWTs from a password login (with its second factor), the web session's equal; no third-party OAuth
-  client holds one, so the local-client rule has nothing to tell apart there.
-- Mastodon's client API has no such endpoints; Pixelfed's stay refused (§11.4).
+**Ruling R1 (2026-11-30)** replaced O13's local-client-only rule: any OAuth client, Mastodon's and Pixelfed's apps
+included, may change the password, turn two-factor login on or off, or delete the account, but only by a request that
+re-authenticates. A token alone is never enough. One function asks it, `app.shared.account.reauthenticate`:
+
+1. the current password (one bucket per address, `PASSWORD_LIMIT` 20 an hour, whichever API asks; a deletion has a
+   bucket of its own);
+2. on an account with two-factor login, a current code from its secret (`app.shared.auth.second_factor_refusal`, the
+   login's shared bucket of codes, `TOTP_LIMIT`). The code is tried only after a right password, as at the login.
+
+Going over a bucket is the limiter's 429 (it was a 400 on PeerTube's routes before: a bug, §11.8). Turning two-factor
+on asks the password when the secret is made and a code from the new secret to switch it on; off asks the password and
+a code from the person's own secret; it is refused when it is not on. The first account is never deleted. A new
+password ends every token, the asking app's too (O15).
+
+| Protocol | Endpoint | Password field | Code field | Refusal |
+|---|---|---|---|---|
+| PeerTube | `PUT /users/me` with `password` | `currentPassword` | header `x-peertube-otp` (its login's), or `otpToken` | 403 problem (400 for a new password too short) |
+| PeerTube | `POST /users/{id}/two-factor/request`, `confirm-request` | `currentPassword` | `otpToken` from the new secret | 403 problem |
+| PeerTube | `POST /users/{id}/two-factor/disable` | `currentPassword` | `x-peertube-otp` or `otpToken` | 403 problem |
+| PeerTube | `DELETE /users/me` | none | none | refused (403): the request carries no password |
+| Pixelfed | `POST /api/v1.1/accounts/change-password` (and `/api/pixelfed/v1/...`) | `current_password` (`new_password`, `confirm_password`) | `code` | 422, Laravel's validation shape (`message`, `errors`) |
+| Pixelfed | `POST /api/v2.1/account/remove/permanent` | `current_password` | `code` | 422; 403 without `write` and `security:write` |
+| Lemmy v3/v4 | `user/change_password`, `account/auth/change_password` | `old_password` | `totp_2fa_token` (its login's) | 400 (v4: 401 for `incorrect_login`), Lemmy's codes |
+| Lemmy v3/v4 | `user/delete_account`, `DELETE /account` | `password` | `totp_2fa_token` | as above |
+| Lemmy v3/v4 | `totp/generate`, `totp/update` (`totp/edit`) | none | — | refused: `couldnt_generate_totp`, `couldnt_update_user` |
+| Mastodon | — | | | Mastodon's client API has no password, two-factor or deletion endpoint; nothing to serve |
+
+Pixelfed's and Lemmy's forms carry no code field. The names above are each protocol's own word for a second factor
+(Pixelfed's two-factor step's `code`, Lemmy's login's `totp_2fa_token`), read when sent; an app that sends none gets
+the "code required" refusal on an account with two-factor login, whose owner changes these on the web (conservative
+choice, §11.7 O20). Pixelfed's `revoke_other_sessions` is read as always true (O15). Pixelfed refuses an admin's
+deletion; PieFed's rule (the first account only) is kept, as on the web.
 
 ### 11.6 New-feature candidates (no PieFed home; not built)
 
@@ -524,8 +547,8 @@ person's own secret (both in the shared TOTP bucket); the first account is never
 
 - **O12.** PeerTube's local client never holds admin scopes, so PeerTube administration needs a token from an app
   registered with the admin scopes (Mastodon's registration and authorization code flow).
-- **O13.** Account security (password, two-factor, deletion) through an app only for this instance's local OAuth client
-  (security review 2026-11-30). Pixelfed's and Mastodon's apps register their own clients, so those stay refused there.
+- **O13.** (Replaced by ruling R1, §11.5.) Account security (password, two-factor, deletion) through an app only for
+  this instance's local OAuth client (security review 2026-11-30).
 - **O14.** Turning two-factor off from an app asks the password and a current code; the web's page asks neither (a web
   gap left for the owner: `app.user.passkeys.user_totp_delete`).
 - **O15.** A password change ends every token, the app's own too, as on the web.
@@ -535,3 +558,8 @@ person's own secret (both in the shared TOTP bucket); the first account is never
   refused, as is any severity but `suspend`.
 - **O18.** Report reopening and assignment, account disable/silence/sensitive and warnings are refused: PieFed has none.
 - **O19.** A Mastodon report about a community (no account to name) is not listed in Mastodon's admin reports.
+- **O20.** (R1, conservative.) A code is read under each protocol's own second-factor name where its form has no code
+  field (Pixelfed `code`, Lemmy `totp_2fa_token`, PeerTube's `x-peertube-otp` header); without one a two-factor
+  account's request is refused, not let through on the password alone.
+- **O21.** (R1, conservative.) Lemmy's `totp/generate` and `totp/update`/`edit` are now refused: they carry no password,
+  so serving them would let a token alone change two-factor login. Lemmy's apps set it up on the web.

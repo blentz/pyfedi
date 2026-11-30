@@ -108,15 +108,11 @@ def test_the_emailed_check_and_its_resend(lemmy_v4):
                    status=404) == 'not_found'
 
 
-def test_two_factor_login_is_set_up_and_turned_off(lemmy_v4):
-    generated = call(lemmy_v4, 'post', '/account/auth/totp/generate', model='GenerateTotpSecretResponse')
-    totp = pyotp.parse_uri(generated['totp_secret_url'])
-    assert call(lemmy_v4, 'post', '/account/auth/totp/edit', {'totp_token': totp.now(), 'enabled': True},
-                'EditTotpResponse') == {'enabled': True}
-    me = call(lemmy_v4, 'get', '/account', model='MyUserInfo')
-    assert me['local_user_view']['local_user']['totp_2fa_enabled'] is True
-    assert call(lemmy_v4, 'post', '/account/auth/totp/edit', {'totp_token': totp.now(), 'enabled': False},
-                'EditTotpResponse') == {'enabled': False}
+def test_two_factor_login_is_not_changed_by_a_token_alone(lemmy_v4):
+    """R1: Lemmy's generate and edit carry no password, so they are refused; the web sets it up."""
+    assert refused(lemmy_v4, 'post', '/account/auth/totp/generate') == 'couldnt_generate_totp'
+    assert refused(lemmy_v4, 'post', '/account/auth/totp/edit', {'totp_token': '123456', 'enabled': False}) in (
+        'couldnt_update', 'couldnt_update_user')
 
 
 def test_my_user_is_the_persons_own(lemmy_v4):

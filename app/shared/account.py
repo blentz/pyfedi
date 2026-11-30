@@ -1,20 +1,21 @@
 """A person's own account through an app: a new password, the account deleted, two-factor login turned on and off
-(owner instruction 2026-11-30, O5). Lemmy's v3 and v4 did these first; PeerTube's and Pixelfed's apps now do them through
-the same code, so every API asks the same: the current password for a new password and for a deletion, counted in one
-bucket per address whichever API asks; a code from the new secret to turn two-factor login on; the first account never
-deleted. The web's settings pages are the model, made stricter where an app holds only a token (the web asks no current
-password for a new one, an app does)."""
+(owner instruction 2026-11-30, O5; ruling R1 of 2026-11-30, which replaced O13's local-client-only rule). Every API asks
+the same of every app, its own or another's: a token alone is never enough. The request carries the current password
+(counted in one bucket per address whichever API asks) and, on an account with two-factor login, a current code from
+its secret (in the login's shared bucket of codes, app.shared.auth.TOTP_SCOPE): `reauthenticate`. Turning two-factor on
+asks the password when the secret is made and a code from it to switch it on. The first account is never deleted; a
+new password ends every token (O15). The web's settings pages are the model, made stricter where an app holds only a
+token (the web asks no current password for a new one, an app does)."""
 import pyotp
 
 from app import db, limiter
 from app.api.alpha.routes import is_trusted_request
-from app.auth.util import totp_matched
 from app.branding import current_branding
 from app.ldap_utils import sync_user_to_ldap
 from app.log_scrub import log_ldap_sync_failure
 from app.models import User, UserTotpSecret
 from app.onion_store import onion_store_needed, request_redis
-from app.shared.auth import TOTP_LIMIT, TOTP_SCOPE
+from app.shared.auth import TOTP_LIMIT, TOTP_SCOPE, second_factor_refusal
 from app.user.routes import delete_own_account
 
 PASSWORD_LIMIT = '20/hour'           # a current password is checked: the login's
@@ -30,16 +31,28 @@ def _password_checked(user: User, password, scope: str) -> None:
             raise Exception('incorrect_login')
 
 
+def reauthenticate(user: User, password, code, scope: str = PASSWORD_SCOPE) -> None:
+    """R1's one rule for a change of the account's security: the current password, then, on an account with two-factor
+    login, a current code from its secret (the login's order: a code is tried only after a right password, so a wrong
+    one tells nothing of the code). Raises Exception('incorrect_login'), ('missing_totp_token') or
+    ('incorrect_totp_token'); going over a bucket raises the limiter's 429."""
+    _password_checked(user, password, scope)
+    refusal = second_factor_refusal(user, code)
+    if refusal is not None:
+        raise Exception(refusal)
+
+
 def check_current_password(user: User, password) -> None:
     """The current password, as a change of the account's security asks it. Raises Exception('incorrect_login')."""
     _password_checked(user, password, PASSWORD_SCOPE)
 
 
-def change_password(user: User, current, new, again=None) -> None:
-    """A new password, after the current one, with the profile form's length rule; `again` must match when given.
-    Setting a password ends every token the account had (User.set_password), and the directory is told. Raises
-    Exception('incorrect_login'), ('passwords_do_not_match') or ('invalid_password')."""
-    _password_checked(user, current, PASSWORD_SCOPE)
+def change_password(user: User, current, new, again=None, code=None) -> None:
+    """A new password, after the current one and the second factor's code (reauthenticate), with the profile form's
+    length rule; `again` must match when given. Setting a password ends every token the account had
+    (User.set_password), and the directory is told. Raises what reauthenticate raises, or
+    Exception('passwords_do_not_match') or ('invalid_password')."""
+    reauthenticate(user, current, code)
     if not isinstance(new, str) or (again is not None and new != again):
         raise Exception('passwords_do_not_match' if isinstance(new, str) else 'invalid_password')
     if not PASSWORD_LENGTH[0] <= len(new.strip()) <= PASSWORD_LENGTH[1]:
@@ -52,10 +65,11 @@ def change_password(user: User, current, new, again=None) -> None:
         log_ldap_sync_failure(user.user_name, failure)
 
 
-def delete_account(user: User, password) -> None:
-    """The account deleted as its settings page deletes it (delete_own_account), after its password; never the first
-    account. Raises Exception('incorrect_login') or ('couldnt_update_user')."""
-    _password_checked(user, password, DELETE_SCOPE)
+def delete_account(user: User, password, code=None) -> None:
+    """The account deleted as its settings page deletes it (delete_own_account), after its password and the second
+    factor's code (reauthenticate); never the first account. Raises what reauthenticate raises, or
+    Exception('couldnt_update_user')."""
+    reauthenticate(user, password, code, DELETE_SCOPE)
     if user.id == 1:
         raise Exception('couldnt_update_user')
     delete_own_account(user)
@@ -65,9 +79,11 @@ def _pending_key(user: User) -> str:
     return f'lemmy-totp-pending:{user.id}'
 
 
-def totp_begin(user: User) -> tuple[str, str]:
-    """A new two-factor secret, as the web's setup page makes one, kept (in the onion store over the onion) until a
-    code from it turns it on: (the secret, its URL). Raises Exception('totp_already_enabled')."""
+def totp_begin(user: User, password) -> tuple[str, str]:
+    """A new two-factor secret, after the current password, as the web's setup page makes one, kept (in the onion store
+    over the onion) until a code from it turns it on: (the secret, its URL). Raises Exception('incorrect_login') or
+    ('totp_already_enabled')."""
+    _password_checked(user, password, PASSWORD_SCOPE)
     if user.totp_secrets.count():
         raise Exception('totp_already_enabled')
     secret = pyotp.random_base32()
@@ -105,17 +121,11 @@ def _totp_removed(user: User) -> None:
     db.session.commit()
 
 
-def totp_disable_by_code(user: User, code) -> None:
-    """Two-factor login off, by a code from the person's own secret (Lemmy's). Raises Exception('incorrect_totp_token')."""
-    with limiter.shared_limit(TOTP_LIMIT, scope=TOTP_SCOPE, exempt_when=is_trusted_request):
-        if not isinstance(code, str) or not totp_matched(user, code.strip()):
-            raise Exception('incorrect_totp_token')
-        _totp_removed(user)
-
-
 def totp_disable(user: User, password, code) -> None:
-    """Two-factor login off, by the current password and a code from the person's own secret, so a stolen password
-    alone does not take the second factor away (security review 2026-11-30; the web's page asks neither). Raises
-    Exception('incorrect_login') or ('incorrect_totp_token')."""
-    _password_checked(user, password, PASSWORD_SCOPE)
-    totp_disable_by_code(user, code)
+    """Two-factor login off, by the current password and a code from the person's own secret (reauthenticate), so a
+    stolen password alone does not take the second factor away (security review 2026-11-30); the web's page asks the
+    same since R2. Raises Exception('missing_totp_secret') when it is not on, or what reauthenticate raises."""
+    if not user.totp_secrets.count():
+        raise Exception('missing_totp_secret')
+    reauthenticate(user, password, code)
+    _totp_removed(user)

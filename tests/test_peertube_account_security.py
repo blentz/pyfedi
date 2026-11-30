@@ -1,6 +1,7 @@
 """The person's own password and two-factor login from PeerTube's app (O5, spec 2026-11-30-peertube-pixelfed-completion
-§3.6), through app.shared.account as Lemmy's do: the current password first, a code from the new secret to turn
-two-factor on, nobody's account but one's own.
+§11.5), through app.shared.account as Lemmy's do: the current password first, a code from the new secret to turn
+two-factor on, nobody's account but one's own. Since ruling R1 any app may ask, by a request that re-authenticates;
+one that does not is forbidden (403), a new password too short is a bad request (400).
 
 PUT /users/me answered 204 to PeerTube's change-password form (currentPassword, password) and changed nothing: a
 success that did not happen. It changes the password now, or refuses."""
@@ -34,12 +35,12 @@ def test_the_password_is_changed_after_the_current_one(world):
     assert _me(world).check_password('a-new-password')
 
 
-@pytest.mark.parametrize('body', [{'password': 'a-new-password'},
-                                  {'currentPassword': 'wrong', 'password': 'a-new-password'},
-                                  {'currentPassword': PASSWORD, 'password': 'short'}])
-def test_a_password_change_is_refused_without_the_current_password_or_a_long_enough_one(world, body):
+@pytest.mark.parametrize('body, status', [({'password': 'a-new-password'}, 403),
+                                          ({'currentPassword': 'wrong', 'password': 'a-new-password'}, 403),
+                                          ({'currentPassword': PASSWORD, 'password': 'short'}, 400)])
+def test_a_password_change_is_refused_without_the_current_password_or_a_long_enough_one(world, body, status):
     response = call(world, 'put', '/api/v1/users/me', json=body)
-    assert response.status_code == 400 and response.mimetype == 'application/problem+json'
+    assert response.status_code == status and response.mimetype == 'application/problem+json'
     db.session.expire_all()
     assert _me(world).check_password(PASSWORD)
 
@@ -74,7 +75,7 @@ def test_two_factor_is_set_up_with_the_password_and_a_code(world):
 
 
 def test_two_factor_needs_the_current_password(world):
-    assert _request(world, 'wrong').status_code == 400
+    assert _request(world, 'wrong').status_code == 403
     assert call(world, 'post', f"/api/v1/users/{world['person'].id}/two-factor/confirm-request",
                 json={'requestToken': 'x', 'otpToken': '123456'}).status_code == 400   # nothing pending
 
@@ -96,7 +97,7 @@ def test_two_factor_is_turned_off_with_the_password_and_a_code(world):
     wrong_code = '000000' if totp.now() != '000000' else '111111'
     for body in ({'currentPassword': 'wrong', 'otpToken': totp.now()}, {'currentPassword': PASSWORD},
                  {'currentPassword': PASSWORD, 'otpToken': wrong_code}):
-        assert call(world, 'post', path, json=body).status_code == 400
+        assert call(world, 'post', path, json=body).status_code == 403
         assert UserTotpSecret.query.filter_by(user_id=world['person'].id).count() == 1
     assert call(world, 'post', path, json={'currentPassword': PASSWORD, 'otpToken': totp.now()}).status_code == 204
     assert UserTotpSecret.query.filter_by(user_id=world['person'].id).count() == 0
@@ -108,20 +109,14 @@ def _third_party(world):
     return {'Authorization': f'Bearer {access}'}
 
 
-@pytest.mark.parametrize('method, path, body', [
-    ('put', '/api/v1/users/me', {'currentPassword': PASSWORD, 'password': 'a-new-password'}),
-    ('post', '/api/v1/users/{id}/two-factor/request', {'currentPassword': PASSWORD}),
-    ('post', '/api/v1/users/{id}/two-factor/confirm-request', {'requestToken': 'x', 'otpToken': '123456'}),
-    ('post', '/api/v1/users/{id}/two-factor/disable', {'currentPassword': PASSWORD, 'otpToken': '123456'}),
-])
-def test_only_the_instances_own_client_changes_account_security(world, method, path, body):
-    """Another app's token, even with write, changes no password and no second factor: only the local client's,
-    which the person gave their password to (security review 2026-11-30)."""
-    _on(world) if path.endswith('disable') else None
-    response = call(world, method, path.format(id=world['person'].id), headers=_third_party(world), json=body)
-    assert response.status_code == 403 and response.mimetype == 'application/problem+json'
+def test_another_apps_token_changes_the_password_when_the_request_reauthenticates(world):
+    """O13's local-client-only rule is replaced by R1: another app's token changes the password too, given the
+    current one (tests/test_account_reauthentication.py has the rest)."""
+    response = call(world, 'put', '/api/v1/users/me', headers=_third_party(world),
+                    json={'currentPassword': PASSWORD, 'password': 'a-new-password'})
+    assert response.status_code == 204
     db.session.expire_all()
-    assert _me(world).check_password(PASSWORD)
+    assert _me(world).check_password('a-new-password')
 
 
 def test_another_app_still_edits_the_profile(world):

@@ -5,6 +5,7 @@ import hashlib
 
 from flask import g, jsonify, request
 from sqlalchemy import and_, desc, or_
+from werkzeug.exceptions import HTTPException
 
 from app import db
 from app.constants import COMMUNITY_KIND_VIDEO_CHANNEL
@@ -19,9 +20,12 @@ import app.shared.account as shared_account
 
 PASSWORD_REFUSALS = {'incorrect_login': 'The current password is not right',
                      'invalid_password': 'The new password must be 8 to 129 characters long',
+                     'missing_totp_token': 'A two-factor code is needed (x-peertube-otp or otpToken)',
                      'incorrect_totp_token': 'That code is not right',
                      'missing_totp_secret': 'No two-factor request is waiting',
                      'totp_already_enabled': 'Two-factor authentication is already on'}
+# R1: a request that is not re-authenticated (no current password, a wrong one, no code or a wrong one) is forbidden
+REAUTHENTICATION_REFUSALS = ('incorrect_login', 'missing_totp_token', 'incorrect_totp_token')
 
 MAX_DISPLAY_NAME, MAX_DESCRIPTION = 120, 5000
 NSFW_POLICIES = {0: 'display', 1: 'do_not_list'}   # PieFed's hide_nsfw; its blur and fade are PeerTube's blur
@@ -96,33 +100,36 @@ def update_me():
         description = _text(fields, 'description', MAX_DESCRIPTION)
     except ValueError as invalid:
         return problem(400, 'invalid_request', f'{invalid} is too long or not text')
-    if 'password' in fields:   # PeerTube's change-password form: the current password first (app.shared.account)
-        if (refusal := local_client_only()) is not None:
-            return refusal
+    if 'password' in fields:   # PeerTube's change-password form: re-authenticated first (R1, app.shared.account)
         try:
-            shared_account.change_password(g.oauth_user, fields.get('currentPassword'), fields.get('password'))
+            shared_account.change_password(g.oauth_user, fields.get('currentPassword'), fields.get('password'),
+                                           code=_otp(fields))
         except Exception as refused:
-            return problem(400, 'invalid_request', PASSWORD_REFUSALS.get(str(refused), str(refused)))
+            return _refusal(refused)
     if display_name is not None or description is not None:
         set_profile_text(g.oauth_user, display_name, description)
     return '', 204
 
 
-def local_client_only():
-    """An account's security (its password, its second factor) is changed only through this instance's own local
-    client, whose token the person got by giving it their password: never by another app's token, whatever its
-    scope (security review 2026-11-30). A refusal, or None."""
-    if g.oauth_token.app.client_id != tokens.local_client_id():
-        return problem(403, 'forbidden', "An account's password and two-factor login are changed through this "
-                                         "instance's own app or its web pages")
-    return None
+def _otp(fields: dict):
+    """The second factor's code: PeerTube's own header for it (its login's `x-peertube-otp`), or `otpToken`."""
+    return request.headers.get('x-peertube-otp') or fields.get('otpToken')
+
+
+def _refusal(refused: Exception):
+    """A refusal in PeerTube's problem shape: 403 when the request was not re-authenticated (R1), 400 otherwise."""
+    if isinstance(refused, HTTPException):   # the limiter's 429 stays a 429, not a wrong password
+        raise refused
+    reason = str(refused)
+    status, code = (403, 'forbidden') if reason in REAUTHENTICATION_REFUSALS else (400, 'invalid_request')
+    return problem(status, code, PASSWORD_REFUSALS.get(reason, reason))
 
 
 def _own(user_id: int):
-    """Two-factor login is set up for oneself alone, through the local client."""
+    """Two-factor login is set up for oneself alone, by any app the request re-authenticates (R1)."""
     if user_id != g.oauth_user.id:
         return problem(403, 'forbidden', 'You can only change your own account')
-    return local_client_only()
+    return None
 
 
 def _request_token(secret: str) -> str:
@@ -139,10 +146,9 @@ def two_factor_request(user_id):
         return refusal
     fields = _fields()
     try:
-        shared_account.check_current_password(g.oauth_user, fields.get('currentPassword'))
-        secret, uri = shared_account.totp_begin(g.oauth_user)
+        secret, uri = shared_account.totp_begin(g.oauth_user, fields.get('currentPassword'))
     except Exception as refused:
-        return problem(400, 'invalid_request', PASSWORD_REFUSALS.get(str(refused), str(refused)))
+        return _refusal(refused)
     return jsonify({'otpRequest': {'requestToken': _request_token(secret), 'secret': secret, 'uri': uri}})
 
 
@@ -159,7 +165,9 @@ def two_factor_confirm(user_id):
         return problem(400, 'invalid_request', 'No two-factor request of that token is waiting')
     try:
         shared_account.totp_enable(g.oauth_user, fields.get('otpToken'))
-    except Exception as refused:
+    except HTTPException:
+        raise
+    except Exception as refused:   # a code from the new secret: no re-authentication, which the request had
         return problem(400, 'invalid_request', PASSWORD_REFUSALS.get(str(refused), str(refused)))
     return '', 204
 
@@ -168,15 +176,16 @@ def two_factor_confirm(user_id):
 @signed_in('write')
 def two_factor_disable(user_id):
     """Two-factor login off, after the current password (PeerTube's rule) and a code from the person's own secret
-    (`otpToken`, which PeerTube's form does not send: stricter, so a stolen password alone cannot take it away)."""
+    (`x-peertube-otp` or `otpToken`, which PeerTube's form does not send: stricter, so a stolen password alone cannot
+    take it away)."""
     refusal = _own(user_id)
     if refusal:
         return refusal
     try:
         fields = _fields()
-        shared_account.totp_disable(g.oauth_user, fields.get('currentPassword'), fields.get('otpToken'))
+        shared_account.totp_disable(g.oauth_user, fields.get('currentPassword'), _otp(fields))
     except Exception as refused:
-        return problem(400, 'invalid_request', PASSWORD_REFUSALS.get(str(refused), str(refused)))
+        return _refusal(refused)
     return '', 204
 
 

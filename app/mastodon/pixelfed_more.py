@@ -10,7 +10,7 @@ Shapes are Pixelfed's server's (v0.15.2): ApiV1Dot1Controller, ApiV2Controller, 
 LandingController, StoryApiV1Controller."""
 from flask import g, jsonify, request
 from sqlalchemy import desc
-from werkzeug.exceptions import BadRequest
+from werkzeug.exceptions import BadRequest, HTTPException
 
 from app import db
 from app.mastodon import bp, pixelfed, routes, stories, timelines
@@ -22,10 +22,12 @@ from app.mastodon.people import _followers_of
 from app.mastodon.statuses import Page
 from app.models import OAuthApp, OAuthToken, User, UserTotpSecret
 from app.oauth_server import tokens
+from app.oauth_scopes import covers
 from app.oauth_server.protect import require_oauth
 from app.reads.users import directory_people
 from app.storefront import current_storefront, domain_base_url
 from app.user.profile_images import replace_avatar
+import app.shared.account as shared_account
 
 ADMINISTERED = 'PieFed is administered on its web pages, not through this API'
 MENTION_LIMIT = 10   # Pixelfed's
@@ -212,17 +214,62 @@ def revoke_authorised_app(token_id):
     return jsonify({'id': token.id, 'revoked': True})
 
 
+# R1: a person's password and the account itself, from Pixelfed's app or any other, by a request that re-authenticates
+# (app.shared.account.reauthenticate): the current password, and on an account with two-factor login a code from its
+# secret, which Pixelfed's forms do not send (`code`, the name of Pixelfed's own two-factor step; without it such an
+# account is refused, and changes these on the web). Refusals are Laravel's validation answer, as Pixelfed's are.
+PIXELFED_REAUTH = {'incorrect_login': ('current_password', 'The password you entered is incorrect'),
+                   'missing_totp_token': ('code', 'A two-factor code is required'),
+                   'incorrect_totp_token': ('code', 'The two-factor code is incorrect'),
+                   'passwords_do_not_match': ('confirm_password', 'The confirm password and new password must match.'),
+                   'invalid_password': ('new_password', 'The new password must be 8 to 129 characters.'),
+                   'couldnt_update_user': ('current_password', 'This account cannot be deleted')}
+
+
+def _invalid(refused: Exception):
+    if isinstance(refused, HTTPException):   # the limiter's 429 stays a 429, not a wrong password
+        raise refused
+    reason = str(refused)
+    field, message = PIXELFED_REAUTH.get(reason, ('current_password', reason))
+    return jsonify({'message': message, 'errors': {field: [message]}}), 422
+
+
+def _pixelfed_fields() -> dict:
+    fields = request.get_json(silent=True)
+    return fields if isinstance(fields, dict) else request.form.to_dict()
+
+
 @bp.route('/api/v1.1/accounts/change-password', methods=['POST'])
 @bp.route('/api/pixelfed/v1/accounts/change-password', methods=['POST'])
 @require_oauth(SECURITY_WRITE)
 def change_password():
-    return _refused('The password is changed on the web here, with the current one', 403)
+    """ApiV1Dot1Controller::accountChangePassword: `current_password`, `new_password`, `confirm_password`. Every token
+    of the account ends, this one too (O15): `revoke_other_sessions` asks less, and is read as always true."""
+    fields = _pixelfed_fields()
+    user = g.oauth_user
+    if not isinstance(fields.get('confirm_password'), str):
+        return _invalid(Exception('passwords_do_not_match'))
+    try:
+        shared_account.change_password(user, fields.get('current_password'), fields.get('new_password'),
+                                       fields.get('confirm_password'), code=fields.get('code'))
+    except Exception as refused:
+        return _invalid(refused)
+    return jsonify(account(user, user.id, with_source=True))
 
 
 @bp.route('/api/v2.1/account/remove/permanent', methods=['POST'])
-@require_oauth('write')
+@require_oauth(SECURITY_WRITE)
 def remove_account():
-    return _refused('An account is deleted on the web here, with its password', 403)
+    """ApiV2Dot1Controller::accountPermanentDelete: `current_password` (and `code`, see above), with `write` and
+    `security:write`, as Pixelfed asks both; deleted as the web's settings page deletes it, never the first account."""
+    if not covers(g.oauth_token.scope, 'write'):
+        return _refused('This action is outside the authorized scopes', 403)
+    fields = _pixelfed_fields()
+    try:
+        shared_account.delete_account(g.oauth_user, fields.get('current_password'), fields.get('code'))
+    except Exception as refused:
+        return _invalid(refused)
+    return jsonify({'message': 'Account deleted'})
 
 
 @bp.route('/api/v2.1/account/timeline/settings')
