@@ -813,7 +813,7 @@ def community_profile(actor):
                              f'<{owner_base(community)}/c/{actor.lower()}>; rel="alternate"; type="text/html"')
             return resp
         else:  # browser request - return html
-            return community_routes.show_community(community)
+            return community_routes.show_community(community, merged=merged_view(actor, community))
     else:
         # A server view of the microblogs community (spec 2026-10-08). An ActivityPub request for an
         # @ path was already refused with 400 above, so this only ever renders HTML.
@@ -824,7 +824,7 @@ def community_profile(actor):
         resolved = None if '@' in actor or is_activitypub_request() or plain_names.instance_details_shown() \
             else plain_names.resolve_community_name(actor)
         if resolved is not None:
-            return community_routes.show_community(resolved)
+            return community_routes.show_community(resolved, merged=merged_view(actor, resolved))
         if is_activitypub_request():
             abort(404)
         elif current_user.is_authenticated and "@" in actor:
@@ -836,6 +836,13 @@ def community_profile(actor):
             return redirect(url_for("community.add_local"))
         else:
             abort(404)
+
+
+def merged_view(actor: str, community):
+    """The same-named communities a bare `/c/<actor>` shows together with `community`, `community` first; None when
+    it shows `community` alone (spec 2026-11-19, "The merged view")."""
+    members = plain_names.merged_view_members(actor)
+    return members if len(members) > 1 and members[0].id == community.id else None
 
 
 @bp.route('/c/<actor>/subscribe', methods=['GET'])

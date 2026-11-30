@@ -15,10 +15,10 @@ from flask_login import login_user
 
 from app import cache, db, utils
 from app.models import Community, CommunityMember, InstanceBlock, Site
-from app.plain_names import HIDE_DOMAINS_FLAG, _key_sql, community_href, here, name_key, plain_list_clause, community_links, community_label, instance_details_shown, plain_choices, \
+from app.plain_names import HIDE_DOMAINS_FLAG, _key_sql, community_href, here, merged_view_members, name_key, plain_list_clause, community_links, community_label, instance_details_shown, plain_choices, \
     plain_communities, plain_community_mentions, plain_rendering, resolve_community_name, theme_community
 from tests.discovery_fixtures import fresh_cache  # noqa: F401
-from tests.factories import make_community, make_instance, make_user
+from tests.factories import make_community, make_instance, make_post, make_user
 from tests.test_microblog_live import local_instance, login
 from tests.two_domains import request_on
 
@@ -750,3 +750,311 @@ def test_a_page_renders_in_todays_view_when_the_reader_cannot_be_read(app, world
         assert render_template_string('{{ c.display_name() }}', c=remote) == 'Memes@lemmy.example'
     finally:
         ctx.pop()
+
+
+class TestMergedView:
+    """A bare /c/<name> shows every same-named community together (spec, "The merged view")."""
+
+    @staticmethod
+    def members(app, user, name):
+        ctx = as_user(app, user)
+        try:
+            return [community.ap_id or community.name for community in merged_view_members(name)]
+        finally:
+            ctx.pop()
+
+    def test_the_resolved_community_comes_first_then_the_rest_by_rank(self, app, world):
+        remote_community('memes', 'a.example', subscribers=1)
+        remote_community('memes', 'b.example', subscribers=9)
+        remote_community('Memes', 'c.example', subscribers=5)   # the name in any case
+        remote_community('dank_memes', 'd.example', subscribers=99)   # another name
+
+        assert self.members(app, None, 'memes') == ['memes@b.example', 'Memes@c.example', 'memes@a.example']
+
+    def test_a_local_community_stands_first_and_is_joined_by_the_remote_ones(self, app, world):
+        make_community('memes')
+        remote_community('memes', 'a.example')
+
+        assert self.members(app, None, 'memes') == ['memes', 'memes@a.example']
+
+    def test_names_are_compared_as_the_menus_compare_them(self, app, world):
+        remote_community('world_news', 'a.example')
+        remote_community('world-news', 'b.example', subscribers=1)
+
+        assert self.members(app, None, 'world_news') == ['world_news@a.example', 'world-news@b.example']
+
+    def test_communities_the_reader_may_not_see_are_left_out(self, app, world, monkeypatch):
+        remote_community('memes', 'a.example', subscribers=9)
+        banned = remote_community('memes', 'banned.example')
+        banned.banned = True
+        private = remote_community('memes', 'private.example')
+        private.private = True
+        joined_private = remote_community('memes', 'joined.example')
+        joined_private.private = True
+        db.session.commit()
+        join(world, joined_private)
+        blocked = remote_community('memes', 'blocked.example')
+        block_instance(world, blocked.instance_id)
+        hidden = remote_community('memes', 'hidden.example')
+        monkeypatch.setattr('app.plain_names.hidden_here', lambda community: community.id == hidden.id)
+
+        assert self.members(app, world, 'memes') == ['memes@joined.example', 'memes@a.example']
+
+    def test_a_community_local_to_another_of_our_domains_is_not_a_member(self, app, world, monkeypatch):
+        remote_community('memes', 'a.example')
+        other = make_community('memes')
+        monkeypatch.setattr('app.plain_names.here', lambda community: community.ap_id is not None)
+        monkeypatch.setattr('app.plain_names.local_clause', lambda model, name: model.id == -1)
+
+        assert self.members(app, None, 'memes') == ['memes@a.example']
+        assert other.ap_id is None
+
+    def test_at_most_merged_members(self, app, world, monkeypatch):
+        monkeypatch.setattr('app.plain_names.MERGED_MEMBERS', 2)
+        for host in ('a.example', 'b.example', 'c.example'):
+            remote_community('memes', host)
+
+        assert len(self.members(app, None, 'memes')) == 2
+
+    @pytest.mark.parametrize('name', ['', 'memes@a.example', 'microblogs', 'nothing'])
+    def test_none_for_a_handle_microblogs_or_a_name_nothing_has(self, app, world, name):
+        remote_community('memes', 'a.example')
+        remote_community('microblogs', 'a.example')
+        remote_community('microblogs', 'b.example')
+
+        assert self.members(app, None, name) == []
+
+    def test_none_with_instance_details(self, app, world):
+        world.show_instance_details = True
+        db.session.commit()
+        remote_community('memes', 'a.example')
+        remote_community('memes', 'b.example')
+
+        assert self.members(app, world, 'memes') == []
+
+    def test_memoized_for_the_request(self, app, world):
+        remote_community('memes', 'a.example')
+        ctx = as_user(app, None)
+        try:
+            first = merged_view_members('memes')
+            remote_community('memes', 'b.example')
+            assert merged_view_members('memes') is first
+        finally:
+            ctx.pop()
+
+
+class TestMergedPage:
+
+    @staticmethod
+    def two_memes(world):
+        first = remote_community('memes', 'a.example', subscribers=2, title='Memes')
+        second = remote_community('memes', 'b.example', subscribers=1, title='Memes')
+        return first, second
+
+    def test_a_bare_name_shows_the_posts_of_every_same_named_community(self, client, world):
+        first, second = self.two_memes(world)
+        make_post(first, world, 'https://a.example/post/1', title='from a')
+        make_post(second, world, 'https://b.example/post/1', title='from b')
+
+        html = client.get('/c/memes?sort=new').get_data(as_text=True)
+
+        assert 'from a' in html and 'from b' in html
+        assert 'This page shows posts from 2 communities called Memes.' in html
+        assert '!memes@b.example' in html   # under "Which communities"
+
+    def test_a_handle_shows_that_community_alone(self, client, world):
+        first, second = self.two_memes(world)
+        make_post(first, world, 'https://a.example/post/1', title='from a')
+        make_post(second, world, 'https://b.example/post/1', title='from b')
+
+        html = client.get('/c/memes@b.example?sort=new').get_data(as_text=True)
+
+        assert 'from b' in html and 'from a' not in html
+        assert 'merged_members' not in html
+
+    def test_a_local_community_shows_the_remote_ones_too(self, client, world):
+        local = make_community('memes')
+        remote = remote_community('memes', 'a.example')
+        make_post(local, world, 'https://test.piefed.local/post/1', title='from here')
+        make_post(remote, world, 'https://a.example/post/1', title='from a')
+
+        html = client.get('/c/memes?sort=new').get_data(as_text=True)
+
+        assert 'from here' in html and 'from a' in html
+
+    def test_a_lone_community_is_not_a_merged_view(self, client, world):
+        remote_community('memes', 'a.example')
+
+        html = client.get('/c/memes').get_data(as_text=True)
+
+        assert 'merged_members' not in html
+
+    def test_a_cross_post_is_listed_once_as_its_oldest_copy(self, client, world):
+        first, second = self.two_memes(world)
+        older = make_post(first, world, 'https://a.example/post/1', title='the same link')
+        newer = make_post(second, world, 'https://b.example/post/1', title='the same link')
+        older.cross_posts, newer.cross_posts = [newer.id], [older.id]
+        db.session.commit()
+
+        html = client.get('/c/memes?sort=new').get_data(as_text=True)
+
+        assert html.count(f'/post/{older.id}"') >= 1
+        assert f'/post/{newer.id}"' not in html
+
+    def test_a_cross_post_whose_older_copy_is_gone_is_still_listed(self, client, world):
+        first, second = self.two_memes(world)
+        older = make_post(first, world, 'https://a.example/post/1', title='the same link')
+        newer = make_post(second, world, 'https://b.example/post/1', title='the same link')
+        older.cross_posts, newer.cross_posts = [newer.id], [older.id]
+        older.deleted = True
+        db.session.commit()
+
+        html = client.get('/c/memes?sort=new').get_data(as_text=True)
+
+        assert f'/post/{newer.id}"' in html
+
+    def test_the_next_page_stays_merged(self, client, world, app, monkeypatch):
+        first, second = self.two_memes(world)
+        monkeypatch.setitem(app.config, 'PAGE_LENGTH', 1)
+        make_post(first, world, 'https://a.example/post/1', title='from a')
+        make_post(second, world, 'https://b.example/post/1', title='from b')
+
+        html = client.get('/c/memes?sort=new').get_data(as_text=True)
+
+        assert re.search(r'href="/c/memes\?page=2', html)
+
+    def test_comments_come_from_every_member(self, client, world):
+        from tests.factories import make_post_reply
+        first, second = self.two_memes(world)
+        make_post_reply(make_post(first, world, "https://a.example/post/1"), world, body="reply in a")
+        make_post_reply(make_post(second, world, "https://b.example/post/1"), world, body="reply in b")
+
+        html = client.get('/c/memes?content_type=comments').get_data(as_text=True)
+
+        assert 'reply in a' in html and 'reply in b' in html
+
+    def test_a_flair_filter_reads_every_members_flair_of_that_text(self, client, world):
+        from tests.factories import make_post_flair
+        first, second = self.two_memes(world)
+        make_post_flair(make_post(first, world, 'https://a.example/post/1', title='funny in a'), 'funny')
+        make_post_flair(make_post(second, world, 'https://b.example/post/1', title='funny in b'), 'funny')
+        make_post(second, world, 'https://b.example/post/2', title='plain in b')
+
+        html = client.get('/c/memes?flair=funny').get_data(as_text=True)
+
+        assert 'funny in a' in html and 'funny in b' in html and 'plain in b' not in html
+
+    def test_a_blocked_flair_in_any_member_is_hidden(self, client, world):
+        from tests.factories import make_flair_block, make_post_flair
+        first, second = self.two_memes(world)
+        flair = make_post_flair(make_post(second, world, 'https://b.example/post/1', title='spoiler in b'), 'spoiler')
+        make_post(first, world, 'https://a.example/post/1', title='fine in a')
+        make_flair_block(world, flair)
+        login(client, world)
+
+        html = client.get('/c/memes?sort=new').get_data(as_text=True)
+
+        assert 'fine in a' in html and 'spoiler in b' not in html
+
+    def test_the_etag_names_every_member(self, client, world):
+        first, second = self.two_memes(world)
+
+        response = client.get('/c/memes')
+
+        assert response.headers['ETag'].startswith(f'{first.id}+{second.id}')
+
+
+def csrf(app, client):
+    """login_required checks a POST's CSRF token itself, even with WTF_CSRF_ENABLED off."""
+    from flask import g, session as flask_session
+    from flask_wtf.csrf import generate_csrf
+
+    with app.test_request_context():
+        g.pop('csrf_token', None)   # an earlier request's token, cached on the shared app context, sets no session
+        token = generate_csrf()
+        raw = flask_session['csrf_token']
+    with client.session_transaction() as session:
+        session['csrf_token'] = raw
+    return {'csrf_token': token}
+
+
+class TestJoinAll:
+
+    @pytest.fixture(autouse=True)
+    def no_federation(self, monkeypatch):
+        sent = []
+        monkeypatch.setattr('app.community.routes.send_post_request', lambda url, body, *a, **k: sent.append(body))
+        return sent
+
+    def test_join_on_a_merged_view_joins_every_member(self, app, client, world, no_federation):
+        first = remote_community('memes', 'a.example', subscribers=2)
+        second = remote_community('memes', 'b.example', subscribers=1)
+        login(client, world)
+
+        html = client.get('/c/memes').get_data(as_text=True)
+        assert '/community/memes/join_all' in html
+        response = client.post('/community/memes/join_all', data=csrf(app, client), follow_redirects=True)
+
+        assert response.status_code == 200
+        assert 'You joined 2 communities called Memes.' in response.get_data(as_text=True)
+        assert {m.community_id for m in CommunityMember.query.filter_by(user_id=world.id)} == {first.id, second.id}
+        assert len(no_federation) == 2
+
+    def test_communities_already_joined_or_banned_from_are_left_alone(self, app, client, world, no_federation):
+        first = remote_community('memes', 'a.example', subscribers=2)
+        remote_community('memes', 'b.example', subscribers=1)
+        third = remote_community('memes', 'c.example')
+        join(world, first)
+        db.session.add(CommunityMember(user_id=world.id, community_id=third.id, is_banned=True))
+        db.session.commit()
+        login(client, world)
+
+        response = client.post('/community/memes/join_all', data=csrf(app, client), follow_redirects=True)
+
+        assert 'You joined 1 community called Memes.' in response.get_data(as_text=True)
+        assert len(no_federation) == 1
+
+    def test_nothing_left_to_join_says_so(self, app, client, world):
+        first = remote_community('memes', 'a.example', subscribers=2)
+        second = remote_community('memes', 'b.example', subscribers=1)
+        join(world, first)
+        join(world, second)
+        login(client, world)
+
+        response = client.post('/community/memes/join_all', data=csrf(app, client), follow_redirects=True)
+
+        assert 'You were already in every community called Memes that you can join.' in \
+            response.get_data(as_text=True)
+
+    def test_an_unknown_name_is_404(self, app, client, world):
+        login(client, world)
+
+        assert client.post('/community/nothing/join_all', data=csrf(app, client)).status_code == 404
+
+    def test_signed_out_is_sent_to_log_in(self, client, world):
+        remote_community('memes', 'a.example')
+        remote_community('memes', 'b.example')
+
+        assert client.post('/community/memes/join_all').status_code == 302
+
+    def test_once_in_one_the_others_are_offered(self, client, world):
+        first = remote_community('memes', 'a.example', subscribers=2)
+        remote_community('memes', 'b.example', subscribers=1)
+        remote_community('memes', 'c.example')
+        join(world, first)
+        login(client, world)
+
+        html = client.get('/c/memes').get_data(as_text=True)
+
+        assert 'Join the other 2' in html
+
+    def test_nothing_is_offered_once_in_them_all(self, client, world):
+        first = remote_community('memes', 'a.example', subscribers=2)
+        second = remote_community('memes', 'b.example', subscribers=1)
+        join(world, first)
+        join(world, second)
+        login(client, world)
+
+        html = client.get('/c/memes').get_data(as_text=True)
+
+        assert 'Join the other' not in html

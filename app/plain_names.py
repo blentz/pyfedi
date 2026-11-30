@@ -20,6 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app import utils   # its names are read at call time: it imports this module too
 from app.local_names import local_clause, named_by_actor
 from app.local_only import hidden_here
+from app.constants import MICROBLOGS_COMMUNITY_NAME
 from app.models import Community, CommunityMember
 from app.storefront import current_storefront, on_domain
 
@@ -30,6 +31,8 @@ _ANY_CANDIDATES = 20
 # How many names and handles mentions in one request may look up beyond those already looked up: a comment full of
 # distinct `!names` must not cost a query each. Past it a handle links to the lookup page and a bare name stays text.
 MENTION_LOOKUPS = 100
+# How many same-named communities one merged community page shows together (spec 2026-11-19, "The merged view").
+MERGED_MEMBERS = 20
 
 
 def instance_details_shown() -> bool:
@@ -99,6 +102,42 @@ def resolve_community_name(name: str):
     community = _resolve(key)
     memo[key] = community
     return community
+
+
+def merged_view_members(name: str) -> list:
+    """The communities the page at a bare `/c/<name>` shows together, for a reader without instance details: every
+    community whose name reads as `name` does (`name_key`), the one `resolve_community_name` picks first and the rest
+    in `_rank`'s order, at most `MERGED_MEMBERS`. Left out, as `_resolve` leaves them out: banned communities, those
+    hidden here, those on instances the reader banned or blocked, and private ones the reader is not a member of; a
+    local community counts only on its own storefront. [] with instance details, for a handle, for the microblogs
+    community (whose server views already split it by server) or when nothing resolves. Memoized for the request."""
+    if not name or '@' in name or instance_details_shown():
+        return []
+    key = name_key(name)
+    if key == MICROBLOGS_COMMUNITY_NAME:
+        return []
+    memo = g.setdefault('_plain_merged', {}) if has_request_context() else {}
+    if key in memo:
+        return memo[key]
+    members = _merged_members(name, key)
+    memo[key] = members
+    return members
+
+
+def _merged_members(name: str, key: str) -> list:
+    representative = resolve_community_name(name)
+    if representative is None:
+        return []
+    joined = _member_ids()
+    candidates = Community.query.filter(_key_sql(Community.name) == key, Community.banned.is_(False),
+                                        Community.id != representative.id)
+    by_popularity = (desc(func.coalesce(Community.subscriptions_count, 0)), Community.id)
+    others = [community for community in candidates.order_by(*by_popularity).limit(MERGED_MEMBERS * 2)
+              if (community.ap_id is not None or here(community)) and _may_see(community)
+              and (not community.private or community.id in joined)]
+    others.sort(key=lambda community: _rank(here(community), community.id in joined, subscribers(community),
+                                            community.id))
+    return [representative] + others[:MERGED_MEMBERS - 1]
 
 
 def _resolve(name: str):
