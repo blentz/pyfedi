@@ -7,7 +7,8 @@ from app import db
 from app.activitypub.util import extract_domain_and_actor
 from app.blocklist import bp
 from app.blocklist.forms import AddCopyBlocklistForm, SearchRemoteBlocklist, EditBlocklistForm
-from app.blocklist.util import search_for_blocklist, blocklist_members_for_edit, actor_to_blocklist
+from app.blocklist.util import search_for_blocklist, blocklist_members_for_edit, blocklist_members_hidden_here, \
+    actor_to_blocklist
 from app.constants import SUBSCRIPTION_OWNER, SUBSCRIPTION_MEMBER, SUBSCRIPTION_NONMEMBER, SUBSCRIPTION_PENDING, \
     SRC_WEB
 from app.local_only import without_hidden_here
@@ -157,7 +158,8 @@ def blocklist_edit(blocklist_id: int):
         form.members.data = blocklist_members_for_edit(blocklist.id)
 
     return render_template('blocklist/blocklist_edit.html', title=_('Edit %(title)s', title=blocklist.title),
-                           form=form, blocklist=blocklist)
+                           form=form, blocklist=blocklist,
+                           members_not_shown=len(blocklist_members_hidden_here(blocklist.id)))
 
 
 @bp.route('/blocklist/<int:blocklist_id>/delete', methods=['POST'])

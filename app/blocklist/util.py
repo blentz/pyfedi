@@ -107,12 +107,21 @@ def search_for_blocklist(address: str, allow_fetch: bool = True):
 
 
 def blocklist_members_for_edit(blocklist_id: int) -> str:
-    """The contents of the 'members' textarea when editing or copying a blocklist."""
+    """The contents of the 'members' textarea when editing or copying a blocklist. An account this domain hides (an
+    onion account, off the onion) is not named in it: it stays on the list when the box is saved
+    (blocklist_members_hidden_here), and a copy made here goes without it (owner ruling 2026-11-30)."""
     return_value = []
     for user in db.session.query(User).join(BlocklistItem, BlocklistItem.user_id == User.id).\
             filter(BlocklistItem.blocklist_id == blocklist_id).all():
-        return_value.append(actor_handle(user))   # a local account by `name@domain` for its own domain
+        if not hidden_here(user, True):
+            return_value.append(actor_handle(user))   # a local account by `name@domain` for its own domain
     return "\n".join(sorted(return_value, key=str.lower))
+
+
+def blocklist_members_hidden_here(blocklist_id: int) -> set[int]:
+    """The ids of the accounts on the list that this domain hides, which the members box leaves out."""
+    return {user.id for user in db.session.query(User).join(BlocklistItem, BlocklistItem.user_id == User.id).
+            filter(BlocklistItem.blocklist_id == blocklist_id).all() if hidden_here(user, True)}
 
 
 def resolve_blocklist_member(line: str) -> User | None:

@@ -179,3 +179,34 @@ def test_the_owner_edits_their_blocklist_through_the_api(app, lists, monkeypatch
     assert response.status_code == 200, response.get_data(as_text=True)
     db.session.refresh(lists.first_list)
     assert lists.first_list.title == 'RENAMED'
+
+
+def test_the_members_box_leaves_out_an_account_hidden_here_and_the_onion_names_it(app, lists):
+    """Owner ruling 2026-11-30: off the onion its account is not named in the box (which would show it there)."""
+    with default_request(app):
+        clearnet = blocklist_members_for_edit(lists.first_list.id).split('\n')
+    with onion_request(app):
+        onion = blocklist_members_for_edit(lists.first_list.id).split('\n')
+    assert f'bob@{FIRST}' in clearnet and not any(ONION in line for line in clearnet)
+    assert any(ONION in line for line in onion)
+
+
+def test_saving_the_box_off_the_onion_keeps_the_account_it_could_not_name(app, lists):
+    """Saving rewrites the list from the box; an account the box left out is kept, not removed (ruling 2026-11-30)."""
+    from app.shared.blocklist import edit_blocklist
+    from app.constants import SRC_API
+
+    with default_request(app):
+        members = blocklist_members_for_edit(lists.first_list.id)
+        edit_blocklist({'title': 'FIRSTLIST', 'members': members}, lists.first_list, SRC_API,
+                       f'Bearer {lists.admin.encode_jwt_token()}')
+    on_list = {item.user_id for item in db.session.query(BlocklistItem).filter_by(blocklist_id=lists.first_list.id)}
+    assert on_list == {lists.first_bob.id, lists.onion_bob.id}
+
+
+def test_the_edit_page_says_how_many_accounts_it_does_not_show(app, lists, monkeypatch):
+    monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)   # the page renders form.csrf_token
+    response = visit(app, lists.admin, 'GET', f'/blocklist/{lists.first_list.id}/edit')
+    text = response.get_data(as_text=True)
+    assert response.status_code == 200, text[:300]
+    assert 'also holds 1 account not shown on this domain' in text

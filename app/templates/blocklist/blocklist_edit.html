@@ -17,6 +17,9 @@
                         {{ render_field(form.title) }}
                         {{ render_field(form.description) }}
                         {{ render_field(form.members) }}
+                        {% if members_not_shown -%}
+                        <p class="small text-muted">{{ ngettext('The list also holds %(num)d account not shown on this domain. Saving keeps it.', 'The list also holds %(num)d accounts not shown on this domain. Saving keeps them.', members_not_shown) }}</p>
+                        {% endif -%}
                         <small class="field_hint">{{ _('Format example: someone@lemmy.world. One per line.') }}</small>
                         {{ render_field(form.submit) }}
                     </form>
