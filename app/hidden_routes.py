@@ -178,6 +178,7 @@ NON_OBJECT_ARGUMENTS = {
     # a channel's image by kind, a moderator of it (anyone else's is not found: app.peertube.channels) and an answer
     'image': ('/api/v1/video-channels/',), 'collaborator_id': ('/api/v1/video-channels/',),
     'answer': ('/api/v1/video-channels/',),
+    'session_id': ('/api/v1/users/',),   # one of the person's own tokens (anyone else's: app.peertube.personal)
     'abuse_id': ('/api/v1/abuses/',), 'metric': ('/api/v1/videos/',),   # a statistic's name 'abuse_message_id': ('/api/v1/abuses/',),
     'locale': ('/client/locales/',),   # a language code: PeerTube's server translations name no row
     # Pixelfed's account by name (plan W1.4a): a hidden account is answered as one nobody holds, Pixelfed's []
