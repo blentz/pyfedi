@@ -1,0 +1,89 @@
+"""NNTP's AUTHINFO USER/PASS gives no token to an account with two-factor authentication (owner ruling 2026-11-30).
+
+NNTP has no field for a second factor, and `_authenticate` handed out a bearer token on the password alone, which is a
+way round the code every other login asks for. It now asks the shared rule (`app.shared.auth.second_factor_refusal`)
+with no code, which refuses such an account in NNTP's auth-rejected answer (481) without counting as a code guess.
+An account without two-factor authentication logs in as before; a wrong password is refused as before, whether or
+not the account has a second factor, so the refusal tells nobody who lacks the password anything.
+"""
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pyotp
+import pytest
+
+from app import db
+from app.models import UserTotpSecret
+from app.nntp import server as nntp
+from app.nntp.nntpserver import NNTPAuthenticationError, NNTPConnectionHandler
+from app.nntp.server import PieFedNNTPServer
+from tests.factories import make_user
+
+PASSWORD = 'a-good-password'
+
+
+def _person(name, two_factor=True):
+    person = make_user(None, name, local=True)
+    person.set_password(PASSWORD)
+    db.session.commit()
+    if two_factor:
+        stored = UserTotpSecret(user_id=person.id)
+        stored.set_secret(pyotp.random_base32())
+        db.session.add(stored)
+        db.session.commit()
+    return person
+
+
+def _login(app, name, password=PASSWORD):
+    return PieFedNNTPServer.auth_user(SimpleNamespace(_app=app), name, password)
+
+
+@pytest.fixture(autouse=True)
+def _no_user_left():
+    yield
+    if hasattr(nntp._tl, 'user_id'):
+        del nntp._tl.user_id
+
+
+def test_an_account_with_two_factor_gets_no_token_for_its_right_password(app, api_baseline):
+    _person('nntptwofactor')
+    with patch('app.shared.auth.totp_matched') as guessed:
+        with pytest.raises(NNTPAuthenticationError, match='two-factor authentication'):
+            _login(app, 'nntptwofactor')
+    guessed.assert_not_called()   # no code was offered, so none was tried: no guess is counted
+    assert getattr(nntp._tl, 'user_id', None) is None
+
+
+def test_the_refusal_is_not_counted_against_the_code_bucket(app, api_baseline):
+    _person('nntpbucket')
+    with patch('app.shared.auth.limiter.shared_limit', side_effect=AssertionError('a code guess was counted')):
+        with pytest.raises(NNTPAuthenticationError, match='two-factor authentication'):
+            _login(app, 'nntpbucket')
+
+
+def test_a_wrong_password_for_a_two_factor_account_is_the_usual_refusal(app, api_baseline):
+    _person('nntpwrong')
+    with pytest.raises(NNTPAuthenticationError, match='Invalid username or password'):
+        _login(app, 'nntpwrong', 'not the password')
+
+
+def test_an_account_without_two_factor_still_logs_in(app, api_baseline):
+    person = _person('nntpplain', two_factor=False)
+    assert _login(app, 'nntpplain').startswith(b'Bearer ')
+    assert nntp._tl.user_id == person.id
+
+
+def test_the_handler_answers_481_and_stays_signed_out(app, api_baseline):
+    _person('nntphandler')
+    handler = object.__new__(NNTPConnectionHandler)
+    handler.server = SimpleNamespace(auth=True, refresh=lambda: None,
+                                     auth_user=lambda user, password: _login(app, user, password))
+    handler._authed, handler._authed_user, handler._auth_token = False, None, None
+    sent = []
+    handler.send_lines = sent.extend
+    for line in ('AUTHINFO USER nntphandler', f'AUTHINFO PASS {PASSWORD}'):
+        handler.data = line
+        handler.auth()
+    assert sent[0].startswith('381')
+    assert sent[1].startswith('481 ') and 'two-factor authentication' in sent[1]
+    assert handler._authed is False and handler._auth_token is None

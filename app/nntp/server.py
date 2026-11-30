@@ -47,6 +47,7 @@ from .nntpserver import (
 )
 import logging
 from app.auth.util import split_handle
+from app.shared.auth import second_factor_refusal
 from app.models import Post, PostReply, User, utcnow, Site, Community, dummy_password_hash, verify_password_hash
 from sqlalchemy.orm import load_only
 from app.local_names import local_named
@@ -449,7 +450,7 @@ class PieFedNNTPGroup(NNTPGroup):
 def _authenticate(user: str, password: str) -> bytes:
     """The bearer token for an AUTHINFO USER/PASS pair, or NNTPAuthenticationError. Inside an app context. A failed
     credential check logs fail2ban's line with the connection's peer (PieFedNNTPConnectionHandler.setup); a banned or
-    unverified account that gave the right password does not."""
+    unverified account, or one with two-factor authentication, that gave the right password does not."""
     u = None
     if '\x00' not in user:  # no account has one, and psycopg2 refuses it in a query with ValueError
         # No storefront here: a bare name is on the default domain, a full handle on the domain it names
@@ -467,6 +468,10 @@ def _authenticate(user: str, password: str) -> bytes:
         raise NNTPAuthenticationError("Account is banned")
     if not u.verified:
         raise NNTPAuthenticationError("Account is not verified")
+    # NNTP has no field for a second factor: an account with one is refused by the rule every login follows, asked
+    # with no code, so that counts as no code guess (owner ruling 2026-11-30)
+    if second_factor_refusal(u, None) is not None:
+        raise NNTPAuthenticationError("Account uses two-factor authentication; NNTP cannot ask for the code")
 
     u.last_seen = utcnow()
     db.session.commit()
