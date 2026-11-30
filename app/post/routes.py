@@ -2118,10 +2118,13 @@ def post_set_flair(post_id):
             curr_url = request.headers.get("HX-Current-Url") or ''
             flair_sent = []
 
-            form_fields = [key for key in request.form]
-            for field in form_fields:
-                if field.startswith("flair-"):
-                    flair_sent.append(int(field.partition("flair-")[2]))
+            # A field is whatever the caller sends: `flair-abc`, or an id past the column's range, was a 500 here
+            # (ValueError, then a DataError). Only ids that could name a flair are looked up; the community's own
+            # flair is still the only kind applied, below.
+            for field in request.form:
+                flair_id = field.partition("flair-")[2] if field.startswith("flair-") else ''
+                if flair_id.isascii() and flair_id.isdigit() and 0 < int(flair_id) < 2 ** 31:
+                    flair_sent.append(int(flair_id))
 
             flair_objs = [db.session.get(CommunityFlair, flair_id) for flair_id in flair_sent]
             comm_flair = CommunityFlair.query.filter(CommunityFlair.community_id == post.community_id).\

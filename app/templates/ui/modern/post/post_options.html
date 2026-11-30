@@ -28,9 +28,12 @@
   {% endif -%}
   {% if not post.deleted %}{{ link(url_for('post.post_share_mastodon', post_id=post.id), _('Share')) }}{% endif %}
   {% if staff or user_access('moderate all communities', current_user.get_id(), on=post) -%}
-    {{ link(url_for('post.post_set_flair', post_id=post.id), _('Set flair')) }}
     {{ act(url_for('post.post_sticky', post_id=post.id, mode='no' if post.sticky else 'yes'), _('Un-sticky') if post.sticky else _('Sticky')) }}
     {% if user_access('feature instance-wide', current_user.get_id()) %}{{ act(url_for('post.post_instance_sticky', post_id=post.id, mode='no' if post.instance_sticky else 'yes'), _('Un-sticky from instance') if post.instance_sticky else _('Sticky to instance')) }}{% endif %}
+  {% endif -%}
+  {% if post.user_id == current_user.id or post.community.is_moderator(current_user) or user_access('moderate all communities', current_user.get_id(), on=post) -%}
+    {% if request.headers.get('HX-Request') %}{{ swap(url_for('post.post_flair_list', post_id=post.id), _('Flair and labels'), '#m-flair-' ~ post.id, get=true) }}
+    {% else %}{{ link(url_for('post.post_set_flair', post_id=post.id), _('Set flair')) }}{% endif %}
   {% endif -%}
   {% if staff or user_access('turn comments off', current_user.get_id(), on=post) %}{{ act(url_for('post.post_lock', post_id=post.id, mode='yes' if post.comments_enabled else 'no'), _('Lock') if post.comments_enabled else _('Unlock')) }}{% endif %}
   {% if existing_bookmark %}{{ act('/post/' ~ post.id ~ '/remove_bookmark', _('Remove bookmark'), hx=true) }}{% else %}{{ act('/post/' ~ post.id ~ '/bookmark', _('Bookmark'), hx=true) }}{% endif %}

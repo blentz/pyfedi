@@ -464,3 +464,82 @@ class TestReactions:
         assert response.status_code == 400
         fifty = client.post(f'/{kind}/{item.id}/emoji_set', data={'csrf_token': token, 'emoji': 'x' * 50}, headers=MODERN)
         assert fifty.status_code == 200
+
+
+@pytest.fixture
+def flairs(world):
+    from app.models import CommunityFlair
+    found = [CommunityFlair(community_id=world['community'].id, flair=name, text_color='#000', background_color='#ff0')
+             for name in ('question', 'solved')]
+    db.session.add_all(found)
+    db.session.commit()
+    return found
+
+
+class TestFlair:
+    def test_the_author_is_offered_the_chooser_in_the_menu_and_the_page_without_scripts(self, app, world):
+        post = world['post']
+        soup = menu(app, world, f'/post/{post.id}/options_menu', MODERN)
+        chooser = soup.find('button', string='Flair and labels')
+        assert chooser['hx-get'] == f'/post/{post.id}/get_flair' and chooser['hx-target'] == f'#m-flair-{post.id}'
+        assert not soup.find('a', string='Set flair')
+        soup = menu(app, world, f'/post/{post.id}/options_menu')
+        assert soup.find('a', string='Set flair')['href'] == f'/post/{post.id}/set_flair'
+
+    def test_someone_else_is_offered_neither(self, app, world):
+        from tests.factories import make_user
+        other = make_user(world['member'].instance, 'other', local=True)
+        other.verified = True
+        db.session.commit()
+        client, _token = signed_in(app, other)
+        soup = soup_of(client.get(f"/post/{world['post'].id}/options_menu", headers=MODERN))
+        assert not soup.find('button', string='Flair and labels') and not soup.find('a', string='Set flair')
+
+    def test_the_chooser(self, app, world, flairs):
+        post = world['post']
+        post.flair.append(flairs[1])
+        post.nsfw = True
+        db.session.commit()
+        client, _token = signed_in(app, world['member'])
+        soup = soup_of(client.get(f'/post/{post.id}/get_flair', headers=MODERN))
+        form = soup.find('form', class_='m-flair-form')
+        assert form['hx-post'] == f'/post/{post.id}/set_flair' and form['hx-target'] == f'#post_{post.id}'
+        boxes = {box['name']: box.has_attr('checked') for box in form.find_all('input', type='checkbox')}
+        assert boxes == {f'flair-{flairs[0].id}': False, f'flair-{flairs[1].id}': True, 'nsfw': True, 'nsfl': False,
+                         'ai_generated': False}
+        assert [legend.get_text() for legend in form.find_all('legend')] == ['Flair', 'Labels']
+
+    def test_a_community_without_flair_still_offers_the_labels(self, app, world):
+        client, _token = signed_in(app, world['member'])
+        soup = soup_of(client.get(f"/post/{world['post'].id}/get_flair", headers=MODERN))
+        assert [legend.get_text() for legend in soup.find_all('legend')] == ['Labels']
+
+    def test_saving_on_a_card_answers_with_the_modern_card(self, app, world, flairs):
+        post = world['post']
+        client, token = signed_in(app, world['member'])
+        headers = dict(MODERN, **{'HX-Current-Url': 'http://test.piefed.local/', 'X-CSRFToken': token})
+        response = client.post(f'/post/{post.id}/set_flair', data={f'flair-{flairs[0].id}': str(flairs[0].id), 'nsfl': '1'},
+                               headers=headers)
+        card = soup_of(response).find('article', id=f'post_{post.id}')
+        assert 'm-post' in card['class'] and card.find('a', class_='m-flair').get_text() == 'question'
+        db.session.refresh(post)
+        assert post.nsfl and not post.nsfw and [f.flair for f in post.flair] == ['question']
+
+    def test_saving_on_the_post_page_reloads_it(self, app, world):
+        post = world['post']
+        client, token = signed_in(app, world['member'])
+        headers = dict(MODERN, **{'HX-Current-Url': f'http://test.piefed.local/post/{post.id}', 'X-CSRFToken': token})
+        response = client.post(f'/post/{post.id}/set_flair', data={'nsfw': '1'}, headers=headers)
+        assert response.headers['HX-Redirect'] == f'http://test.piefed.local/post/{post.id}'
+
+    @pytest.mark.parametrize('field', ['flair-abc', 'flair-99999999999', 'flair--1', 'flair-0', 'flair-٣', 'flair-'])
+    def test_a_field_that_names_no_flair_is_ignored_not_a_500(self, app, world, flairs, field):
+        """Pre-existing: a field after `flair-` was read with a bare int(): `flair-abc` was a 500, and an id past the
+        column's range a database error."""
+        post = world['post']
+        client, token = signed_in(app, world['member'])
+        headers = dict(MODERN, **{'HX-Current-Url': 'http://test.piefed.local/', 'X-CSRFToken': token})
+        response = client.post(f'/post/{post.id}/set_flair', data={field: '1', f'flair-{flairs[1].id}': '1'}, headers=headers)
+        assert response.status_code == 200
+        db.session.refresh(post)
+        assert [f.flair for f in post.flair] == ['solved']
