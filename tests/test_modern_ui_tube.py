@@ -1,0 +1,180 @@
+"""Modern UI P3: Tube mode. The lens and kiosks (app/reads/tube.py, task 1), modes (task 2), the grid (task 3)."""
+from datetime import timedelta
+
+import pytest
+from bs4 import BeautifulSoup
+from flask import g
+
+from app import db, ui
+from app.constants import COMMUNITY_KIND_PODCAST, COMMUNITY_KIND_VIDEO_CHANNEL, POST_TYPE_LINK, POST_TYPE_VIDEO
+from app.models import utcnow
+from app.reads import tube
+from tests.conftest import forget_login
+from tests.factories import make_community, make_community_member, make_instance, make_post, make_user
+from tests.test_admin_site_profile import csrf, login
+from tests.test_modern_ui import configure
+from tests.test_modern_ui_pages import build_world, fetch, is_ported
+
+pytestmark = pytest.mark.usefixtures('site')
+HOST = 'test.piefed.local'
+
+
+@pytest.fixture
+def world(app, db_session):
+    world = build_world()
+    channel = make_community('carpentry', kind=COMMUNITY_KIND_VIDEO_CHANNEL)
+    channel.ap_id, channel.title = None, 'Carpentry'
+    show = make_community('joineryhour', kind=COMMUNITY_KIND_PODCAST)
+    show.ap_id, show.title = None, 'The Joinery Hour'
+    peertube = make_instance('videos.example', software='peertube')
+    remote_channel = make_community('remote_channel', host='videos.example')
+    remote_channel.instance_id = peertube.id
+    db.session.commit()
+    make_community_member(world['member'], channel)
+    counter = iter(range(100, 1000))
+
+    def item(community, type=POST_TYPE_VIDEO, url=None, minutes_ago=1, ranking=0, media=None, audio=False, **columns):
+        post = make_post(community, world['member'], f'https://{HOST}/p/{next(counter)}', title=f'item {next(counter)}')
+        post.type, post.url, post.ranking = type, url, ranking
+        post.posted_at = utcnow() - timedelta(minutes=minutes_ago)
+        extensions = {}
+        if media is not None:
+            extensions['media'] = media
+        if audio:
+            extensions['media_type'] = 'audio'
+        post.extensions = extensions
+        for name, value in columns.items():
+            setattr(post, name, value)
+        db.session.commit()
+        return post
+
+    world.update(channel=channel, show=show, remote_channel=remote_channel, item=item)
+    return world
+
+
+def soup_of(response):
+    return BeautifulSoup(response.get_data(as_text=True), 'html.parser')
+
+
+class TestLens:
+    def test_videos_and_audio_ready_ones_only(self, world):
+        item = world['item']
+        upload = item(world['channel'], media={'status': 'ready', 'duration_s': 125}, url=f'https://{HOST}/v.mp4')
+        processing = item(world['channel'], media={'status': 'processing'})
+        youtube = item(world['community'], url='https://www.youtube.com/watch?v=abc')
+        marked = item(world['show'], type=POST_TYPE_LINK, url=f'https://{HOST}/e', audio=True)
+        by_url = item(world['show'], type=POST_TYPE_LINK, url='https://cast.example/ep.MP3')
+        text = item(world['community'], type=POST_TYPE_LINK, url='https://example.com/article')
+        assert [tube.is_tube_post(p) for p in (upload, processing, youtube, marked, by_url, text)] == \
+            [True, False, True, True, True, False]
+        ids = {post.id for post in tube.kiosk(None, 'recent').items}
+        assert ids == {upload.id, youtube.id, marked.id, by_url.id}
+        assert tube.is_audio(marked) and tube.is_audio(by_url) and not tube.is_audio(youtube)
+
+    def test_home_mode(self, world):
+        item = world['item']
+        assert tube.home_mode_tube(item(world['channel']))
+        assert tube.home_mode_tube(item(world['show'], type=POST_TYPE_LINK, url='https://c.example/a.mp3'))
+        assert tube.home_mode_tube(item(world['remote_channel'], url='https://videos.example/w/1'))
+        assert not tube.home_mode_tube(item(world['remote_channel'], type=POST_TYPE_LINK, url='https://videos.example/x'))
+        assert not tube.home_mode_tube(item(world['community'], url='https://www.youtube.com/watch?v=abc'))
+        assert tube.is_tube_community(world['remote_channel']) and not tube.is_tube_community(world['community'])
+
+    def test_kiosks(self, world):
+        item = world['item']
+        hot = item(world['community'], url='https://www.youtube.com/watch?v=1', minutes_ago=50, ranking=99)
+        new = item(world['channel'], url=f'https://{HOST}/n.mp4', minutes_ago=1)
+        remote = make_user(make_instance('remote.example'), 'remote')
+        elsewhere = item(world['community'], url='https://www.youtube.com/watch?v=2', minutes_ago=5, user_id=remote.id,
+                         instance_id=remote.instance_id)
+        assert [p.id for p in tube.kiosk(world['member'], 'trending').items][:2] == [hot.id, new.id]
+        assert [p.id for p in tube.kiosk(world['member'], 'recent').items] == [new.id, elsewhere.id, hot.id]
+        assert [p.id for p in tube.kiosk(world['member'], 'local').items] == [new.id, hot.id]
+        subscriptions = [p.id for p in tube.kiosk(world['member'], 'subscriptions').items]
+        assert new.id in subscriptions and hot.id in subscriptions   # the member joined both communities
+
+    def test_up_next(self, world):
+        item = world['item']
+        watching = item(world['channel'], url=f'https://{HOST}/1.mp4', minutes_ago=9)
+        other = item(world['channel'], url=f'https://{HOST}/2.mp4', minutes_ago=2)
+        assert [p.id for p in tube.up_next(world['member'], watching)] == [other.id]
+        assert [p.id for p in tube.up_next(None, watching)] == [other.id]   # a visitor: the post's channel
+        assert tube.up_next(None, other, shown=1) == [watching]
+
+
+@pytest.mark.parametrize('seconds, label', [(None, ''), ('x', ''), (-1, ''), (10 ** 7, ''), (0, '0:00'), (65, '1:05'),
+                                            (3723, '1:02:03'), ('125', '2:05')])
+def test_duration_label(seconds, label):
+    assert ui.duration_label(seconds) == label
+
+
+class TestGrid:
+    def test_a_visitor_sees_trending_as_a_grid(self, app, world):
+        post = world['item'](world['channel'], url=f'https://{HOST}/v.mp4', media={'status': 'ready', 'duration_s': 125})
+        response, soup = fetch(app, '/tube')
+        assert response.status_code == 200 and is_ported(soup)
+        tabs = [a.get_text() for a in soup.find('nav', class_='m-tabs').find_all('a')]
+        assert tabs == ['Trending', 'Recent', 'This server']
+        card = soup.find('article', id=f'tube-{post.id}')
+        assert card.find(class_='m-tube-length').get_text() == '2:05'
+        assert card.find('h2').find('a')['href'] == f'/post/{post.id}'
+        assert soup.find('nav', class_='m-modes').find(attrs={'aria-current': 'page'}).get_text(strip=True) == 'Tube'
+        assert soup.find('nav', class_='m-rail').find('a', class_='m-nav')['href'] == '/tube'
+
+    def test_a_podcast_episode_is_marked(self, app, world):
+        post = world['item'](world['show'], type=POST_TYPE_LINK, url='https://cast.example/ep.mp3')
+        _response, soup = fetch(app, '/tube/recent')
+        assert soup.find('article', id=f'tube-{post.id}').find('span', class_='m-mark').get_text() == 'Podcast'
+
+    def test_subscriptions_are_members_only(self, app, world):
+        forget_login()
+        response = app.test_client().get('/tube/subscriptions')
+        assert response.status_code == 302 and response.headers['Location'].endswith('/tube/recent')
+        _response, soup = fetch(app, '/tube/subscriptions', world['member'])
+        assert soup.find('nav', class_='m-tabs').find(attrs={'aria-current': 'page'}).get_text() == 'Subscriptions'
+        assert soup.find('p', class_='m-empty')
+
+    def test_an_unknown_kiosk_is_404_and_classic_goes_to_media(self, app, world):
+        assert fetch(app, '/tube/nonsense')[0].status_code == 404
+        configure(default_ui='classic')
+        response, _soup = fetch(app, '/tube')
+        assert response.status_code == 302 and response.headers['Location'].endswith('/home/new/media')
+
+    def test_paging_and_a_wild_page(self, app, world):
+        for number in range(26):
+            world['item'](world['channel'], url=f'https://{HOST}/{number}.mp4', minutes_ago=number + 1)
+        _response, soup = fetch(app, '/tube/recent')
+        assert len(soup.find_all('article', class_='m-tube-card')) == 24
+        assert soup.find('a', rel=lambda r: r and 'next' in r)['href'] == '/tube/recent?page=2'
+        _response, soup = fetch(app, '/tube/recent?page=2')
+        assert len(soup.find_all('article', class_='m-tube-card')) == 2
+        for wild in ('0', '-4', '99999', 'x'):
+            assert fetch(app, f'/tube/recent?page={wild}')[0].status_code == 200
+
+    def test_filters_hide_fold_and_blur(self, app, world):
+        from app.models import Filter
+        other = make_user(world['member'].instance, 'uploader', local=True)   # one's own posts are never filtered
+        hidden = world['item'](world['channel'], url=f'https://{HOST}/a.mp4', title='the finale', user_id=other.id)
+        blurred = world['item'](world['channel'], url=f'https://{HOST}/b.mp4', nsfw=True, user_id=other.id)
+        db.session.add(Filter(title='spoilers', user_id=world['member'].id, filter_home=True, hide_type=1, keywords='finale'))
+        world['member'].hide_nsfw = 2
+        db.session.commit()
+        _response, soup = fetch(app, '/tube/recent', world['member'])
+        assert not soup.find('article', id=f'tube-{hidden.id}')
+        assert 'm-blurred' in soup.find('article', id=f'tube-{blurred.id}').find('a', class_='m-tube-thumb')['class']
+        world['member'].hide_nsfw = 3
+        db.session.commit()
+        _response, soup = fetch(app, '/tube/recent', world['member'])
+        assert soup.find('article', id=f'tube-{blurred.id}').find('details', class_='m-filtered')
+
+    def test_the_mode_is_tube(self, app):
+        with app.test_request_context('/tube/recent'):
+            assert ui.current_mode() == 'tube'
+
+
+def signed_in(app, user):
+    forget_login()
+    client = app.test_client()
+    login(client, user)
+    g.pop('csrf_token', None)
+    return client, csrf(app, client)

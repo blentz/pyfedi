@@ -204,7 +204,7 @@ def score_visible(item, voted: bool) -> bool:
 
 # --- What the chrome shows
 
-MODES = ('community', 'microblog')
+MODES = ('community', 'microblog', 'tube')
 MODE_COOKIE = 'mode'   # the viewer's last mode, for pages that belong to no mode (a profile, search, settings)
 _MODE = 'pf.mode'      # the request environ key: (mode, where it came from)
 
@@ -220,6 +220,8 @@ def claim_mode(mode: str) -> str:
 def _surface_mode(path: str) -> str | None:
     """The mode a path is a surface of, or None for a page that belongs to no mode."""
     microblogs = f'/c/{MICROBLOGS_COMMUNITY_NAME}'
+    if path == '/tube' or path.startswith('/tube/'):
+        return 'tube'
     if path == '/timeline' or path.startswith('/timeline/') or path == microblogs or path.startswith(microblogs + '/') \
             or path.startswith(microblogs + '@'):
         return 'microblog'
@@ -322,6 +324,37 @@ def viewer_content_filters() -> dict:
     return utils.user_filters_posts(current_user.id) if has_request_context() and current_user.is_authenticated else {}
 
 
+def duration_label(seconds) -> str:
+    """A duration as a player shows it: 4:05, 1:02:03. '' for none or nonsense (it is a peer's or a probe's number)."""
+    try:
+        total = int(seconds)
+    except (TypeError, ValueError):
+        return ''
+    if total < 0 or total > 360000:
+        return ''
+    hours, rest = divmod(total, 3600)
+    minutes, secs = divmod(rest, 60)
+    return f'{hours}:{minutes:02d}:{secs:02d}' if hours else f'{minutes}:{secs:02d}'
+
+
+def _tube():
+    import app.reads.tube as tube   # the reads import app.utils, which imports this module
+    return tube
+
+
+def is_tube_post(post) -> bool:
+    return _tube().is_tube_post(post)
+
+
+def is_audio_post(post) -> bool:
+    return _tube().is_audio(post)
+
+
+def watch_page(post) -> bool:
+    """Whether a post's page is a watch page: it is in the lens and Tube is its home mode (Q5)."""
+    return _tube().is_tube_post(post) and _tube().home_mode_tube(post)
+
+
 def boostable(post) -> bool:
     """Whether the post's boost can reach other servers (app.shared.tasks.boosts.boostable), for the boost control."""
     from app.shared.tasks.boosts import boostable as can_reach   # the tasks import app.ui's importers
@@ -336,7 +369,8 @@ def register_template_globals(app) -> None:
                                  page_language=page_language, claim_mode=claim_mode,
                                  boostable=boostable, is_microblog_post=is_microblog_post,
                                  reply_ancestors=viewer_reply_ancestors, sees_deleted=sees_deleted, shows_bio=shows_bio,
-                                 viewer_content_filters=viewer_content_filters)
+                                 viewer_content_filters=viewer_content_filters, duration_label=duration_label,
+                                 is_tube_post=is_tube_post, is_audio_post=is_audio_post, watch_page=watch_page)
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts
     app.after_request(vary_on_page)
     app.after_request(remember_mode)

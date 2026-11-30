@@ -1,0 +1,23 @@
+{#- Tube mode's home (plan P3 task 3; spec §4.2): the kiosks Trending, Recent, Subscriptions (members) and This
+    server, as a grid of videos and episodes, paged by links. -#}
+{% extends 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/layout.html' import tabs, pager with context %}
+{% from 'ui/modern/_components/tube.html' import tube_item with context %}
+{% block app_content %}
+<div class="m-page m-tube">
+  <h1 class="m-visually-hidden">{{ _('Videos and podcasts: %(kiosk)s', kiosk=title) }}</h1>
+  {%- set views = [(url_for('ui.tube_grid', kiosk='trending'), _('Trending'), kiosk == 'trending'),
+                   (url_for('ui.tube_grid', kiosk='recent'), _('Recent'), kiosk == 'recent')] %}
+  {%- if current_user.is_authenticated %}{% set appended = views.append((url_for('ui.tube_grid', kiosk='subscriptions'), _('Subscriptions'), kiosk == 'subscriptions')) %}{% endif %}
+  {%- set appended = views.append((url_for('ui.tube_grid', kiosk='local'), _('This server'), kiosk == 'local')) %}
+  {{ tabs(_('Videos and podcasts'), views) }}
+  {% if posts.items -%}
+  <ol class="m-tube-grid" aria-label="{{ title }}">
+    {%- for post in posts.items %}{{ tube_item(post) }}{% endfor -%}
+  </ol>
+  {{ pager(prev_url, next_url) }}
+  {%- else -%}
+  <p class="m-empty">{% if kiosk == 'subscriptions' %}{{ _('Nothing yet from the channels and shows you joined.') }}{% else %}{{ _('No videos or podcasts yet.') }}{% endif %}</p>
+  {%- endif %}
+</div>
+{% endblock %}

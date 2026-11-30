@@ -337,7 +337,7 @@ class TestChrome:
         current = modes.find(attrs={'aria-current': 'page'})
         assert current.get_text(strip=True) == 'Community'
         assert modes.find('a', string='Microblog')['href'] == '/timeline'   # P2: Microblog mode's home
-        assert modes.find('span', class_='m-mode-soon')   # Tube is not a link until P3
+        assert modes.find('a', string='Tube')['href'] == '/tube'   # P3: Tube mode's home
 
     @pytest.mark.parametrize('path, mode', [('/c/microblogs', 'microblog'), ('/c/microblogs/x', 'microblog'),
                                             ('/c/microblogsfans', 'community'), ('/', 'community')])

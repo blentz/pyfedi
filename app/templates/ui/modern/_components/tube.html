@@ -1,0 +1,47 @@
+{#- Tube mode's cards (modern UI plan P3 task 3; mockup Tube). Import `with context`; the page gives `content_filters`.
+
+    tube_card(post)
+      A video or an episode: its thumbnail with the duration, a podcast mark for audio, the title (its link), the
+      channel or show, and the age. The viewer's filters are the teaser's: a keyword filter that hides completely leaves
+      the card out (tube_item gives no list item), one that warns or a collapse setting folds it behind a disclosure
+      saying why, and a blur setting or spoiler flair blurs the picture. -#}
+{% from 'ui/modern/_components/people.html' import community_link with context %}
+
+{% macro tube_card(post) -%}
+{% set blocked = post.blocked_by_content_filter(content_filters or {}, current_user.get_id())
+                 or (current_user.hide_nsfw == 3 and post.nsfw)
+                 or (current_user.hide_nsfl == 3 and post.nsfl)
+                 or (current_user.ignore_bots == 3 and post.from_bot)
+                 or (current_user.ignore_reposters == 3 and post.from_reposter)
+                 or (current_user.hide_gen_ai == 3 and post.ai_generated) -%}
+{% set blur = (current_user.hide_nsfw == 2 and post.nsfw) or (current_user.hide_nsfl == 2 and post.nsfl)
+              or (current_user.ignore_bots == 2 and post.from_bot) or (current_user.ignore_reposters == 2 and post.from_reposter)
+              or post.spoiler_flair() -%}
+{% if not (blocked and blocked == '-1') -%}
+{% set v = shown(post) -%}
+{% set href = post.slug or '/post/' ~ post.id -%}
+{% set media = media_of(post) or {} -%}
+{% set length = duration_label(media.get('duration_s')) -%}
+{% set audio = is_audio_post(post) -%}
+<article class="m-tube-card" id="tube-{{ post.id }}" aria-labelledby="tube-{{ post.id }}-title" lang="{{ v.code }}">
+  {%- if blocked %}<details class="m-filtered"><summary>{{ _('Hidden by your filters: %(why)s', why=blocked if blocked is string else _('content settings')) }}</summary>{% endif %}
+  <a class="m-tube-thumb{{ ' m-blurred' if blur }}" href="{{ href }}" tabindex="-1" aria-hidden="true">
+    {%- if post.image_id and not low_bandwidth %}<img src="{{ post.image.thumbnail_url() }}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+    {%- else %}<span class="m-tube-placeholder">{{ '♪' if audio else '▶' }}</span>{% endif -%}
+    {%- if length %}<span class="m-tube-length">{{ length }}</span>{% endif -%}
+  </a>
+  <h2 class="m-tube-title" id="tube-{{ post.id }}-title"><a href="{{ href }}">{{ v.title or _('Untitled') }}</a></h2>
+  <p class="m-tube-meta">
+    {%- if audio %}<span class="m-mark">{{ _('Podcast') }}</span> {% endif -%}
+    {{ community_link(post.community) }} · <time datetime="{{ post.posted_at.isoformat() }}">{{ localize_datetime(post.posted_at, locale) }}</time>
+    {%- if length %}<span class="m-visually-hidden"> · {{ _('Length %(length)s', length=length) }}</span>{% endif -%}
+  </p>
+  {%- if blocked %}</details>{% endif %}
+</article>
+{%- endif %}
+{%- endmacro %}
+
+{% macro tube_item(post) -%}
+{% set card = tube_card(post) -%}
+{% if card | trim %}<li>{{ card }}</li>{% endif %}
+{%- endmacro %}
