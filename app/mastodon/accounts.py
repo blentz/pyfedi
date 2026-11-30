@@ -3,9 +3,10 @@ check sent again, the profile (Mastodon 4.5's editing of it, avatar and banner r
 OpenID Connect's userinfo. Each runs through what the web's pages run, with their checks.
 
 Signing up is the web form's rules over the alpha API's registration (app.auth.util.register_user_from_api): its
-gates, captcha and terms, its rate, and its openness on a private instance. A token is issued for the new account at
-once, as Mastodon issues one; it acts once the account may sign in (its address checked, its application approved),
-as a Mastodon token waits on confirmation.
+gates, captcha and terms, its rate, and its openness on a private instance. A token is issued only for an account that
+may act at once; one whose address must be checked or whose application waits for an admin is made, and answered 403
+with Mastodon's reason and no token (the app signs in once it may, as on the web). Every token checks the same again
+when used (app.oauth_server.tokens.usable_user).
 
 What PieFed has no form of answers as Mastodon answers a refusal: featuring accounts on a profile (endorsements,
 pins), which PieFed's profiles do not show, and removing a follower, which PieFed offers nowhere but by blocking them."""
@@ -65,9 +66,18 @@ def register():
             'password_verify': text['password'], 'answer': text['reason']}
     with limiter.limit(REGISTER_LIMIT, scope='mastodon-register', exempt_when=is_trusted_request):
         try:
-            user, _answer = register_user_from_api(data)
+            user, _answer, usable = register_user_from_api(data)
         except Exception as error:   # the web form's refusals, each a bare Exception carrying its reason
             return failure(error)
+    if not usable:
+        # made, but not yet able to sign in: no token, and Mastodon's own words for why its login would be refused
+        if not user.verified:
+            reason = 'Your login is missing a confirmed e-mail address'
+        elif user.banned:
+            reason = 'Your login is currently disabled'
+        else:
+            reason = 'Your login is currently pending approval'
+        return jsonify({'error': reason}), 403
     scope = g.oauth_token.scope
     access, _none = tokens.issue_token(g.oauth_token.app, user, scope, with_refresh=False)
     return jsonify({'access_token': access, 'token_type': 'Bearer', 'scope': scope, 'created_at': int(time.time())})

@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 
 from app import db
-from app.models import File, Post, User, UserNote
+from app.models import File, OAuthToken, Post, User, UserNote, UserRegistration
 from app.oauth_server import tokens
 from app.utils import set_setting
 from tests.factories import make_community, make_post, make_user
@@ -60,6 +60,68 @@ def test_signing_up_answers_a_token_for_the_new_account(world):
     assert me['id'] == str(person.id)
 
 
+def _tokens_of(name: str) -> int:
+    person = User.query.filter_by(user_name=name).one()
+    return OAuthToken.query.filter_by(user_id=person.id).count()
+
+
+def test_an_account_whose_address_must_be_checked_is_given_no_token(world):
+    """The security finding: a token was handed out at sign-up whatever the registration said, so the address check
+    and an admin's approval could be skipped."""
+    _open(world, verification=True)
+    response = _sign_up(world, 'unconfirmed')
+    assert response.status_code == 403 and 'access_token' not in response.get_json()
+    assert response.get_json()['error'] == 'Your login is missing a confirmed e-mail address'
+    assert User.query.filter_by(user_name='unconfirmed').one().verified is False
+    assert _tokens_of('unconfirmed') == 0
+
+
+def test_an_account_whose_application_waits_is_given_no_token(world):
+    _open(world)
+    world['site'].registration_mode, world['site'].application_question = 'RequireApplication', 'Why join?'
+    db.session.commit()
+    response = _sign_up(world, 'awaiting', reason='I like pie')
+    assert response.status_code == 403 and 'access_token' not in response.get_json()
+    assert response.get_json()['error'] == 'Your login is currently pending approval'
+    person = User.query.filter_by(user_name='awaiting').one()
+    assert UserRegistration.query.filter_by(user_id=person.id).one().status == 0
+    assert _tokens_of('awaiting') == 0
+
+
+def test_a_banned_account_is_given_no_token(world, monkeypatch):
+    _open(world)
+    banned = make_user(None, 'bannedsignup', local=True)
+    banned.banned = True
+    db.session.commit()
+    monkeypatch.setattr('app.mastodon.accounts.register_user_from_api', lambda data: (banned, {}, False))
+    response = _call(world, 'post', '/api/v1/accounts', token=world['app_token'],
+                     json={'username': 'bannedsignup', 'agreement': True})
+    assert response.status_code == 403 and response.get_json()['error'] == 'Your login is currently disabled'
+    assert _tokens_of('bannedsignup') == 0
+
+
+@pytest.mark.parametrize('state', ['unverified', 'checking', 'awaiting', 'unpaid', 'banned'])
+def test_a_token_already_made_acts_for_nobody_who_could_not_log_in(world, state):
+    """Defence in depth: however a token came to be, it is refused for an account the web login refuses."""
+    person = make_user(None, f'state{state}', local=True)
+    token, _none = tokens.issue_token(world['app'], person, 'read', with_refresh=False)
+    assert _call(world, 'get', '/api/v1/accounts/verify_credentials', token=token).status_code == 200
+    if state == 'unverified':
+        person.verified = False
+    elif state in ('checking', 'awaiting'):
+        db.session.add(UserRegistration(user_id=person.id, answer='x', status=-1 if state == 'checking' else 0))
+    elif state == 'unpaid':
+        person.registration_pending_since = person.created
+    else:
+        person.banned = True
+    db.session.commit()
+    assert _call(world, 'get', '/api/v1/accounts/verify_credentials', token=token).status_code == 401
+    if state == 'awaiting':   # approved: it acts
+        UserRegistration.query.filter_by(user_id=person.id).one().status = 1
+        db.session.commit()
+        assert _call(world, 'get', '/api/v1/accounts/verify_credentials', token=token).status_code == 200
+
+
 def test_signing_up_is_open_on_a_private_instance_as_the_web_form_is(world):
     _open(world, private=True)
     assert _sign_up(world, 'privatesignup').status_code == 200
@@ -82,9 +144,13 @@ def test_a_sign_up_is_refused_by_the_web_forms_rules(world):
 
 
 def test_an_unchecked_account_has_its_check_sent_again_and_nothing_else(world):
-    _open(world, verification=True)
-    token = _ok(_sign_up(world, 'unchecked'))['access_token']
-    person = User.query.filter_by(user_name='unchecked').one()
+    """A token of an account whose address went unchecked (made before it did) asks for the check again, and does
+    nothing else."""
+    person = make_user(None, 'unchecked', local=True)
+    person.email = 'unchecked@example.com'
+    token, _none = tokens.issue_token(world['app'], person, 'write', with_refresh=False)
+    person.verified = False
+    db.session.commit()
     assert person.verified is False
     assert _call(world, 'get', '/api/v1/accounts/verify_credentials', token=token).status_code == 401
     with patch('app.auth.util.send_email_verification') as sent:

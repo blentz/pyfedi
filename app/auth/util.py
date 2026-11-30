@@ -576,7 +576,8 @@ def register_user_from_api(data: dict) -> tuple:
     registering is agreeing to the terms (apps show them, as Lemmy's do); the captcha comes as captcha_uuid and
     captcha_answer from GET /user/get_captcha; the onion refuses, because its proof-of-work and wait step are the
     web form's; and the account is never logged in -- a jwt is returned instead, when the account is usable now.
-    Answers the new account and Lemmy's {jwt, registration_created, verify_email_sent}. A refusal is a bare `Exception`, which the API's
+    Answers the new account, Lemmy's {jwt, registration_created, verify_email_sent}, and whether the account may act
+    now (its address checked, no application waiting, not banned), which is when a token is handed out. A refusal is a bare `Exception`, which the API's
     error handler hands back as a 400 with that message (app/api/alpha/__init__.py, D895); a subclass would be a 500."""
     storefront = current_storefront()
     if storefront.is_onion or is_onion_request():
@@ -636,9 +637,9 @@ def register_user_from_api(data: dict) -> tuple:
             task_selector("check_application", application_id=application.id)
     elif user.verified:
         finalize_user_setup(user)
-    usable = user.verified and application is None and not user.banned
+    usable = bool(user.verified and application is None and not user.banned)
     return user, {'jwt': user.encode_jwt_token() if usable else None, 'registration_created': application is not None,
-                  'verify_email_sent': verify_email_sent}
+                  'verify_email_sent': verify_email_sent}, usable
 
 
 def oauth_on_this_domain(provider) -> bool:

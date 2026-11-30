@@ -13,7 +13,7 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
 from app import db
-from app.models import PEERTUBE_LOCAL_CLIENT_PREFIX, OAuthApp, OAuthCode, OAuthToken, User, utcnow
+from app.models import PEERTUBE_LOCAL_CLIENT_PREFIX, OAuthApp, OAuthCode, OAuthToken, User, UserRegistration, utcnow
 from app.oauth_scopes import GPODDER_SCOPE
 from app.storefront import current_storefront
 
@@ -35,9 +35,14 @@ def new_secret() -> str:
 
 
 def usable_user(user: User | None) -> bool:
-    """Whether a token may act for `user`: the checks the alpha API makes of its own tokens (authorise_api_user)."""
+    """Whether a token may act for `user`: the checks the alpha API makes of its own tokens (authorise_api_user), and
+    the web login's refusals of an account that has not finished joining: a paid domain's sign-up not yet paid for
+    (`registration_pending_since`), and an application not yet approved (waiting for its address check, -1, or for
+    an admin, 0). However a token was made, it acts for nobody who could not log in on the web."""
     return user is not None and user.ap_id is None and user.verified and not user.banned and not user.deleted \
-        and not user.access_has_lapsed()
+        and user.registration_pending_since is None and not user.access_has_lapsed() \
+        and db.session.query(UserRegistration.id).filter(UserRegistration.user_id == user.id,
+                                                         UserRegistration.status <= 0).first() is None
 
 
 def usable_token(token: OAuthToken) -> bool:
