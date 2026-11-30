@@ -5,7 +5,9 @@
     username(user, op_id=none, mod_ids=none, user_notes=none, pronouns=none, flair=none)
                                            the name as a link, with the instance for a remote account, and its marks:
                                            OP, Mod, New here, Bot, Bluesky, a low reputation warning, the viewer's note.
-                                           Each mark is text, never only an icon or a colour.
+                                           Each mark is text, never only an icon or a colour. A hover card
+                                           (user.user_preview) loads when a pointer rests on the name; the profile
+                                           the name links to holds all it says (hovercard.js).
     community_link(community)              the name as a link to /c/<name>, with its instance when shown.
 -#}
 {% macro initials(name) -%}{{ (name or '?')[:1] | upper }}{%- endmacro %}
@@ -32,6 +34,7 @@
         {{ user.display_name() }}{% if not user.is_local() %}<span class="m-name-domain">@{{ user.ap_domain }}</span>{% endif %}
       {%- endif -%}
     </a>
+    {%- if not low_bandwidth %}<span class="m-hovercard" hx-get="{{ url_for('user.user_preview', user_id=user.id) }}" hx-trigger="mouseenter from:closest .m-name delay:500ms once" hx-swap="innerHTML"></span>{% endif -%}
     {%- if flair %} <span class="m-mark">{{ flair }}</span>{% elif pronouns and pronouns not in user.display_name() %} <span class="m-mark m-mark-quiet">{{ pronouns }}</span>{% endif -%}
     {%- if op_id is not none and user.id == op_id %} <span class="m-mark m-mark-op" title="{{ _('Original poster') }}">{{ _('OP') }}</span>{% endif -%}
     {%- if mod_ids and user.id in mod_ids %} <span class="m-mark m-mark-mod">{{ _('Mod') }}</span>{% endif -%}

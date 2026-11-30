@@ -543,3 +543,60 @@ class TestFlair:
         assert response.status_code == 200
         db.session.refresh(post)
         assert [f.flair for f in post.flair] == ['solved']
+
+
+class TestHovercards:
+    def test_every_name_carries_an_empty_card_that_loads_on_hover(self, app, world):
+        member, post = world['member'], world['post']
+        _response, soup = fetch(app, f'/post/{post.id}')
+        card = soup.find('span', class_='m-hovercard')
+        assert card['hx-get'] == f'/user/{member.id}/preview' and card.get_text() == ''
+        assert card['hx-trigger'] == 'mouseenter from:closest .m-name delay:500ms once'
+        assert card.find_parent('span', class_='m-name')
+        script = soup.find('script', src=lambda v: v and 'hovercard.js' in v)
+        assert script['type'] == 'module' and script['nonce']
+
+    def test_low_bandwidth_has_none(self, app, world):
+        forget_login()
+        client = app.test_client()
+        client.set_cookie('low_bandwidth', '1', domain='test.piefed.local')
+        soup = soup_of(client.get(f"/post/{world['post'].id}"))
+        assert not soup.find('span', class_='m-hovercard')
+
+    def test_a_visitor_sees_the_facts_and_no_actions(self, app, world):
+        member = world['member']
+        member.about_html = '<p>I build benches</p>'
+        db.session.commit()
+        forget_login()
+        soup = soup_of(app.test_client().get(f'/user/{member.id}/preview', headers=MODERN))
+        body = soup.find('span', class_='m-hovercard-body')
+        assert body['role'] == 'group' and body['aria-label'] == member.display_name()
+        assert body.find('a', class_='m-hovercard-name')['href'] == f'/u/{member.link()}'
+        assert 'Posts: ' in body.get_text() and body.find(class_='m-hovercard-bio').get_text() == 'I build benches'
+        assert not body.find('form') and not body.find('h1')
+        assert body.find('a', string='View profile')
+
+    def test_a_member_can_follow_and_note(self, app, world):
+        from tests.factories import make_user
+        other = make_user(world['member'].instance, 'other', local=True)
+        other.verified = True
+        db.session.commit()
+        client, _token = signed_in(app, other)
+        soup = soup_of(client.get(f"/user/{world['member'].id}/preview", headers=MODERN))
+        assert soup.find('form')['action'] == f"/u/{world['member'].link()}/follow"
+        assert soup.find('button', string='Follow') and soup.find('a', string='Edit note')
+
+    def test_someone_looking_at_themselves_gets_no_actions(self, app, world):
+        client, _token = signed_in(app, world['member'])
+        soup = soup_of(client.get(f"/user/{world['member'].id}/preview", headers=MODERN))
+        assert not soup.find('form') and not soup.find('a', string='Edit note')
+
+    def test_an_admin_sees_votes_and_activity(self, app, world):
+        from app.models import User
+        founder = User.query.filter_by(user_name='founder').one()
+        founder.verified = True
+        world['member'].reputation = 7
+        db.session.commit()
+        client, _token = signed_in(app, founder)
+        text = soup_of(client.get(f"/user/{world['member'].id}/preview", headers=MODERN)).get_text()
+        assert 'Votes: ' in text and 'Reputation: 7' in text

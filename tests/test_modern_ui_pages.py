@@ -375,7 +375,7 @@ class TestMenus:
         make_community_member(mod, world['community'], is_moderator=True)
         _response, soup = fetch(app, f"/post/{world['post'].id}/options_menu", mod, headers=self.HX)
         items = self.items(soup)
-        assert {'Set flair', 'Sticky', 'Lock', 'View voting activity'} <= set(items)
+        assert {'Flair and labels', 'Sticky', 'Lock', 'View voting activity'} <= set(items)   # the page offers 'Set flair'
         assert any(item.startswith('Ban post author') for item in items)
 
     def test_a_visitor_gets_share_and_report(self, app, world):

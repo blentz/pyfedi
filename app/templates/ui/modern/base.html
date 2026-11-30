@@ -69,6 +69,7 @@
     {% block scripts -%}
     {% endblock -%}
     <script src="{{ url_for('static', filename='js/htmx.min.js') }}" nonce="{{ nonce }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/hovercard.js', changed=getmtime('js/hovercard.js')) }}" nonce="{{ nonce }}"></script>
     {% block compat_scripts %}{% endblock %}
     {% block end_scripts -%}
     {% endblock -%}

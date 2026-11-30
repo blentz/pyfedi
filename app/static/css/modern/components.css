@@ -364,3 +364,17 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 .m-compat-content { max-width: 72rem; }
 .m-source pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.875rem; }
 .m-check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; column-gap: 1rem; }
+/* Person hover cards (people.html username, user/user_preview.html). Shown only where the device can hover; Escape
+   dismisses them (hovercard.js). Each sits inside its name, so the pointer can move onto it. */
+.m-name { position: relative; }
+.m-hovercard { display: none; }
+@media (hover: hover) {
+  .m-name:hover > .m-hovercard:not(:empty):not([data-dismissed]) { display: block; position: absolute; z-index: 20; inset-block-start: 100%; inset-inline-start: 0; width: min(20rem, 85vw); padding: 0.75rem; background: var(--m-color-surface-raised); color: var(--m-color-text); border: 1px solid var(--m-color-border); border-radius: var(--m-radius-small); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.18); font-weight: 400; white-space: normal; }
+}
+.m-hovercard-body, .m-hovercard-facts, .m-hovercard-stats, .m-hovercard-bio { display: flex; flex-direction: column; gap: 0.375rem; }
+.m-hovercard-facts { flex-direction: row; flex-wrap: wrap; }
+.m-hovercard-facts:empty { display: none; }
+.m-hovercard-head { display: flex; align-items: center; gap: 0.5rem; }
+.m-hovercard-name { font-weight: 700; }
+.m-hovercard-stats { gap: 0.125rem; font-size: 0.875rem; color: var(--m-color-text-muted); }
+.m-hovercard-bio { max-height: 8rem; overflow: hidden; font-size: 0.875rem; }
