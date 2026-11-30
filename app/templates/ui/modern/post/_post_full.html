@@ -49,7 +49,7 @@
     {%- if post.has_been_reported() and staff %}<a class="m-chip m-chip-warn" href="{{ url_for('community.community_moderate', actor=post.community.link()) }}">{{ _('Reported') }}</a>{% endif -%}
     {%- for flair in post.flair %}<a class="m-chip m-flair" href="{{ url_for('activitypub.community_profile', actor=post.community.link(), flair=flair.flair) }}" style="color: {{ flair.text_color }}; background-color: {{ flair.background_color }}">{{ flair.flair }}</a>{% endfor -%}
   </p>
-  <div id="m-flair-{{ post.id }}"></div>
+  <div class="m-slot" id="m-flair-{{ post.id }}"></div>
   {%- if v.cw and sees_deleted_original %}<details class="m-cw"><summary>{{ v.cw }}</summary>{% endif %}
   {%- if blur_images and post.type in (POST_TYPE_IMAGE, POST_TYPE_GALLERY, POST_TYPE_VIDEO) %}<details class="m-blur"><summary>{{ _('Show sensitive content') }}</summary>{% endif %}
   {% include 'ui/modern/post/_post_media.html' %}
@@ -62,17 +62,17 @@
     {%- if post.licence_id %}<p class="m-hint">{{ _('Licence') }}: {{ post.licence.name }}</p>{% endif -%}
     {%- if sees_deleted_original %}{{ quote(post) }}{% endif -%}
   </div>
-  <div id="ai_check_result" aria-live="polite"></div>
+  <div class="m-slot" id="ai_check_result" aria-live="polite"></div>
   {%- if post.type == POST_TYPE_POLL and not post.deleted %}{% include 'ui/modern/post/_poll.html' %}{% endif %}
   {%- if v.cw and sees_deleted_original %}</details>{% endif %}
   {%- if post.type == POST_TYPE_EVENT %}<p><a class="m-button m-button-secondary" href="{{ url_for('post.show_post_ical', post_id=post.id) }}">{{ _('Add to calendar') }}</a></p>{% endif %}
   {%- if post.tags %}
   <ul class="m-tag-cloud" aria-label="{{ _('Hashtags') }}">{% for tag in post.tags %}<li><a href="{{ url_for('tag.show_tag', tag=tag.name) }}">#{{ tag.display_as }}</a></li>{% endfor %}</ul>
   {%- endif %}
-  {{ reactions(post, 'post', post.community, can_upvote_here, disable_voting, communities_banned_from_list) }}
   <footer class="m-actions m-thread-actions">
     {{ vote(post, 'post', recently_upvoted, recently_downvoted, post.community, can_upvote_here, can_downvote_here, disable_voting, communities_banned_from_list, label=title) }}
     {%- if not score_visible(post, in_sorted_list(recently_upvoted or [], post.id) or in_sorted_list(recently_downvoted or [], post.id)) %}<span class="m-hint">{{ _('Score shows after you vote') }}</span>{% endif %}
+    {{ reactions(post, 'post', post.community, can_upvote_here, disable_voting, communities_banned_from_list) }}
     <a class="m-action" href="#post_replies">{{ ngettext('%(num)d comment', '%(num)d comments', reply_count) }}</a>
     {%- if post.cross_posts %}
     <a class="m-action" href="{{ url_for('post.post_cross_posts', post_id=post.id) }}" rel="nofollow">{{ ngettext('%(num)d crosspost', '%(num)d crossposts', post.cross_posts|length) }}</a>

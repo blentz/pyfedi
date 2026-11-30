@@ -55,7 +55,7 @@
     {%- if reported_posts and post.id in reported_posts %}<a class="m-chip m-chip-warn" href="/community/{{ post.community.link() }}/moderate">{{ _('Reported') }}</a>{% endif -%}
     {%- if post.deleted %}<span class="m-chip m-chip-warn">{{ _('Deleted') }}</span>{% endif -%}
   </div>
-  <div id="m-flair-{{ post.id }}"></div>
+  <div class="m-slot" id="m-flair-{{ post.id }}"></div>
   {%- set has_picture = post.image_id and post.image.preview_available() and not low_bandwidth %}
   {%- if blur_content %}<details class="m-blur"><summary>{{ _('Show sensitive content') }}</summary>{% endif %}
   {%- if post.type == POST_TYPE_VIDEO and post.url and not low_bandwidth and (post.url.endswith('.mp4') or post.url.endswith('.webm') or '.mp4?' in post.url or '.webm?' in post.url) %}

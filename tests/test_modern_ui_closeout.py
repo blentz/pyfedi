@@ -421,7 +421,11 @@ class TestReactions:
         login(client, world['member'])
         client.set_cookie('low_bandwidth', '1', domain='test.piefed.local')
         soup = soup_of(client.get(f'/post/{post.id}'))
-        assert not soup.find('div', id=f'm-reactions-post-{post.id}').find(['ul', 'details'])
+        assert not soup.find('div', id=f'm-reactions-post-{post.id}')
+
+    def test_a_visitor_on_a_post_without_reactions_gets_no_block(self, app, world):
+        _response, soup = fetch(app, f"/post/{world['post'].id}")
+        assert not soup.find('div', class_='m-reacting')
 
     @pytest.mark.parametrize('kind', ['post', 'comment'])
     def test_reacting_answers_with_the_block_or_goes_back(self, app, world, kind):

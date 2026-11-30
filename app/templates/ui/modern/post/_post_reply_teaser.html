@@ -53,11 +53,12 @@
       {%- if v.cw %}</details>{% endif -%}
     {%- endif -%}
   </div>
-  <div id="post_reply_ai_check_{{ post_reply.id }}" aria-live="polite"></div>
-  {{ reactions(post_reply, 'comment', post_reply.post.community, can_upvote_here, disable_voting or banned_from_community, communities_banned_from_list) }}
+  <div class="m-slot" id="post_reply_ai_check_{{ post_reply.id }}" aria-live="polite"></div>
+  {%- if banned_from_community %}{{ reactions(post_reply, 'comment', post_reply.post.community, disable_voting=true) }}{% endif %}
   {%- if not banned_from_community %}
   <footer class="m-actions">
     {{ vote(post_reply, 'comment', recently_upvoted_replies, recently_downvoted_replies, post_reply.post.community, can_upvote_here, can_downvote_here, disable_voting, communities_banned_from_list) }}
+    {{ reactions(post_reply, 'comment', post_reply.post.community, can_upvote_here, disable_voting, communities_banned_from_list) }}
     {%- if post_reply.post.comments_enabled and post_reply.replies_enabled and not post_reply.post.deleted and not post_reply.deleted %}
       {%- if current_user.is_authenticated %}
     <a class="m-action" href="{{ url_for('post.add_reply', post_id=post_reply.post.id, comment_id=post_reply.id) }}" hx-get="{{ url_for('post.add_reply_inline', post_id=post_reply.post.id, comment_id=post_reply.id, nonce=nonce) }}" hx-target="#reply_to_{{ post_reply.id }}" hx-swap="innerHTML focus-scroll:true" rel="nofollow">{{ _('Reply') }}</a>

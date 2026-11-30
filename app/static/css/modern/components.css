@@ -396,3 +396,14 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 .m-media-pick { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.25rem; border: 2px solid transparent; border-radius: var(--m-radius-small); background: var(--m-color-surface); color: inherit; font: inherit; font-size: 0.75rem; cursor: pointer; overflow-wrap: anywhere; }
 .m-media-pick:hover, .m-media-pick:focus-visible { border-color: var(--m-color-accent); }
 .m-media-pick img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; }
+/* A place htmx fills later (flair chooser, AI verdicts): no room, and no gap, while it is empty */
+.m-slot:empty { display: none; }
+/* The markdown editor (classic's DownArea, downarea.css) on a modern page: its Bootstrap variables, from the tokens */
+.downarea {
+  --bs-body-bg: var(--m-color-surface-raised); --bs-border-color: var(--m-color-control-border);
+  --bs-emphasis-color: var(--m-color-text); --bs-light-bg-subtle: var(--m-color-surface); --bs-primary: var(--m-color-accent);
+  --bs-secondary-bg: var(--m-color-surface); --bs-secondary-border-subtle: var(--m-color-border);
+  --bs-secondary-color: var(--m-color-text-muted); --bs-secondary-text-emphasis: var(--m-color-text);
+  border-radius: var(--m-radius-small); color: var(--m-color-text);
+}
+.downarea textarea { color: inherit; background: transparent; }

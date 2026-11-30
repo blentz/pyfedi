@@ -14,6 +14,7 @@
 {% set can_react = current_user.is_authenticated and current_user.verified and not disable_voting and not low_bandwidth
                    and (can_up_here or can_upvote(current_user, community, communities_banned_from_list)) -%}
 {% set mine = current_user.user_name if current_user.is_authenticated else none -%}   {#- the reaction cache lists user names #}
+{% if can_react or (item.emoji_reactions and not low_bandwidth) -%}
 <div class="m-reacting" id="{{ block }}">
   {%- if item.emoji_reactions and not low_bandwidth %}
   {%- if can_react %}<form method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#{{ block }}" hx-swap="outerHTML"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="1">{% endif %}
@@ -41,4 +42,5 @@
   </details>
   {%- endif %}
 </div>
+{%- endif %}
 {%- endmacro %}
