@@ -330,3 +330,71 @@ class TestInlineReply:
         assert response.status_code == 200
         reply = PostReply.query.filter_by(body=f'reply [{language_id}]').one()
         assert reply.language_id is None or reply.language_id > 0
+
+
+class TestMenus:
+    HX = {'HX-Request': 'true', 'X-PF-UI': 'modern'}
+
+    def items(self, soup):
+        return [item.get_text(' ', strip=True) for item in soup.find('ul', class_='m-menu-list').find_all(['a', 'summary', 'button'])
+                if not item.find_parent('details', class_='m-confirm') or item.name == 'summary']
+
+    def test_the_author_can_edit_delete_and_bookmark(self, app, world):
+        _response, soup = fetch(app, f"/post/{world['post'].id}/options_menu", world['member'], headers=self.HX)
+        items = self.items(soup)
+        assert {'Edit', 'Delete', 'Bookmark', 'Remind me about this', 'Report to moderators'} <= set(items)
+        assert not soup.find('html') and 'Sticky' not in items
+        form = soup.find('button', string='Bookmark').find_parent('form')
+        assert form['method'] == 'post' and form.find('input', attrs={'name': 'back'})['value'] == '1'
+
+    def test_a_deleted_post_asks_before_purging(self, app, world):
+        world['post'].deleted = True
+        world['post'].deleted_by = world['member'].id
+        db.session.commit()
+        _response, soup = fetch(app, f"/post/{world['post'].id}/options_menu", world['member'], headers=self.HX)
+        purge = next(d for d in soup.find_all('details', class_='m-confirm') if d.find('summary').get_text() == 'Purge')
+        assert 'gone for good' in purge.get_text() and purge.find('form')['method'] == 'post'
+
+    def test_a_moderator_gets_moderation(self, app, world):
+        from tests.factories import make_community_member, make_user
+        mod = make_user(world['member'].instance, 'themod', local=True)
+        db.session.commit()
+        make_community_member(mod, world['community'], is_moderator=True)
+        _response, soup = fetch(app, f"/post/{world['post'].id}/options_menu", mod, headers=self.HX)
+        items = self.items(soup)
+        assert {'Set flair', 'Sticky', 'Lock', 'View voting activity'} <= set(items)
+        assert any(item.startswith('Ban post author') for item in items)
+
+    def test_a_visitor_gets_share_and_report(self, app, world):
+        _response, soup = fetch(app, f"/post/{world['post'].id}/options_menu", headers=self.HX)
+        assert 'Share' in self.items(soup) and 'Edit' not in self.items(soup)
+
+    def test_without_scripts_the_menu_is_a_page(self, app, world):
+        response, soup = fetch(app, f"/post/{world['post'].id}/options_menu", world['member'])
+        assert response.status_code == 200 and soup.find('h1').get_text() == 'Actions' and is_ported(soup)
+
+    def test_the_comment_menu(self, app, world):
+        from tests.factories import make_post_reply
+        reply = make_post_reply(world['post'], world['member'], body='mine')
+        db.session.commit()
+        path = f"/post/{world['post'].id}/comment/{reply.id}/options_menu"
+        _response, soup = fetch(app, path, world['member'], headers=self.HX)
+        assert {'Edit', 'Delete', 'Bookmark'} <= set(self.items(soup))
+        reply.deleted, reply.deleted_by = True, world['member'].id
+        db.session.commit()
+        _response, soup = fetch(app, path, world['member'], headers=self.HX)
+        summaries = [d.find('summary').get_text() for d in soup.find_all('details', class_='m-confirm')]
+        assert summaries == ['Restore', 'Purge']
+        response, page = fetch(app, path, world['member'])
+        assert page.find('h1').get_text() == 'Actions'
+
+    def test_the_bookmark_toggle_flips(self, app, world):
+        from tests.test_admin_site_profile import csrf
+        forget_login()
+        client = app.test_client()
+        login(client, world['member'])
+        token = csrf(app, client)
+        forget_login()
+        response = client.post(f"/post/{world['post'].id}/bookmark", data={'csrf_token': token}, headers=self.HX)
+        form = BeautifulSoup(response.get_data(as_text=True), 'html.parser').find('form')
+        assert form['action'] == f"/post/{world['post'].id}/remove_bookmark" and form.find('button').get_text() == 'Remove bookmark'

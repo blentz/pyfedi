@@ -1,0 +1,36 @@
+{#- A comment's More menu (post.post_reply_options; plan P1 task 8): classic post/post_reply_options.html's items and
+    who sees each, as links and forms (ui/modern/_components/menu.html). A fragment for htmx, a page without scripts. -#}
+{% extends 'ui/modern/_fragment.html' if request.headers.get('HX-Request') else 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/menu.html' import link, act, page_head with context %}
+{% block app_content %}
+{{ page_head('/post/' ~ post.id ~ '#comment_' ~ post_reply.id) }}
+{% set staff = post.community.is_moderator() or post.community.is_owner() -%}
+{% set restorer = staff or user_access('remove and restore content', current_user.get_id(), on=post_reply) -%}
+{% set mine = current_user.is_authenticated and post_reply.user_id == current_user.id -%}
+<ul class="m-menu-list" aria-label="{{ _('Comment actions') }}">
+{% if current_user.is_authenticated -%}
+  {% if mine and (not post_reply.deleted or user_access('moderate all communities', current_user.get_id(), on=post_reply)) %}{{ link(url_for('post.post_reply_edit', post_id=post.id, comment_id=post_reply.id), _('Edit')) }}{% endif %}
+  {% if not post_reply.deleted -%}
+    {% if mine or restorer %}{{ link(url_for('post.post_reply_delete', post_id=post.id, comment_id=post_reply.id), _('Delete')) }}{% endif %}
+  {% else -%}
+    {% if restorer or (mine and post_reply.deleted_by == post_reply.user_id) %}{{ act(url_for('post.post_reply_restore', post_id=post.id, comment_id=post_reply.id), _('Restore'), _('Restore this comment?')) }}{% endif %}
+    {% if not post_reply.has_replies() and (post.community.is_moderator() or (mine and post_reply.deleted_by == post_reply.user_id) or user_access('remove and restore content', current_user.get_id(), on=post_reply)) %}{{ act(url_for('post.post_reply_purge', post_id=post.id, comment_id=post_reply.id), _('Purge'), _('Purge this comment? It is gone for good and cannot be restored.')) }}{% endif %}
+  {% endif -%}
+  {% if staff and mine %}{{ act(url_for('post.post_reply_distinguish', post_id=post.id, comment_id=post_reply.id), _('Undistinguish') if post_reply.distinguished else _('Distinguish')) }}{% endif %}
+  {% if existing_bookmark %}{{ act('/post/' ~ post.id ~ '/comment/' ~ post_reply.id ~ '/remove_bookmark', _('Remove bookmark'), hx=true) }}{% else %}{{ act('/post/' ~ post.id ~ '/comment/' ~ post_reply.id ~ '/bookmark', _('Bookmark'), hx=true) }}{% endif %}
+  {{ link(url_for('post.post_reply_reminder', post_reply_id=post_reply.id), _('Remind me about this')) }}
+  {% if not mine -%}
+    {{ act('/post/' ~ post.id ~ '/comment/' ~ post_reply.id ~ '/block_user', _('Block @%(author_name)s', author_name=post_reply.author.user_name if not post_reply.deleted else '')) }}
+    {% if post.community.is_moderator() or user_access('moderate all communities', current_user.get_id(), on=post_reply) %}{{ link(url_for('community.community_ban_user', community_id=post.community.id, user_id=post_reply.author.id), _('Ban @%(author_name)s from %(community_name)s', author_name=post_reply.author.user_name if not post_reply.deleted else '', community_name=post.community.title)) }}{% endif %}
+    {% if post_reply.instance_id and post_reply.instance_id != current_user.instance_id %}{{ act('/post/' ~ post.id ~ '/comment/' ~ post_reply.id ~ '/block_instance', _("Hide content from author's instance: %(name)s", name=post_reply.instance.domain)) }}{% endif %}
+  {% endif -%}
+  {% if post_reply.community.is_moderator() or user_access('turn comments off', current_user.get_id(), on=post_reply) %}{{ act(url_for('post.post_reply_lock', post_id=post_reply.post_id, post_reply_id=post_reply.id, mode='no' if not post_reply.replies_enabled else 'yes'), _('Unlock') if not post_reply.replies_enabled else _('Lock')) }}{% endif %}
+  {% if post_reply.community.is_moderator() or user_access('moderate all communities', current_user.get_id(), on=post_reply) -%}
+    {{ act(url_for('post.post_reply_collapse', post_id=post_reply.post_id, post_reply_id=post_reply.id, mode='no' if post_reply.collapsible else 'yes'), _('Exempt from auto-collapse') if post_reply.collapsible else _('Allow auto-collapse')) }}
+    {{ link(url_for('post.post_reply_view_voting_activity', comment_id=post_reply.id), _('View voting activity')) }}
+  {% endif -%}
+{% endif -%}
+{% if post_reply.ap_id %}{{ link(post_reply.ap_id, _('View original on %(domain)s', domain=post_reply.instance.domain)) }}{% endif %}
+{% if current_user.is_authenticated and not post_reply.deleted %}{{ link(url_for('post.post_reply_report', post_id=post.id, comment_id=post_reply.id), _('Report to moderators')) }}{% endif %}
+</ul>
+{% endblock %}
