@@ -4,6 +4,7 @@ back to them, naming only what they may still read."""
 import pytest
 
 from app import db
+from app.constants import REPORT_STATE_DISCARDED, REPORT_STATE_RESOLVED
 from app.models import Report
 from tests.factories import make_post_reply, make_user
 from tests.peertube_world import build, call
@@ -120,8 +121,10 @@ def test_my_reports_filter_by_state_and_hide_what_i_may_no_longer_read(world):
     reply = make_post_reply(world['post'], world['author'], 'rude')
     made = [_report(world, comment={'id': reply.id}).get_json()['abuse']['id'],
             _report(world, video={'id': world['post'].id}).get_json()['abuse']['id']]
-    db.session.get(Report, made[0]).status = 3
-    db.session.get(Report, made[1]).status = 4
+    db.session.get(Report, made[0]).status = REPORT_STATE_RESOLVED
+    # ignored, as the queue's ignore leaves it (app.shared.report.ignore_report): -1, which the state map read as 4,
+    # the model's stale comment's number, so an ignored report showed as pending and state=2 found none
+    db.session.get(Report, made[1]).status = REPORT_STATE_DISCARDED
     reply.deleted = True
     world['post'].deleted = True
     db.session.commit()

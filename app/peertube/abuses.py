@@ -9,7 +9,8 @@ from flask import g, jsonify, request
 from sqlalchemy import desc
 
 from app import db
-from app.constants import SRC_API
+from app.constants import REPORT_STATE_APPEALED, REPORT_STATE_DISCARDED, REPORT_STATE_ESCALATED, REPORT_STATE_NEW, \
+    REPORT_STATE_RESOLVED, SRC_API
 from app.local_only import found_here
 from app.mastodon.timelines import readable
 from app.models import Post, PostReply, Report, User
@@ -23,10 +24,11 @@ MAX_REASON = 3000   # PeerTube's own limit on a report's reason
 PREDEFINED = {'violentOrAbusive': 'Violent or abusive', 'hatefulOrAbusive': 'Hateful or abusive',
               'spamOrMisleading': 'Spam or misleading', 'privacy': 'Privacy', 'rights': 'Rights',
               'serverRules': 'Breaks the rules', 'thumbnails': 'Thumbnails', 'captions': 'Captions'}
-# PieFed's report status (0 new, 1 escalated, 2 appealed, 3 resolved, 4 discarded) as PeerTube's state
-STATES = {3: {'id': 3, 'label': 'Accepted'}, 4: {'id': 2, 'label': 'Rejected'}}
+# PieFed's report status (new, escalated, appealed, resolved, discarded: app.constants) as PeerTube's state
+STATES = {REPORT_STATE_RESOLVED: {'id': 3, 'label': 'Accepted'}, REPORT_STATE_DISCARDED: {'id': 2, 'label': 'Rejected'}}
 PENDING = {'id': 1, 'label': 'Pending'}
-STATE_FILTER = {'1': [0, 1, 2], '2': [4], '3': [3]}
+STATE_FILTER = {'1': [REPORT_STATE_NEW, REPORT_STATE_ESCALATED, REPORT_STATE_APPEALED], '2': [REPORT_STATE_DISCARDED],
+                '3': [REPORT_STATE_RESOLVED]}
 
 
 def _fields() -> dict:
