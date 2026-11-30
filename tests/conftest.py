@@ -190,7 +190,7 @@ pytest_plugins = [
 from app import celery
 from app.activitypub.ld_contexts import ld_document_loader
 from config import Config
-from tests import static_leak_gate
+from tests import lemmy_v4_client, static_leak_gate
 from tests.factories import a_keypair
 import app.models as app_models
 
@@ -1541,3 +1541,9 @@ def oauth_providers_configured(monkeypatch):
     provider itself (patching app.auth.oauth_util) asks for this. Unconfigured, their routes are 404s
     (app.auth.routes.oauth_provider; tests/test_social_login_unconfigured.py)."""
     monkeypatch.setattr('app.auth.routes.provider_configured', lambda name: True)
+
+
+@pytest.fixture
+def lemmy_v4(app, api_baseline, monkeypatch):
+    """A person signed in to Lemmy 1.0's /api/v4 (tests/lemmy_v4_client.py)."""
+    return lemmy_v4_client.signed_in(app, api_baseline, monkeypatch)

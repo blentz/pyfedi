@@ -1,0 +1,174 @@
+"""A person's notifications and private messages in Lemmy 1.0's API (spec 2026-11-30-lemmy-v4-design §5). Lemmy 1.0
+lists replies, mentions, new posts one follows and private messages as one list, where 0.19 had three. It is PieFed's
+own notifications (the web's notification page's) and the messages the person received, newest first, merged: each
+entry's view is built for the person through alpha's checks, and one they may no longer see is left out. A message's
+notification id is its id negated, so one id names either, and marking one read marks that row (alpha's handlers).
+Sending, editing, deleting and reporting a message are v3's, over alpha's handlers."""
+from flask import request
+
+from app import db, limiter
+from app.api.alpha.routes import MESSAGE_LIMIT, MESSAGE_SCOPE, is_trusted_request
+from app.api.alpha.schema import CreatePrivateMessageRequest, DeletePrivateMessageRequest, \
+    EditPrivateMessageRequest, ReportPrivateMessageRequest
+from app.api.alpha.utils.private_message import post_private_message, post_private_message_delete, \
+    post_private_message_mark_as_read, post_private_message_report, put_private_message
+from app.api.alpha.utils.reply import get_reply
+from app.api.alpha.utils.user import post_user_mark_all_as_read, put_user_notification_state
+from app.api.alpha.views import post_view, private_message_view
+from app.constants import NOTIF_MENTION, NOTIF_POST, NOTIF_REPLY
+from app.hidden_routes import hidden_notifications, hidden_unread
+from app.lemmy import arguments
+from app.lemmy.v4 import bp, paging, shapes
+from app.lemmy.v4.answers import answer, success
+from app.lemmy.v4.moderation import private_message_report_view
+from app.models import ChatMessage, Notification, Post
+from app.reads import inbox as reads_inbox
+from app.reads import post as reads_post
+from app.reads.viewer import Restrictions
+from app.utils import authorise_api_user
+
+KINDS = {'all': {'reply', 'mention', 'subscribed', 'private_message'}, 'reply': {'reply'}, 'mention': {'mention'},
+         'subscribed': {'subscribed'}, 'private_message': {'private_message'}, 'mod_action': set()}
+COMMENTED = (NOTIF_REPLY, NOTIF_POST)   # a notification about a comment; a mention may be of either
+DEFAULT_LIMIT = 20
+
+
+def _flag(name: str) -> bool:
+    return request.args.get(name) == 'true'
+
+
+def _creator() -> int | None:
+    given = request.args.get('creator_id') or ''
+    if given and not given.isdigit():
+        raise Exception('invalid_request')
+    return int(given) if given else None
+
+
+def _comment_data(auth: str, comment_id) -> dict:
+    return {'type_': 'comment', **shapes.comment_view(get_reply(auth, {'id': comment_id})['comment_view'])}
+
+
+def _post_data(user_id: int, post_id) -> dict:
+    post = db.session.get(Post, post_id)
+    if post is None or post.deleted:
+        raise Exception('not_found')
+    reads_post.refuse_unreadable_post(post, user_id, Restrictions(user_id))
+    return {'type_': 'post', **shapes.post_view(post_view(post=post, variant=2, user_id=user_id))}
+
+
+def _notification(row, auth: str, user_id: int) -> dict:
+    """NotificationView of one of PieFed's notifications; raises when its comment or post is one the person may not see
+    now, or no longer there."""
+    targets = row.targets or {}
+    kind = reads_inbox.KINDS[row.notif_type]
+    if row.notif_type in COMMENTED or (row.notif_type == NOTIF_MENTION and 'comment_id' in targets):
+        data = _comment_data(auth, targets['comment_id'])
+    else:
+        data = _post_data(user_id, targets['post_id'])
+    creator = data['creator']['id']
+    return {'notification': {'id': row.id, 'recipient_id': user_id, 'read': bool(row.read),
+                             'published_at': shapes.v3.timestamp(row.created_at), 'kind': kind,
+                             'comment_id': data['comment']['id'] if data['type_'] == 'comment' else None,
+                             'post_id': data['post']['id'], 'creator_id': creator},
+            'data': data}
+
+
+def _message(message, user_id: int) -> dict:
+    data = {'type_': 'private_message', **shapes.private_message_view(private_message_view(message, variant=1))}
+    return {'notification': {'id': -message.id, 'recipient_id': user_id, 'read': bool(message.read),
+                             'published_at': shapes.v3.timestamp(message.created_at), 'kind': 'private_message',
+                             'private_message_id': message.id, 'creator_id': message.sender_id},
+            'data': data}
+
+
+@bp.route('/account/notification/list')
+def list_notifications():
+    """PagedResponse<NotificationView>: a page of the notifications and the messages received, merged newest first."""
+    user_id = authorise_api_user(arguments.auth())
+    kinds = KINDS.get(request.args.get('type_') or 'all')
+    if kinds is None:
+        raise Exception('invalid_request')
+    page, limit = paging.page(), paging.limit(DEFAULT_LIMIT)
+    unread_only, creator_id = _flag('unread_only'), _creator()
+    sources = []
+    if kinds - {'private_message'}:
+        sources.append(reads_inbox.notifications(user_id, kinds, unread_only, creator_id))
+    if 'private_message' in kinds:
+        sources.append(reads_inbox.received_messages(user_id, unread_only, creator_id))
+    # the newest page * limit of each, merged: the page is the slice of that the cursor names
+    rows = sorted((row for source in sources for row in source.limit(page * limit).all()),
+                  key=lambda row: (row.created_at, row.id), reverse=True)[(page - 1) * limit:page * limit]
+    notified = [row for row in rows if not isinstance(row, ChatMessage)]
+    hidden = dict(zip((row.id for row in notified), hidden_notifications(notified)))
+    items = []
+    for row in rows:
+        if isinstance(row, ChatMessage):
+            items.append(_message(row, user_id))
+        elif not hidden[row.id]:
+            try:
+                items.append(_notification(row, arguments.auth(), user_id))
+            except Exception:   # about a comment or post the person may not see now, or no longer there
+                continue
+    total = sum(source.count() for source in sources)
+    return answer(paging.paged(items, total > page * limit))
+
+
+def unread_notification_count(user) -> int:
+    """The unread notifications the list lists, less those about something hidden here, and the unread messages
+    received."""
+    unread = reads_inbox.notifications(user.id, KINDS['all'], True, None)
+    counts = {}
+    for row in unread.with_entities(Notification.notif_type, Notification.subtype):
+        counts[tuple(row)] = counts.get(tuple(row), 0) + 1
+    hidden = hidden_unread(user.id)
+    notified = sum(max(0, count - hidden[key]) for key, count in counts.items())
+    return notified + reads_inbox.received_messages(user.id, True, None).count()
+
+
+@bp.route('/account/notification/mark_as_read', methods=['POST'])
+def mark_notification_read():
+    """One notification read or unread: a message by alpha's message handler, any other by alpha's notification
+    handler (the person's own, none hidden here)."""
+    fields = arguments.fields()
+    notification_id, read = fields.get('notification_id'), fields.get('read')
+    if not isinstance(notification_id, int) or isinstance(notification_id, bool) or not isinstance(read, bool):
+        raise Exception('invalid_request')
+    if notification_id < 0:
+        post_private_message_mark_as_read(arguments.auth(), {'private_message_id': -notification_id, 'read': read})
+    else:
+        put_user_notification_state(arguments.auth(), {'notif_id': notification_id, 'read_state': read})
+    return success()
+
+
+@bp.route('/account/notification/mark_as_read/all', methods=['POST'])
+def mark_all_read():
+    post_user_mark_all_as_read(arguments.auth())
+    return success()
+
+
+def _message_response(alpha: dict):
+    return answer({'private_message_view': shapes.private_message_view(alpha['private_message_view'])})
+
+
+@bp.route('/private_message', methods=['POST'])
+def send_private_message():
+    data = arguments.body(CreatePrivateMessageRequest)
+    with limiter.shared_limit(MESSAGE_LIMIT, scope=MESSAGE_SCOPE, exempt_when=is_trusted_request):   # alpha's bucket
+        return _message_response(post_private_message(arguments.auth(), data))
+
+
+@bp.route('/private_message', methods=['PUT'])
+def edit_private_message():
+    return _message_response(put_private_message(arguments.auth(), arguments.body(EditPrivateMessageRequest)))
+
+
+@bp.route('/private_message', methods=['DELETE'])
+def delete_private_message():
+    return _message_response(post_private_message_delete(arguments.auth(),
+                                                         arguments.body(DeletePrivateMessageRequest)))
+
+
+@bp.route('/private_message/report', methods=['POST'])
+def report_private_message():
+    alpha = post_private_message_report(arguments.auth(), arguments.body(ReportPrivateMessageRequest))
+    return answer({'private_message_report_view': private_message_report_view(alpha['private_message_report_view'])})

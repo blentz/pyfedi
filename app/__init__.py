@@ -444,8 +444,9 @@ def create_app(config_class=Config):
     from app.peertube.api import bp as peertube_bp  # cycle: blueprint modules import db and the other globals from here
     app.register_blueprint(peertube_bp)
 
-    from app.lemmy.api import bp as lemmy_bp  # cycle: blueprint modules import db and the other globals from here
+    from app.lemmy.api import bp as lemmy_bp, v4_bp as lemmy_v4_bp  # cycle: blueprint modules import db and the other globals from here
     app.register_blueprint(lemmy_bp)
+    app.register_blueprint(lemmy_v4_bp)
 
     from app.gpodder.api import bp as gpodder_bp  # cycle: blueprint modules import db and the other globals from here
     app.register_blueprint(gpodder_bp)
