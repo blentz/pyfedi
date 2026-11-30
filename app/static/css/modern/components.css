@@ -444,3 +444,4 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 .m-quiet { display: flex; flex-direction: column; gap: 0.5rem; }
 .m-quiet li { display: flex; gap: 0.5rem; align-items: flex-start; }
 @media (forced-colors: active) { .m-like-button[aria-pressed="true"], .m-boost-button[aria-pressed="true"] { color: Highlight; } }
+.m-conversation .m-comments .m-comments .m-comments { padding-inline-start: 0; border-inline-start: 0; }   /* a conversation: no deeper than two levels of indent */

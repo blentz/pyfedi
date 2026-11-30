@@ -26,7 +26,7 @@ from app import storefront
 import app.custom_themes as custom_themes
 import app.tokens as tokens
 import app.utils as utils   # app.utils imports this module: its names are looked up when called
-from app.constants import MICROBLOGS_COMMUNITY_NAME
+from app.constants import COMMUNITY_KIND_MICROBLOGS, MICROBLOGS_COMMUNITY_NAME
 from app.domain_config import effective
 
 CLASSIC, MODERN = 'classic', 'modern'
@@ -278,6 +278,17 @@ def page_language() -> str:
     return chosen or (getattr(flask.g, 'locale', None) if has_request_context() else None) or 'en'
 
 
+def is_microblog_post(post) -> bool:
+    """Whether a post's home mode is Microblog (spec §4.1, §4.3): it is in a microblogs community."""
+    return post.community is not None and post.community.kind == COMMUNITY_KIND_MICROBLOGS
+
+
+def viewer_reply_ancestors(reply) -> list:
+    """The replies above `reply` the viewer may see, top-down (app.reads.timeline.reply_ancestors)."""
+    from app.reads.timeline import reply_ancestors   # the reads import app.utils, which imports this module
+    return reply_ancestors(reply, current_user.get_id() if has_request_context() else None)
+
+
 def boostable(post) -> bool:
     """Whether the post's boost can reach other servers (app.shared.tasks.boosts.boostable), for the boost control."""
     from app.shared.tasks.boosts import boostable as can_reach   # the tasks import app.ui's importers
@@ -290,7 +301,8 @@ def register_template_globals(app) -> None:
                                  token_stylesheets=tokens.token_stylesheets, microblogs_name=MICROBLOGS_COMMUNITY_NAME,
                                  modern_offered=modern_offered, score_visible=score_visible,
                                  page_language=page_language, claim_mode=claim_mode,
-                                 boostable=boostable)
+                                 boostable=boostable, is_microblog_post=is_microblog_post,
+                                 reply_ancestors=viewer_reply_ancestors)
     app.after_request(vary_on_page)
     app.after_request(remember_mode)
 

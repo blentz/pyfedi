@@ -321,3 +321,37 @@ class TestLikes:
         soup = soup_of(client.post(f'/comment/{reply.id}/upvote/default', data={'csrf_token': token, 'style': 'like'},
                                    headers=MODERN))
         assert soup.find('div', id=f'm-vote-comment-{reply.id}', class_='m-like')
+
+
+class TestConversations:
+    def test_a_microblog_post_opens_as_a_conversation_in_microblog_mode(self, app, world):
+        post = world['note'](world['friend'])
+        response, soup = fetch(app, f'/post/{post.id}', world['member'])
+        assert response.status_code == 200 and is_ported(soup)
+        assert soup.find('nav', class_='m-modes').find(attrs={'aria-current': 'page'}).get_text(strip=True) == 'Microblog'
+        assert len(soup.find_all('h1')) == 1 and soup.find('h1')['id'] == 'post_heading'
+        assert soup.find('div', class_='m-conversation-focus').find('article', id=f'note-p{post.id}')
+        assert soup.find('section', id='about_author').find('a', string='View profile')
+        assert soup.find('section', class_='m-reply-box') and not soup.find('section', id='about_community')
+        assert 'mode=microblog' in response.headers.get('Set-Cookie', '')
+
+    def test_a_group_post_stays_in_community_mode(self, app, world):
+        _response, soup = fetch(app, f"/post/{world['post'].id}", world['member'])
+        assert soup.find('nav', class_='m-modes').find(attrs={'aria-current': 'page'}).get_text(strip=True) == 'Community'
+        assert not soup.find(class_='m-conversation-focus')
+
+    def test_a_focused_reply_has_what_came_before_above_it(self, app, world):
+        from tests.factories import make_post_reply
+        post = world['note'](world['member'])
+        top = make_post_reply(post, world['friend'], 'top')
+        focused = make_post_reply(post, world['member'], 'focused')
+        top.body_html, focused.body_html = '<p>top</p>', '<p>focused</p>'
+        top.path = [0, top.id]
+        focused.parent_id, focused.depth, focused.path = top.id, 1, [0, top.id, focused.id]
+        db.session.commit()
+        _response, soup = fetch(app, f'/post/{post.id}/comment/{focused.id}', world['member'])
+        above = soup.find('ol', class_='m-ancestors')
+        assert [a['id'] for a in above.find_all('article')] == [f'note-p{post.id}', f'note-r{top.id}']
+        assert all('m-note-compact' in a['class'] for a in above.find_all('article'))
+        assert soup.find('ol', id='replies').find('li', id=f'comment_{focused.id}')
+        assert soup.find('nav', class_='m-modes').find(attrs={'aria-current': 'page'}).get_text(strip=True) == 'Microblog'
