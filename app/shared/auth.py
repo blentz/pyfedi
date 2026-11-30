@@ -2,7 +2,7 @@ from flask_smorest import abort
 
 import app.api.alpha.routes as alpha_routes   # a module import: that module reaches this one (see its login route)
 from app import db, cache, limiter
-from app.auth.util import find_user, get_country, totp_matched
+import app.auth.util as auth_util   # a module import: app.auth.util reaches alpha's API, which reaches this module
 from app.ldap_utils import sync_user_to_ldap
 from app.storefront import paid_registration
 from app.models import IpBan, utcnow, dummy_password_hash, verify_password_hash
@@ -49,7 +49,7 @@ def second_factor_refusal(user, code) -> str | None:
     if not isinstance(code, str) or not code.strip():
         return 'missing_totp_token'
     with limiter.shared_limit(TOTP_LIMIT, scope=TOTP_SCOPE, exempt_when=alpha_routes.is_trusted_request):
-        if not totp_matched(user, code.strip()):
+        if not auth_util.totp_matched(user, code.strip()):
             return 'incorrect_totp_token'
     return None
 
@@ -68,7 +68,7 @@ def log_in_with_password(username: str, password: str, totp_code: str | None = N
     password = password.strip()
 
     # D584: the web login's finder, so both accept the same forms
-    user = find_user(username)
+    user = auth_util.find_user(username)
     # Onion only (spec 3.7): failed logins slow down what was typed and the account it names (OnionLoginGate)
     gate = onion_login_gate(username, user)
     if gate.wait:
@@ -107,7 +107,7 @@ def log_in_with_password(username: str, password: str, totp_code: str | None = N
     onion_login_succeeded(username, user)
     stamp_activity(user)
     apply_audit(user, 'ip_address', audit_ip(user, ip))
-    apply_audit(user, 'ip_address_country', audit_country(user, get_country(ip, user=user)))
+    apply_audit(user, 'ip_address_country', audit_country(user, auth_util.get_country(ip, user=user)))
     db.session.commit()
 
     try:

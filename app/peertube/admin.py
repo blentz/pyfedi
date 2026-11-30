@@ -13,6 +13,7 @@ from sqlalchemy import asc, desc, or_
 from app import db
 from app.admin.routes import delete_user_account
 from app.constants import SRC_API
+from app.local_names import local_named
 from app.local_only import found_here
 from app.models import BannedInstances, Report, User, UserRegistration
 from app.oauth_server.admin_scopes import admin_permissions
@@ -26,7 +27,7 @@ from app.shared import admin as shared_admin
 from app.shared import user as shared_user
 from app.shared.registration import approve_registration, deny_registration
 from app.shared.report import ignore_report, resolve_report
-from app.storefront import domain_for_host, normalise_host
+from app.storefront import default_domain, domain_for_host, normalise_host
 from app.utils import Authorised
 
 USER_SORTS = {'createdAt': (asc, User.created), '-createdAt': (desc, User.created),
@@ -243,9 +244,11 @@ def _may_federate(writing: bool) -> bool:
 
 
 def server_block(row: BannedInstances) -> dict:
-    """PeerTube's ServerBlock: the admin who made it, when they can be found by the name the page keeps, else the
-    first account, which speaks for the instance."""
-    by = User.query.filter(User.user_name == row.initiator, User.ap_id.is_(None)).first() if row.initiator else None
+    """PeerTube's ServerBlock: the admin who made it, when the bare name the page keeps names a default-domain
+    account, else the first account, which speaks for the instance."""
+    # the page keeps a bare name: the default domain's account of that name, as NNTP reads a bare name
+    by = User.query.filter(User.ap_id.is_(None), User.deleted.is_(False),
+                           local_named(User, row.initiator, default_domain())).first() if row.initiator else None
     return {'byAccount': entities.account(by or db.session.get(User, 1)), 'blockedServer': {'host': row.domain},
             'createdAt': entities.timestamp(row.created_at)}
 

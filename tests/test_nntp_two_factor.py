@@ -40,6 +40,8 @@ def _login(app, name, password=PASSWORD):
 
 @pytest.fixture(autouse=True)
 def _no_user_left():
+    if hasattr(nntp._tl, 'user_id'):   # another NNTP test on this worker's thread may have signed in
+        del nntp._tl.user_id
     yield
     if hasattr(nntp._tl, 'user_id'):
         del nntp._tl.user_id
@@ -47,7 +49,7 @@ def _no_user_left():
 
 def test_an_account_with_two_factor_gets_no_token_for_its_right_password(app, api_baseline):
     _person('nntptwofactor')
-    with patch('app.shared.auth.totp_matched') as guessed:
+    with patch('app.auth.util.totp_matched') as guessed:
         with pytest.raises(NNTPAuthenticationError, match='two-factor authentication'):
             _login(app, 'nntptwofactor')
     guessed.assert_not_called()   # no code was offered, so none was tried: no guess is counted
