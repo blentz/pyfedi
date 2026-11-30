@@ -168,9 +168,13 @@ NON_OBJECT_ARGUMENTS = {
     # community; their routes answer a hidden one as one nobody holds (app.peertube.entities.find_video, actors,
     # subscriptions._named)
     'video_id': ('/api/v1/videos/', '/videos/watch/', '/w/', '/api/v1/users/me/videos/',
-                 '/api/v1/users/me/history/videos/', '/download/videos/generate/'),
+                 '/api/v1/users/me/history/videos/', '/download/videos/generate/', '/api/v1/player-settings/videos/'),
     'thread_id': ('/api/v1/videos/',),
-    'handle': ('/api/v1/accounts/', '/api/v1/video-channels/', '/api/v1/users/me/subscriptions/'),
+    'handle': ('/api/v1/accounts/', '/api/v1/video-channels/', '/api/v1/users/me/subscriptions/',
+               '/api/v1/player-settings/video-channels/', '/api/v1/watched-words/accounts/',
+               '/api/v1/automatic-tags/'),
+    # what PeerTube keeps and PieFed does not: each is answered alike whatever it names (app.peertube.absent)
+    '_kind': ('/api/v1/', '/feeds/'), '_ref': ('/api/v1/', '/feeds/'), '_video': ('/api/v1/runners/',),
     'playlist_id': ('/api/v1/video-playlists/',),
     # its sign-up's application, whose account the check refuses when hidden here (app.peertube.signup)
     'registration_id': ('/api/v1/users/registrations/',),
