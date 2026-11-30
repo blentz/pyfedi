@@ -1090,9 +1090,13 @@ class GetUserResponse(DefaultSchema):
     posts = fields.List(fields.Nested(PostView), required=True)
 
 
-class UserLoginRequest(DefaultSchema):
+class UserCredentialsRequest(DefaultSchema):
+    """A username and password, checked by /user/verify_credentials, which logs nobody in."""
     username = fields.String(required=True)
     password = fields.String(required=True)
+
+
+class UserLoginRequest(UserCredentialsRequest):
     totp_2fa_token = fields.String(required=False, allow_none=True, metadata={
         "description": "The current code of the account's authenticator app, required if it has two-factor "
                        "authentication. Without it the login is refused with `missing_totp_token`, with a wrong one "

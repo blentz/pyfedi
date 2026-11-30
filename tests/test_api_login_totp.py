@@ -16,7 +16,7 @@ import pyotp
 import pytest
 
 from app import db, limiter
-from app.api.alpha.schema import UserLoginRequest
+from app.api.alpha.schema import UserCredentialsRequest, UserLoginRequest
 from app.models import OAuthToken, UserTotpSecret
 from app.shared.auth import log_in_with_password
 from tests.factories import make_user
@@ -73,6 +73,7 @@ def test_alpha_takes_the_code_in_its_schema():
     assert loaded['totp_2fa_token'] == '123456'
     assert 'totp_2fa_token' not in UserLoginRequest().load({'username': 'someone', 'password': 'pw'})
     assert UserLoginRequest().fields['totp_2fa_token'].required is False
+    assert 'totp_2fa_token' not in UserCredentialsRequest().fields   # verify_credentials logs nobody in
 
 
 @pytest.mark.parametrize('code', [None, '', '   '])

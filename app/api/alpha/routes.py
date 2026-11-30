@@ -1855,7 +1855,7 @@ def put_alpha_user_notifications_read():
 
 @user_bp.route('/user/verify_credentials', methods=['POST'])
 @user_bp.doc(summary="Verify username/password credentials")
-@user_bp.arguments(UserLoginRequest)
+@user_bp.arguments(UserCredentialsRequest)
 @user_bp.response(200)
 @user_bp.alt_response(400, schema=DefaultError)
 def post_alpha_user_verify_credentials(data):

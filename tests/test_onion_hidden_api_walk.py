@@ -68,6 +68,7 @@ NON_OBJECT_FIELDS = {
     'indexable': 'a setting', 'invitations': 'a setting', 'local_only': 'a setting', 'new_mods_wanted': 'a setting',
     'newbie': 'a setting', 'newsletter': 'a setting', 'nsfl': 'a flag', 'nsfl_visibility': 'a setting',
     'nsfw': 'a flag', 'nsfw_visibility': 'a setting', 'password': 'a secret', 'password_verify': 'a secret',
+    'totp_2fa_token': 'a secret',
     'podcast_category': 'a setting', 'private': 'a setting', 'public': 'a setting',
     'reply_collapse_threshold': 'a setting', 'reply_hide_threshold': 'a setting', 'restricted_to_mods': 'a setting',
     'searchable': 'a setting', 'show_nsfl': 'a setting', 'show_nsfw': 'a setting', 'show_read_posts': 'a setting',
