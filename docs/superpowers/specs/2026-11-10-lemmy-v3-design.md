@@ -2,7 +2,8 @@
 
 Date: 2026-11-10
 Status: owner rulings L1-L4 given 2026-11-10 (§6), each as recommended; built 2026-11-10 on `feat/lemmy-v3` as
-described below. Part of the API-completeness plan
+described below. Completed 2026-11-30 on `feat/lemmy-v3-complete`: every endpoint of Lemmy 0.19's API is served,
+W3b's moderation and admin included, at the owner's request (§7). Part of the API-completeness plan
 (`docs/superpowers/plans/2026-11-07-api-completeness.md`, workstream W3), which ruled D3 on 2026-11-07: a v3 shim on
 the main host, with nodeinfo answering Jerboa by name.
 
@@ -177,3 +178,65 @@ Jerboa shows Lemmy's post types only. Per §6 L3:
   bots can use it too), or Jerboa's User-Agent only. Nodeinfo still says `lemmy` to Jerboa alone (D3).
   Recommendation: every caller.
   **Ruled 2026-11-10: every caller.**
+
+## 7. The whole API (W3b and the rest)
+
+Every path of lemmy-js-client 0.19's `http.ts` is served under `/api/v3`; a path that is not one of them still
+answers 404 `not_found`. The answers are checked against the Jerboa library's 0.19.11 models, read again from its
+source with the new responses as roots (`tests/fixtures/jerboa_models.json`).
+
+Over alpha's handler at the same path, each with alpha's permission check: one comment, distinguishing a comment, the
+comment and post vote lists, the post, comment and private message report queues and resolving their reports,
+making, editing, deleting and listing communities, adding a moderator, the modlog, editing, deleting and reporting a
+private message, resolving an object, blocking an instance, the site ban, the captcha, logging out, signing up, and the
+registration applications' list and approval. The report counts and the application count, zero until now, count.
+
+Over the code the web's own page runs (moved, where it was inline in the view, into a function both call):
+- `community/ban_user`: alpha's community ban and unban; no `expires` is a ban for good.
+- `community/remove`: the admin page's community deletion ('administer communities pages'): hidden now, deleted after
+  the grace period; `removed: false` calls it off.
+- `community/transfer`: the moderators page's "make owner" (an owner, or an admin of communities, makes a moderator an
+  owner). PieFed's communities may have several owners, so the owners already there stay owners.
+- `community/hide`: the admin page's "Show in All".
+- `user/banned`: the banned accounts the admin users page shows the person ('administer all users', on their domains).
+- `admin/registration_application`: one person's application, for someone who approves it.
+- `admin/add`: the Admin role granted or revoked through the roles module (only an admin; nobody revokes their own).
+- `admin/purge/person`: the admin users page's deletion; `community`: the admin page's deletion (deleted after the
+  grace period); `post` and `comment`: the post page's purge, of what is already deleted (a comment with no replies),
+  by whoever may purge it there.
+- `custom_emoji` (create, edit, delete): the admin emoji page's ('change instance settings'), its lengths.
+- `user/change_password`: the profile page's new password (its length rule, the directory told), after the current
+  password; a new token comes back, as a new password ends every token.
+- `user/password_reset`, `user/password_change`, `user/verify_email`: the web's reset request (the same answer whether
+  an account has the address or not), reset page and emailed check.
+- `user/delete_account`: the settings page's deletion, after the password; never the first account.
+- `user/export_settings`, `user/import_settings`: the settings page's file, which is Lemmy's format.
+- `user/totp/generate`, `user/totp/update`: two-factor login as the security page sets it up; the secret waits in
+  Redis (the onion store over the onion) until a code from it turns it on, and a code from it turns it off.
+- `account/list_media`, `admin/list_all_media`: alpha's media list and the admin media page's ('manage media'); each
+  upload is named by the signed name `/pictrs/image` serves it by.
+- The login now asks an account with two-factor login for its code (`missing_totp_token`, `incorrect_totp_token`), as
+  the web's login does; it took the password alone before.
+
+New limits, each a bucket of this API's own per address, as the login's: signing up and a reset request (the web
+form's, 300 a day and 10 in 5 minutes), the captcha (60 an hour), logging out (5 a minute), a password checked for a
+change or a deletion (20 an hour), a two-factor code (the web's two-factor login's). Making a community shares alpha's
+bucket (10 a day). Signing up, the captcha, the reset and the emailed check are open on a private instance, as the
+web's pages are.
+
+What PieFed does not do, answered honestly (Lemmy 0.19 has no "not supported" code, so `not_supported` names it):
+
+| Endpoint | Answer | Why |
+|---|---|---|
+| `POST site` | `site_already_exists` | A PieFed site always exists. |
+| `PUT site` | `not_supported` | The site profile is each domain's, checked for what an onion page may load; it is edited on the admin site page. |
+| `community/ban_user` with `remove_data` | `not_supported` | A community ban leaves the person's posts and comments where they are. |
+| `user/ban` with `expires` | `not_supported` | A site ban has no end; one is not made for good when a time was asked. |
+| `user/leave_admin` | `cannot_leave_admin` | Another admin revokes an admin's role, never its holder (RB2); the first account may. |
+| `user/list_logins` | `[]` | PieFed keeps no list of the tokens it issues. |
+| `user/donation_dialog_shown` | success | PieFed shows no Lemmy donation dialog; it only hides one. |
+| `user/delete_account`'s `delete_content` | not asked | The account's content goes as the web's deletion takes it. |
+| `custom_emoji`'s `alt_text` | not kept | PieFed keeps none: an emoji's is its shortcode. |
+| `resolve_object` of a feed | `couldnt_find_object` | Lemmy has no such object. |
+| modlog: transfers, hidden communities, purges | empty lists | PieFed's modlog records none of them; an entry whose post, community or person is gone is left out. |
+
