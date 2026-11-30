@@ -141,6 +141,59 @@ def cancel_upload():
     return '', 204
 
 
+def _form_details() -> dict:
+    """The legacy upload's details, from its form: PeerTube's names, as the resumable upload's JSON gives them."""
+    form = request.form
+    details = {'name': form.get('name', '').strip(), 'privacy': 1}
+    if (privacy := form.get('privacy', '')).isdigit() and len(privacy) < 4:
+        details['privacy'] = int(privacy)
+    if 'description' in form:
+        details['description'] = form['description']
+    if 'nsfw' in form:
+        details['nsfw'] = form['nsfw'].lower() in ('true', '1')
+    if tags := form.getlist('tags[]') + form.getlist('tags'):
+        details['tags'] = tags[:5]
+    return details
+
+
+@bp.route('/api/v1/videos/upload', methods=['POST'])
+@signed_in('write')
+def upload_whole():
+    """PeerTube's older single-request upload (multipart `videofile`, `channelId`, `name`), through the resumable
+    upload's own checks and finishing: the file is one part, and the post is made at once, its privacy Public unless
+    asked. An upload refused at the end is removed, as nothing would resume it."""
+    file = request.files.get('videofile')
+    details = _form_details()
+    if file is None or not file.filename or not details['name'] or len(details['name']) > 256 \
+            or len(file.filename) > 256:
+        return problem(400, 'invalid_request', 'videofile and a name of 1 to 256 characters are required')
+    channel = request.form.get('channelId', '')
+    community = db.session.get(Community, int(channel)) if channel.isdigit() and 0 < int(channel) < 2 ** 31 else None
+    if community is None or not can_upload_media(g.oauth_user, community):
+        return problem(403, 'forbidden', 'You may not upload video to this channel')
+    size = file.stream.seek(0, 2)
+    file.stream.seek(0)
+    if size == 0:
+        return problem(400, 'invalid_request', 'The file is empty')
+    try:
+        upload = video_uploads.start(g.oauth_user, community, file.filename, details['name'],
+                                     (file.mimetype or 'application/octet-stream')[:128], size, details)
+    except Refused as refused:
+        return _refusal(refused)
+    try:
+        video_uploads.receive(upload, 0, file.stream, size)
+        video_uploads.make_post(upload, details)
+    except Exception as refused:   # Refused, MediaRefused (no video's first bytes), or make_post's: a ban, the community
+        db.session.rollback()
+        video_uploads.remove(upload)
+        if isinstance(refused, Refused):
+            return _refusal(refused)
+        if isinstance(refused, MediaRefused):
+            return problem(400, 'invalid_request', str(refused))
+        return failure(refused)
+    return _finished(upload)
+
+
 @bp.route('/api/v1/videos/<video_id>', methods=['PUT'])
 @signed_in('write')
 def update_video(video_id):

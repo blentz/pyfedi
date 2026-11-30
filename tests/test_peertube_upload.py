@@ -402,3 +402,65 @@ def test_a_refused_delete_is_peertubes_400(env, monkeypatch):
     monkeypatch.setattr('app.peertube.upload.shared_post.delete_post', _refusing_post)
     response = env.client.delete(f"/api/v1/videos/{posted['uuid']}", headers=env.headers)
     assert response.status_code == 400 and 'not permitted' in response.get_json()['detail']
+
+
+# the older single-request upload (spec 2026-11-30-peertube-pixelfed-completion §3.3)
+
+def _whole(env, headers=None, clip=None, **form):
+    fields = {'channelId': str(env.chan.id), 'name': 'In one go', **form}
+    if clip is not False:
+        fields['videofile'] = (io.BytesIO(clip if clip is not None else _clip()), 'clip.mp4', 'video/mp4')
+    return env.client.post('/api/v1/videos/upload', data=fields, content_type='multipart/form-data',
+                           headers=headers or env.headers)
+
+
+def test_a_whole_upload_makes_the_video_post_at_once(env):
+    response = _whole(env, description='All of it', nsfw='true', **{'tags[]': ['one', 'two']})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    video = response.get_json()['video']
+    post = db.session.get(Post, video['id'])
+    assert video['uuid'] == video_uuid(post) and post.type == POST_TYPE_VIDEO and post.title == 'In one go'
+    assert post.body == 'All of it' and post.nsfw is True and post.community_id == env.chan.id
+    assert VideoUpload.query.filter_by(user_id=env.mod.id).one().post_id == post.id
+
+
+def test_a_whole_upload_takes_internal_and_refuses_private(env):
+    internal = _whole(env, privacy='4')
+    assert internal.status_code == 200 and db.session.get(Post, internal.get_json()['video']['id']).local_only
+    refused = _whole(env, privacy='3')
+    assert refused.status_code == 400
+    assert VideoUpload.query.filter_by(user_id=env.mod.id).count() == 1   # the refused one is not kept
+
+
+@pytest.mark.parametrize('form', [{'name': ''}, {'name': 'x' * 257}], ids=['no-name', 'long-name'])
+def test_a_whole_upload_needs_a_file_and_a_name(env, form):
+    assert _whole(env, **form).status_code == 400
+    assert _whole(env, clip=False).status_code == 400
+    assert _whole(env, clip=b'').status_code == 400
+
+
+def test_a_whole_upload_goes_where_the_web_takes_one(env):
+    assert _whole(env, channelId=str(env.talk.id)).status_code == 403
+    assert _whole(env, channelId='nonsense').status_code == 403
+    assert _whole(env, headers=env.stranger_headers).status_code == 403
+
+
+def test_a_whole_upload_of_no_video_is_refused_and_removed(env):
+    response = _whole(env, clip=b'not a video at all, just some text')
+    assert response.status_code == 400
+    assert VideoUpload.query.filter_by(user_id=env.mod.id).count() == 0
+
+
+def test_a_whole_upload_past_the_limit_is_refused_before_a_byte(env, monkeypatch):
+    monkeypatch.setattr('app.shared.video_uploads.upload_byte_limit', lambda kind: 10)
+    response = _whole(env)
+    assert response.status_code == 413 and response.get_json()['code'] == 'max_file_size_reached'
+
+
+def test_a_whole_upload_make_post_refuses_is_removed(env, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise Exception('You are banned from this community')
+    monkeypatch.setattr('app.shared.video_uploads.shared_post.make_post', refuse)
+    response = _whole(env)
+    assert response.status_code == 400 and 'banned' in response.get_json()['detail']
+    assert VideoUpload.query.filter_by(user_id=env.mod.id).count() == 0
