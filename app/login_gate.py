@@ -40,6 +40,10 @@ OPEN = frozenset({
     # PeerTube's: the instance an app is added by, its local client, and the password login (spec
     # 2026-11-09-peertube-login-design §4)
     'peertube.config', 'peertube.config_about', 'peertube.server_translations', 'peertube.oauth_client_local', 'peertube.issue_token',
+    # and its sign-up, the emailed check and a password reset, as the web's pages are open (spec
+    # 2026-11-30-peertube-pixelfed-completion §3.1)
+    'peertube.register', 'peertube.request_registration', 'peertube.ask_send_verify_email', 'peertube.verify_user_email',
+    'peertube.verify_registration_email', 'peertube.ask_reset_password',
     # Lemmy's site document, which other servers read too (a local-only domain answers it 404), and its login, for
     # Jerboa (spec 2026-11-10-lemmy-v3-design §2)
     'lemmy.site_document', 'lemmy.login',

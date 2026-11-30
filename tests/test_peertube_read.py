@@ -73,7 +73,7 @@ def test_config_names_the_instance_and_the_api_level_served(world):
     body = _get(world, '/api/v1/config').get_json()
     assert body['instance']['name']
     assert body['serverVersion'] == entities.API_LEVEL   # D4: the PeerTube API level, not PieFed's version
-    assert body['signup']['allowed'] is False
+    assert set(body['signup']) >= {'allowed', 'requiresApproval', 'requiresEmailVerification'}   # test_peertube_signup
 
 
 # /api/v1/videos

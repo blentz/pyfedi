@@ -9,6 +9,7 @@ from app.peertube import bp
 from app.peertube import entities
 from app.peertube.auth import signed_in
 from app.peertube.entities import BadRequest, error, find_video, not_found, paged
+from app.peertube.signup import signup_config
 from app.reads.posts import KEYSET_PAGES, Listing, post_listing
 from app.reads.replies import WHOLE_THREAD, reply_tree, thread_replies
 from app.reads.viewer import Restrictions
@@ -67,8 +68,7 @@ def config():
         'client': {'videos': {'miniature': {'preferAuthorDisplayName': False},
                               'resumableUpload': {'maxChunkSize': 10 * 1024 * 1024}},
                    'menu': {'login': {'redirectOnSingleExternalAuth': False}}},
-        'signup': {'allowed': False, 'allowedForCurrentIP': False, 'requiresEmailVerification': False,
-                   'requiresApproval': False, 'minimumAge': 16},
+        'signup': signup_config(),
         'search': {'remoteUri': {'users': False, 'anonymous': False},
                    'searchIndex': {'enabled': False, 'url': '', 'disableLocalSearch': False,
                                    'isDefaultSearch': False}},

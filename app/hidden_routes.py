@@ -172,6 +172,8 @@ NON_OBJECT_ARGUMENTS = {
     'thread_id': ('/api/v1/videos/',),
     'handle': ('/api/v1/accounts/', '/api/v1/video-channels/', '/api/v1/users/me/subscriptions/'),
     'playlist_id': ('/api/v1/video-playlists/',),
+    # its sign-up's application, whose account the check refuses when hidden here (app.peertube.signup)
+    'registration_id': ('/api/v1/users/registrations/',),
     'locale': ('/client/locales/',),   # a language code: PeerTube's server translations name no row
     # Pixelfed's account by name (plan W1.4a): a hidden account is answered as one nobody holds, Pixelfed's []
     # and gpodder sync's (plan W4): the person signed in, whose own rows alone a call reaches (app.gpodder.auth)
