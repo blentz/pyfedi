@@ -800,6 +800,58 @@ class TestMergedView:
 
         assert self.members(app, world, 'memes') == ['memes@joined.example', 'memes@a.example']
 
+    def test_a_private_community_the_reader_is_banned_from_is_left_out(self, app, world):
+        remote_community('memes', 'a.example', subscribers=9)
+        private = remote_community('memes', 'private.example')
+        private.private = True
+        db.session.add(CommunityMember(user_id=world.id, community_id=private.id, is_banned=True))
+        db.session.commit()
+
+        assert self.members(app, world, 'memes') == ['memes@a.example']
+
+    def test_a_private_community_is_left_out_for_a_signed_out_visitor(self, app, world):
+        remote_community('memes', 'a.example', subscribers=9)
+        private = remote_community('memes', 'private.example')
+        private.private = True
+        db.session.commit()
+
+        assert self.members(app, None, 'memes') == ['memes@a.example']
+
+    def test_a_community_the_reader_blocked_is_left_out(self, app, world):
+        from app.models import CommunityBlock
+        remote_community('memes', 'a.example', subscribers=9)
+        blocked = remote_community('memes', 'blocked.example')
+        db.session.add(CommunityBlock(user_id=world.id, community_id=blocked.id))
+        db.session.commit()
+
+        assert self.members(app, world, 'memes') == ['memes@a.example']
+
+    @pytest.mark.parametrize('content_warning, flag, shown', [
+        (False, 'nsfw', False), (False, 'nsfl', False), (True, 'nsfw', True), (True, 'nsfl', False)])
+    def test_signed_out_the_community_pages_nsfw_gate_applies_to_every_member(self, app, world, monkeypatch,
+                                                                              content_warning, flag, shown):
+        monkeypatch.setitem(app.config, 'CONTENT_WARNING', content_warning)
+        remote_community('memes', 'a.example', subscribers=9)
+        marked = remote_community('memes', 'marked.example')
+        setattr(marked, flag, True)
+        db.session.commit()
+
+        assert ('memes@marked.example' in self.members(app, None, 'memes')) is shown
+
+    @pytest.mark.parametrize('flag, setting', [('nsfw', 'hide_nsfw'), ('nsfl', 'hide_nsfl')])
+    def test_a_member_marked_as_what_the_reader_hides_is_left_out(self, app, world, flag, setting):
+        remote_community('memes', 'a.example', subscribers=9)
+        marked = remote_community('memes', 'marked.example')
+        setattr(marked, flag, True)
+        setattr(world, setting, 0)   # shown to a reader who does not hide it
+        db.session.commit()
+        assert 'memes@marked.example' in self.members(app, world, 'memes')
+
+        setattr(world, setting, 1)
+        db.session.commit()
+
+        assert self.members(app, world, 'memes') == ['memes@a.example']
+
     def test_a_community_local_to_another_of_our_domains_is_not_a_member(self, app, world, monkeypatch):
         remote_community('memes', 'a.example')
         other = make_community('memes')
@@ -1013,6 +1065,32 @@ class TestJoinAll:
 
         assert 'You joined 1 community called Memes.' in response.get_data(as_text=True)
         assert len(no_federation) == 1
+
+    def test_a_community_the_reader_blocked_is_not_joined_or_offered(self, app, client, world, no_federation):
+        from app.models import CommunityBlock
+        first = remote_community('memes', 'a.example', subscribers=2)
+        second = remote_community('memes', 'b.example', subscribers=1)
+        join(world, first)
+        db.session.add(CommunityBlock(user_id=world.id, community_id=second.id))
+        db.session.commit()
+        login(client, world)
+
+        assert 'Join the other' not in client.get('/c/memes').get_data(as_text=True)
+        assert client.post('/community/memes/join_all', data=csrf(app, client)).status_code == 302
+        assert not no_federation
+
+    def test_the_first_member_is_not_joined_when_the_reader_blocked_it(self, app, client, world, no_federation):
+        """The page's own community is never left out of the view, but join_all does not join a blocked one."""
+        from app.models import CommunityBlock
+        first = remote_community('memes', 'a.example', subscribers=2)
+        second = remote_community('memes', 'b.example', subscribers=1)
+        db.session.add(CommunityBlock(user_id=world.id, community_id=first.id))
+        db.session.commit()
+        login(client, world)
+
+        client.post('/community/memes/join_all', data=csrf(app, client))
+
+        assert [m.community_id for m in CommunityMember.query.filter_by(user_id=world.id)] == [second.id]
 
     def test_nothing_left_to_join_says_so(self, app, client, world):
         first = remote_community('memes', 'a.example', subscribers=2)

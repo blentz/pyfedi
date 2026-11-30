@@ -10,7 +10,7 @@ community.
 """
 import re
 
-from flask import before_render_template, g, has_request_context, template_rendered
+from flask import before_render_template, current_app, g, has_request_context, template_rendered
 from flask_login import current_user
 from markupsafe import escape
 from sqlalchemy import Integer, and_, any_, desc, false, func, literal, select
@@ -133,11 +133,31 @@ def _merged_members(name: str, key: str) -> list:
                                         Community.id != representative.id)
     by_popularity = (desc(func.coalesce(Community.subscriptions_count, 0)), Community.id)
     others = [community for community in candidates.order_by(*by_popularity).limit(MERGED_MEMBERS * 2)
-              if (community.ap_id is not None or here(community)) and _may_see(community)
-              and (not community.private or community.id in joined)]
+              if _mergeable(community)]
     others.sort(key=lambda community: _rank(here(community), community.id in joined, subscribers(community),
                                             community.id))
     return [representative] + others[:MERGED_MEMBERS - 1]
+
+
+def _mergeable(community) -> bool:
+    """Whether a merged view may add `community`'s posts to its first member's page: the reader could open it on its
+    own (the community page's gates, `visible_community_or_abort` and the signed-out NSFW/NSFL gate), has not
+    blocked it, and has not asked to hide what it is marked as. A local community counts only on its own storefront."""
+    if community.ap_id is None and not here(community):
+        return False
+    if not _may_see(community):
+        return False
+    signed_in = current_user.is_authenticated
+    if community.private and (not signed_in or
+                              community.id not in utils.community_membership_private(current_user.id)):
+        return False   # members only, and a banned member is no member (community_membership_private)
+    if not signed_in:
+        if community.nsfl or (community.nsfw and not current_app.config['CONTENT_WARNING']):
+            return False
+        return True
+    if community.id in utils.blocked_communities(current_user.id):
+        return False
+    return not ((community.nsfw and current_user.hide_nsfw == 1) or (community.nsfl and current_user.hide_nsfl == 1))
 
 
 def _resolve(name: str):

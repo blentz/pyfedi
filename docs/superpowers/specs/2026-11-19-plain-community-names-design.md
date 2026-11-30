@@ -43,11 +43,16 @@ them all).
 - **First:** the one `resolve_community_name` picks.
 - **Then:** every other community whose name reads the same (`name_key`, so case and `_`/`-`/spaces do not matter),
   in `_rank`'s order, at most `MERGED_MEMBERS` (20) in all.
-- **Left out**, as `_resolve` leaves them out:
+- **Left out** (`_mergeable`): any community the reader could not open on its own page, or would not see in a feed:
   - banned communities, and those hidden here;
   - those on instances the reader banned or blocked;
-  - private ones the reader is not a member of;
+  - private ones the reader is not a member of (a banned member is not one);
+  - for a signed-out visitor, those the community page's NSFW/NSFL gate refuses;
+  - communities the reader blocked, and those marked NSFW or NSFL when the reader hides that;
   - a community local to another of our domains.
+
+  The first member is the page's own community and passes the page's own gates. `join_all` also skips a community
+  the reader blocked.
 - **Names, not titles.** Members match by name only: a URL name is what `/c/<name>` asks for, and a title is free text
   anyone can copy.
 - **Not merged:** the microblogs community, whose server views already split it by server.

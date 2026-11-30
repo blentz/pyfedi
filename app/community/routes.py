@@ -1138,7 +1138,9 @@ def merged_others_to_join(community, merged) -> int:
     if not merged or current_user.is_anonymous or \
             community_membership(current_user, community) == SUBSCRIPTION_NONMEMBER:
         return 0
-    return sum(community_membership(current_user, member) == SUBSCRIPTION_NONMEMBER for member in merged[1:])
+    blocked = set(blocked_communities(current_user.id))
+    return sum(community_membership(current_user, member) == SUBSCRIPTION_NONMEMBER and member.id not in blocked
+               for member in merged[1:])
 
 
 @bp.route('/<actor>/join_all', methods=['POST'])
@@ -1152,15 +1154,16 @@ def join_all(actor):
     if not members:
         abort(404)
     joined = 0
+    blocked = set(blocked_communities(current_user.id))   # the first member is the page itself, which may be one
     for member in members:
-        if community_membership(current_user, member) == SUBSCRIPTION_NONMEMBER:
+        if community_membership(current_user, member) == SUBSCRIPTION_NONMEMBER and member.id not in blocked:
             joined += do_subscribe(member.link(), current_user.id, admin_preload=True).get('status') == 'joined'
     if joined:
         flash(ngettext('You joined %(num)d community called %(name)s.',
                        'You joined %(num)d communities called %(name)s.', joined, name=members[0].title))
     else:
         flash(_('You were already in every community called %(name)s that you can join.', name=members[0].title))
-    return back('/c/' + members[0].name)
+    return back('/c/' + plain_names.community_href(members[0]))
 
 
 def server_view_button_response(actor: str, joined: bool, htmx: bool):
