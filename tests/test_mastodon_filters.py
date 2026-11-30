@@ -85,11 +85,23 @@ def test_a_filters_keywords_are_their_own_resources(world):
     assert added.status_code == 200 and added.get_json()['keyword'] == 'beta'
     keywords = _call(world, 'get', f"/api/v2/filters/{made['id']}/keywords").get_json()
     assert [k['keyword'] for k in keywords] == ['alpha', 'beta']
-    assert _call(world, 'get', f"/api/v2/filter_keywords/{keywords[1]['id']}").get_json()['keyword'] == 'beta'
-    renamed = _call(world, 'put', f"/api/v2/filter_keywords/{keywords[0]['id']}", json={'keyword': 'gamma'})
+    assert _call(world, 'get', f"/api/v2/filters/keywords/{keywords[1]['id']}").get_json()['keyword'] == 'beta'
+    renamed = _call(world, 'put', f"/api/v2/filters/keywords/{keywords[0]['id']}", json={'keyword': 'gamma'})
     assert renamed.get_json()['keyword'] == 'gamma'
-    assert _call(world, 'delete', f"/api/v2/filter_keywords/{keywords[1]['id']}").get_json() == {}
+    assert _call(world, 'delete', f"/api/v2/filters/keywords/{keywords[1]['id']}").get_json() == {}
     assert _mine(world)[0].keywords.splitlines() == ['gamma']
+
+
+def test_a_keyword_is_at_mastodons_path_alone(world):
+    # Mastodon's apps read, edit and delete one keyword at /api/v2/filters/keywords/:id; the path this API first served
+    # it at, /api/v2/filter_keywords/:id, was no Mastodon path, so every such call was a 404
+    made = _call(world, 'post', '/api/v2/filters', json={'title': 'Words', 'context': ['home'],
+                                                          'keywords_attributes': [{'keyword': 'alpha'}]}).get_json()
+    keyword = made['keywords'][0]['id']
+    assert _call(world, 'get', f'/api/v2/filters/keywords/{keyword}').get_json()['keyword'] == 'alpha'
+    for method in ('get', 'put', 'delete'):
+        assert _call(world, method, f'/api/v2/filter_keywords/{keyword}', json={'keyword': 'k'}).status_code == 404
+    assert _mine(world)[0].keywords.splitlines() == ['alpha']
 
 
 def test_v1_filters_are_one_keyword_each(world):
@@ -144,11 +156,11 @@ def test_another_persons_filter_is_not_found(world):
     keyword = str(theirs.id * 1000 + 1)
     for method, path in [('get', f'/api/v2/filters/{theirs.id}'), ('put', f'/api/v2/filters/{theirs.id}'),
                          ('delete', f'/api/v2/filters/{theirs.id}'), ('get', f'/api/v2/filters/{theirs.id}/keywords'),
-                         ('post', f'/api/v2/filters/{theirs.id}/keywords'), ('get', f'/api/v2/filter_keywords/{keyword}'),
-                         ('put', f'/api/v2/filter_keywords/{keyword}'), ('delete', f'/api/v2/filter_keywords/{keyword}'),
+                         ('post', f'/api/v2/filters/{theirs.id}/keywords'), ('get', f'/api/v2/filters/keywords/{keyword}'),
+                         ('put', f'/api/v2/filters/keywords/{keyword}'), ('delete', f'/api/v2/filters/keywords/{keyword}'),
                          ('get', f'/api/v1/filters/{keyword}'), ('put', f'/api/v1/filters/{keyword}'),
                          ('delete', f'/api/v1/filters/{keyword}'), ('get', '/api/v2/filters/99999999999'),
-                         ('get', '/api/v2/filter_keywords/x')]:
+                         ('get', '/api/v2/filters/keywords/x')]:
         response = _call(world, method, path, json={'keyword': 'k', 'title': 'Title', 'phrase': 'p'})
         assert response.status_code == 404, (method, path, response.get_data(as_text=True))
     assert db.session.get(Filter, theirs.id).keywords == 'secret'
@@ -216,8 +228,8 @@ def test_a_form_with_numbered_keyword_attributes(world):
 def test_a_keyword_id_past_a_filters_lines_or_too_big_is_not_found(world):
     made = _call(world, 'post', '/api/v2/filters', json={'title': 'Short', 'context': ['home'],
                                                           'keywords_attributes': [{'keyword': 'only'}]}).get_json()
-    assert _call(world, 'get', f"/api/v2/filter_keywords/{int(made['id']) * 1000 + 2}").status_code == 404
-    assert _call(world, 'get', f'/api/v2/filter_keywords/{2 ** 64}').status_code == 404
+    assert _call(world, 'get', f"/api/v2/filters/keywords/{int(made['id']) * 1000 + 2}").status_code == 404
+    assert _call(world, 'get', f'/api/v2/filters/keywords/{2 ** 64}').status_code == 404
 
 
 def test_a_form_filter_without_keywords_and_a_filter_id_too_big(world):

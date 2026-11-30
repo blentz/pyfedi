@@ -296,7 +296,7 @@ def add_filter_keyword(filter_id):
     return _answer(build)
 
 
-@bp.route('/api/v2/filter_keywords/<keyword_id>')
+@bp.route('/api/v2/filters/keywords/<keyword_id>')
 @require_oauth('read:filters')
 def filter_keyword(keyword_id):
     found = _keyword_of(keyword_id)
@@ -306,7 +306,7 @@ def filter_keyword(keyword_id):
     return jsonify(_keyword_entity(row, line, _keywords(row)[line - 1]))
 
 
-@bp.route('/api/v2/filter_keywords/<keyword_id>', methods=['PUT'])
+@bp.route('/api/v2/filters/keywords/<keyword_id>', methods=['PUT'])
 @require_oauth('write:filters')
 def update_filter_keyword(keyword_id):
     found = _keyword_of(keyword_id)
@@ -323,7 +323,7 @@ def update_filter_keyword(keyword_id):
     return _answer(build)
 
 
-@bp.route('/api/v2/filter_keywords/<keyword_id>', methods=['DELETE'])
+@bp.route('/api/v2/filters/keywords/<keyword_id>', methods=['DELETE'])
 @require_oauth('write:filters')
 def delete_filter_keyword(keyword_id):
     found = _keyword_of(keyword_id)
