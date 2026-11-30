@@ -229,7 +229,7 @@ def test_the_landing_directory_pages_by_position(world, monkeypatch):
 # refusals
 
 @pytest.mark.parametrize('method, path, status', [
-    ('post', '/api/v1.1/accounts/change-password', 422), ('post', '/api/pixelfed/v1/accounts/change-password', 422),
+    ('post', '/api/v1.1/accounts/change-password', 403), ('post', '/api/pixelfed/v1/accounts/change-password', 403),
     ('post', '/api/v2.1/account/remove/permanent', 403), ('post', '/api/pixelfed/v1/web/settings', 422),
     ('post', '/api/pixelfed/v1/app/settings', 422), ('post', '/api/v1.1/collections/add', 422),
     ('post', '/api/pixelfed/v1/collections/add', 422), ('post', '/api/v1.1/archive/add/1', 422),
