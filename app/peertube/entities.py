@@ -188,6 +188,11 @@ def _avatars(url: str | None, moment=None) -> list:
         if path and not path.endswith('/1px.gif') else []
 
 
+def images(url: str | None, moment=None) -> list:
+    """An avatar or banner list (ActorImage), for an answer outside an account or channel."""
+    return _avatars(url, moment)
+
+
 def _host(handle: str) -> str:
     return handle.lstrip('!').rpartition('@')[2]
 
