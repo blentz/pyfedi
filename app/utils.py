@@ -2913,7 +2913,8 @@ def stash_footnotes(text: str, placeholder: str) -> tuple[list, str]:
             if candidate_lines:
                 for candidate_line in candidate_lines:
                     temp_footnote.append(candidate_line)
-            
+                candidate_lines = []   # they are the footnote's now; kept, they were written out again after it
+
             # Then, add the non-whitespace line
             temp_footnote.append(line)
 

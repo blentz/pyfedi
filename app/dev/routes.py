@@ -233,8 +233,13 @@ def tools_activitypub():
 def tools_send_activity():
     form = SendActivityForm()
     if form.validate_on_submit():
-        send_post_request(form.inbox.data, json.loads(form.activity.data), current_user.private_key, current_user.public_url() + '#main-key')
-        flash(_('Activity sent'))
+        try:   # as tools_activitypub answers: a message, not a 500
+            activity = json.loads(form.activity.data)
+        except JSONDecodeError as e:
+            flash(_('Invalid json %(error)s', error=str(e)), 'error')
+        else:
+            send_post_request(form.inbox.data, activity, current_user.private_key, current_user.public_url() + '#main-key')
+            flash(_('Activity sent'))
 
     return render_template('admin/dev_send_activity.html',
                            form=form,

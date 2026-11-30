@@ -37,7 +37,7 @@ from app.activitypub.util import MEDIA_OBJECT_TYPES, NEW_CONTENT_TYPES, follow_a
     activity_accepted_key, deferred_count_key, DEFERRED_PER_HOST, FOLLOW_TYPES, VOTE_TYPES, DEFERRABLE_TYPES, \
     DEFERRED_MAX_BYTES, DEFERRED_HEADERS, current_signed_at, PARKED_RERUN_ENVIRON, post_to_page, find_reported_object, \
     process_report, ensure_domains_match, refresh_community_profile, \
-    comment_model_to_json, restore_post_or_comment, ban_user, unban_user, \
+    comment_model_to_json, restore_post_or_comment, ban_user, unban_user, parse_ban_expiry, \
     log_incoming_ap, find_community, site_ban_remove_data, community_ban_remove_data, verify_object_from_source, \
     verify_announced_inner, verify_ld_accepted_activity, ACTOR_UPDATE_TYPES, ANNOUNCED_DELETE_DEFERRED, cross_origin_delete_delay, _id_of, \
     post_replies_for_ap, is_vote, resolve_remote_post_from_search, proactively_delete_content, \
@@ -2268,10 +2268,9 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                                                                     instance_id=blocker.instance_id).first()
                                 if not existing_ban:
                                     marker = InstanceBan(user_id=blocked.id, instance_id=blocker.instance_id)
-                                    if 'expires' in core_activity:
-                                        marker.banned_until = core_activity['expires']
-                                    elif 'endTime' in core_activity:
-                                        marker.banned_until = core_activity['endTime']
+                                    # the expiry as ban_user reads it: a raw string the column cannot take discarded
+                                    # the whole activity
+                                    marker.banned_until = parse_ban_expiry(core_activity)
                                     session.add(marker)
                                     session.commit()
 

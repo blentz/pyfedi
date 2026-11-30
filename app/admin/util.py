@@ -602,7 +602,7 @@ def ban_list_entries(contents: str | bytes) -> dict | None:
     return entries
 def get_mass_ban_ids(to_ban):
     if not to_ban:
-        return ''
+        return []   # a list, as below: get_auto_ban_instance_ids hands it to IN (), which refused '' (a 500)
     to_ban = to_ban.strip()
 
     results = []

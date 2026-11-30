@@ -65,7 +65,10 @@ def pm_warnings(user: User, recipients) -> list:
         if not user.accepts_pm_from(recipient):
             warnings.append(_('You will not receive a reply from %(name)s while your "Accept private messages from" setting does not allow messages from them. You can change this in your settings.',
                               name=recipient.display_name()))
-        if not recipient.is_local() and not recipient.accepts_pm_from(user):
+        # a remote recipient's "this instance" (1) is THEIR instance, which never includes us, while accepts_pm_from
+        # reads 1 from this instance's side and would say a local sender is accepted
+        if not recipient.is_local() and (recipient.accept_private_messages == 1 or
+                                         not recipient.accepts_pm_from(user)):
             warnings.append(_('%(name)s will not receive your messages because they do not allow messages from your instance.',
                               name=recipient.display_name()))
     return warnings
