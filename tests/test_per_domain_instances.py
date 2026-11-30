@@ -1,5 +1,6 @@
 """Each hosted domain has its own instance row; the default keeps row 1 (plan C2 task 1, spec 2026-10-19 §3.1)."""
 import importlib.util
+from datetime import timedelta
 import re
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from app.auth.util import create_new_user, create_new_user_from_ldap
 from app.activitypub.util import find_microblogging_community
 from app.constants import POST_TYPE_ARTICLE, SRC_API
 from app.models import (Community, Instance, InstanceInUse, Language, RolePermission, Site, SiteDomain, User,
-                        role_grant)
+                        role_grant, utcnow)
 from app.shared.community import make_community as make_community_api
 from app.shared.post import make_post as make_post_through
 from app.shared.reply import make_reply
@@ -608,6 +609,7 @@ def test_the_api_makes_a_community_on_the_onion_instance_when_asked_on_the_onion
     _seed_und_language()
     user = make_user(db.session.get(Instance, 1), 'onionite', local=True, with_keys=True)
     user.site_domain_id = onion.id
+    user.created = utcnow() - timedelta(days=2)   # a day old, as creating a community asks (web and API)
     db.session.commit()
     with app.test_request_context(base_url='http://abc.onion'):
         app.preprocess_request()

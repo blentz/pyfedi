@@ -1,5 +1,6 @@
 """New local accounts and communities are created on their domain, with ActivityPub URLs built from it (plan B task 2)."""
 import io
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -12,7 +13,7 @@ from app import db
 from app.auth.oauth_util import initialize_new_user
 from app.auth.util import create_new_user, create_new_user_from_ldap
 from app.activitypub.util import find_microblogging_community
-from app.models import Community, Instance, Language, Role, RolePermission, Site, SiteDomain, User, role_grant
+from app.models import Community, Instance, Language, Role, RolePermission, Site, SiteDomain, User, role_grant, utcnow
 from app.storefront import clear_domain_cache, default_domain, domain_base_url, domain_by_id
 from app.utils import finalize_user_setup
 from app.local_only import community_local_only
@@ -202,6 +203,7 @@ def test_a_community_created_on_a_local_only_domain_is_local_only(app, creators,
 def _api_creator(name, domain):
     user = make_user(db.session.get(Instance, 1), name, local=True, with_keys=True)
     user.site_domain_id = domain.id
+    user.created = utcnow() - timedelta(days=2)   # a day old, as creating a community asks (web and API)
     db.session.commit()
     return user
 

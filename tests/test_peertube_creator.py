@@ -2,6 +2,7 @@
 2026-11-30-peertube-pixelfed-completion §3.1): the avatar, a comment's replies, the comments on their own videos, a
 video's statistics (none counted), the file token, a download, and the instance's counts."""
 import io
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -9,6 +10,7 @@ from werkzeug.exceptions import BadRequest
 
 from app import cache, db
 from app.models import User
+from app.peertube import entities
 from tests import peertube_app_contract as contract
 from tests.factories import make_post_reply, make_user
 from tests.peertube_world import a_video, build, call, token_for
@@ -68,6 +70,17 @@ def test_a_comments_replies_are_its_direct_children_as_trees(world):
     nested = call(world, 'get', f'/api/v1/videos/{post.id}/comments/{first.id}/replies').get_json()
     assert [entry['comment']['id'] for entry in nested['data']] == [deeper.id]
     assert nested['data'][0]['comment']['threadId'] == top.id
+
+
+def test_a_reply_in_a_later_thread_is_found(world):
+    post = world['post']
+    first, second = make_post_reply(post, world['author'], 'first'), make_post_reply(post, world['author'], 'second')
+    under_first, under_second = (make_post_reply(post, world['person'], text) for text in ('a', 'b'))
+    for reply, parent in ((under_first, first), (under_second, second)):
+        reply.parent_id, reply.root_id, reply.depth = parent.id, parent.id, 1
+    db.session.commit()
+    body = call(world, 'get', f'/api/v1/videos/{post.id}/comments/{under_second.id}/replies').get_json()
+    assert body == {'total': 0, 'data': []}
 
 
 def test_replies_of_a_comment_not_shown_are_not_found(world):
@@ -195,3 +208,11 @@ def test_stats_need_a_token_on_a_private_instance(world, api_baseline):
     stranger = make_user(None, 'ptcrstranger', local=True)
     assert call(world, 'get', '/api/v1/server/stats', headers=token_for(stranger)).status_code == 200
     assert db.session.get(User, stranger.id) is not None
+
+
+def test_on_an_onion_a_video_is_an_upload_alone(world, monkeypatch):
+    """V1: a remote file is never offered on an onion, where a viewer must reach nothing but the onion."""
+    monkeypatch.setattr(entities, 'current_storefront', lambda: SimpleNamespace(is_onion=True))
+    assert ' LIKE ' not in str(entities.playable_clause()).upper()
+    monkeypatch.setattr(entities, 'current_storefront', lambda: SimpleNamespace(is_onion=False))
+    assert ' LIKE ' in str(entities.playable_clause()).upper()

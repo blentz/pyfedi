@@ -464,3 +464,12 @@ def test_a_whole_upload_make_post_refuses_is_removed(env, monkeypatch):
     response = _whole(env)
     assert response.status_code == 400 and 'banned' in response.get_json()['detail']
     assert VideoUpload.query.filter_by(user_id=env.mod.id).count() == 0
+
+
+def test_a_whole_upload_refused_as_its_post_is_made_is_removed(env, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise video_uploads.Refused(429, 'too_many_requests', 'Slow down')
+    monkeypatch.setattr('app.peertube.upload.video_uploads.make_post', refuse)
+    response = _whole(env)
+    assert response.status_code == 429 and response.get_json()['code'] == 'too_many_requests'
+    assert VideoUpload.query.filter_by(user_id=env.mod.id).count() == 0

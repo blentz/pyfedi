@@ -118,6 +118,9 @@ def test_a_channels_images_are_set_and_removed(world, image, field, answer, colu
     assert call(world, 'post', f'{path}/pick', data={}, content_type='multipart/form-data').status_code == 400
     stranger = call(world, 'delete', path, headers=token_for(world['author']))
     assert stranger.status_code == 403
+    picked = call(world, 'post', f'{path}/pick', headers=token_for(world['author']),
+                  data={field: (io.BytesIO(b'png'), 'i.png')}, content_type='multipart/form-data')
+    assert picked.status_code == 403
 
 
 def test_an_image_that_is_not_one_is_refused(world):

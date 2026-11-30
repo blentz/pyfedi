@@ -203,3 +203,12 @@ def test_a_reset_is_asked_and_answered_alike(world):
         assert _post(world, '/api/v1/users/ask-reset-password', json={'email': 'no@example.com'}).status_code == 204
     assert sent.call_count == 1
     assert _post(world, '/api/v1/users/ask-reset-password', json={'email': 5}).status_code == 400
+
+
+def test_a_verified_accounts_check_is_taken_and_changes_nothing(world):
+    person = _unchecked('ptalready')
+    person.verified = True
+    db.session.commit()
+    with patch('app.peertube.signup.confirm_email') as confirmed:
+        response = _post(world, f'/api/v1/users/{person.id}/verify-email', json={'verificationString': 'secrettoken1234'})
+    assert response.status_code == 204 and not confirmed.called
