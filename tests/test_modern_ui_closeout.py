@@ -640,3 +640,46 @@ class TestPatternCharts:
     def test_a_member_sees_none(self, app, world):
         _response, soup = fetch(app, f"/u/{world['member'].link()}", world['member'])
         assert not soup.find(class_='m-chart')
+
+
+class TestComposeTools:
+    def compose(self, app, world, cookies=(), path=None):
+        forget_login()
+        client = app.test_client()
+        login(client, world['member'])
+        for name, value in cookies:
+            client.set_cookie(name, value, domain='test.piefed.local')
+        return soup_of(client.get(path or f"/community/{world['community'].link()}/submit/discussion"))
+
+    def test_insert_image_waits_for_its_script(self, app, world):
+        world['member'].markdown_editor = False
+        db.session.commit()
+        soup = self.compose(app, world)
+        button = soup.find('button', attrs={'data-media-picker': 'body'})
+        assert button.has_attr('hidden') and button['type'] == 'button'
+        dialog = soup.find('dialog', id='m-media-dialog')
+        assert dialog['aria-labelledby'] == 'm-media-dialog-title' and dialog['data-confirm-delete'] == 'Delete for good?'
+        assert dialog.find('label', attrs={'for': 'm-media-alt'}) and dialog.find('label', attrs={'for': 'm-media-file'})
+        assert dialog.find('ul', class_='m-media-list') and dialog.find(attrs={'aria-live': 'polite'})
+        assert dialog.find_parent('form') is None   # its buttons never send the post
+        assert soup.find('script', src=lambda v: v and 'media_picker.js' in v)['type'] == 'module'
+        assert not soup.find('script', src=lambda v: v and 'downarea.js' in v)
+        assert not soup.find('textarea', attrs={'data-markdown-editor': True})
+
+    def test_the_markdown_editor_when_the_member_chose_it(self, app, world):
+        world['member'].markdown_editor = True
+        db.session.commit()
+        soup = self.compose(app, world)
+        assert soup.find('textarea', id='body').has_attr('data-markdown-editor')
+        assert soup.find('script', src=lambda v: v and 'downarea.js' in v)['nonce']
+        assert soup.find('link', href=lambda v: v and 'downarea.css' in v)
+
+    def test_low_bandwidth_has_neither(self, app, world):
+        """On the edit page: creating a post passes low_bandwidth=False, as classic's route does."""
+        world['member'].markdown_editor = True
+        db.session.commit()
+        soup = self.compose(app, world, cookies=[('low_bandwidth', '1')], path=f"/post/{world['post'].id}/edit")
+        assert soup.find('form', class_='m-compose')
+        assert not soup.find('dialog') and not soup.find(attrs={'data-media-picker': True})
+        assert not soup.find('script', src=lambda v: v and ('media_picker.js' in v or 'downarea.js' in v))
+        assert not soup.find('textarea', attrs={'data-markdown-editor': True})

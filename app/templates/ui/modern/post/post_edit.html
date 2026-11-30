@@ -1,7 +1,9 @@
 {#- Write or edit a post (post.post_edit, and community.add_post through community/add_post.html; plan P1 task 10).
     The fields, and which post type shows which, are classic post/post_edit.html's, rendered through the modern field
     component: labels, hints and errors tied together, and a summary of the errors at the top. Blocks for add_post:
-    `title` (the h1) and `post_type` (the type links and the community). -#}
+    `title` (the h1) and `post_type` (the type links and the community). Insert image (the media library) and the
+    markdown editor, when the member turned it on, are media_picker.js's; without scripts the body is a plain
+    textarea and images come as attachments. -#}
 {% extends 'ui/modern/base.html' %}
 {% from 'ui/modern/_components/form.html' import field, errors_summary with context %}
 {% from 'ui/modern/_components/layout.html' import side_card with context %}
@@ -57,9 +59,10 @@
         {% if not post and 'image_file' in form and can_upload_media(current_user, community) %}{{ field(form.image_file, hint=_('Either provide an url OR upload a file but not both.')) }}{% endif %}
       {% endif -%}
 
-      {{ field(form.body) }}
+      {% if markdown_editor and not low_bandwidth %}{{ field(form.body, data_markdown_editor=true) }}{% else %}{{ field(form.body) }}{% endif %}
       <div class="m-row">
         <button type="button" class="m-button m-button-secondary" hx-post="{{ url_for('post.preview', type=preview_type if preview_type else 'post') }}" hx-target="#preview">{{ _('Preview') }}</button>
+        {% if not low_bandwidth %}<button type="button" class="m-button m-button-secondary" data-media-picker="body" hidden>{{ _('Insert image') }}</button>{% endif %}
       </div>
       <div id="preview" class="m-preview" aria-live="polite"></div>
 
@@ -113,6 +116,7 @@
       {{ maybe('og_image_url') }}
       {{ field(form.submit) }}
     </form>
+    {% if not low_bandwidth %}{% include 'ui/modern/_media_dialog.html' %}{% endif %}
   </div>
   <aside class="m-side" aria-label="{{ _('About this community') }}">
     {% if community -%}
@@ -125,3 +129,14 @@
   </aside>
 </div>
 {% endblock %}
+
+{% block extra_css -%}
+{% if markdown_editor and not low_bandwidth %}<link href="{{ url_for('static', filename='js/markdown/downarea.css', changed=getmtime('js/markdown/downarea.css')) }}" type="text/css" rel="stylesheet">{% endif %}
+{%- endblock %}
+
+{% block scripts -%}
+{% if not low_bandwidth -%}
+{% if markdown_editor %}<script src="{{ url_for('static', filename='js/markdown/downarea.js', changed=getmtime('js/markdown/downarea.js')) }}" nonce="{{ nonce }}"></script>{% endif %}
+<script type="module" src="{{ url_for('static', filename='js/media_picker.js', changed=getmtime('js/media_picker.js')) }}" nonce="{{ nonce }}"></script>
+{%- endif %}
+{%- endblock %}

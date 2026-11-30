@@ -386,3 +386,13 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 .m-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 .m-table th, .m-table td { padding: 0.25rem 0.5rem; border-block-end: 1px solid var(--m-color-border); text-align: start; }
 .m-table td { text-align: end; }
+/* The media library's dialog (_media_dialog.html, media_picker.js) */
+.m-dialog { width: min(36rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); padding: 1rem; border: 1px solid var(--m-color-border); border-radius: var(--m-radius-small); background: var(--m-color-surface-raised); color: var(--m-color-text); }
+.m-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+.m-dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.m-dialog-head h2 { margin: 0; font-size: 1.25rem; }
+.m-media-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.75rem; }
+.m-media-list li { display: flex; flex-direction: column; gap: 0.25rem; }
+.m-media-pick { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.25rem; border: 2px solid transparent; border-radius: var(--m-radius-small); background: var(--m-color-surface); color: inherit; font: inherit; font-size: 0.75rem; cursor: pointer; overflow-wrap: anywhere; }
+.m-media-pick:hover, .m-media-pick:focus-visible { border-color: var(--m-color-accent); }
+.m-media-pick img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; }
