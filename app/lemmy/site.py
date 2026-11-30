@@ -4,17 +4,25 @@ GET /api/v3/site is the Lemmy site document other servers and crawlers have long
 .lemmy_site_data), cached per domain, and none on a local-only one. Jerboa reads it too, before and right after logging in. Sent a token, the
 document also carries `my_user`, which Jerboa reads without a null check, and is never cached.
 
-POST /api/v3/user/login is alpha's password login under Lemmy's names. The token is alpha's own JWT, good in both
-APIs."""
+POST /api/v3/user/login is alpha's password login under Lemmy's names, with the second factor the web asks for an
+account that has one. The token is alpha's own JWT, good in both APIs.
+
+Creating the site answers site_already_exists (a PieFed site always exists); editing it is the admin's site page,
+whose profile is each domain's and is checked for what an onion page may load, so it is not done here (W3b)."""
 from flask import jsonify, request
+from marshmallow import EXCLUDE
 
 from app import cache, limiter
 from app.activitypub.util import lemmy_site_data
 from app.api.alpha.routes import enable_api, is_trusted_request
+from app.api.alpha.schema import BlockInstanceRequest, ResolveObjectRequest
+from app.api.alpha.utils.misc import get_resolve_object
+from app.api.alpha.utils.site import post_site_block
 from app.api.alpha.views import user_view
-from app.lemmy import bp, shapes
+from app.lemmy import arguments, bp, shapes
 from app.lemmy.errors import refusal
 from app.federation_urls import federating_storefront
+from app.auth.util import totp_matched
 from app.shared.auth import log_in_with_password
 from app.storefront import storefront_cache_key
 from app.utils import authorise_api_user, orjson_response
@@ -64,6 +72,12 @@ def login():
         return refusal('incorrect_login')
     with limiter.limit(LOGIN_LIMIT, scope='lemmy-password-login', exempt_when=is_trusted_request):
         user = log_in_with_password(name, password)
+        if user.totp_secrets.count():   # the second factor the web's login asks of an account with one
+            code = fields.get('totp_2fa_token')
+            if not isinstance(code, str) or not code.strip():
+                return refusal('missing_totp_token')
+            if not totp_matched(user, code.strip()):
+                return refusal('incorrect_totp_token')
     return jsonify(jwt=user.encode_jwt_token(), registration_created=False, verify_email_sent=False)
 
 
@@ -73,3 +87,37 @@ def validate_auth():
     not."""
     authorise_api_user(request.headers.get('Authorization'))
     return jsonify(success=True)
+
+
+@bp.route('/api/v3/site', methods=['POST'])
+def create_site():
+    authorise_api_user(arguments.auth())
+    raise Exception('site_already_exists')
+
+
+@bp.route('/api/v3/site', methods=['PUT'])
+def edit_site():
+    authorise_api_user(arguments.auth())
+    raise Exception('not_supported')
+
+
+@bp.route('/api/v3/site/block', methods=['POST'])
+def block_instance():
+    return jsonify(blocked=post_site_block(arguments.auth(), arguments.body(BlockInstanceRequest))['blocked'])
+
+
+# alpha's answer for each kind of object, as Lemmy's ResolveObjectResponse names it
+RESOLVED = {'comment': ('comment', shapes.comment_view), 'post': ('post', shapes.post_view),
+            'community': ('community', shapes.community_view), 'person': ('person', shapes.person_view)}
+
+
+@bp.route('/api/v3/resolve_object')
+def resolve_object():
+    """An object by its URL or handle, fetched from its server if need be (alpha's, which needs a login). A feed,
+    which Lemmy has no object for, is not found."""
+    data = ResolveObjectRequest().load(arguments.query(('q',)), unknown=EXCLUDE)
+    alpha = get_resolve_object(arguments.auth(), data)
+    found = {lemmy: shape(alpha[key]) for lemmy, (key, shape) in RESOLVED.items() if alpha.get(key)}
+    if not found:
+        raise Exception('couldnt_find_object')
+    return jsonify(found)

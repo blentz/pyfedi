@@ -1,10 +1,12 @@
 """Comments in Lemmy's API (spec 2026-11-10-lemmy-v3-design §2, §3): a post's thread, or a comment's, over alpha's
-listing, so what a person sees is what alpha shows them, a comment they may not see a stub in its place."""
+listing, so what a person sees is what alpha shows them, a comment they may not see a stub in its place; one comment;
+a moderator's distinguishing of their own comment and the list of a comment's votes (W3b)."""
 from flask import current_app, jsonify, request
 from marshmallow import EXCLUDE
 
-from app.api.alpha.schema import ListCommentsRequest
-from app.api.alpha.utils.reply import get_reply_list
+from app.api.alpha.schema import GetCommentRequest, ListCommentLikesRequest, ListCommentsRequest, \
+    MarkCommentAsDistinguishedRequest
+from app.api.alpha.utils.reply import get_reply, get_reply_like_list, get_reply_list, post_reply_distinguish
 from app.lemmy import arguments, bp, shapes
 
 LISTED = ('type_', 'sort', 'max_depth', 'page', 'limit', 'community_id', 'post_id', 'parent_id', 'saved_only',
@@ -30,3 +32,28 @@ def comment_list():
             page += 1
         comments = comments[:WHOLE_THREAD]
     return jsonify(comments=[shapes.comment_view(view) for view in comments])
+
+
+@bp.route('/api/v3/comment')
+def one_comment():
+    """CommentResponse: one comment, which alpha refuses as not found to a person who may not see it."""
+    data = GetCommentRequest().load(arguments.query(('id',)), unknown=EXCLUDE)
+    return jsonify(comment_view=shapes.comment_view(get_reply(arguments.auth(), data)['comment_view']),
+                   recipient_ids=[])
+
+
+@bp.route('/api/v3/comment/distinguish', methods=['POST'])
+def distinguish_comment():
+    """A moderator marks their own comment as the moderators' word (alpha's: only the author, and only one who
+    moderates the community)."""
+    data = arguments.body(MarkCommentAsDistinguishedRequest, {'comment_id': 'comment_reply_id'})
+    return jsonify(comment_view=shapes.comment_view(post_reply_distinguish(arguments.auth(), data)['comment_view']),
+                   recipient_ids=[])
+
+
+@bp.route('/api/v3/comment/like/list')
+def comment_votes():
+    """ListCommentLikesResponse: who voted on a comment, for its community's moderators (alpha's check)."""
+    data = ListCommentLikesRequest().load(arguments.query(('comment_id', 'page', 'limit')), unknown=EXCLUDE)
+    alpha = get_reply_like_list(arguments.auth(), data)
+    return jsonify(comment_likes=[shapes.vote_view(vote) for vote in alpha['comment_likes']])

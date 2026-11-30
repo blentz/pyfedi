@@ -82,13 +82,14 @@ def is_trusted_request():
 
 get_site_response = GetSiteResponse()
 
-# Creating a post or a comment, sending a private message, reading a link's metadata or uploading an image, in alpha's
+# Creating a post, a comment or a community, sending a private message, reading a link's metadata or uploading an image, in alpha's
 # API and Lemmy's (app.lemmy): one bucket per address each, whichever API is used (shared_limit: limit() keys by endpoint too)
 COMMENT_LIMIT, COMMENT_SCOPE = '3/minute', 'api-comment-create'
 MESSAGE_LIMIT, MESSAGE_SCOPE = '3/minute', 'api-private-message-create'
 POST_LIMIT, POST_SCOPE = '3/minute', 'api-post-create'
 METADATA_LIMIT, METADATA_SCOPE = '20/minute', 'api-site-metadata'   # each one fetches the page from its server
 UPLOAD_LIMIT, UPLOAD_SCOPE = '15/hour', 'api-image-upload'
+COMMUNITY_LIMIT, COMMUNITY_SCOPE = '10/day', 'api-community-create'
 
 
 # Site
@@ -315,7 +316,7 @@ def post_alpha_community_block(data):
 def post_alpha_community(data):
     if not enable_api():
         return abort(400, message="alpha api is not enabled")
-    with limiter.limit('10/day', exempt_when=is_trusted_request):
+    with limiter.shared_limit(COMMUNITY_LIMIT, scope=COMMUNITY_SCOPE, exempt_when=is_trusted_request):
         auth = request.headers.get('Authorization')
         resp = post_community(auth, data)
         return CommunityResponse().load(resp)

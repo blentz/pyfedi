@@ -10,7 +10,9 @@ from sqlalchemy.orm.exc import NoResultFound
 
 from app import cache, db, limiter
 from app.lemmy import errors
-from app.models import Emoji
+import pyotp
+
+from app.models import Emoji, UserTotpSecret
 from tests import lemmy_app_contract as contract
 from tests import test_login_gate as gate_tests
 from tests import test_onion_guard_limits as limit_tests
@@ -150,7 +152,71 @@ def test_the_api_is_served_where_alpha_is(world, monkeypatch):
 
 @pytest.mark.parametrize('method', ['get', 'post', 'put', 'delete'])
 def test_an_endpoint_not_served_is_not_found(world, method):
-    _refused(getattr(world['client'], method)('/api/v3/admin/purge/person'), 'not_found', 404)
+    _refused(getattr(world['client'], method)('/api/v3/no/such/endpoint'), 'not_found', 404)
+
+
+def _two_factor(world) -> pyotp.TOTP:
+    secret = pyotp.random_base32()
+    totp_secret = UserTotpSecret(user_id=world['person'].id)
+    totp_secret.set_secret(secret)
+    db.session.add(totp_secret)
+    db.session.commit()
+    return pyotp.TOTP(secret)
+
+
+def test_an_account_with_two_factor_login_needs_its_code(world):
+    """A bug found here: Lemmy's login took the password alone, so an account the web asks a second factor of was
+    logged in without it."""
+    totp = _two_factor(world)
+    _refused(_login(world['client']), 'missing_totp_token')
+    response = world['client'].post('/api/v3/user/login', json={'username_or_email': 'lemmysite', 'password': PASSWORD,
+                                                                 'totp_2fa_token': '000000'})
+    _refused(response, 'incorrect_totp_token')
+    response = world['client'].post('/api/v3/user/login', json={'username_or_email': 'lemmysite', 'password': PASSWORD,
+                                                                 'totp_2fa_token': totp.now()})
+    assert response.status_code == 200 and contract.problems(response.get_json(), 'LoginResponse') == []
+    assert UserTotpSecret.query.filter_by(user_id=world['person'].id).one().last_used_at is not None
+
+
+def test_the_site_is_neither_made_nor_edited_here(world):
+    headers = {'Authorization': f"Bearer {world['person'].encode_jwt_token()}"}
+    _refused(world['client'].post('/api/v3/site', json={'name': 'New'}, headers=headers), 'site_already_exists')
+    _refused(world['client'].put('/api/v3/site', json={'name': 'New'}, headers=headers), 'not_supported')
+    _refused(world['client'].put('/api/v3/site', json={'name': 'New'}), 'incorrect_login')
+
+
+def test_an_instance_is_blocked_and_unblocked(world):
+    headers = {'Authorization': f"Bearer {world['person'].encode_jwt_token()}"}
+    instance = make_instance('blockme.example', software='lemmy')
+    for block in (True, False):
+        response = world['client'].post('/api/v3/site/block', json={'instance_id': instance.id, 'block': block},
+                                        headers=headers)
+        assert response.status_code == 200 and response.get_json() == {'blocked': block}
+        assert contract.problems(response.get_json(), 'BlockInstanceResponse') == []
+    _refused(world['client'].post('/api/v3/site/block', json={'instance_id': 999999, 'block': True},
+                                  headers=headers), 'not_found', 404)
+
+
+def test_an_object_is_resolved_by_its_url(world):
+    headers = {'Authorization': f"Bearer {world['person'].encode_jwt_token()}"}
+    community = world['community']
+    response = world['client'].get('/api/v3/resolve_object', query_string={'q': community.ap_profile_id},
+                                   headers=headers)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    body = response.get_json()
+    assert contract.problems(body, 'ResolveObjectResponse') == [] and body['community']['community']['id'] == \
+        community.id
+    _refused(world['client'].get('/api/v3/resolve_object', query_string={'q': community.ap_profile_id}),
+             'incorrect_login')
+    missing = world['client'].get('/api/v3/resolve_object', headers=headers)
+    assert missing.status_code == 400 and 'q' in missing.get_json()['error']
+
+
+def test_a_resolved_feed_is_no_lemmy_object(world, monkeypatch):
+    headers = {'Authorization': f"Bearer {world['person'].encode_jwt_token()}"}
+    monkeypatch.setattr('app.lemmy.site.get_resolve_object', lambda auth, data: {'feed': {'id': 1}})
+    _refused(world['client'].get('/api/v3/resolve_object', query_string={'q': '~feed'}, headers=headers),
+             'couldnt_find_object')
 
 
 @pytest.mark.parametrize('raised,expected', [

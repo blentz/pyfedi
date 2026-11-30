@@ -87,7 +87,8 @@ def local_user(user) -> dict:
             'show_bot_accounts': user.ignore_bots != 1, 'show_read_posts': not user.hide_read_posts,
             'email_verified': bool(user.verified), 'accepted_application': True, 'open_links_in_new_tab': False,
             'blur_nsfw': user.hide_nsfw == 2, 'auto_expand': False, 'infinite_scroll_enabled': True,
-            'admin': user.is_admin(), 'post_listing_mode': 'List', 'totp_2fa_enabled': False,
+            'admin': user.is_admin(), 'post_listing_mode': 'List',
+            'totp_2fa_enabled': user.totp_secrets.count() > 0,
             'enable_keyboard_navigation': False, 'enable_animated_images': True, 'collapse_bot_comments': False,
             # Jerboa asks for Lemmy's donations while this is over a year ago, on every start, as PieFed cannot mark it
             'last_donation_notification': timestamp(utcnow())}
@@ -221,11 +222,77 @@ def inbox_view(alpha: dict, kind: str) -> dict:
             'recipient': person(alpha['recipient'])}
 
 
+def private_message(alpha: dict) -> dict:
+    """PrivateMessage, from alpha's, already Lemmy's but for flags a message stored before them left null."""
+    return {**alpha, 'deleted': bool(alpha['deleted']), 'read': bool(alpha['read'])}
+
+
 def private_message_view(alpha: dict) -> dict:
     """PrivateMessageView, from alpha's (views.private_message_view variant 1), already Lemmy's but for the people."""
-    message = alpha['private_message']
-    return {'private_message': {**message, 'deleted': bool(message['deleted']), 'read': bool(message['read'])},
-            'creator': person(alpha['creator']), 'recipient': person(alpha['recipient'])}
+    return {'private_message': private_message(alpha['private_message']), 'creator': person(alpha['creator']),
+            'recipient': person(alpha['recipient'])}
+
+
+def private_message_report_view(alpha: dict) -> dict:
+    """PrivateMessageReportView, from alpha's (views.private_message_view variant 3): the reporter is `creator`, a
+    neutral person when hidden here."""
+    report = alpha['private_message_report']
+    return {'private_message_report': {'id': report['id'], 'creator_id': report['creator_id'],
+                                       'private_message_id': report['private_message_id'],
+                                       'original_pm_text': report['original_pm_text'] or '',
+                                       'reason': report['reason'] or '', 'resolved': bool(report['resolved']),
+                                       'published': report['published']},
+            'private_message': private_message(alpha['private_message']),
+            'private_message_creator': person(alpha['private_message_creator']), 'creator': person(alpha['creator'])}
+
+
+def vote_view(alpha: dict) -> dict:
+    """VoteView, from an entry of alpha's post or comment vote list."""
+    return {'creator': person(alpha['creator']),
+            'creator_banned_from_community': bool(alpha['creator_banned_from_community']),
+            'score': int(alpha['score'])}   # a vote's effect is stored as a float
+
+
+# Lemmy's modlog lists, each with its entry's key and the objects it carries: Lemmy requires each but the moderator,
+# so an entry alpha has without one (its post or person since deleted) is left out, as one bad entry would fail the list
+MODLOG = {'removed_posts': ('mod_remove_post', {'post': post, 'community': community}),
+          'locked_posts': ('mod_lock_post', {'post': post, 'community': community}),
+          'featured_posts': ('mod_feature_post', {'post': post, 'community': community}),
+          'removed_comments': ('mod_remove_comment', {'comment': comment, 'commenter': person, 'post': post,
+                                                      'community': community}),
+          'removed_communities': ('mod_remove_community', {'community': community}),
+          'banned_from_community': ('mod_ban_from_community', {'community': community, 'banned_person': person}),
+          'banned': ('mod_ban', {'banned_person': person}),
+          'added_to_community': ('mod_add_community', {'community': community, 'modded_person': person}),
+          'added': ('mod_add', {'modded_person': person})}
+# Lemmy's lists PieFed records nothing for (a transfer, a hidden community, a purge): always empty
+UNLOGGED = ('transferred_to_community', 'admin_purged_persons', 'admin_purged_communities', 'admin_purged_posts',
+            'admin_purged_comments', 'hidden_communities')
+
+
+def _modlog_entry(alpha: dict, key: str, carried: dict) -> dict | None:
+    if any(alpha.get(name) is None for name in carried):
+        return None
+    entry = {**alpha[key], 'mod_person_id': alpha[key]['mod_person_id'] or 0}
+    return {key: entry, 'moderator': person(alpha['moderator']) if alpha.get('moderator') else None,
+            **{name: shape(alpha[name]) for name, shape in carried.items()}}
+
+
+def modlog(alpha: dict) -> dict:
+    """GetModlogResponse, from alpha's (app.api.alpha.utils.misc.get_modlog)."""
+    found = {name: [entry for entry in (_modlog_entry(row, key, carried) for row in alpha[name]) if entry]
+             for name, (key, carried) in MODLOG.items()}
+    return {**found, **{name: [] for name in UNLOGGED}}
+
+
+def registration_application_view(alpha: dict, registration, user, creator: dict, approver: dict | None) -> dict:
+    """RegistrationApplicationView, from alpha's application (views.registration_view), the application itself (for
+    its id, which alpha's does not carry), the applicant (the account and alpha's Person) and whoever approved it."""
+    return {'registration_application': {'id': registration.id, 'local_user_id': user.id,
+                                         'answer': alpha.get('answer') or '', 'admin_id': registration.approved_by,
+                                         'deny_reason': None, 'published': alpha['applied_at']},
+            'creator_local_user': local_user(user), 'creator': person(creator),
+            'admin': person(approver) if approver else None}
 
 
 def post_report_view(alpha: dict) -> dict:

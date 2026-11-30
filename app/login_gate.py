@@ -43,6 +43,8 @@ OPEN = frozenset({
     # Lemmy's site document, which other servers read too (a local-only domain answers it 404), and its login, for
     # Jerboa (spec 2026-11-10-lemmy-v3-design §2)
     'lemmy.site_document', 'lemmy.login',
+    # and signing up, a password reset and the emailed check, which the web's own pages serve logged out (W3b)
+    'lemmy.register', 'lemmy.get_captcha', 'lemmy.password_reset', 'lemmy.password_change', 'lemmy.verify_email',
     # Pixelfed's server configuration, which its app reads before anyone signs in (plan W1.4a)
     'mastodon.pixelfed_app_config',
 })

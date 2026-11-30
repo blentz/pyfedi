@@ -20,6 +20,11 @@ def _signer() -> URLSafeSerializer:
     return URLSafeSerializer(current_app.config['SECRET_KEY'], salt='lemmy-pictrs')
 
 
+def signed(url: str) -> str:
+    """The name /pictrs/image/<file> serves the stored image `url` by."""
+    return _signer().dumps(url)
+
+
 def stored_url(url: str | None) -> str | None:
     """`url` itself, unless it names one of this server's /pictrs/image uploads: then the stored image's own URL."""
     if not url or PREFIX not in url:
@@ -42,7 +47,7 @@ def upload_image():
     files = []
     for image in images:
         with limiter.shared_limit(UPLOAD_LIMIT, scope=UPLOAD_SCOPE, exempt_when=is_trusted_request):   # alpha's
-            token = _signer().dumps(post_upload_image(auth, image)['url'])
+            token = signed(post_upload_image(auth, image)['url'])
         files.append({'file': token, 'delete_token': token})
     return jsonify(msg='ok', files=files)
 

@@ -216,6 +216,7 @@ UNSCOPED_ON_PURPOSE = {
     'reads/users.py': {'administer all users': 1},              # the person list: the web directory's own check, above
     # a conversation, and so its reports: reporting one, and listing and resolving them
     'api/alpha/utils/private_message.py': {'administer all users': 5},
+    'lemmy/moderation.py': {'administer all users': 1},   # Lemmy's count of those message reports, as alpha's list
 }
 
 

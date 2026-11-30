@@ -116,3 +116,31 @@ def test_sending_messages_shares_alphas_limit(onion_guard_limits_limited_app, ap
             limiter.reset()
             limiter.enabled = False
     assert codes == [200, 200, 200, 429]
+
+
+def _sent(world) -> dict:
+    """A message from the author to the person, sent through Lemmy's API."""
+    return _call(world, 'post', '/api/v3/private_message', 'PrivateMessageResponse', world['author_headers'],
+                 json={'recipient_id': world['person'].id, 'content': 'first words'})['private_message_view']
+
+
+def test_a_sender_edits_and_deletes_their_message(world):
+    message = _sent(world)['private_message']
+    edited = _call(world, 'put', '/api/v3/private_message', 'PrivateMessageResponse', world['author_headers'],
+                   json={'private_message_id': message['id'], 'content': 'better words'})
+    assert edited['private_message_view']['private_message']['content'] == 'better words'
+    deleted = _call(world, 'post', '/api/v3/private_message/delete', 'PrivateMessageResponse',
+                    world['author_headers'], json={'private_message_id': message['id'], 'deleted': True})
+    assert deleted['private_message_view']['private_message']['deleted'] is True
+    assert db.session.get(ChatMessage, message['id']).deleted is True
+
+
+def test_nobody_edits_or_deletes_a_message_they_did_not_send(world):
+    message = _sent(world)['private_message']
+    for method, path, body in (('put', '/api/v3/private_message', {'content': 'mine now'}),
+                               ('post', '/api/v3/private_message/delete', {'deleted': True})):
+        response = getattr(world['client'], method)(path, json={'private_message_id': message['id'], **body},
+                                                    headers=world['headers'])
+        assert response.status_code == 404 and response.get_json() == {'error': 'not_found'}
+    stored = db.session.get(ChatMessage, message['id'])
+    assert stored.body == 'first words' and not stored.deleted

@@ -1,5 +1,280 @@
 {
  "classes": {
+  "AddAdminResponse": {
+   "fields": [
+    {
+     "key": "admins",
+     "nullable": false,
+     "optional": false,
+     "type": "List<PersonView>"
+    }
+   ],
+   "file": "AddAdminResponse.kt"
+  },
+  "AddModToCommunityResponse": {
+   "fields": [
+    {
+     "key": "moderators",
+     "nullable": false,
+     "optional": false,
+     "type": "List<CommunityModeratorView>"
+    }
+   ],
+   "file": "AddModToCommunityResponse.kt"
+  },
+  "AdminPurgeComment": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "admin_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "post_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "reason",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "AdminPurgeComment.kt"
+  },
+  "AdminPurgeCommentView": {
+   "fields": [
+    {
+     "key": "admin_purge_comment",
+     "nullable": false,
+     "optional": false,
+     "type": "AdminPurgeComment"
+    },
+    {
+     "key": "admin",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "post",
+     "nullable": false,
+     "optional": false,
+     "type": "Post"
+    }
+   ],
+   "file": "AdminPurgeCommentView.kt"
+  },
+  "AdminPurgeCommunity": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "admin_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "reason",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "AdminPurgeCommunity.kt"
+  },
+  "AdminPurgeCommunityView": {
+   "fields": [
+    {
+     "key": "admin_purge_community",
+     "nullable": false,
+     "optional": false,
+     "type": "AdminPurgeCommunity"
+    },
+    {
+     "key": "admin",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    }
+   ],
+   "file": "AdminPurgeCommunityView.kt"
+  },
+  "AdminPurgePerson": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "admin_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "reason",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "AdminPurgePerson.kt"
+  },
+  "AdminPurgePersonView": {
+   "fields": [
+    {
+     "key": "admin_purge_person",
+     "nullable": false,
+     "optional": false,
+     "type": "AdminPurgePerson"
+    },
+    {
+     "key": "admin",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    }
+   ],
+   "file": "AdminPurgePersonView.kt"
+  },
+  "AdminPurgePost": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "admin_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "community_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "reason",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "AdminPurgePost.kt"
+  },
+  "AdminPurgePostView": {
+   "fields": [
+    {
+     "key": "admin_purge_post",
+     "nullable": false,
+     "optional": false,
+     "type": "AdminPurgePost"
+    },
+    {
+     "key": "admin",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "community",
+     "nullable": false,
+     "optional": false,
+     "type": "Community"
+    }
+   ],
+   "file": "AdminPurgePostView.kt"
+  },
+  "BanFromCommunityResponse": {
+   "fields": [
+    {
+     "key": "person_view",
+     "nullable": false,
+     "optional": false,
+     "type": "PersonView"
+    },
+    {
+     "key": "banned",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    }
+   ],
+   "file": "BanFromCommunityResponse.kt"
+  },
+  "BanPersonResponse": {
+   "fields": [
+    {
+     "key": "person_view",
+     "nullable": false,
+     "optional": false,
+     "type": "PersonView"
+    },
+    {
+     "key": "banned",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    }
+   ],
+   "file": "BanPersonResponse.kt"
+  },
+  "BannedPersonsResponse": {
+   "fields": [
+    {
+     "key": "banned",
+     "nullable": false,
+     "optional": false,
+     "type": "List<PersonView>"
+    }
+   ],
+   "file": "BannedPersonsResponse.kt"
+  },
   "BlockCommunityResponse": {
    "fields": [
     {
@@ -17,6 +292,17 @@
    ],
    "file": "BlockCommunityResponse.kt"
   },
+  "BlockInstanceResponse": {
+   "fields": [
+    {
+     "key": "blocked",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    }
+   ],
+   "file": "BlockInstanceResponse.kt"
+  },
   "BlockPersonResponse": {
    "fields": [
     {
@@ -33,6 +319,29 @@
     }
    ],
    "file": "BlockPersonResponse.kt"
+  },
+  "CaptchaResponse": {
+   "fields": [
+    {
+     "key": "png",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    },
+    {
+     "key": "wav",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    },
+    {
+     "key": "uuid",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "CaptchaResponse.kt"
   },
   "Comment": {
    "fields": [
@@ -909,6 +1218,17 @@
    ],
    "file": "CustomEmojiKeyword.kt"
   },
+  "CustomEmojiResponse": {
+   "fields": [
+    {
+     "key": "custom_emoji",
+     "nullable": false,
+     "optional": false,
+     "type": "CustomEmojiView"
+    }
+   ],
+   "file": "CustomEmojiResponse.kt"
+  },
   "CustomEmojiView": {
    "fields": [
     {
@@ -925,6 +1245,28 @@
     }
    ],
    "file": "CustomEmojiView.kt"
+  },
+  "GenerateTotpSecretResponse": {
+   "fields": [
+    {
+     "key": "totp_secret_url",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "GenerateTotpSecretResponse.kt"
+  },
+  "GetCaptchaResponse": {
+   "fields": [
+    {
+     "key": "ok",
+     "nullable": true,
+     "optional": true,
+     "type": "CaptchaResponse"
+    }
+   ],
+   "file": "GetCaptchaResponse.kt"
   },
   "GetCommentsResponse": {
    "fields": [
@@ -965,6 +1307,101 @@
     }
    ],
    "file": "GetCommunityResponse.kt"
+  },
+  "GetModlogResponse": {
+   "fields": [
+    {
+     "key": "removed_posts",
+     "nullable": false,
+     "optional": false,
+     "type": "List<ModRemovePostView>"
+    },
+    {
+     "key": "locked_posts",
+     "nullable": false,
+     "optional": false,
+     "type": "List<ModLockPostView>"
+    },
+    {
+     "key": "featured_posts",
+     "nullable": false,
+     "optional": false,
+     "type": "List<ModFeaturePostView>"
+    },
+    {
+     "key": "removed_comments",
+     "nullable": false,
+     "optional": false,
+     "type": "List<ModRemoveCommentView>"
+    },
+    {
+     "key": "removed_communities",
+     "nullable": false,
+     "optional": false,
+     "type": "List<ModRemoveCommunityView>"
+    },
+    {
+     "key": "banned_from_community",
+     "nullable": false,
+     "optional": false,
+     "type": "List<ModBanFromCommunityView>"
+    },
+    {
+     "key": "banned",
+     "nullable": false,
+     "optional": false,
+     "type": "List<ModBanView>"
+    },
+    {
+     "key": "added_to_community",
+     "nullable": false,
+     "optional": false,
+     "type": "List<ModAddCommunityView>"
+    },
+    {
+     "key": "transferred_to_community",
+     "nullable": false,
+     "optional": false,
+     "type": "List<ModTransferCommunityView>"
+    },
+    {
+     "key": "added",
+     "nullable": false,
+     "optional": false,
+     "type": "List<ModAddView>"
+    },
+    {
+     "key": "admin_purged_persons",
+     "nullable": false,
+     "optional": false,
+     "type": "List<AdminPurgePersonView>"
+    },
+    {
+     "key": "admin_purged_communities",
+     "nullable": false,
+     "optional": false,
+     "type": "List<AdminPurgeCommunityView>"
+    },
+    {
+     "key": "admin_purged_posts",
+     "nullable": false,
+     "optional": false,
+     "type": "List<AdminPurgePostView>"
+    },
+    {
+     "key": "admin_purged_comments",
+     "nullable": false,
+     "optional": false,
+     "type": "List<AdminPurgeCommentView>"
+    },
+    {
+     "key": "hidden_communities",
+     "nullable": false,
+     "optional": false,
+     "type": "List<ModHideCommunityView>"
+    }
+   ],
+   "file": "GetModlogResponse.kt"
   },
   "GetPersonDetailsResponse": {
    "fields": [
@@ -1381,6 +1818,140 @@
     }
    ],
    "file": "LinkMetadata.kt"
+  },
+  "ListCommentLikesResponse": {
+   "fields": [
+    {
+     "key": "comment_likes",
+     "nullable": false,
+     "optional": false,
+     "type": "List<VoteView>"
+    }
+   ],
+   "file": "ListCommentLikesResponse.kt"
+  },
+  "ListCommentReportsResponse": {
+   "fields": [
+    {
+     "key": "comment_reports",
+     "nullable": false,
+     "optional": false,
+     "type": "List<CommentReportView>"
+    }
+   ],
+   "file": "ListCommentReportsResponse.kt"
+  },
+  "ListCommunitiesResponse": {
+   "fields": [
+    {
+     "key": "communities",
+     "nullable": false,
+     "optional": false,
+     "type": "List<CommunityView>"
+    }
+   ],
+   "file": "ListCommunitiesResponse.kt"
+  },
+  "ListMediaResponse": {
+   "fields": [
+    {
+     "key": "images",
+     "nullable": false,
+     "optional": false,
+     "type": "List<LocalImageView>"
+    }
+   ],
+   "file": "ListMediaResponse.kt"
+  },
+  "ListPostLikesResponse": {
+   "fields": [
+    {
+     "key": "post_likes",
+     "nullable": false,
+     "optional": false,
+     "type": "List<VoteView>"
+    }
+   ],
+   "file": "ListPostLikesResponse.kt"
+  },
+  "ListPostReportsResponse": {
+   "fields": [
+    {
+     "key": "post_reports",
+     "nullable": false,
+     "optional": false,
+     "type": "List<PostReportView>"
+    }
+   ],
+   "file": "ListPostReportsResponse.kt"
+  },
+  "ListPrivateMessageReportsResponse": {
+   "fields": [
+    {
+     "key": "private_message_reports",
+     "nullable": false,
+     "optional": false,
+     "type": "List<PrivateMessageReportView>"
+    }
+   ],
+   "file": "ListPrivateMessageReportsResponse.kt"
+  },
+  "ListRegistrationApplicationsResponse": {
+   "fields": [
+    {
+     "key": "registration_applications",
+     "nullable": false,
+     "optional": false,
+     "type": "List<RegistrationApplicationView>"
+    }
+   ],
+   "file": "ListRegistrationApplicationsResponse.kt"
+  },
+  "LocalImage": {
+   "fields": [
+    {
+     "key": "local_user_id",
+     "nullable": true,
+     "optional": true,
+     "type": "Long"
+    },
+    {
+     "key": "pictrs_alias",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    },
+    {
+     "key": "pictrs_delete_token",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    },
+    {
+     "key": "published",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "LocalImage.kt"
+  },
+  "LocalImageView": {
+   "fields": [
+    {
+     "key": "local_image",
+     "nullable": false,
+     "optional": false,
+     "type": "LocalImage"
+    },
+    {
+     "key": "person",
+     "nullable": false,
+     "optional": false,
+     "type": "Person"
+    }
+   ],
+   "file": "LocalImageView.kt"
   },
   "LocalSite": {
    "fields": [
@@ -1926,6 +2497,793 @@
     }
    ],
    "file": "LoginResponse.kt"
+  },
+  "LoginToken": {
+   "fields": [
+    {
+     "key": "user_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "published",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    },
+    {
+     "key": "ip",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "user_agent",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    }
+   ],
+   "file": "LoginToken.kt"
+  },
+  "ModAdd": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "mod_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "other_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "removed",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "ModAdd.kt"
+  },
+  "ModAddCommunity": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "mod_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "other_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "community_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "removed",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "ModAddCommunity.kt"
+  },
+  "ModAddCommunityView": {
+   "fields": [
+    {
+     "key": "mod_add_community",
+     "nullable": false,
+     "optional": false,
+     "type": "ModAddCommunity"
+    },
+    {
+     "key": "moderator",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "community",
+     "nullable": false,
+     "optional": false,
+     "type": "Community"
+    },
+    {
+     "key": "modded_person",
+     "nullable": false,
+     "optional": false,
+     "type": "Person"
+    }
+   ],
+   "file": "ModAddCommunityView.kt"
+  },
+  "ModAddView": {
+   "fields": [
+    {
+     "key": "mod_add",
+     "nullable": false,
+     "optional": false,
+     "type": "ModAdd"
+    },
+    {
+     "key": "moderator",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "modded_person",
+     "nullable": false,
+     "optional": false,
+     "type": "Person"
+    }
+   ],
+   "file": "ModAddView.kt"
+  },
+  "ModBan": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "mod_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "other_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "reason",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "banned",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    },
+    {
+     "key": "expires",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "ModBan.kt"
+  },
+  "ModBanFromCommunity": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "mod_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "other_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "community_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "reason",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "banned",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    },
+    {
+     "key": "expires",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "ModBanFromCommunity.kt"
+  },
+  "ModBanFromCommunityView": {
+   "fields": [
+    {
+     "key": "mod_ban_from_community",
+     "nullable": false,
+     "optional": false,
+     "type": "ModBanFromCommunity"
+    },
+    {
+     "key": "moderator",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "community",
+     "nullable": false,
+     "optional": false,
+     "type": "Community"
+    },
+    {
+     "key": "banned_person",
+     "nullable": false,
+     "optional": false,
+     "type": "Person"
+    }
+   ],
+   "file": "ModBanFromCommunityView.kt"
+  },
+  "ModBanView": {
+   "fields": [
+    {
+     "key": "mod_ban",
+     "nullable": false,
+     "optional": false,
+     "type": "ModBan"
+    },
+    {
+     "key": "moderator",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "banned_person",
+     "nullable": false,
+     "optional": false,
+     "type": "Person"
+    }
+   ],
+   "file": "ModBanView.kt"
+  },
+  "ModFeaturePost": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "mod_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "post_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "featured",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    },
+    {
+     "key": "is_featured_community",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    }
+   ],
+   "file": "ModFeaturePost.kt"
+  },
+  "ModFeaturePostView": {
+   "fields": [
+    {
+     "key": "mod_feature_post",
+     "nullable": false,
+     "optional": false,
+     "type": "ModFeaturePost"
+    },
+    {
+     "key": "moderator",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "post",
+     "nullable": false,
+     "optional": false,
+     "type": "Post"
+    },
+    {
+     "key": "community",
+     "nullable": false,
+     "optional": false,
+     "type": "Community"
+    }
+   ],
+   "file": "ModFeaturePostView.kt"
+  },
+  "ModHideCommunity": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "community_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "mod_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    },
+    {
+     "key": "reason",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "hidden",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    }
+   ],
+   "file": "ModHideCommunity.kt"
+  },
+  "ModHideCommunityView": {
+   "fields": [
+    {
+     "key": "mod_hide_community",
+     "nullable": false,
+     "optional": false,
+     "type": "ModHideCommunity"
+    },
+    {
+     "key": "admin",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "community",
+     "nullable": false,
+     "optional": false,
+     "type": "Community"
+    }
+   ],
+   "file": "ModHideCommunityView.kt"
+  },
+  "ModLockPost": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "mod_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "post_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "locked",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "ModLockPost.kt"
+  },
+  "ModLockPostView": {
+   "fields": [
+    {
+     "key": "mod_lock_post",
+     "nullable": false,
+     "optional": false,
+     "type": "ModLockPost"
+    },
+    {
+     "key": "moderator",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "post",
+     "nullable": false,
+     "optional": false,
+     "type": "Post"
+    },
+    {
+     "key": "community",
+     "nullable": false,
+     "optional": false,
+     "type": "Community"
+    }
+   ],
+   "file": "ModLockPostView.kt"
+  },
+  "ModRemoveComment": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "mod_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "comment_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "reason",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "removed",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "ModRemoveComment.kt"
+  },
+  "ModRemoveCommentView": {
+   "fields": [
+    {
+     "key": "mod_remove_comment",
+     "nullable": false,
+     "optional": false,
+     "type": "ModRemoveComment"
+    },
+    {
+     "key": "moderator",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "comment",
+     "nullable": false,
+     "optional": false,
+     "type": "Comment"
+    },
+    {
+     "key": "commenter",
+     "nullable": false,
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "post",
+     "nullable": false,
+     "optional": false,
+     "type": "Post"
+    },
+    {
+     "key": "community",
+     "nullable": false,
+     "optional": false,
+     "type": "Community"
+    }
+   ],
+   "file": "ModRemoveCommentView.kt"
+  },
+  "ModRemoveCommunity": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "mod_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "community_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "reason",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "removed",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "ModRemoveCommunity.kt"
+  },
+  "ModRemoveCommunityView": {
+   "fields": [
+    {
+     "key": "mod_remove_community",
+     "nullable": false,
+     "optional": false,
+     "type": "ModRemoveCommunity"
+    },
+    {
+     "key": "moderator",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "community",
+     "nullable": false,
+     "optional": false,
+     "type": "Community"
+    }
+   ],
+   "file": "ModRemoveCommunityView.kt"
+  },
+  "ModRemovePost": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "mod_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "post_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "reason",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "removed",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "ModRemovePost.kt"
+  },
+  "ModRemovePostView": {
+   "fields": [
+    {
+     "key": "mod_remove_post",
+     "nullable": false,
+     "optional": false,
+     "type": "ModRemovePost"
+    },
+    {
+     "key": "moderator",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "post",
+     "nullable": false,
+     "optional": false,
+     "type": "Post"
+    },
+    {
+     "key": "community",
+     "nullable": false,
+     "optional": false,
+     "type": "Community"
+    }
+   ],
+   "file": "ModRemovePostView.kt"
+  },
+  "ModTransferCommunity": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "mod_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "other_person_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "community_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "when_",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "ModTransferCommunity.kt"
+  },
+  "ModTransferCommunityView": {
+   "fields": [
+    {
+     "key": "mod_transfer_community",
+     "nullable": false,
+     "optional": false,
+     "type": "ModTransferCommunity"
+    },
+    {
+     "key": "moderator",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "community",
+     "nullable": false,
+     "optional": false,
+     "type": "Community"
+    },
+    {
+     "key": "modded_person",
+     "nullable": false,
+     "optional": false,
+     "type": "Person"
+    }
+   ],
+   "file": "ModTransferCommunityView.kt"
   },
   "MyUserInfo": {
    "fields": [
@@ -2835,6 +4193,111 @@
    ],
    "file": "PrivateMessage.kt"
   },
+  "PrivateMessageReport": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "creator_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "private_message_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "original_pm_text",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    },
+    {
+     "key": "reason",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    },
+    {
+     "key": "resolved",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    },
+    {
+     "key": "resolver_id",
+     "nullable": true,
+     "optional": true,
+     "type": "Long"
+    },
+    {
+     "key": "published",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    },
+    {
+     "key": "updated",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    }
+   ],
+   "file": "PrivateMessageReport.kt"
+  },
+  "PrivateMessageReportResponse": {
+   "fields": [
+    {
+     "key": "private_message_report_view",
+     "nullable": false,
+     "optional": false,
+     "type": "PrivateMessageReportView"
+    }
+   ],
+   "file": "PrivateMessageReportResponse.kt"
+  },
+  "PrivateMessageReportView": {
+   "fields": [
+    {
+     "key": "private_message_report",
+     "nullable": false,
+     "optional": false,
+     "type": "PrivateMessageReport"
+    },
+    {
+     "key": "private_message",
+     "nullable": false,
+     "optional": false,
+     "type": "PrivateMessage"
+    },
+    {
+     "key": "private_message_creator",
+     "nullable": false,
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "creator",
+     "nullable": false,
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "resolver",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    }
+   ],
+   "file": "PrivateMessageReportView.kt"
+  },
   "PrivateMessageResponse": {
    "fields": [
     {
@@ -2879,6 +4342,116 @@
     }
    ],
    "file": "PrivateMessagesResponse.kt"
+  },
+  "RegistrationApplication": {
+   "fields": [
+    {
+     "key": "id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "local_user_id",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    },
+    {
+     "key": "answer",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    },
+    {
+     "key": "admin_id",
+     "nullable": true,
+     "optional": true,
+     "type": "Long"
+    },
+    {
+     "key": "deny_reason",
+     "nullable": true,
+     "optional": true,
+     "type": "String"
+    },
+    {
+     "key": "published",
+     "nullable": false,
+     "optional": false,
+     "type": "String"
+    }
+   ],
+   "file": "RegistrationApplication.kt"
+  },
+  "RegistrationApplicationResponse": {
+   "fields": [
+    {
+     "key": "registration_application",
+     "nullable": false,
+     "optional": false,
+     "type": "RegistrationApplicationView"
+    }
+   ],
+   "file": "RegistrationApplicationResponse.kt"
+  },
+  "RegistrationApplicationView": {
+   "fields": [
+    {
+     "key": "registration_application",
+     "nullable": false,
+     "optional": false,
+     "type": "RegistrationApplication"
+    },
+    {
+     "key": "creator_local_user",
+     "nullable": false,
+     "optional": false,
+     "type": "LocalUser"
+    },
+    {
+     "key": "creator",
+     "nullable": false,
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "admin",
+     "nullable": true,
+     "optional": true,
+     "type": "Person"
+    }
+   ],
+   "file": "RegistrationApplicationView.kt"
+  },
+  "ResolveObjectResponse": {
+   "fields": [
+    {
+     "key": "comment",
+     "nullable": true,
+     "optional": true,
+     "type": "CommentView"
+    },
+    {
+     "key": "post",
+     "nullable": true,
+     "optional": true,
+     "type": "PostView"
+    },
+    {
+     "key": "community",
+     "nullable": true,
+     "optional": true,
+     "type": "CommunityView"
+    },
+    {
+     "key": "person",
+     "nullable": true,
+     "optional": true,
+     "type": "PersonView"
+    }
+   ],
+   "file": "ResolveObjectResponse.kt"
   },
   "SearchResponse": {
    "fields": [
@@ -3063,6 +4636,23 @@
    ],
    "file": "SiteAggregates.kt"
   },
+  "SiteResponse": {
+   "fields": [
+    {
+     "key": "site_view",
+     "nullable": false,
+     "optional": false,
+     "type": "SiteView"
+    },
+    {
+     "key": "taglines",
+     "nullable": false,
+     "optional": false,
+     "type": "List<Tagline>"
+    }
+   ],
+   "file": "SiteResponse.kt"
+  },
   "SiteView": {
    "fields": [
     {
@@ -3127,6 +4717,17 @@
    ],
    "file": "Tagline.kt"
   },
+  "UpdateTotpResponse": {
+   "fields": [
+    {
+     "key": "enabled",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    }
+   ],
+   "file": "UpdateTotpResponse.kt"
+  },
   "UploadImageResponse": {
    "fields": [
     {
@@ -3143,6 +4744,29 @@
     }
    ],
    "file": "UploadImageResponse.kt"
+  },
+  "VoteView": {
+   "fields": [
+    {
+     "key": "creator",
+     "nullable": false,
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "creator_banned_from_community",
+     "nullable": false,
+     "optional": false,
+     "type": "Boolean"
+    },
+    {
+     "key": "score",
+     "nullable": false,
+     "optional": false,
+     "type": "Long"
+    }
+   ],
+   "file": "VoteView.kt"
   }
  },
  "enums": {
@@ -3254,6 +4878,30 @@
   "GetUnreadRegistrationApplicationCountResponse",
   "UploadImageResponse",
   "PostReportResponse",
-  "CommentReportResponse"
+  "CommentReportResponse",
+  "ListCommentLikesResponse",
+  "ListPostLikesResponse",
+  "ListCommentReportsResponse",
+  "ListPostReportsResponse",
+  "ListPrivateMessageReportsResponse",
+  "PrivateMessageReportResponse",
+  "AddModToCommunityResponse",
+  "ListCommunitiesResponse",
+  "GetModlogResponse",
+  "ResolveObjectResponse",
+  "BlockInstanceResponse",
+  "BanPersonResponse",
+  "BannedPersonsResponse",
+  "GetCaptchaResponse",
+  "ListRegistrationApplicationsResponse",
+  "RegistrationApplicationResponse",
+  "BanFromCommunityResponse",
+  "AddAdminResponse",
+  "SiteResponse",
+  "CustomEmojiResponse",
+  "GenerateTotpSecretResponse",
+  "UpdateTotpResponse",
+  "ListMediaResponse",
+  "LoginToken"
  ]
 }

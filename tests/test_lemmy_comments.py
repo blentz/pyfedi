@@ -8,6 +8,7 @@ import pytest
 from app import cache, db
 from app.constants import VISIBILITY_FOLLOWERS
 from app.lemmy import comments as lemmy_comments
+from app.models import CommunityMember
 from tests import lemmy_app_contract as contract
 from tests.factories import make_community, make_post, make_post_reply, make_user
 from tests.test_api_reply_list import a_child
@@ -84,3 +85,30 @@ def test_a_comment_the_viewer_may_not_see_is_a_stub_that_still_decodes(world):
 def test_a_sort_that_is_no_sort_is_refused(world):
     response = world['client'].get('/api/v3/comment/list', query_string={'post_id': world['post'].id, 'sort': 'Best'})
     assert response.status_code == 400 and set(response.get_json()) == {'error'}
+
+
+def test_one_comment_is_lemmys_and_hidden_from_who_may_not_see_it(world):
+    reply = _top(world)
+    response = world['client'].get('/api/v3/comment', query_string={'id': reply.id}, headers=world['headers'])
+    assert response.status_code == 200 and contract.problems(response.get_json(), 'CommentResponse') == []
+    assert response.get_json()['comment_view']['comment']['content'] == 'top'
+    reply.visibility = VISIBILITY_FOLLOWERS
+    db.session.commit()
+    hidden = world['client'].get('/api/v3/comment', query_string={'id': reply.id}, headers=world['headers'])
+    assert hidden.status_code == 404 and hidden.get_json() == {'error': 'not_found'}
+    assert world['client'].get('/api/v3/comment', headers=world['headers']).status_code == 400
+
+
+def test_a_moderator_distinguishes_their_own_comment(world):
+    db.session.add(CommunityMember(user_id=world['author'].id, community_id=world['post'].community_id,
+                                   is_moderator=True))
+    reply = _top(world)
+    theirs = {'Authorization': f"Bearer {world['author'].encode_jwt_token()}"}
+    response = world['client'].post('/api/v3/comment/distinguish', json={'comment_id': reply.id,
+                                                                         'distinguished': True}, headers=theirs)
+    assert response.status_code == 200 and contract.problems(response.get_json(), 'CommentResponse') == []
+    assert response.get_json()['comment_view']['comment']['distinguished'] is True and reply.distinguished
+    refused = world['client'].post('/api/v3/comment/distinguish', json={'comment_id': reply.id,
+                                                                        'distinguished': False},
+                                   headers=world['headers'])
+    assert refused.status_code == 400 and reply.distinguished   # not their comment

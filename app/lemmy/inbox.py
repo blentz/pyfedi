@@ -1,14 +1,16 @@
 """A person's inbox in Lemmy's API (spec 2026-11-10-lemmy-v3-design §2): the unread counts behind Jerboa's badge,
-replies, mentions and private messages, and marking them read, over alpha's handlers."""
+replies, mentions and private messages, marking them read, and editing, deleting and reporting a message, over
+alpha's handlers (its own message only, and a report of a message received)."""
 from flask import jsonify, request
 from marshmallow import EXCLUDE
 
 from app import limiter
 from app.api.alpha.routes import MESSAGE_LIMIT, MESSAGE_SCOPE, is_trusted_request
-from app.api.alpha.schema import CreatePrivateMessageRequest, ListPrivateMessagesRequest, MarkCommentAsReadRequest, \
-    MarkPrivateMessageAsReadRequest, UserMentionsRequest, UserRepliesRequest
+from app.api.alpha.schema import CreatePrivateMessageRequest, DeletePrivateMessageRequest, \
+    EditPrivateMessageRequest, ListPrivateMessagesRequest, MarkCommentAsReadRequest, MarkPrivateMessageAsReadRequest, \
+    ReportPrivateMessageRequest, UserMentionsRequest, UserRepliesRequest
 from app.api.alpha.utils.private_message import get_private_message_list, post_private_message, \
-    post_private_message_mark_as_read
+    post_private_message_delete, post_private_message_mark_as_read, post_private_message_report, put_private_message
 from app.api.alpha.utils.reply import post_reply_mark_as_read
 from app.api.alpha.utils.user import get_user_replies, get_user_unread_count, post_user_mark_all_as_read
 from app.lemmy import arguments, bp, shapes
@@ -79,3 +81,21 @@ def send_private_message():
 def mark_private_message_read():
     alpha = post_private_message_mark_as_read(arguments.auth(), arguments.body(MarkPrivateMessageAsReadRequest))
     return jsonify(private_message_view=shapes.private_message_view(alpha['private_message_view']))
+
+
+@bp.route('/api/v3/private_message', methods=['PUT'])
+def edit_private_message():
+    alpha = put_private_message(arguments.auth(), arguments.body(EditPrivateMessageRequest))
+    return jsonify(private_message_view=shapes.private_message_view(alpha['private_message_view']))
+
+
+@bp.route('/api/v3/private_message/delete', methods=['POST'])
+def delete_private_message():
+    alpha = post_private_message_delete(arguments.auth(), arguments.body(DeletePrivateMessageRequest))
+    return jsonify(private_message_view=shapes.private_message_view(alpha['private_message_view']))
+
+
+@bp.route('/api/v3/private_message/report', methods=['POST'])
+def report_private_message():
+    alpha = post_private_message_report(arguments.auth(), arguments.body(ReportPrivateMessageRequest))
+    return jsonify(private_message_report_view=shapes.private_message_report_view(alpha['private_message_report_view']))
