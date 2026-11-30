@@ -546,3 +546,15 @@ def test_the_show_scores_migration_gives_the_first_domain_always(app, db_session
     migration.downgrade()
     assert ddl[1] == ('drop_column', ('domain_config', 'show_scores'))
     db.session.rollback()
+
+
+def test_the_timeline_seen_at_migration(app, monkeypatch):
+    """P2 task 4: when a member last saw the top of their Following timeline; NULL until they first open it."""
+    migration = load_migration('e7b1c5d3a9f4_user_timeline_seen_at.py')
+    assert (migration.revision, migration.down_revision) == ('e7b1c5d3a9f4', 'd6a0f4b2c8e3')
+    ddl = record(monkeypatch, migration)
+    migration.upgrade()
+    migration.downgrade()
+    assert [(kind, args[0]) for kind, args in ddl] == [('add_column', 'user'), ('drop_column', 'user')]
+    assert ddl[0][1][1].name == 'timeline_seen_at' and ddl[0][1][1].nullable is True
+    assert ddl[1][1] == ('user', 'timeline_seen_at')
