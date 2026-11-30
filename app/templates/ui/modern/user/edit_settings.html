@@ -1,6 +1,7 @@
 {#- Settings (user.user_settings; plan P1 task 13): classic user/edit_settings.html's sections and fields, the
-    Interface choice first in Appearance, through the modern field component. The sections are linked from the top;
-    the font size buttons and the settings search are classic's scripts, left out here. -#}
+    Interface choice first in Appearance, through the modern field component. The sections are linked from the top.
+    "Find a setting" (settings_search.js, classic's) and the text size buttons (font_size.js) are drawn hidden and
+    shown by their scripts; neither has a name, so neither is sent with the form. -#}
 {% extends 'ui/modern/base.html' %}
 {% from 'ui/modern/_components/form.html' import field, errors_summary with context %}
 {% macro maybe(name, hint='') -%}{% if name in form %}{{ field(form[name], hint=hint) }}{% endif %}{%- endmacro %}
@@ -12,6 +13,12 @@
     <form method="post" enctype="multipart/form-data" class="m-stack m-settings">
       {{ errors_summary(form) }}
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="m-field settings_search" hidden>
+        <label class="m-label" for="settings-search">{{ _('Find a setting') }}</label>
+        <input type="search" class="m-input" id="settings-search" autocomplete="off" aria-describedby="settings-search-status">
+        <p class="m-hint" id="settings-search-status" aria-live="polite" data-none="{{ _('No setting matches.') }}"
+           data-one="{{ _('1 setting matches.') }}" data-many="{{ _('%(num)s settings match.', num='{n}') }}"></p>
+      </div>
       <nav class="m-sorts" aria-label="{{ _('Settings sections') }}">
         <a class="m-sort" href="#privacy">{{ _('Privacy') }}</a><a class="m-sort" href="#feed">{{ _('Feed and content') }}</a><a class="m-sort" href="#appearance">{{ _('Appearance') }}</a><a class="m-sort" href="#email">{{ _('Email') }}</a><a class="m-sort" href="#time">{{ _('Time limits') }}</a>
       </nav>
@@ -33,7 +40,16 @@
         <h2 id="appearance-heading" class="m-section-title">{{ _('Appearance') }}</h2>
         {% if modern_offered() %}{{ maybe('ui') }}{% endif %}
         {{ maybe('interface_language') }}{{ maybe('theme', _('The classic interface\'s theme. The modern interface follows the site\'s and your token sets.')) }}
-        {{ maybe('compaction') }}{{ maybe('font') }}{{ maybe('allow_community_themes') }}{{ maybe('show_instance_details') }}
+        {{ maybe('compaction') }}{{ maybe('font') }}
+        <div class="m-field font_size" hidden>
+          <span class="m-label" id="font-size-label">{{ _('Text size on this device') }}</span>
+          <div class="m-row" role="group" aria-labelledby="font-size-label">
+            <button type="button" class="m-button m-button-secondary" data-step="-1">{{ _('Decrease font size') }}</button>
+            <button type="button" class="m-button m-button-secondary" data-step="1">{{ _('Increase font size') }}</button>
+            <button type="button" class="m-button m-button-secondary" data-step="0">{{ _('Default size') }}</button>
+          </div>
+          <p class="m-hint" aria-live="polite" data-template="{{ _('Text size: %(num)s%%', num='{n}') }}"></p>
+        </div>{{ maybe('allow_community_themes') }}{{ maybe('show_instance_details') }}
         {{ maybe('markdown_editor') }}{{ maybe('low_bandwidth_mode') }}
         {{ maybe('keyboard_shortcuts', _('Keys like J, K, A and Z move between posts and vote. Turn them off if you use speech input or often press keys by accident. Ctrl + Enter still sends what you are writing.')) }}
         {{ maybe('code_style') }}
@@ -52,4 +68,9 @@
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts -%}
+<script type="module" src="{{ url_for('static', filename='js/settings_search.js', changed=getmtime('js/settings_search.js')) }}" nonce="{{ nonce }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/font_size.js', changed=getmtime('js/font_size.js')) }}" nonce="{{ nonce }}"></script>
 {% endblock %}

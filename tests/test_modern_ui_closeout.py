@@ -59,3 +59,22 @@ class TestQuoteCards:
         _response, soup = fetch(app, f"/post/{world['post'].id}")
         comment = soup.find('li', id=f'comment_{reply.id}')
         assert comment.find('p', class_='m-quote-line')
+
+
+class TestSettingsScripts:
+    def test_the_search_box_and_size_buttons_wait_for_their_scripts(self, app, world):
+        response, soup = fetch(app, '/user/settings', world['member'])
+        assert response.status_code == 200 and is_ported(soup)
+        search = soup.find(class_='settings_search')
+        assert search.has_attr('hidden') and search.find('input', type='search', id='settings-search')
+        assert not search.find('input').has_attr('name')   # never sent with the form
+        assert search.find(attrs={'aria-live': 'polite'})['data-many'] == '{n} settings match.'
+        sizes = soup.find(class_='font_size')
+        assert sizes.has_attr('hidden') and sizes.find_parent('section')['id'] == 'appearance'
+        assert [b['data-step'] for b in sizes.find_all('button')] == ['-1', '1', '0']
+        assert all(b['type'] == 'button' for b in sizes.find_all('button'))
+        assert sizes.find(attrs={'aria-live': 'polite'})['data-template'] == 'Text size: {n}%'
+        scripts = [s['src'].split('?')[0] for s in soup.find_all('script', type='module')]
+        assert '/static/js/settings_search.js' in scripts and '/static/js/font_size.js' in scripts
+        nonce = soup.find('script', src=lambda v: v and 'font_size.js' in v)['nonce']
+        assert nonce
