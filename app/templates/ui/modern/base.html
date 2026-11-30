@@ -4,7 +4,7 @@
 {% set cs = csrf_token() -%}
 {% set mode = ui_mode() -%}
 <!doctype html>
-<html lang="{{ (current_user.interface_language if current_user.is_authenticated else none) or locale or 'en' }}" class="m-ui">
+<html lang="{{ page_language() }}" class="m-ui">
   <head>
     {% block head -%}
         <meta charset="utf-8">

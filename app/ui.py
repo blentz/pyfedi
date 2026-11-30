@@ -228,11 +228,19 @@ def viewer_font_scale() -> float | None:
     return round(value * 100, 2)
 
 
+def page_language() -> str:
+    """Every page's <html lang>: the member's interface language, else the request's locale, else English. A member who
+    never chose one used to get lang="None", which screen readers take as a language code."""
+    chosen = current_user.interface_language if has_request_context() and current_user.is_authenticated else None
+    return chosen or (getattr(flask.g, 'locale', None) if has_request_context() else None) or 'en'
+
+
 def register_template_globals(app) -> None:
     """The names the modern templates read, set once by register_request_hooks."""
     app.jinja_env.globals.update(ui=current_ui, ui_mode=current_mode, viewer_font_scale=viewer_font_scale,
                                  token_stylesheets=tokens.token_stylesheets, microblogs_name=MICROBLOGS_COMMUNITY_NAME,
-                                 modern_offered=modern_offered, score_visible=score_visible)
+                                 modern_offered=modern_offered, score_visible=score_visible,
+                                 page_language=page_language)
     app.after_request(vary_on_page)
 
 

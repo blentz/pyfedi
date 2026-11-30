@@ -746,3 +746,44 @@ def test_set_choice_and_forget_choice(app, people):
         ui.forget_choice(response)
         assert response.headers.getlist('Set-Cookie')[0].startswith('ui=;')
     ui.forget_choice(Response())   # outside a request
+
+
+class TestPageLanguage:
+    """<html lang> on classic and modern pages: it was lang="None" for a member who never chose a language, and
+    always "en" for a visitor, whatever language the page was translated into."""
+
+    @pytest.mark.parametrize('choice', ['classic', 'modern'])
+    def test_a_member_without_a_language_gets_the_page_locale(self, app, people, choice):
+        people['member'].interface_language = None
+        db.session.commit()
+        configure(offer_modern_ui=True)
+        client = client_for(app, people['member'])
+        client.set_cookie(ui.COOKIE, choice, domain=HOST)
+        soup = page(client)
+        assert is_modern(soup) is (choice == 'modern')
+        assert soup.html['lang'] == 'en'
+
+    @pytest.mark.parametrize('choice', ['classic', 'modern'])
+    def test_a_member_with_a_language_gets_it(self, app, people, choice):
+        people['member'].interface_language = 'fr'
+        db.session.commit()
+        configure(offer_modern_ui=True)
+        client = client_for(app, people['member'])
+        client.set_cookie(ui.COOKIE, choice, domain=HOST)
+        assert page(client).html['lang'] == 'fr'
+
+    @pytest.mark.parametrize('choice', ['classic', 'modern'])
+    def test_a_visitor_gets_the_language_the_page_is_in(self, app, people, choice):
+        configure(offer_modern_ui=True)
+        client = client_for(app)
+        client.set_cookie(ui.COOKIE, choice, domain=HOST)
+        forget_login()
+        response = client.get('/keyboard_shortcuts', headers={'Accept-Language': 'de'})
+        assert BeautifulSoup(response.get_data(as_text=True), 'html.parser').html['lang'] == 'de'
+
+    def test_outside_a_request_or_before_the_locale_is_set(self, app):
+        with app.app_context():
+            assert ui.page_language() == 'en'
+        with app.test_request_context():
+            assert ui.page_language() == 'en'
+        assert 'page_language' in app.jinja_env.globals
