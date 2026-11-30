@@ -247,8 +247,37 @@ def test_what_cannot_be_commented(world, case):
     assert ChatMessage.query.count() == 0
 
 
-def test_the_v1_2_publish_path_is_not_pixelfeds(world):
-    assert world['client'].post('/api/v1.2/stories/publish', headers=world['headers']['stme']).status_code == 404
+NEXT = '/api/v1.2/stories/publish'
+
+
+def _publish_next(world, data):
+    return world['client'].post(NEXT, headers=world['headers']['stme'], content_type='multipart/form-data', data=data)
+
+
+@pytest.mark.usefixtures('private_static_tree')
+def test_the_official_apps_story_is_published_as_pixeldroids(world, http_mock):
+    """pixelfed-rn 2.0.1 publishes a story in one request (`image`, Pixelfed's publishNext): S4's condition, an app
+    that uses it, is met, so it is S5's upload and publish in one (the upload Mastodon's media takes, then a post of the
+    photo to the author's microblog with no words)."""
+    _our_picture_is_an_image(http_mock)
+    response = _publish_next(world, {'image': (_png(), 'story.png')})
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json() == {'code': 200, 'msg': 'Successfully added'}
+    [post] = _mine(world)
+    assert (post.user_id, post.community_id, post.type) == (world['me'].id, world['microblogs'].id, POST_TYPE_IMAGE)
+
+
+@pytest.mark.usefixtures('private_static_tree')
+@pytest.mark.parametrize('case', ['no image', 'not an image', 'overlays'])
+def test_a_story_piefed_cannot_publish_whole_is_refused(world, case):
+    """No image, or one that is none, as Pixelfed refuses it; and text drawn over it (overlays), which PieFed cannot
+    draw: refused rather than posted without the words the person put on it."""
+    data = {'no image': {}, 'not an image': {'image': (io.BytesIO(b'not an image'), 'clip.mp4')},
+            'overlays': {'image': (_png(), 'story.png'), 'overlays[0][type]': 'text',
+                         'overlays[0][content]': 'hello'}}[case]
+    response = _publish_next(world, data)
+    assert response.status_code == 422, response.get_json()
+    assert _mine(world) == []
 
 
 def _self_carousel(world, who='me'):
@@ -369,6 +398,6 @@ def test_publishing_what_is_not_ones_own_upload_is_refused(world, case):
 
 @pytest.mark.parametrize('method,path', [('get', CAROUSEL), ('post', SEEN), ('post', f'{EXPIRE}/1'),
                                          ('get', VIEWERS), ('post', COMMENT), ('get', SELF_CAROUSEL), ('post', ADD),
-                                         ('post', PUBLISH)])
+                                         ('post', PUBLISH), ('post', NEXT)])
 def test_stories_need_a_token(world, method, path):
     assert getattr(world['client'], method)(path).status_code == 401

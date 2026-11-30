@@ -217,17 +217,25 @@ def story_comment():
     return jsonify({'code': 200, 'msg': 'Sent!'})
 
 
-@bp.route('/api/v1.1/stories/add', methods=['POST'])
-@require_oauth('write')
-def story_add():
-    """Ruling S5: the photo, uploaded as Mastodon's media are, until stories/publish posts it."""
-    upload = request.files.get('file')
+def _uploaded(field: str):
+    """The photo in `field`, uploaded as Mastodon's media are (ruling S5): its File, or the refusal."""
+    upload = request.files.get(field)
     if upload is None or not upload.filename:
-        return jsonify({'error': 'The file field is required.'}), 422
+        return jsonify({'error': f'The {field} field is required.'}), 422
     file = store_upload(upload)
     if not isinstance(file, File):
         return file
     db.session.commit()
+    return file
+
+
+@bp.route('/api/v1.1/stories/add', methods=['POST'])
+@require_oauth('write')
+def story_add():
+    """Ruling S5: the photo, uploaded as Mastodon's media are, until stories/publish posts it."""
+    file = _uploaded('file')
+    if not isinstance(file, File):
+        return file
     return jsonify({'code': 200, 'msg': 'Successfully added', 'media_id': str(file.id),
                     'media_url': absolute(file.view_url()), 'media_type': 'photo'})
 
@@ -244,4 +252,22 @@ def story_publish():
     def write():
         write_status({'status': '', 'media_ids': [str(media_id)]})
         return jsonify({'code': 200, 'msg': 'Successfully published'})
+    return guarded(write)
+
+
+@bp.route('/api/v1.2/stories/publish', methods=['POST'])
+@require_oauth('write')
+def story_publish_next():
+    """pixelfed-rn's story (Pixelfed's publishNext: the `image` in one request), which met ruling S4's condition, an
+    app that uses it: S5's upload and publish in one. Text drawn over the photo (`overlays`) PieFed cannot draw, so a
+    story with some is refused rather than posted without the words the person put on it."""
+    if any(name.startswith('overlays') for name in request.form):
+        return jsonify({'error': 'Text over a story is not kept here: publish the photo alone.'}), 422
+    file = _uploaded('image')
+    if not isinstance(file, File):
+        return file
+
+    def write():
+        write_status({'status': '', 'media_ids': [str(file.id)]})
+        return jsonify({'code': 200, 'msg': 'Successfully added'})
     return guarded(write)
