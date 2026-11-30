@@ -26,7 +26,7 @@ from app.local_only import community_local_only, one_here, user_local_only
 from app.local_names import local_named
 from app.models import CommunityBlock, CommunityDeletion, CommunityMember, Notification, NotificationSubscription, User, Conversation, \
     Community, Language, File, CommunityFlair, utcnow, CommunityInvitation, CommunityFavorite, \
-    CommunityFlairBlock, Topic, Post, Report, _as_url
+    CommunityFlairBlock, Topic, Post, Report, Site, _as_url
 from app.shared.tasks import task_selector
 from app.shared.upload import process_upload
 from app.user.utils import search_for_user
@@ -38,7 +38,7 @@ from app.utils import authorise_api_user, blocked_communities, shorten_string, m
     get_recipient_language, moderating_communities_ids, moderating_communities_ids_all_users, gibberish, \
     favorite_communities, render_template, can_moderate, sanitise_posting_warning, community_membership_private, \
     user_banned_from_community
-from app.permissions import user_access
+from app.permissions import here as permission_scope, user_access
 import app.api.alpha.views as alpha_views
 
 
@@ -280,6 +280,13 @@ def apply_podcast_category(community, value) -> str | None:
     return None
 
 
+def creation_restricted(user_id, site) -> bool:
+    """Whether `site` keeps community creation to its admins and `user_id` may not make one there: the web's create page
+    (app.community.routes.add_local) asks it, and so does every API's create (make_community)."""
+    return site is not None and bool(site.community_creation_admin_only) and \
+        not user_access('create local communities', user_id, on=permission_scope())
+
+
 def make_community(input, src, auth=None, uploaded_icon_file=None, uploaded_banner_file=None):
     podcast_category = None
     kind = COMMUNITY_KIND_DISCUSSION   # the create form's kind is set by add_local, which does not come through here
@@ -320,6 +327,11 @@ def make_community(input, src, auth=None, uploaded_icon_file=None, uploaded_bann
 
     if not user.verified or user.private_key is None:
         raise Exception("You can't create a community until your account is verified.")
+    if src == SRC_API:   # the web's create page's rules, which its decorators and its own check apply there (add_local)
+        if creation_restricted(user.id, g.get('site') or db.session.get(Site, 1)):
+            raise Exception('Community creation has been restricted to admins on this site')
+        if user.created_very_recently() and not user_access('exempt from account limits', user.id):
+            raise Exception('Your account is too new to create a community')
 
     # slugify() answers '' for a name made entirely of characters it strips, and
     # the empty name was accepted: a community addressed as /c/, which nothing

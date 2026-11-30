@@ -2,10 +2,13 @@
 alpha's handlers or the community report page's shared function, with their permission checks; Lemmy's visibility and
 vote settings taken where PieFed has the same and refused where not; tags are PieFed's flair; every answer
 lemmy-js-client 1.0's type."""
+from datetime import timedelta
+
 from unittest.mock import patch
 
 import pytest
 
+from app.models import utcnow
 from app import db, limiter
 from app.constants import DOWNVOTE_ACCEPT_INSTANCE, DOWNVOTE_ACCEPT_TRUSTED, REPORT_STATE_RESOLVED
 from app.models import Community, CommunityDeletion, CommunityFlair, CommunityMember, NotificationSubscription, \
@@ -18,6 +21,7 @@ from tests.lemmy_v4_client import bearer, call, refused
 def world(lemmy_v4):
     owner, member = lemmy_v4['person'], make_user(None, 'lemmyfourmember', local=True)
     owner.private_key, owner.public_key = a_keypair()   # a community's owner signs its activities
+    owner.created = utcnow() - timedelta(days=2)   # a day old, as creating a community asks (web and API)
     community = make_community('lemmyfourowned')
     db.session.add(CommunityMember(user_id=owner.id, community_id=community.id, is_moderator=True, is_owner=True))
     db.session.add(CommunityMember(user_id=member.id, community_id=community.id))
@@ -281,6 +285,7 @@ def test_making_communities_shares_alphas_bucket(onion_guard_limits_limited_app,
     with onion_guard_limits_limited_app.app_context():
         person = make_user(None, 'lemmyfourcommunitylimit', local=True, with_keys=True)
         person.verified = True
+        person.created = utcnow() - timedelta(days=2)   # a day old, as creating a community asks
         db.session.commit()
         headers, away = bearer(person), {'REMOTE_ADDR': '203.0.113.9'}
         client = onion_guard_limits_limited_app.test_client()

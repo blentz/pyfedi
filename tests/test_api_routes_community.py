@@ -5,6 +5,8 @@ routes slice B did not reach, driven through the test client with the API
 switched on so that each route's body runs and every response is validated
 against the schema its route declares.
 """
+from datetime import timedelta
+
 import pytest
 from flask import current_app, g
 
@@ -185,6 +187,40 @@ class TestWritingCommunities:
                                          'title': 'new land'})
         assert response.status_code == 200
         assert Community.query.filter_by(name='newland').count() == 1
+
+    def _aged(self, who):
+        who.private_key, who.public_key = a_keypair()
+        who.created = utcnow() - timedelta(days=2)
+        db.session.commit()
+
+    def test_creation_kept_to_admins_refuses_anyone_else(self, env):
+        """The bug: the web's create page refused a non-admin on a site that keeps community creation to its admins,
+        and every API made the community anyway."""
+        self._aged(env.stranger)
+        db.session.get(Site, 1).community_creation_admin_only = True
+        db.session.commit()
+        response = env.client.post('/api/alpha/community', headers=auth(env.stranger),
+                                   json={'name': 'notallowed', 'title': 'not allowed'})
+        assert response.status_code == 400
+        assert 'restricted to admins' in response.get_json()['message']
+        assert Community.query.filter_by(name='notallowed').count() == 0
+        self._aged(env.admin)
+        response = env.client.post('/api/alpha/community', headers=auth(env.admin),
+                                   json={'name': 'adminland', 'title': 'admin land'})
+        assert response.status_code == 200
+
+    def test_an_account_a_day_old_makes_no_community(self, env):
+        """The bug's twin: the web's create page asks for an account older than a day, which no API asked."""
+        env.stranger.private_key, env.stranger.public_key = a_keypair()
+        env.stranger.created = utcnow()
+        db.session.commit()
+        response = env.client.post('/api/alpha/community', headers=auth(env.stranger),
+                                   json={'name': 'toosoon', 'title': 'too soon'})
+        assert response.status_code == 400 and 'too new' in response.get_json()['message']
+        self._aged(env.stranger)
+        response = env.client.post('/api/alpha/community', headers=auth(env.stranger),
+                                   json={'name': 'intime', 'title': 'in time'})
+        assert response.status_code == 200
 
     def test_creating_one_without_a_name(self, env):
         maker = env.admin

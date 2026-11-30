@@ -165,6 +165,7 @@ names `make_community` or `edit_community` as production functions (the oracle
 check above), so this file's coverage of them should not shift between the two
 bases the way `test_shared_community_invites.py`'s `get_comm_flair_list` did.
 """
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -174,7 +175,7 @@ from sqlalchemy import event, text
 
 from app import db
 from app.constants import SRC_API, SRC_WEB
-from app.models import Community, CommunityMember, File, Language, SiteDomain, Topic, User
+from app.models import Community, CommunityMember, File, Language, SiteDomain, Topic, User, utcnow
 # The module object itself, not just the two functions: the final fix round's
 # `authorise_api_user` / `current_user` observations (C2) need the REAL bound
 # function to delegate to before monkeypatch replaces the module global, and
@@ -1857,7 +1858,10 @@ def _keyed_user(instance, name):
     `authorise_api_user` also requires (see this section's header comment)
     for the SRC_API arm's own, separate guard.
     """
-    return make_user(instance, name, local=True, with_keys=True)
+    user = make_user(instance, name, local=True, with_keys=True)
+    user.created = utcnow() - timedelta(days=2)   # a day old, as an API's create asks (the web's create page's rule)
+    db.session.commit()
+    return user
 
 
 def _existing_user_with_ap_profile_id(app, instance, unique_name, ap_profile_slug):

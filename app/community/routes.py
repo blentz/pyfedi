@@ -121,7 +121,7 @@ def add_local():
     except:
         site = db.session.get(Site, 1)
 
-    if not user_access('create local communities', current_user.get_id(), on=here()) and site.community_creation_admin_only:
+    if shared_community.creation_restricted(current_user.get_id(), site):
         flash(_('Community creation has been restricted to admins on this site'))
         return redirect(url_for('main.list_communities'))
 

@@ -1,8 +1,11 @@
 """Making, editing, listing and running communities in Lemmy's API (spec 2026-11-10-lemmy-v3-design §7, W3b): alpha's
 handlers where alpha has the path, the web pages' shared code where it does not, each with its permission check, and
 each answer in Lemmy 0.19.11's model; creating one shares alpha's limit."""
+from datetime import timedelta
+
 import pytest
 
+from app.models import utcnow
 from app import cache, db, limiter
 from app.models import Community, CommunityDeletion, CommunityMember
 from tests import lemmy_app_contract as contract
@@ -19,6 +22,7 @@ def world(app, api_baseline, monkeypatch):
     cache.clear()
     owner, member = make_user(None, 'lemmyowner', local=True, with_keys=True), make_user(None, 'lemmymember', local=True)
     owner.verified = True
+    owner.created = utcnow() - timedelta(days=2)   # a day old, as creating a community asks (web and API)
     community = make_community('lemmyowned')
     db.session.add(CommunityMember(user_id=owner.id, community_id=community.id, is_moderator=True, is_owner=True))
     db.session.add(CommunityMember(user_id=member.id, community_id=community.id))
@@ -175,6 +179,7 @@ def test_making_communities_shares_alphas_limit(onion_guard_limits_limited_app, 
     with onion_guard_limits_limited_app.app_context():
         person = make_user(None, 'lemmycommunitylimit', local=True, with_keys=True)
         person.verified = True
+        person.created = utcnow() - timedelta(days=2)   # a day old, as creating a community asks
         db.session.commit()
         headers, away = _bearer(person), {'REMOTE_ADDR': '203.0.113.9'}
         client = onion_guard_limits_limited_app.test_client()
