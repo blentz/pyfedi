@@ -479,3 +479,141 @@ class TestComment:
         assert {'Mod', 'Chosen answer', 'Local'} <= set(marks)
         assert soup.find(class_='m-comment-time').get_text().startswith('edited')
         assert not self.tree(app, reply, outsider, banned_from_community=True).find('footer')
+
+
+# --- a post's media, its poll, and form fields ---
+
+class TestPostMedia:
+    def media(self, app, post, **context):
+        return render(app, 'ui/modern/post/_post_media.html', post=post, **context)
+
+    def test_embeds_have_titles_and_keep_classics_sources(self, app, env):  # noqa: F811
+        _client, _community, post, *_rest = env
+        post.type, post.url = POST_TYPE_VIDEO, 'https://vimeo.com/123'
+        db.session.commit()
+        frame = self.media(app, post).find('iframe')
+        assert frame['src'] == 'https://player.vimeo.com/video/123' and frame['title'] == 'Video: THETITLE'
+        for url, src in (('https://streamable.com/abc', 'https://streamable.com/e/abc'),
+                         ('https://www.redgifs.com/watch/abc', 'https://www.redgifs.com/ifr/abc')):
+            for kind in (POST_TYPE_VIDEO, POST_TYPE_LINK):
+                post.type, post.url = kind, url
+                db.session.commit()
+                assert self.media(app, post).find('iframe')['src'] == src
+
+    def test_direct_video_audio_and_youtube(self, app, env):  # noqa: F811
+        _client, _community, post, *_rest = env
+        post.type, post.url = POST_TYPE_VIDEO, 'https://test.piefed.local/a.mp4?x=1'
+        db.session.commit()
+        assert self.media(app, post, autoplay=True).find('video').has_attr('autoplay')
+        post.type, post.url = POST_TYPE_LINK, 'https://test.piefed.local/a.mp3'
+        db.session.commit()
+        assert self.media(app, post).find('audio')['src'] == post.url
+        post.url = 'https://test.piefed.local/a.webm'
+        db.session.commit()
+        assert self.media(app, post).find('source')['type'] == 'video/webm'
+        post.url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+        db.session.commit()
+        assert 'youtube-nocookie.com/embed/' in self.media(app, post).find('iframe')['src']
+        post.type, post.url = POST_TYPE_VIDEO, 'https://videos.example/videos/watch/abc'
+        db.session.commit()
+        assert self.media(app, post).find('iframe')
+
+    def test_images_galleries_and_events(self, app, env):  # noqa: F811
+        from types import SimpleNamespace
+        _client, _community, post, *_rest = env
+        post.type, post.url = POST_TYPE_IMAGE, 'https://images.example/x.png'
+        db.session.commit()
+        assert self.media(app, post).find('img')['src'] == 'https://images.example/x.png'
+        image = File(source_url='https://test.piefed.local/static/y.png', file_path='app/static/y.png', width=100,
+                     height=400)
+        db.session.add(image)
+        db.session.commit()
+        post.image_id = image.id
+        db.session.commit()
+        assert not self.media(app, post).find('img').has_attr('srcset')   # portrait: no srcset
+        post.type = POST_TYPE_EVENT
+        db.session.commit()
+        event = SimpleNamespace(start=utcnow(), end=utcnow(), online=False, online_link='', more_info_url='https://e.example',
+                                max_attendees=20, join_mode='free', location=SimpleNamespace(address='1 Main St',
+                                                                                            city='Town', country='Land'))
+        soup = self.media(app, post, event=event)
+        assert [dt.get_text() for dt in soup.find_all('dt')] == ['When', 'Location', 'More information',
+                                                                 'Max attendees', 'Join mode']
+        event.online, event.online_link = True, 'https://meet.example/x'
+        assert self.media(app, post, event=event).find('a', href='https://meet.example/x')
+        post.deleted = True
+        db.session.commit()
+        assert not self.media(app, post, event=event).find(['dl', 'img'])
+
+
+class TestPoll:
+    def poll(self, app, post, user=None, **context):
+        from types import SimpleNamespace
+        choices = [SimpleNamespace(id=1, choice_text='Oak', percentage=lambda total: 75),
+                   SimpleNamespace(id=2, choice_text='Ash', percentage=lambda total: 25)]
+        base = {'post': post, 'poll_choices': choices, 'poll_total_votes': 4, 'has_voted': False,
+                'poll_finished': False, 'poll_results': False,
+                'poll_data': SimpleNamespace(mode='single', end_poll=utcnow())}
+        base.update(context)
+        return render(app, 'ui/modern/post/_poll.html', user, **base)
+
+    def test_a_member_votes_with_a_form_and_can_peek(self, app, env):  # noqa: F811
+        _client, _community, post, _mod, _author, outsider = env
+        soup = self.poll(app, post, outsider)
+        form = soup.find('form', class_='m-poll-form')
+        assert form['action'] == f'/poll/{post.id}/vote' and form['method'] == 'post'
+        assert [r['type'] for r in form.find_all('input', attrs={'name': 'poll_choice'})] == ['radio', 'radio']
+        assert soup.find('details', class_='m-poll-peek').find(string='Oak')
+        multi = self.poll(app, post, outsider, poll_data=__import__('types').SimpleNamespace(mode='multiple', end_poll=utcnow()))
+        assert len(multi.find_all('input', attrs={'name': 'poll_choice[]', 'type': 'checkbox'})) == 2
+
+    def test_a_visitor_is_sent_to_log_in(self, app, env):  # noqa: F811
+        _client, _community, post, *_rest = env
+        form = self.poll(app, post).find('form')
+        assert form['action'] == '/auth/login' and form['method'] == 'get'
+        assert not self.poll(app, post, poll_total_votes=0).find('details')   # nothing to peek at
+
+    def test_results_after_voting_or_closing(self, app, env):  # noqa: F811
+        _client, _community, post, _mod, _author, outsider = env
+        for state in ({'has_voted': True}, {'poll_results': True}):
+            soup = self.poll(app, post, outsider, **state)
+            assert not soup.find('form') and soup.find(class_='m-poll-share').get_text() == '75%'
+        closed = self.poll(app, post, outsider, poll_finished=True, poll_total_votes=0)
+        assert closed.find(string='The poll has finished, yet no votes were cast.')
+
+
+class TestFormFields:
+    def form(self, app, **errors):
+        from app.post.forms import NewReplyForm
+        with app.test_request_context('/'):
+            form = NewReplyForm(meta={'csrf': False})
+            form.language_id.choices = [(1, 'English')]
+            for name, messages in errors.items():
+                getattr(form, name).errors = messages
+            source = ("{% from 'ui/modern/_components/form.html' import field, errors_summary with context %}"
+                      "{{ errors_summary(form) }}{{ field(form.body, hint='Be kind') }}{{ field(form.notify_author) }}"
+                      "{{ field(form.language_id) }}{{ field(form.submit, wrap='m-wide') }}")
+            return BeautifulSoup(flask.render_template_string(source, form=form), 'html.parser')
+
+    def test_labels_hints_and_required(self, app):
+        soup = self.form(app)
+        body = soup.find('textarea', id='body')
+        assert soup.find('label', attrs={'for': 'body'}) and body.has_attr('required')
+        assert body['aria-describedby'] == 'body-hint' and soup.find(id='body-hint').get_text() == 'Be kind'
+        assert 'm-textarea' in body['class']
+        box = soup.find('input', id='notify_author')
+        assert box['type'] == 'checkbox' and box.find_parent('label') and not box.has_attr('required')
+        assert soup.find('select', id='language_id')
+        submit = soup.find('button', attrs={'type': 'submit'})
+        assert submit.get_text() == 'Comment' and 'm-wide' in submit['class']
+        assert not soup.find(class_='m-error-summary')
+
+    def test_errors_are_tied_and_summarised(self, app):
+        soup = self.form(app, body=['This field is required.'], notify_author=['Odd'])
+        body = soup.find('textarea', id='body')
+        assert body['aria-invalid'] == 'true' and body['aria-describedby'] == 'body-hint body-errors'
+        assert soup.find(id='body-errors').get_text(strip=True) == 'This field is required.'
+        assert soup.find(id='notify_author-errors')
+        summary = soup.find(class_='m-error-summary')
+        assert [a['href'] for a in summary.find_all('a')] == ['#body', '#notify_author']
+        assert summary.find('h2').get_text() == 'There are 2 problems with this form'

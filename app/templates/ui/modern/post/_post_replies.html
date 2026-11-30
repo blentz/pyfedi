@@ -1,0 +1,33 @@
+{#- A post's comments (plan P1 task 8; mockup Thread): sort pills, the tree, and comments from the other communities
+    a post was crossposted to. Reads replies, more_replies and sort as classic post/_post_replies.html does; the
+    lazy-load fragment (post/post_reply_lazy.html) renders this too. -#}
+{% from 'ui/modern/_components/layout.html' import sorts with context -%}
+{% if replies or more_replies -%}
+{% set reply_count = post.reply_count_cross_posted if post.reply_count_cross_posted else post.reply_count -%}
+<h2 class="m-section-title">{{ ngettext('%(num)d comment', '%(num)d comments', reply_count) }}</h2>
+{% if not post.archived -%}
+{{ sorts(_('Sort comments by'), [('?sort=hot#post_replies', _('Hot'), sort == 'hot'), ('?sort=top#post_replies', _('Top'), sort == 'top'), ('?sort=new#post_replies', _('New'), sort == 'new'), ('?sort=old#post_replies', _('Old'), sort == 'old')]) }}
+{% endif -%}
+<ol id="replies" class="m-comments m-thread-comments">
+  {%- for reply in replies %}
+    {%- with post_reply=reply['comment'], children=reply['replies'] %}
+      {%- if reply.restricted %}{% include 'ui/modern/post/_post_reply_restricted.html' %}{% else %}{% include 'ui/modern/post/_post_reply_teaser.html' %}{% endif %}
+    {%- endwith %}
+  {%- endfor %}
+</ol>
+{% if more_replies -%}
+<section id="more_replies" aria-labelledby="more_replies_title">
+  <h2 class="m-section-title" id="more_replies_title">{{ _('Comments from other communities') }}</h2>
+  {% for community, more in more_replies.items() -%}
+  <h3><a href="/post/{{ more[0]['comment'].post_id }}#post_replies">{{ _('Comments in %(name)s', name=community.display_name()) }}</a></h3>
+  <ol class="m-comments m-thread-comments">
+    {%- for reply in more %}
+      {%- with post_reply=reply['comment'], children=reply['replies'] %}
+        {%- if reply.restricted %}{% include 'ui/modern/post/_post_reply_restricted.html' %}{% else %}{% include 'ui/modern/post/_post_reply_teaser.html' %}{% endif %}
+      {%- endwith %}
+    {%- endfor %}
+  </ol>
+  {% endfor -%}
+</section>
+{% endif -%}
+{% endif -%}

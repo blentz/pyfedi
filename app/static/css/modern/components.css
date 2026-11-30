@@ -224,5 +224,60 @@ a.m-mode:hover { color: var(--m-color-text); }
 .m-menu-panel a, .m-menu-panel button { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: var(--m-target); padding: 0 0.75rem; border: 0; border-radius: calc(var(--m-radius-small) / 2); background: none; color: var(--m-color-text); text-align: start; text-decoration: none; font: inherit; }
 .m-menu-panel a:hover, .m-menu-panel button:hover { background: var(--m-color-surface); }
 
+/* A post on its page (P1 task 8; mockup Thread): the editorial serif for title and body */
+.m-thread-post { display: flex; flex-direction: column; gap: 0.75rem; }
+.m-thread-head { display: flex; align-items: center; gap: 0.75rem; }
+.m-thread-byline { margin: 0; color: var(--m-color-text-muted); font-size: 0.9375rem; }
+.m-thread-title { margin: 0; font-family: var(--m-font-heading); font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.125rem); line-height: 1.2; overflow-wrap: anywhere; }
+.m-thread-body { font-family: var(--m-font-heading); font-size: 1.125rem; line-height: 1.65; max-width: var(--m-measure); }
+.m-thread-body:empty { display: none; }
+.m-thread-actions { border-block: 1px solid var(--m-color-border); padding-block: 0.25rem; }
+.m-dead { border-inline-start: 4px solid var(--m-color-danger); padding-inline-start: var(--m-space); }
+.m-post-url { margin: 0; overflow-wrap: anywhere; }
+.m-figure { margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.m-figure img { max-width: 100%; height: auto; border-radius: var(--m-radius-small); }
+.m-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.5rem; }
+.m-gallery img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--m-radius-small); }
+.m-embed { position: relative; aspect-ratio: 16 / 9; border-radius: var(--m-radius-small); overflow: hidden; background: #000; }
+.m-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.m-video, .m-audio { width: 100%; max-height: 36rem; border-radius: var(--m-radius-small); }
+.m-blurred { filter: blur(1.5rem); }
+.m-event { display: grid; gap: 0.5rem; margin: 0; padding: var(--m-space); background: var(--m-color-surface-raised); border: 1px solid var(--m-color-border); border-radius: var(--m-radius); }
+.m-event dt { font-weight: 700; }
+.m-event dd { margin: 0; }
+.m-section-title { font-size: 1.125rem; font-family: var(--m-font-body); margin: var(--m-space) 0 0.5rem; }
+.m-thread-comments { margin-top: 0.75rem; }
+
+/* Polls: a ballot, and the results as bars with the numbers in text */
+.m-poll { display: flex; flex-direction: column; gap: 0.75rem; padding: var(--m-space); background: var(--m-color-surface-raised); border: 1px solid var(--m-color-border); border-radius: var(--m-radius); }
+.m-poll fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.m-poll legend { font-weight: 700; margin-bottom: 0.25rem; }
+.m-poll-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.m-poll-results li { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem; }
+.m-poll-share { font-weight: 700; font-variant-numeric: tabular-nums; }
+.m-poll-bar { grid-column: 1 / -1; height: 0.5rem; border-radius: 999px; background: var(--m-color-surface); overflow: hidden; }
+.m-poll-bar > span { display: block; height: 100%; background: var(--m-color-accent); }
+.m-poll-peek > summary { cursor: pointer; }
+
+/* Forms (P1 task 4) */
+.m-label { font-weight: 600; }
+.m-required { color: var(--m-color-danger); }
+.m-textarea { min-height: 8rem; resize: vertical; font: inherit; line-height: 1.5; }
+.m-check { display: flex; align-items: center; gap: 0.625rem; min-height: var(--m-target); cursor: pointer; }
+.m-check input, .m-checkbox { width: 1.25rem; height: 1.25rem; accent-color: var(--m-color-accent); flex: none; }
+.m-error ul, ul.m-error { margin: 0; padding-inline-start: 1.25rem; }
+.m-error-summary h2 { font-size: 1rem; margin: 0 0 0.25rem; }
+.m-error-summary ul { margin: 0; padding-inline-start: 1.25rem; }
+.m-more-options > summary { cursor: pointer; min-height: var(--m-target); display: flex; align-items: center; font-weight: 600; }
+.m-more-options[open] { display: flex; flex-direction: column; gap: 0.75rem; }
+
+/* The reply box: the community's guidelines first (mockup Thread) */
+.m-reply-box { display: flex; flex-direction: column; gap: 0.75rem; padding: var(--m-space); background: var(--m-color-surface-raised); border: 1px solid var(--m-color-border); border-radius: var(--m-radius); }
+.m-guidelines { padding: 0.75rem 1rem; border-inline-start: 4px solid var(--m-color-accent); background: var(--m-color-surface); border-radius: var(--m-radius-small); }
+.m-guidelines p { margin: 0; }
+.m-guidelines-title { font-weight: 700; }
+.m-preview:empty { display: none; }
+.m-preview { padding: var(--m-space); border: 1px dashed var(--m-color-border); border-radius: var(--m-radius-small); }
+
 /* The compatibility shell: a classic page's content inside modern chrome */
 .m-compat-content { max-width: 72rem; }

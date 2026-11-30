@@ -186,3 +186,88 @@ class TestCommunity:
         assert response.status_code == 200, response.get_data(as_text=True)[:300]
         assert soup.find('button', class_='m-button-secondary'), response.get_data(as_text=True)[:600]
         assert soup.find('button', class_='m-button-secondary').get_text(' ', strip=True).startswith('Leave')
+
+
+class TestPost:
+    def path(self, world):
+        return f"/post/{world['post'].id}"
+
+    def test_a_visitor_reads_the_post(self, app, world):
+        from tests.factories import make_post_reply
+        reply = make_post_reply(world['post'], world['member'], body='start with the vise')
+        reply.body_html = '<p>start with the vise</p>'
+        world['post'].reply_count = 1
+        db.session.commit()
+        response, soup = fetch(app, self.path(world))
+        assert response.status_code == 200 and is_ported(soup)
+        h1 = soup.find_all('h1')
+        assert len(h1) == 1 and h1[0].get_text(strip=True) == 'THE BENCH'
+        assert soup.find(class_='m-thread-body').get_text(strip=True) == 'where do I start'
+        assert soup.find('a', string='Log in to comment')
+        assert soup.find('ol', id='replies').find('li', id=f'comment_{reply.id}')
+        assert soup.find('nav', attrs={'aria-label': 'Sort comments by'})
+        assert soup.find('a', href=f"/honey/{world['post'].id}")
+
+    def test_a_member_gets_the_reply_box(self, app, world):
+        world['community'].posting_warning = 'Be kind to beginners.'
+        db.session.commit()
+        _response, soup = fetch(app, self.path(world), world['member'])
+        box = soup.find('section', class_='m-reply-box')
+        assert 'Be kind to beginners.' in box.find(class_='m-guidelines').get_text()
+        body = box.find('textarea', attrs={'name': 'body'})
+        assert box.find('label', attrs={'for': body['id']}) and body.has_attr('required')
+        assert box.find('input', attrs={'name': 'csrf_token'})
+        assert box.find('button', attrs={'type': 'submit'}).get_text(strip=True) == 'Comment'
+        assert not box.find('input', attrs={'name': 'distinguished'})   # moderators only
+        assert soup.find('form', action=f"/post/{world['post'].id}/notification")
+
+    def test_an_empty_reply_is_summarised(self, app, world):
+        from tests.test_admin_site_profile import csrf
+        forget_login()
+        client = app.test_client()
+        login(client, world['member'])
+        token = csrf(app, client)
+        forget_login()
+        soup = BeautifulSoup(client.post(self.path(world), data={'csrf_token': token, 'body': '', 'language_id': '0'})
+                             .get_data(as_text=True), 'html.parser')
+        summary = soup.find(class_='m-error-summary')
+        assert summary and summary['role'] == 'alert'
+        link = summary.find('a', href='#body')
+        assert link and soup.find('textarea', id='body')['aria-invalid'] == 'true'
+
+    def test_comments_disabled_and_archived(self, app, world):
+        world['post'].comments_enabled = False
+        db.session.commit()
+        assert fetch(app, self.path(world), world['member'])[1].find(string='Comments are disabled.')
+
+    def test_a_post_deleted_by_its_author(self, app, world):
+        world['post'].deleted = True
+        world['post'].deleted_by = world['member'].id
+        db.session.commit()
+        from tests.factories import make_user
+        reader = make_user(world['member'].instance, 'reader', local=True)
+        db.session.commit()
+        response, soup = fetch(app, self.path(world), reader)
+        assert response.status_code == 200, response.status_code
+        assert soup.find('h1').get_text(strip=True) == 'Deleted by the author'
+        assert 'where do I start' not in soup.get_text()
+
+    def test_a_hidden_score_says_how_to_see_it(self, app, world):
+        from tests.factories import make_user
+        configure(show_scores='after_vote')
+        reader = make_user(world['member'].instance, 'reader2', local=True)
+        reader.verified = True
+        db.session.commit()
+        _response, soup = fetch(app, self.path(world), reader)
+        assert soup.find(string='Score shows after you vote') and not soup.find(class_='m-score')
+
+    def test_lazy_comments_are_a_fragment_or_a_page(self, app, world):
+        from tests.factories import make_post_reply
+        reply = make_post_reply(world['post'], world['member'], body='lazy')
+        reply.body_html = '<p>lazy</p>'
+        db.session.commit()
+        path = f"/post/{world['post'].id}/lazy_replies/abc"
+        _response, soup = fetch(app, path, headers={'HX-Request': 'true', 'X-PF-UI': 'modern'})
+        assert soup.find('li', id=f'comment_{reply.id}') and not soup.find('html')
+        _response, soup = fetch(app, path)
+        assert soup.find('h1').get_text(strip=True) == 'Comments on THE BENCH' and soup.find('li', id=f'comment_{reply.id}')

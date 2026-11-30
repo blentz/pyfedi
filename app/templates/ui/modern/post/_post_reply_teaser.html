@@ -64,6 +64,9 @@
     {%- elif not (post_reply.post.comments_enabled and post_reply.replies_enabled) %}
     <span class="m-action">{{ _('Locked') }}</span>
     {%- endif %}
+    {%- if current_user.is_authenticated and current_user.verified %}
+      {%- with comment=dict(comment=post_reply) %}{% include 'ui/modern/post/_reply_notification_toggle.html' %}{% endwith %}
+    {%- endif %}
     <details class="m-menu">
       <summary class="m-action" aria-label="{{ _('More actions for this comment') }}"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></summary>
       <div class="m-menu-panel" hx-get="{{ url_for('post.post_reply_options', post_id=post_reply.post.id, comment_id=post_reply.id) }}" hx-trigger="toggle from:closest details once" hx-swap="innerHTML">

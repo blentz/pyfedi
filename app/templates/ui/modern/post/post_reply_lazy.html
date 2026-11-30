@@ -1,0 +1,10 @@
+{#- A post's comments, fetched once the reader reaches them (post.post_lazy_replies; plan P1 task 8). htmx swaps the
+    fragment in; without scripts the reader follows a link here and gets the comments as a page of their own. -#}
+{% extends 'ui/modern/_fragment.html' if request.headers.get('HX-Request') else 'ui/modern/base.html' %}
+{% block app_content %}
+{% if not request.headers.get('HX-Request') -%}
+<p><a href="{{ post.slug or '/post/' ~ post.id }}">{{ _('Back to the post') }}</a></p>
+<h1>{{ _('Comments on %(title)s', title=post.title) }}</h1>
+{% endif -%}
+{% include 'ui/modern/post/_post_replies.html' %}
+{% endblock %}

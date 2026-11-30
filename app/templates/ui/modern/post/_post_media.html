@@ -1,0 +1,73 @@
+{#- A post's media on its own page, by type (plan P1 task 8): classic post/_post_full.html's sources and embeds,
+    unchanged, in modern markup. Every embed is an <iframe> with a title, in a box that keeps its 16:9 shape. Included
+    with the page's context; `blur_images` from post.blur_images. -#}
+{% set POST_TYPE_LINK, POST_TYPE_IMAGE, POST_TYPE_VIDEO, POST_TYPE_EVENT, POST_TYPE_GALLERY = 1, 3, 4, 6, 7 -%}
+{% set blur = ' m-blurred' if blur_images else '' -%}
+{% macro embed(src, label) -%}
+<div class="m-embed"><iframe src="{{ src }}" title="{{ label }}" loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+{%- endmacro %}
+{% macro gallery(blur) -%}
+{% set pictures = post.gallery_pictures() -%}
+{% if pictures %}<div class="m-gallery">{% for picture in pictures %}<a href="{{ picture.view_url(resize=low_bandwidth) }}" rel="nofollow ugc"><img src="{{ picture.medium_url() }}" alt="{{ picture.alt_text or post.title }}" loading="lazy" referrerpolicy="same-origin" class="{{ blur }}"{% if picture.width and picture.height %} width="{{ picture.width }}" height="{{ picture.height }}"{% endif %}></a>{% endfor %}</div>{% endif %}
+{%- endmacro %}
+{% if post.deleted -%}
+{% elif post.type == POST_TYPE_IMAGE -%}
+  <figure class="m-figure">
+    {% if post.image_id -%}
+    <a href="{{ post.image.view_url(resize=low_bandwidth) }}" rel="nofollow ugc"><img src="{{ post.image.medium_url() }}" alt="{{ post.image.alt_text or post.title }}" fetchpriority="high" referrerpolicy="same-origin" class="{{ blur }}"{% if post.image.width and post.image.height %} width="{{ post.image.width }}" height="{{ post.image.height }}"{% endif %}{% if not low_bandwidth and not (post.image.height and post.image.width and post.image.height > post.image.width * 1.2) %} sizes="100vw" srcset="{{ post.image.thumbnail_url() }} 512w, {{ post.image.medium_url() }} 1024w"{% endif %}></a>
+    {%- else -%}
+    <a href="{{ post.url }}" rel="nofollow ugc"><img src="{{ post.url }}" alt="{{ post.title }}" class="{{ blur }}"></a>
+    {%- endif %}
+    {{ gallery(blur) }}
+  </figure>
+{% elif post.type == POST_TYPE_LINK and post.url -%}
+  <p class="m-post-url"><a href="{{ post.url }}" rel="nofollow ugc">{{ post.url }}</a>{% if post.domain and post.domain.post_warning %} <span class="m-chip m-chip-warn">{{ post.domain.post_warning }}</span>{% endif %}</p>
+  {% if post.image_id and not ('youtube.com' in post.url) -%}
+  <a class="m-post-media" href="{{ post.url }}" rel="nofollow ugc" tabindex="-1" aria-hidden="true"><img src="{{ post.image.thumbnail_url() }}" alt="" loading="lazy"></a>
+  {% endif -%}
+  {% if post.url.endswith(('.mp3', '.m4a', '.ogg', '.oga', '.opus', '.wav', '.aac', '.flac')) or (post.extensions or {}).get('media_type') == 'audio' -%}
+  <audio class="m-audio" controls preload="{{ 'none' if low_bandwidth else 'metadata' }}" src="{{ post.url }}"><a href="{{ post.url }}">{{ _('Download the audio') }}</a></audio>
+  {% elif post.url.endswith(('.mp4', '.webm', '.mov')) -%}
+  <video class="m-video" controls preload="metadata"{{ ' loop' if post.community.loop_videos() }}><source src="{{ post.url }}" type="video/{{ 'webm' if post.url.endswith('.webm') else 'mp4' }}"></video>
+  {% elif post.url.startswith('https://streamable.com') -%}
+  {{ embed(post.url.replace('streamable.com/', 'streamable.com/e/'), _('Video: %(title)s', title=post.title)) }}
+  {% elif post.url.startswith('https://www.redgifs.com/watch/') -%}
+  {{ embed(post.url.replace('redgifs.com/watch/', 'redgifs.com/ifr/'), _('Video: %(title)s', title=post.title)) }}
+  {% endif -%}
+  {% if post.youtube_can_embed() %}{{ embed('https://www.youtube-nocookie.com/embed/' ~ post.youtube_embed(), _('Video: %(title)s', title=post.title)) }}{% endif %}
+  {% if post.gallery_count %}{{ gallery(blur) }}{% endif %}
+{% elif post.type == POST_TYPE_VIDEO and post.url -%}
+  <p class="m-post-url"><a href="{{ post.url }}" rel="nofollow ugc">{{ post.url }}</a></p>
+  {% set direct = post.url.endswith(('.mp4', '.webm', '.mov')) or '.mp4?' in post.url or '.webm?' in post.url or '.mov?' in post.url -%}
+  {% if direct -%}
+  <video class="m-video{{ blur }}" controls preload="{{ 'none' if low_bandwidth else 'metadata' }}"{{ ' autoplay muted' if autoplay }}{{ ' loop' if post.community.loop_videos() }}{% if post.image_id %} poster="{{ post.image.medium_url() }}"{% endif %}><source src="{{ post.url }}" type="video/{{ 'webm' if '.webm' in post.url else 'mp4' }}"><a href="{{ post.url }}">{{ _('Download the video') }}</a></video>
+  {% elif post.url.startswith('https://vimeo.com') -%}
+  {{ embed(post.url.replace('vimeo.com/', 'player.vimeo.com/video/'), _('Video: %(title)s', title=post.title)) }}
+  {% elif post.url.startswith('https://streamable.com') -%}
+  {{ embed(post.url.replace('streamable.com/', 'streamable.com/e/'), _('Video: %(title)s', title=post.title)) }}
+  {% elif post.url.startswith('https://www.redgifs.com/watch/') -%}
+  {{ embed(post.url.replace('redgifs.com/watch/', 'redgifs.com/ifr/'), _('Video: %(title)s', title=post.title)) }}
+  {% elif post.url.startswith('https://loops.video/') and post.image and post.image.source_url and post.image.source_url.endswith(('.mp4', '.webm', '.mov')) -%}
+  <video class="m-video{{ blur }}" controls preload="{{ 'none' if low_bandwidth else 'metadata' }}"{{ ' autoplay muted' if autoplay }}{{ ' loop' if post.community.loop_videos() }}><source src="{{ post.image.source_url }}" type="video/{{ 'webm' if post.image.source_url.endswith('.webm') else 'mp4' }}"></video>
+  {% endif -%}
+  {% if post.youtube_can_embed() %}{{ embed('https://www.youtube-nocookie.com/embed/' ~ post.youtube_embed(), _('Video: %(title)s', title=post.title)) }}{% endif %}
+  {% if 'videos/watch' in post.url %}{{ embed(post.peertube_embed(), _('Video: %(title)s', title=post.title)) }}{% endif %}
+{% elif post.type == POST_TYPE_GALLERY -%}
+  {{ gallery(blur) }}
+{% elif post.type == POST_TYPE_EVENT and event -%}
+  <dl class="m-event">
+    <div><dt>{{ _('When') }}</dt><dd>
+      {%- if event.start %}<time datetime="{{ event.start.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ localize_datetime(event.start, locale) }}</time>{% endif -%}
+      {%- if event.start and event.end %} – {% endif -%}
+      {%- if event.end %}<time datetime="{{ event.end.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ localize_datetime(event.end, locale) }}</time>{% endif -%}
+    </dd></div>
+    {% if event.online -%}
+    <div><dt>{{ _('Online event') }}</dt><dd><a href="{{ event.online_link }}" rel="nofollow ugc">{{ event.online_link }}</a></dd></div>
+    {% else -%}
+    <div><dt>{{ _('Location') }}</dt><dd>{% if event.location.address %}{{ event.location.address }}<br>{% endif %}{{ event.location.city or '' }}{% if event.location.city and event.location.country %}, {% endif %}{{ event.location.country or '' }}</dd></div>
+    {% endif -%}
+    {% if event.more_info_url %}<div><dt>{{ _('More information') }}</dt><dd><a href="{{ event.more_info_url }}" rel="nofollow ugc">{{ event.more_info_url }}</a></dd></div>{% endif %}
+    {% if event.max_attendees %}<div><dt>{{ _('Max attendees') }}</dt><dd>{{ event.max_attendees }}</dd></div>{% endif %}
+    {% if event.join_mode %}<div><dt>{{ _('Join mode') }}</dt><dd>{{ event.join_mode|title }}</dd></div>{% endif %}
+  </dl>
+{% endif -%}

@@ -1,0 +1,89 @@
+{#- A post and its comments in Community mode (plan P1 task 8; mockup Thread). The route is show_post's, unchanged;
+    the reply box posts to this same URL, as classic's does. The post's community's token set applies. -#}
+{% extends 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/form.html' import field, errors_summary with context %}
+{% from 'ui/modern/_components/layout.html' import side_card with context %}
+{% from 'ui/modern/_components/people.html' import username, community_link with context %}
+{% set context_tokens = ('community', post.community.id) %}
+
+{% block schema_org %}
+{% if post.indexable and post.instance_id in hosted_instance_ids() and not post.local_only and not post.deleted -%}
+  {% include "post/_schema_org.html" %}
+{%- endif %}
+{% endblock %}
+
+{% block app_content %}
+<div class="m-page m-page-with-side">
+  <div class="m-column{{ ' m-dead' if is_dead }}">
+    {% include 'ui/modern/post/_post_full.html' %}
+
+    <section class="m-reply-box" aria-labelledby="reply_box_title">
+      <h2 class="m-visually-hidden" id="reply_box_title">{{ _('Add a reply') }}</h2>
+      {% if not post.comments_enabled -%}
+        <p class="m-notice">{{ _('Comments are disabled.') }}</p>
+      {% elif current_user.is_anonymous -%}
+        <p><a class="m-button m-button-secondary" href="{{ url_for('auth.login', next='/post/' ~ post.id) }}">{{ _('Log in to comment') }}</a></p>
+      {% elif not current_user.verified -%}
+        <p><a href="{{ url_for('auth.validation_required') }}">{{ _('Verify your email address to comment') }}</a></p>
+      {% elif banned_from_community -%}
+        <p class="m-notice">{{ _('You are banned from this community, so you cannot comment here.') }}</p>
+      {% elif post.archived -%}
+        <p class="m-notice" id="post_archived_notice">{{ _('This post is old so votes and comments are disabled.') }}</p>
+      {% else -%}
+        {% if author_banned %}<p class="m-notice m-notice-warning" id="author_banned_notice">{{ _('The author of this post has been banned/deleted so they might not see your reply.') }}</p>{% endif %}
+        {% set warning = post.community.posting_warning_override or post.community.posting_warning -%}
+        {% if warning or post.community.instance.posting_warning -%}
+        <div class="m-guidelines">
+          <p class="m-guidelines-title">{{ _('%(name)s asks:', name=post.community.title) }}</p>
+          {% if warning %}<p>{{ warning|safe }}</p>{% endif %}
+          {% if post.community.instance.posting_warning %}<p>{{ post.community.instance.posting_warning|safe }}</p>{% endif %}
+        </div>
+        {% endif -%}
+        <form method="post" class="m-stack" action="{{ request.path }}">
+          {{ errors_summary(form) }}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {{ field(form.body) }}
+          <details class="m-more-options">
+            <summary>{{ _('More options') }}</summary>
+            {{ field(form.notify_author) }}
+            {% if is_moderator %}{{ field(form.distinguished) }}{% endif %}
+            {{ field(form.language_id) }}
+          </details>
+          <div class="m-row">
+            {{ field(form.submit) }}
+            <button type="button" class="m-button m-button-secondary" hx-post="{{ url_for('post.preview', type='comment', id=post.id, top=True) }}" hx-target="#textarea_comment_to_preview" hx-swap="innerHTML">{{ _('Preview') }}</button>
+          </div>
+          <div id="textarea_comment_to_preview" class="m-preview" aria-live="polite"></div>
+        </form>
+      {% endif -%}
+    </section>
+
+    <section id="post_replies" aria-label="{{ _('Comments') }}">
+      {% if lazy_load_replies -%}
+      <div id="lazy_load_replies" hx-get="{{ url_for('post.post_lazy_replies', post_id=post.id, nonce=nonce, sort=sort, lang=request.args.get('lang')) }}" hx-trigger="intersect once" hx-swap="outerHTML">
+        <p class="m-hint"><a href="{{ url_for('post.post_lazy_replies', post_id=post.id, nonce=nonce, sort=sort) }}">{{ _('Show the comments') }}</a></p>
+      </div>
+      {% else -%}
+      {% include 'ui/modern/post/_post_replies.html' %}
+      {% endif -%}
+    </section>
+  </div>
+
+  <aside class="m-side" aria-label="{{ _('About this community') }}">
+    {% call side_card(post.community.title, 'about_community') %}
+      <p>{{ community_link(post.community) }}</p>
+      {% if post.community.description_html %}<div class="m-prose">{{ post.community.description_html|community_links|feed_links|safe }}</div>{% endif %}
+      {% if mods and not post.community.private_mods -%}
+      <h3>{{ _('Moderators') }}</h3>
+      <ul class="m-list">{% for mod in mods %}<li>{{ username(mod, user_notes=user_notes) }}</li>{% endfor %}</ul>
+      {% endif -%}
+    {% endcall %}
+    {% if related_communities -%}
+    {% call side_card(_('Related communities'), 'related_communities') %}
+      <ul class="m-list">{% for related in related_communities %}<li>{{ community_link(related) }}</li>{% endfor %}</ul>
+    {% endcall %}
+    {% endif -%}
+  </aside>
+  <a href="/honey/{{ post.id }}" class="m-visually-hidden" tabindex="-1" aria-hidden="true">Do not click this</a>
+</div>
+{% endblock %}

@@ -1,0 +1,44 @@
+{#- A poll (plan P1 task 8): classic's states, with the results a disclosure instead of a scripted toggle, so a
+    voter can look before voting with scripts off. Reads poll_data, poll_choices, poll_total_votes, has_voted,
+    poll_finished, poll_results and poll_form as classic post/_post_full.html does. -#}
+{% macro results() -%}
+<ul class="m-poll-results">
+  {%- for choice in poll_choices %}
+  {% set share = choice.percentage(poll_total_votes) %}
+  <li><span class="m-poll-choice">{{ choice.choice_text }}</span> <span class="m-poll-share">{{ share }}%</span>
+    <span class="m-poll-bar" aria-hidden="true"><span style="inline-size: {{ share }}%"></span></span></li>
+  {%- endfor %}
+</ul>
+{%- endmacro %}
+{% macro ballot() -%}
+{% if current_user.is_authenticated -%}
+<form class="m-poll-form" action="/poll/{{ post.id }}/vote" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{%- else -%}
+<form class="m-poll-form" action="/auth/login" method="get">
+  <input type="hidden" name="next" value="{{ post.slug or '/post/' ~ post.id }}">
+{%- endif %}
+  <fieldset>
+    <legend>{{ _('Choose one') if poll_data.mode == 'single' else _('Choose any') }}</legend>
+    {%- for choice in poll_choices %}
+    <label class="m-check"><input type="{{ 'radio' if poll_data.mode == 'single' else 'checkbox' }}" name="{{ 'poll_choice' if poll_data.mode == 'single' else 'poll_choice[]' }}" value="{{ choice.id }}"{{ ' required' if poll_data.mode == 'single' }}> <span>{{ choice.choice_text }}</span></label>
+    {%- endfor %}
+  </fieldset>
+  <button type="submit" class="m-button">{{ _('Vote') if current_user.is_authenticated else _('Log in to vote') }}</button>
+</form>
+{%- endmacro %}
+<section class="m-poll" aria-label="{{ _('Poll') }}" lang="{{ post.language_code() }}">
+  {% if (poll_finished or poll_results) and not poll_total_votes -%}
+    <p>{{ _('The poll has finished, yet no votes were cast.') }}</p>
+  {% elif has_voted or poll_results -%}
+    {{ results() }}
+  {% else -%}
+    {{ ballot() }}
+    {% if poll_total_votes -%}
+    <details class="m-poll-peek"><summary>{{ _('View results') }}</summary>{{ results() }}</details>
+    {% endif -%}
+  {% endif -%}
+  {% if poll_data -%}
+  <p class="m-hint">{{ _('Total votes: %(total_votes)d.', total_votes=poll_total_votes or 0) }} {{ _('Poll closes') }} <time datetime="{{ poll_data.end_poll.strftime('%Y-%m-%dT%H:%M:%SZ') if poll_data.end_poll else '' }}">{{ localize_datetime(poll_data.end_poll, locale) }}</time>.</p>
+  {% endif -%}
+</section>
