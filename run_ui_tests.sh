@@ -33,6 +33,8 @@ if command -v flock >/dev/null 2>&1; then
 fi
 
 teardown() {
+    # The app's own errors, so a 500 in a check names its cause before the stack goes
+    $COMPOSE exec -T test-runner sh -c 'cat /tmp/ui-app.log logs/*.log 2>/dev/null | grep -A40 Traceback | tail -120' >&2 || true
     $COMPOSE down >/dev/null 2>&1 || echo "run_ui_tests.sh: could not remove the stack; run ./run_ui_tests.sh --down" >&2
 }
 trap teardown EXIT
@@ -50,7 +52,9 @@ printf '\n'
 $COMPOSE exec -T test-runner flask db upgrade
 $COMPOSE exec -T test-runner python -m tests.ui.seed
 # podman-compose's `exec -d` does not detach: background the server inside the container instead
-$COMPOSE exec -T test-runner sh -c 'nohup flask run --host 0.0.0.0 --port 80 --no-reload > /tmp/ui-app.log 2>&1 &'
+# For this server alone, never a default anywhere else: plain http inside the test network, so the session cookie
+# cannot be Secure there; and every check comes from one address, many at once, which rate limits would refuse.
+$COMPOSE exec -T test-runner sh -c 'SESSION_COOKIE_SECURE=0 RATELIMIT_ENABLED=0 nohup flask run --host 0.0.0.0 --port 80 --no-reload > /tmp/ui-app.log 2>&1 &'
 
 printf 'Waiting for the app'
 for _ in $(seq 1 60); do

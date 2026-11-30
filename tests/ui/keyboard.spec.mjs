@@ -32,3 +32,21 @@ test('the skip link moves focus to the main content', async ({ page, context }) 
   await page.keyboard.press('Enter');
   await expect(page.locator('#m-main')).toBeFocused();
 });
+
+// WCAG 2.4.11 on a phone: the sticky tab bar never hides what has focus (scroll-padding-bottom scrolls it clear).
+test('focus is never hidden under the phone tab bar', async ({ page, context }) => {
+  test.skip(!test.info().project.name.startsWith('phone'), 'the tab bar is a phone layout');
+  await visit(page, context, { path: '/post/1' });
+  for (let i = 0; i < 40; i += 1) {
+    await page.keyboard.press('Tab');
+    const hidden = await page.evaluate(() => {
+      const el = document.activeElement;
+      const rail = document.querySelector('.m-rail');
+      if (!el || !rail || rail.contains(el)) return false;
+      const a = el.getBoundingClientRect();
+      const b = rail.getBoundingClientRect();
+      return a.bottom > b.top + 1 && a.top < b.bottom && a.height > 0;
+    });
+    expect(hidden, `tab stop ${i} is under the tab bar`).toBe(false);
+  }
+});

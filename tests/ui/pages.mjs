@@ -1,21 +1,42 @@
+import { readFileSync } from 'node:fs';
+
 const HOST = process.env.UI_TEST_HOST || 'test.piefed.local';
 
 // The pages every check visits. Compatibility-shell pages are listed apart, so their findings are reported apart.
 export const MODERN = [
   { name: 'styleguide', path: '/ui/styleguide' },
-];
-export const SHELL = [
   { name: 'home', path: '/' },
   { name: 'community', path: '/c/woodworking' },
   { name: 'post', path: '/post/1' },
   { name: 'profile', path: '/u/ana' },
+  { name: 'search', path: '/search' },
+  { name: 'search-results', path: '/search?q=walnut' },
 ];
+// Pages not ported yet, in the compatibility shell (MU20).
+export const SHELL = [
+  { name: 'communities', path: '/communities' },
+];
+// Signed in as Ana (tests/ui/seed.py), through the login form.
+export const SIGNED_IN = [
+  { name: 'member-home', path: '/', signedIn: true },
+  { name: 'member-post', path: '/post/1', signedIn: true },
+  { name: 'notifications', path: '/notifications', signedIn: true },
+  { name: 'settings', path: '/user/settings', signedIn: true },
+  { name: 'edit-profile', path: '/u/ana/profile', signedIn: true },
+  { name: 'compose', path: '/community/woodworking/submit/discussion', signedIn: true },
+  { name: 'choose-community', path: '/add_post', signedIn: true },
+];
+export const PASSWORD = 'ui-checks-only-not-a-secret';   // tests/ui/seed.py's
+export const SESSION = 'test-results/.auth/ana.json';   // auth.setup.mjs writes it
 export const CLASSIC = [
   { name: 'classic-home', path: '/', classic: true },
 ];
 
 // A page as a visitor sees it; `classic` asks for the classic UI with the switch's cookie.
 export async function visit(page, context, entry) {
+  if (entry.signedIn) {
+    await context.addCookies(JSON.parse(readFileSync(SESSION, 'utf8')).cookies);
+  }
   if (entry.classic) {
     await context.addCookies([{ name: 'ui', value: 'classic', domain: HOST, path: '/' }]);
   }

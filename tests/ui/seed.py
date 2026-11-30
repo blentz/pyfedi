@@ -6,21 +6,30 @@ ages are the same on every run, so screenshots do not change from run to run.
 """
 from datetime import datetime, timedelta
 
+from sqlalchemy import text
+from sqlalchemy_searchable import sql_expressions
+
 from app import create_app, db
+from app.activitypub.util import find_microblogging_community
 from app.clock import utcnow
-from app.models import first_config
+from app.constants import NOTIF_COMMUNITY, NOTIF_POST
+from app.models import Community, Notification, first_config
 from tests.factories import make_community, make_instance, make_post, make_post_reply, make_site, make_user
 
 FIXED = datetime(2026, 11, 30, 9, 12)   # dates pages show as dates
 AGE = timedelta(days=3)                   # posts and replies: pages show their age, so it is the same on every run
+UI_PASSWORD = 'ui-checks-only-not-a-secret'   # the browser checks' sign-in, in the disposable test database alone
 
 
 def seed() -> None:
+    # The full-text search functions production gets at create_all time (as tests/conftest.py installs them for pytest);
+    # `flask db upgrade` alone leaves them out, and search answers 500 without them.
+    db.session.execute(text(str(sql_expressions)))
     site = make_site()
     site.name = 'Site name'
     instance = make_instance('test.piefed.local', software='piefed')
     founder = make_user(instance, 'founder', local=True)
-    ana = make_user(instance, 'ana', local=True)
+    ana = make_user(instance, 'ana', local=True, with_keys=True)
     ben = make_user(instance, 'ben', local=True)
     for user, name in ((founder, 'Site founder'), (ana, 'Ana Ruiz'), (ben, 'Ben Okafor')):
         user.title, user.verified, user.created = name, True, FIXED
@@ -34,6 +43,27 @@ def seed() -> None:
     post.posted_at = post.created_at = utcnow() - AGE
     reply = make_post_reply(post, ben, body='Did you offset the holes by more than 2 mm? Mine split at 3.')
     reply.posted_at = reply.created_at = utcnow() - AGE
+    reply.body_html = '<p>' + reply.body + '</p>'
+    answer = make_post_reply(post, ana, body='About 1.5 mm. Any more and oak splits too.')
+    answer.parent_id, answer.depth, answer.body_html = reply.id, 1, '<p>About 1.5 mm. Any more and oak splits too.</p>'
+    answer.posted_at = answer.created_at = utcnow() - AGE
+    post.reply_count = 2
+    # The signed-in checks (plan P1 task 14) sign in as Ana through the login form, with a password used nowhere else.
+    ana.set_password(UI_PASSWORD)
+    ana.unread_notifications = 1
+    db.session.add_all([
+        Notification(title='Ben Okafor replied to your post', user_id=ana.id, author_id=ben.id, notif_type=NOTIF_POST,
+                     targets={'gen': '0', 'post_id': post.id, 'post_title': post.title, 'author_user_name': 'ben',
+                              'comment_body': reply.body}, created_at=FIXED),
+        Notification(title='New post in Woodworking', user_id=ana.id, author_id=ben.id, notif_type=NOTIF_COMMUNITY,
+                     targets={'gen': '0', 'post_id': post.id, 'community_name': 'woodworking'}, created_at=FIXED,
+                     read=True),
+    ])
+    # The microblogs community, which the app would otherwise make on the first request after this, a moment later
+    find_microblogging_community()
+    # Every community's ages: shown as "3 days ago", the same on every run
+    for each in Community.query.all():
+        each.last_active = each.created_at = utcnow() - AGE
     config = first_config()
     config.default_ui, config.offer_modern_ui, config.private_instance = 'modern', True, False
     db.session.commit()

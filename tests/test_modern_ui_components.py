@@ -390,9 +390,10 @@ class TestComment:
         reply = a_reply(post, author, body='well said')
         soup = self.tree(app, reply, outsider)
         item = soup.find('li', id=f'comment_{reply.id}')
-        details = item.find('details', class_='m-comment')
+        details = item.find('details', class_='m-comment-fold')
         assert details.has_attr('open')
-        assert 'OP' in [m.get_text() for m in details.find('summary').find_all(class_='m-mark')]
+        assert 'OP' in [m.get_text() for m in item.find('header', class_='m-comment-head').find_all(class_='m-mark')]
+        assert not item.find('summary').find('a')   # nothing interactive inside the fold's control (axe)
         assert details.find(class_='m-comment-body').get_text(strip=True) == 'well said'
         reply_link = link(details, 'Reply')
         assert reply_link['href'].endswith(f'/comment/{reply.id}/reply') and reply_link['hx-target'] == f'#reply_to_{reply.id}'
@@ -407,11 +408,11 @@ class TestComment:
     def test_low_scores_and_deleted_comments_start_folded(self, app, env):  # noqa: F811
         _client, _community, post, _mod, author, outsider = env
         reply = a_reply(post, author, score=-50, up_votes=0, down_votes=50)
-        assert not self.tree(app, reply).find('details', class_='m-comment').has_attr('open')
-        assert self.tree(app, reply, no_collapse=True).find('details', class_='m-comment').has_attr('open')
+        assert not self.tree(app, reply).find('details', class_='m-comment-fold').has_attr('open')
+        assert self.tree(app, reply, no_collapse=True).find('details', class_='m-comment-fold').has_attr('open')
         gone = a_reply(post, author, deleted=True, deleted_by=author.id)
         soup = self.tree(app, gone, outsider)
-        assert not soup.find('details', class_='m-comment').has_attr('open')
+        assert not soup.find('details', class_='m-comment-fold').has_attr('open')
         assert soup.find(string='Deleted by the author')
         gone.deleted_by = outsider.id
         db.session.commit()
@@ -425,8 +426,8 @@ class TestComment:
         app.jinja_env.globals['reply_filter_keyword'] = lambda reply: 'politics'
         try:
             soup = self.tree(app, reply, outsider)
-            assert not soup.find('details').has_attr('open') and soup.find(string='Filtered: politics')
-            assert self.tree(app, reply, outsider, no_content_filter=True).find('details').has_attr('open')
+            assert not soup.find('details', class_='m-comment-fold').has_attr('open') and soup.find(string='Filtered: politics')
+            assert self.tree(app, reply, outsider, no_content_filter=True).find('details', class_='m-comment-fold').has_attr('open')
         finally:
             app.jinja_env.globals['reply_filter_keyword'] = old
 
@@ -475,7 +476,7 @@ class TestComment:
         db.session.commit()
         soup = self.tree(app, reply, outsider)
         assert soup.find(string='Locked') and not link(soup, 'Reply')
-        marks = [m.get_text() for m in soup.find('summary').find_all(class_='m-mark')]
+        marks = [m.get_text() for m in soup.find('header', class_='m-comment-head').find_all(class_='m-mark')]
         assert {'Mod', 'Chosen answer', 'Local'} <= set(marks)
         assert soup.find(class_='m-comment-time').get_text().startswith('edited')
         assert not self.tree(app, reply, outsider, banned_from_community=True).find('footer')

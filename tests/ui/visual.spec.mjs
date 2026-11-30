@@ -1,8 +1,8 @@
 // Screenshot comparisons. Updating them is a deliberate `./run_ui_tests.sh --update-snapshots`, committed alone.
 import { test, expect } from '@playwright/test';
-import { MODERN, SHELL, visit } from './pages.mjs';
+import { MODERN, SHELL, SIGNED_IN, visit } from './pages.mjs';
 
-for (const entry of [...MODERN, ...SHELL]) {
+for (const entry of [...MODERN, ...SIGNED_IN, ...SHELL]) {
   test(`looks: ${entry.name}`, async ({ page, context }) => {
     await visit(page, context, entry);
     await expect(page).toHaveScreenshot(`${entry.name}.png`, {

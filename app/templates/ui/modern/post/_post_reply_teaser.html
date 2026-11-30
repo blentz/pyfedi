@@ -4,7 +4,8 @@
     can_downvote_here, communities_banned_from_list, banned_from_community, user_notes, user_flair, user_pronouns,
     mods, THREAD_CUTOFF_DEPTH, locale).
 
-    The thread is nested lists, each comment a <details> whose summary is its byline: collapsing works without
+    The thread is nested lists. Each comment is an article whose byline is a plain header (its links are not inside
+    a control), and a <details> beside it folds the text, the actions and the replies: collapsing works without
     scripts, and a collapsed comment (low score, deleted, the viewer's threshold) starts closed, as in classic. Below
     THREAD_CUTOFF_DEPTH the replies are a "Continue this thread" link, which htmx swaps for them in place. -#}
 {% from 'ui/modern/_components/people.html' import username, community_link with context -%}
@@ -19,8 +20,8 @@
 {% set v = shown(post_reply) -%}
 {% set when = post_reply.edited_at or post_reply.posted_at -%}
 <li class="m-comment-item" id="comment_{{ post_reply.id }}">
-<details class="m-comment{{ ' m-comment-mine' if post_reply.author.id == current_user.get_id() }}{{ ' m-comment-distinguished' if post_reply.distinguished }}"{% if not collapsed and not filtered_keyword %} open{% endif %}{% if v.code %} lang="{{ v.code }}"{% endif %}>
-  <summary class="m-comment-head">
+<article class="m-comment{{ ' m-comment-mine' if post_reply.author.id == current_user.get_id() }}{{ ' m-comment-distinguished' if post_reply.distinguished }}" aria-labelledby="comment_by_{{ post_reply.id }}"{% if v.code %} lang="{{ v.code }}"{% endif %}>
+  <header class="m-comment-head" id="comment_by_{{ post_reply.id }}">
     {%- if filtered_keyword %}<span class="m-mark">{{ _('Filtered: %(keyword)s', keyword=filtered_keyword) }}</span> {% endif -%}
     {{ username(post_reply.author, op_id=post_reply.post.user_id if parent_visible else none, mod_ids=[post_reply.author.id] if post_reply.distinguished else none, user_notes=user_notes, pronouns=user_pronouns[post_reply.author.id] if user_pronouns and post_reply.author.id in user_pronouns, flair=user_flair[post_reply.author.id] if user_flair and post_reply.author.id in user_flair) }}
     <span aria-hidden="true"> · </span><a class="m-comment-time" href="{{ url_for('post.continue_discussion', post_id=post_reply.post.id, comment_id=post_reply.id) if has_continued else '/post/' ~ post_reply.post_id ~ '#comment_' ~ post_reply.id }}">{% if post_reply.edited_at %}{{ _('edited') }} {% endif %}<time datetime="{{ pendulum.instance(when).format('YYYY-MM-DDTHH:mm:ssZ') }}">{{ localize_datetime(when, locale) }}</time></a>
@@ -29,7 +30,9 @@
     {%- if post_reply.deleted %} <span class="m-mark m-mark-warn">{{ _('Deleted') }}</span>{% endif -%}
     {%- if post_reply.has_been_reported() and (current_user.is_authenticated and (post_reply.community.is_moderator() or user_access('administer all communities', current_user.get_id(), on=post_reply))) %} <a class="m-mark m-mark-warn" href="{{ url_for('community.community_moderate', actor=post_reply.community.link()) }}">{{ _('Reported') }}</a>{% endif -%}
     <span class="m-visually-hidden">, {{ _('depth %(depth)d', depth=post_reply.depth + 1) }}</span>
-  </summary>
+  </header>
+  <details class="m-comment-fold"{% if not collapsed and not filtered_keyword %} open{% endif %}>
+    <summary class="m-comment-toggle"><span class="m-visually-hidden">{{ _('Show or hide this comment and its replies') }}</span></summary>
   {%- if teaser %}
   <p class="m-comment-context">
     {%- if not parent_visible %}{{ _('Reply to a followers-only post') }}
@@ -76,7 +79,6 @@
   </footer>
   {%- endif %}
   <div id="reply_to_{{ post_reply.id }}"></div>
-</details>
 {%- if children %}
   {%- if not THREAD_CUTOFF_DEPTH or post_reply.depth <= THREAD_CUTOFF_DEPTH %}
   <ol class="m-comments">
@@ -90,4 +92,6 @@
   <p class="m-continue"><a href="{{ url_for('post.continue_discussion', post_id=post_reply.post.id, comment_id=post_reply.id, _anchor='replies') }}" hx-post="{{ url_for('post.continue_discussion_ajax', post_id=post_reply.post.id, comment_id=post_reply.id, nonce=nonce, lang=request.args.get('lang')) }}" hx-target="#comment_{{ post_reply.id }}" hx-swap="outerHTML">{{ _('Continue this thread') }}</a></p>
   {%- endif %}
 {%- endif %}
+  </details>
+</article>
 </li>
