@@ -11,6 +11,10 @@ export const MODERN = [
   { name: 'profile', path: '/u/ana' },
   { name: 'search', path: '/search' },
   { name: 'search-results', path: '/search?q=walnut' },
+  { name: 'timeline-local', path: '/timeline/local' },
+  { name: 'timeline-federated', path: '/timeline/federated' },
+  { name: 'conversation', path: '/post/2' },
+  { name: 'microblogs', path: '/c/microblogs' },
 ];
 // Pages not ported yet, in the compatibility shell (MU20).
 export const SHELL = [
@@ -25,6 +29,9 @@ export const SIGNED_IN = [
   { name: 'edit-profile', path: '/u/ana/profile', signedIn: true },
   { name: 'compose', path: '/community/woodworking/submit/discussion', signedIn: true },
   { name: 'choose-community', path: '/add_post', signedIn: true },
+  { name: 'timeline', path: '/timeline', signedIn: true },
+  { name: 'write', path: '/timeline/write', signedIn: true },
+  { name: 'profile-microblog', path: '/u/ana', signedIn: true, mode: 'microblog' },
 ];
 export const PASSWORD = 'ui-checks-only-not-a-secret';   // tests/ui/seed.py's
 export const SESSION = 'test-results/.auth/ana.json';   // auth.setup.mjs writes it
@@ -36,6 +43,9 @@ export const CLASSIC = [
 export async function visit(page, context, entry) {
   if (entry.signedIn) {
     await context.addCookies(JSON.parse(readFileSync(SESSION, 'utf8')).cookies);
+  }
+  if (entry.mode) {
+    await context.addCookies([{ name: 'mode', value: entry.mode, domain: HOST, path: '/' }]);
   }
   if (entry.classic) {
     await context.addCookies([{ name: 'ui', value: 'classic', domain: HOST, path: '/' }]);

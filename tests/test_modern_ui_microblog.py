@@ -440,3 +440,21 @@ class TestFilters:
         self.filter(world, 1)
         _response, soup = fetch(app, '/timeline', world['member'])
         assert soup.find('article', id=f'note-p{post.id}')
+
+
+class TestConversationReplies:
+    def test_replies_in_a_conversation_are_liked_not_voted(self, app, world):
+        from tests.factories import make_post_reply
+        post = world['note'](world['friend'])
+        reply = make_post_reply(post, world['friend'], 'hi')
+        post.reply_count = 1
+        db.session.commit()
+        _response, soup = fetch(app, f'/post/{post.id}', world['member'])
+        comment = soup.find('li', id=f'comment_{reply.id}')
+        assert comment.find('div', class_='m-like') and not comment.find('div', class_='m-vote')
+        assert soup.find('section', id='post_replies').find('h2').get_text() == '1 reply'
+        make_post_reply(world['post'], world['friend'], 'in a Group')
+        world['post'].reply_count = 1
+        db.session.commit()
+        _response, soup = fetch(app, f"/post/{world['post'].id}", world['member'])
+        assert soup.find('section', id='post_replies').find('h2').get_text() == '1 comment'

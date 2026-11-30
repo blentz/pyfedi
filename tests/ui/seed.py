@@ -13,7 +13,7 @@ from app import create_app, db
 from app.activitypub.util import find_microblogging_community
 from app.clock import utcnow
 from app.constants import NOTIF_COMMUNITY, NOTIF_POST
-from app.models import Community, Notification, first_config
+from app.models import Community, Notification, PostBoost, UserFollower, first_config
 from tests.factories import make_community, make_instance, make_post, make_post_reply, make_site, make_user
 
 FIXED = datetime(2026, 11, 30, 9, 12)   # dates pages show as dates
@@ -60,7 +60,31 @@ def seed() -> None:
                      read=True),
     ])
     # The microblogs community, which the app would otherwise make on the first request after this, a moment later
-    find_microblogging_community()
+    microblogs = find_microblogging_community()
+    # Microblog mode (plan P2): Ana follows Ben; Ben's notes, one a self-thread, Ana's reply to one; Ben boosts Ana's
+    # discussion. Ana saw the top of her timeline after all of it, so the caught-up divider is first on every visit.
+    db.session.add(UserFollower(local_user_id=ana.id, remote_user_id=ben.id, is_accepted=True, is_inward=False))
+    notes = []
+    for author, words in ((ben, 'Is there a reading list for people starting out with hand tools? Books, not videos.'),
+                         (ben, 'Sharpening first. Everything gets easier once your edges are good.'),
+                         (ana, 'The shop is finally insulated. Warm hands, straight cuts.')):
+        note = make_post(microblogs, author, None, title='', microblog=True)
+        note.private = False
+        note.body = words
+        note.body_html = '<p>' + words + '</p>'
+        note.title = words[:50]
+        note.posted_at = note.created_at = utcnow() - AGE
+        notes.append(note)
+    db.session.flush()
+    thread = make_post_reply(notes[1], ben, body='2/ A cheap diamond plate is enough to start.')
+    thread.body_html = '<p>2/ A cheap diamond plate is enough to start.</p>'
+    thread.posted_at = thread.created_at = utcnow() - AGE
+    ana_reply = make_post_reply(notes[0], ana, body='Start with one book on sharpening and nothing else for a month.')
+    ana_reply.body_html = '<p>Start with one book on sharpening and nothing else for a month.</p>'
+    ana_reply.posted_at = ana_reply.created_at = utcnow() - AGE
+    notes[0].reply_count = notes[1].reply_count = 1
+    db.session.add(PostBoost(user_id=ben.id, post_id=post.id, created_at=utcnow() - AGE))
+    ana.timeline_seen_at = utcnow()
     # Every community's ages: shown as "3 days ago", the same on every run
     for each in Community.query.all():
         each.last_active = each.created_at = utcnow() - AGE

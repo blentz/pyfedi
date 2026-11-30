@@ -10,6 +10,7 @@
     THREAD_CUTOFF_DEPTH the replies are a "Continue this thread" link, which htmx swaps for them in place. -#}
 {% from 'ui/modern/_components/people.html' import username, community_link with context -%}
 {% from 'ui/modern/_components/vote.html' import vote with context -%}
+{% from 'ui/modern/_components/like.html' import like with context -%}
 {% from 'ui/modern/_components/quote.html' import quote with context -%}
 {% from 'ui/modern/_components/react.html' import reactions with context -%}
 {% if current_user.is_authenticated -%}
@@ -57,7 +58,7 @@
   {%- if banned_from_community %}{{ reactions(post_reply, 'comment', post_reply.post.community, disable_voting=true) }}{% endif %}
   {%- if not banned_from_community %}
   <footer class="m-actions">
-    {{ vote(post_reply, 'comment', recently_upvoted_replies, recently_downvoted_replies, post_reply.post.community, can_upvote_here, can_downvote_here, disable_voting, communities_banned_from_list) }}
+    {% if is_microblog_post(post_reply.post) %}{{ like(post_reply, 'comment', recently_upvoted_replies) }}{% else %}{{ vote(post_reply, 'comment', recently_upvoted_replies, recently_downvoted_replies, post_reply.post.community, can_upvote_here, can_downvote_here, disable_voting, communities_banned_from_list) }}{% endif %}
     {{ reactions(post_reply, 'comment', post_reply.post.community, can_upvote_here, disable_voting, communities_banned_from_list) }}
     {%- if post_reply.post.comments_enabled and post_reply.replies_enabled and not post_reply.post.deleted and not post_reply.deleted %}
       {%- if current_user.is_authenticated %}
