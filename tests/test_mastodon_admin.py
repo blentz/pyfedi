@@ -556,6 +556,7 @@ def test_a_scope_held_nowhere_lists_nothing(world):
     with patch('app.mastodon.admin.shared_admin.reports', return_value=None):
         assert _get(world, '/api/v1/admin/reports').status_code == 403
     assert shared_admin.accounts(world['nobody']) is None
+    assert shared_admin.applications(world['nobody']) is None
     assert shared_admin.reports(world['staffer'], 'nonsense') is None
     assert shared_admin.reports(world['nobody']) is None
 

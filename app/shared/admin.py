@@ -12,7 +12,7 @@ from app.admin.audit import allowlist_text, blocklist_text, parse_list, sync_all
 from app.admin.scope import Scope
 from app.constants import REPORT_STATUS_FILTERS
 from app.local_only import reporter_hidden_here, without_hidden_reports, without_local_only_actors
-from app.models import AllowedInstances, BannedInstances, Report, User
+from app.models import AllowedInstances, BannedInstances, Report, User, UserRegistration
 from app.permissions import domains_for, may_act_on_user, user_access
 
 
@@ -26,6 +26,16 @@ def scope_of(permission: str, actor: User) -> Scope | None:
 
 # Registration applications (the approve registrations page; 'approve registrations' on the applicant's home): the
 # decisions themselves are app.shared.registration's
+
+def applications(actor: User):
+    """The applications `actor` approves, of accounts homed on the domains they approve for, none hidden here; None
+    when they approve none."""
+    scope = scope_of('approve registrations', actor)
+    if scope is None:
+        return None
+    return without_local_only_actors(UserRegistration.query.join(User, User.id == UserRegistration.user_id)
+                                     .filter(scope.clause(User.site_domain_id)), User, True)
+
 
 def may_decide_application(actor: User, applicant: User) -> bool:
     return user_access('approve registrations', actor.id, on=applicant)
@@ -57,9 +67,10 @@ def may_delete_account(actor: User, person: User) -> bool:
 # Reports (the admin reports queue; 'administer all users')
 
 def reports(actor: User, status: str = 'open'):
-    """The reports the admin queue lists `actor` in `status` (REPORT_STATUS_FILTERS, or 'closed': resolved or
-    ignored), newest first, none about a row hidden here; None when they administer users nowhere."""
-    states = REPORT_STATUS_FILTERS['resolved'] + REPORT_STATUS_FILTERS['ignored'] if status == 'closed' else \
+    """The reports the admin queue lists `actor` in `status` (REPORT_STATUS_FILTERS, 'closed': resolved or ignored,
+    or 'any'), newest first, none about a row hidden here; None when they administer users nowhere."""
+    closed = REPORT_STATUS_FILTERS['resolved'] + REPORT_STATUS_FILTERS['ignored']
+    states = {'closed': closed, 'any': REPORT_STATUS_FILTERS['open'] + closed}.get(status) or \
         REPORT_STATUS_FILTERS.get(status)
     scope = scope_of('administer all users', actor)
     if scope is None or states is None:
