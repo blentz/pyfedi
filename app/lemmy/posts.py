@@ -31,13 +31,18 @@ def post_list():
     return jsonify(posts=[shapes.post_view(view) for view in alpha['posts']], next_page=alpha['next_page'])
 
 
-@bp.route('/api/v3/post')
-def one_post():
-    """A post by its id, or by one of its comments' (Lemmy's comment_id, for a link to a comment)."""
+def asked_post() -> dict:
+    """Alpha's GetPostResponse for the post the query's `id` names, or one of its comments' (Lemmy's comment_id, for a
+    link to a comment): v3's and v4's."""
     post_id = request.args.get('id', type=int)
     if post_id is None and (comment_id := request.args.get('comment_id', type=int)) is not None:
         comment = db.session.get(PostReply, comment_id)
         post_id = comment.post_id if comment is not None else None
     if post_id is None:
         raise Exception('not_found')
-    return jsonify(shapes.get_post_response(get_post(arguments.auth(), {'id': post_id})))
+    return get_post(arguments.auth(), {'id': post_id})
+
+
+@bp.route('/api/v3/post')
+def one_post():
+    return jsonify(shapes.get_post_response(asked_post()))

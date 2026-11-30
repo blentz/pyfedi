@@ -39,24 +39,34 @@ def like_post():
     return _post_response(post_post_like(arguments.auth(), arguments.body(LikePostRequest)))
 
 
-@bp.route('/api/v3/post', methods=['POST'])
-def create_post():
-    """Lemmy's honeypot is a field a person's form leaves empty and a spam bot fills: one filled is refused."""
+def post_created() -> dict:
+    """A post made by alpha's handler in alpha's bucket from Lemmy's CreatePost (v3's and v4's): alpha's PostResponse.
+    Lemmy's honeypot is a field a person's form leaves empty and a spam bot fills: one filled is refused."""
     if (request.get_json(silent=True) or {}).get('honeypot'):
         raise Exception('honeypot_failed')
     data = arguments.body(CreatePostRequest, POST_NAMES)
     if 'url' in data:
         data['url'] = pictrs.stored_url(data['url'])
     with limiter.shared_limit(POST_LIMIT, scope=POST_SCOPE, exempt_when=is_trusted_request):   # alpha's bucket
-        return _post_response(post_post(arguments.auth(), data))
+        return post_post(arguments.auth(), data)
+
+
+@bp.route('/api/v3/post', methods=['POST'])
+def create_post():
+    return _post_response(post_created())
+
+
+def post_edited() -> dict:
+    """A post edited by alpha's handler from Lemmy's EditPost (v3's and v4's): alpha's PostResponse."""
+    data = arguments.body(EditPostRequest, POST_NAMES)
+    if 'url' in data:
+        data['url'] = pictrs.stored_url(data['url'])
+    return put_post(arguments.auth(), data)
 
 
 @bp.route('/api/v3/post', methods=['PUT'])
 def edit_post():
-    data = arguments.body(EditPostRequest, POST_NAMES)
-    if 'url' in data:
-        data['url'] = pictrs.stored_url(data['url'])
-    return _post_response(put_post(arguments.auth(), data))
+    return _post_response(post_edited())
 
 
 @bp.route('/api/v3/post/save', methods=['PUT'])
@@ -80,20 +90,30 @@ def hide_posts():
     shared hide alone (no post view is rendered for an answer that carries none)."""
     fields = request.get_json(silent=True)
     fields = fields if isinstance(fields, dict) else {}
-    post_ids, hide = fields.get('post_ids'), fields.get('hide')
+    posts_hidden(fields.get('post_ids'), fields.get('hide'))
+    return jsonify(success=True)
+
+
+def posts_hidden(post_ids, hide) -> None:
+    """Posts hidden or shown again (v3's several, v4's one): at most MAX_POSTS, each one the person may see, through
+    the shared hide."""
     if not isinstance(post_ids, list) or not 0 < len(post_ids) <= MAX_POSTS or not isinstance(hide, bool) \
             or not all(isinstance(post_id, int) and not isinstance(post_id, bool) for post_id in post_ids):
         raise Exception('invalid_request')
     for post_id in post_ids:
         shared_post.hide_post(a_visible_post(post_id, arguments.auth()).id, hide, SRC_API, arguments.auth())
-    return jsonify(success=True)
+
+
+def comment_created() -> dict:
+    """A comment made by alpha's handler in alpha's bucket from Lemmy's CreateComment (v3's and v4's)."""
+    data = arguments.body(CreateCommentRequest, COMMENT_NAMES)
+    with limiter.shared_limit(COMMENT_LIMIT, scope=COMMENT_SCOPE, exempt_when=is_trusted_request):   # alpha's bucket
+        return post_reply(arguments.auth(), data)
 
 
 @bp.route('/api/v3/comment', methods=['POST'])
 def create_comment():
-    data = arguments.body(CreateCommentRequest, COMMENT_NAMES)
-    with limiter.shared_limit(COMMENT_LIMIT, scope=COMMENT_SCOPE, exempt_when=is_trusted_request):   # alpha's bucket
-        return _comment_response(post_reply(arguments.auth(), data))
+    return _comment_response(comment_created())
 
 
 @bp.route('/api/v3/comment', methods=['PUT'])

@@ -20,18 +20,24 @@ WHOLE_THREAD = 300
 def comment_list():
     raw = {name: request.args[name] for name in LISTED if request.args.get(name) not in (None, '')}
     data = ListCommentsRequest().load(raw, unknown=EXCLUDE)
+    return jsonify(comments=[shapes.comment_view(view) for view in listed_comments(data)[0]])
+
+
+def listed_comments(data: dict) -> tuple[list, str | None]:
+    """Alpha's comments for its ListCommentsRequest `data`, and alpha's next page (v3's and v4's). A thread asked for by
+    depth with no limit and no page, as Jerboa asks, is read a page at a time to at most WHOLE_THREAD, with no next
+    page."""
     if 'max_depth' not in data or 'limit' in data or 'page' in data:
-        comments = get_reply_list(arguments.auth(), data)['comments']
-    else:
-        page_length, comments, page = current_app.config['PAGE_LENGTH'], [], 1
-        while True:
-            alpha = get_reply_list(arguments.auth(), {**data, 'limit': page_length, 'page': page})
-            comments += alpha['comments']
-            if alpha['next_page'] is None or len(comments) >= WHOLE_THREAD:
-                break
-            page += 1
-        comments = comments[:WHOLE_THREAD]
-    return jsonify(comments=[shapes.comment_view(view) for view in comments])
+        alpha = get_reply_list(arguments.auth(), data)
+        return alpha['comments'], alpha['next_page']
+    page_length, comments, page = current_app.config['PAGE_LENGTH'], [], 1
+    while True:
+        alpha = get_reply_list(arguments.auth(), {**data, 'limit': page_length, 'page': page})
+        comments += alpha['comments']
+        if alpha['next_page'] is None or len(comments) >= WHOLE_THREAD:
+            break
+        page += 1
+    return comments[:WHOLE_THREAD], None
 
 
 @bp.route('/api/v3/comment')
