@@ -307,3 +307,30 @@ fall back to polling, as §1 intended.
   hashtags are refused; each would be a new feature.
 - Deleting one's own media deletes it from the posts that show it, as the web's media library does; Mastodon refuses
   that.
+
+### 8.4 The admin API (2026-11-30, `app/mastodon/admin.py`)
+
+Mastodon's admin operations are not in abraham/mastodon-openapi's paths (its schemas are: `AdminAccount`,
+`AdminReport`, `AdminDomainBlock`, `AdminDomainAllow`, which the answers follow). Each is mapped onto the PieFed admin
+page that does the same, by the rule of spec 2026-11-30-peertube-pixelfed-completion §11.1: the admin scopes, the
+page's permission on the row acted on, the page's code, nothing hidden here, personal data only where the web shows it.
+
+| Endpoint | Served as | Permission |
+|---|---|---|
+| `GET /api/v1/admin/accounts`, `/api/v2/admin/accounts`, `GET .../:id` | the admin users page's list: local/remote, active/pending/suspended, staff, username, display name, e-mail, domain, ip (within the 'view user details' scope); disabled, silenced and sensitized list nobody | 'administer all users' |
+| `POST .../:id/action` `suspend` | the profile's ban (no purge, no address ban) | the ban page's rule |
+| `POST .../:id/action` `none` with `report_id` | the queue's resolve of that report | 'administer all users' |
+| `POST .../:id/unsuspend` | the profile's unban | 'ban users' |
+| `POST .../:id/approve`, `/reject` | the registration queue's approve and deny | 'approve registrations' |
+| `DELETE .../:id` | the users page's delete, of a suspended account (O16) | 'administer all users' (RB6) |
+| `POST .../:id/enable`, `unsilence`, `unsensitive` | the account as it is: PieFed never puts one in those states | 'administer all users' |
+| `GET /api/v1/admin/reports`, `GET .../:id`, `POST .../:id/resolve` | the reports queue (open, or `resolved`: resolved and ignored), its resolve; `account_id` and `target_account_id` resolve through `account_named` | 'administer all users' |
+| `GET/POST /api/v1/admin/domain_blocks`, `GET/PUT/DELETE .../:id` | the federation page's blocklist (`sync_blocklist`): a suspension with one public reason | 'change instance settings' |
+| `GET/POST /api/v1/admin/domain_allows`, `GET/DELETE .../:id` | the federation page's allowlist (`sync_allowlist`) | 'change instance settings' |
+
+Refused or empty, as PieFed has no form of them: `action` `disable`, `silence`, `sensitive` and a warning (`none` with a
+text and no report), 422; report `reopen`, `assign_to_self`, `unassign`, 422; `ip_blocks`, `email_domain_blocks`,
+`canonical_email_blocks`, an empty list, 404 by id, 422 to write (PieFed keeps no such lists: a ban blocks the address
+it was made from). Not served (404): `measures`, `dimensions`, `retention` (PieFed's admin home counts sign-ups and
+activity, not Mastodon's daily series; a candidate: `new_users` from account creation, `opened_reports` from the
+queue), and `trends/*` (PieFed reviews no trends).

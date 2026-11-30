@@ -240,3 +240,8 @@ What PieFed does not do, answered honestly (Lemmy 0.19 has no "not supported" co
 | `resolve_object` of a feed | `couldnt_find_object` | Lemmy has no such object. |
 | modlog: transfers, hidden communities, purges | empty lists | PieFed's modlog records none of them; an entry whose post, community or person is gone is left out. |
 
+
+## Addendum (2026-11-30)
+
+The registration decision, the ban rule, the password change, the account deletion and the two-factor setup are now
+shared with the web and the other apps; see spec 2026-11-30-lemmy-v4-design §11.

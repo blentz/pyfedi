@@ -134,8 +134,8 @@ upload's own code (`app.peertube.upload`): the same checks before a byte is kept
 | Live, playlist, import, ownership, export, embed-privacy, source and plugin ids | 404 |
 | Ownership lists, exports, my imports, a video's passwords, account syncs, account watched words and tag policies, channel activities | empty |
 | Player settings | PeerTube's defaults on GET; PUT refused |
-| Administration: users, registrations, jobs, config, instance images, homepage edit, server follows, server blocklist, redundancy, debug, logs, plugins, all abuses, blacklist, all comments, transcoding, server watched words and tags | 401 without a token, else 403 for everyone, admins too: PieFed is administered on its web pages (§7 O4) |
-| `DELETE users/me`, two-factor setup, password reset by id, notification settings, contact form, give-ownership | refused, with the web page that does it |
+| Administration PieFed has no matching admin page for: adding or editing users, deleting a registration, deleting an abuse, account blocks and blocklist subscriptions, jobs, config, instance images, homepage edit, server follows, redundancy, debug, logs, plugins, blacklist, all comments, transcoding, server watched words and tags | 401 without a token, else 403 (§3.5; the users, registrations, abuses and server blocklist of servers are served there) |
+| `DELETE users/me` (PeerTube sends no password), password reset by id, notification settings, contact form, give-ownership | refused, with the web page that does it (two-factor and the password: §3.6) |
 | `/static/*`, `/feeds/*` | 404: PieFed's files and feeds are at its own paths |
 
 ## 4. Pixelfed: how each maps
@@ -151,9 +151,10 @@ operations as `/api/v1.1/*`: each served one is registered under both.
 - `GET /api/v1/tags/{id}/related`: `[]` (PieFed keeps no related tags), 404 for no such tag.
 - `GET /api/v1.2/stories/mention-autocomplete?q=`: the accounts the person follows whose name starts with `q`, at
   most 20, as Pixelfed answers.
-- `POST /api/v1.2/stories/publish`: ruled unbuilt (2026-11-10-pixelfed-app-design §7, S4/S5): stays 404.
+- `POST /api/v1.2/stories/publish`: served (2026-11-30, §4.3). S4's condition, an app that uses it, is met by pixelfed-rn
+  2.0.1.
 - Sign-up in the app (`/api/auth/app-code-verify`, `/api/auth/onboarding`): refused (§7 O6).
-- `/api/admin/*`: 403 for everyone (§7 O4).
+- `/api/admin/*`: 403 for everyone (§4.3, O4 as revised).
 - The older chat API (`/api/v1.1/direct/thread*`), which the public 2.0.1 source calls: `thread` reads a conversation
   with one person, `send` sends to one, `message` deletes the person's own message, `read`, `mute` and `unmute` act on
   the conversation, through the same functions as `/api/v1.1/direct/conversations` (`app.mastodon.direct`). `media`
@@ -214,9 +215,11 @@ Built the conservative way; each can be revisited.
 - **O2. Channel management** (create, edit, delete, icon, banner) is served through alpha's community code and the
   web's permissions. Collaborators are read-only: appointing moderators stays on the web.
 - **O3. Video stats** answer zeros: no views are counted. Refusing instead would break the creator screen.
-- **O4. Administration through apps** is refused for admins too: PeerTube's admin API, Pixelfed's `/api/admin/*` and
+- **O4. Administration through apps** (revised 2026-11-30, §11): mapped where PieFed's admin pages do the same, for
+  a token holding the admin scopes. As first written, it was refused for admins too: PeerTube's admin API, Pixelfed's `/api/admin/*` and
   Mastodon's `admin/domain_blocks`. Mapping them would add a second admin surface with its own permission checks.
-- **O5. Account deletion, password change, two-factor setup** through an app are refused; the web asks for the
+- **O5. Account deletion, password change, two-factor setup** (revised 2026-11-30, §11): PeerTube's password change
+  and two-factor through the instance's local client alone; the rest stays refused. As first written, all were refused; the web asks for the
   password.
 - **O6. Pixelfed's in-app sign-up** is refused: its flow verifies a code mailed by Pixelfed's own mailer, which PieFed
   does not send.
@@ -245,7 +248,7 @@ Counted as §2 counts them, with every rule the url map has (decorators and the 
 | | Operations | Before | After | Not served, and why | App's operations, before → after |
 |---|---|---|---|---|---|
 | PeerTube | 305 | 56 | 300 | `/static/*` (4): PeerTube's file paths, PieFed's files are at its own (Flask's static route answers 404); `GET /api/v1/accounts` is Mastodon's (O7) | 54 → 97 of 97 |
-| Pixelfed | 324 | 129 | 314 | 9 federation and storage paths of Pixelfed's own (§2); `POST /api/v1.2/stories/publish`, ruled unbuilt (S4/S5) | 73 → 93 of 94 (the ruled one) |
+| Pixelfed | 324 | 129 | 314 (315 after §11) | 9 federation and storage paths of Pixelfed's own (§2); `POST /api/v1.2/stories/publish`, ruled unbuilt (S4/S5), served since (§11) | 73 → 93 of 94, then 94 of 94 (§11) |
 
 Of PeerTube's 244 newly served operations, 42 are mapped onto what PieFed has (reports, the avatar, replies,
 sign-up, channels, blocks, sessions, ratings, followers, statistics, the single-request upload) and 202 are §3.4's
@@ -385,7 +388,7 @@ Every operation not served before this step, with its tier and answer. "Admin: r
 | A | `POST /api/v1/accounts/update_credentials` | alias | PATCH update_credentials |
 | A | `GET /api/v1/tags/{id}/related` | empty | []: no related tags are kept |
 | A | `GET /api/v1.1/direct/thread`, `POST /api/v1.1/direct/thread/send`, `DELETE /api/v1.1/direct/thread/message` | mapped | Pixelfed's older chat API over the same chat code as conversations |
-| A | `POST /api/v1.2/stories/publish` | left as is | ruled unbuilt, 404 (2026-11-10-pixelfed-app-design §7 S4/S5) |
+| A | `POST /api/v1.2/stories/publish` | mapped (2026-11-30) | S5's upload and publish in one; overlays refused (§4.3) |
 | A | `GET /api/v1.2/stories/mention-autocomplete` | mapped | accounts the person follows, by name |
 | A | `GET /api/admin/stats`, `GET /api/admin/autospam/list`, `POST /api/admin/autospam/handle`, `GET /api/admin/mod-reports/list`, `POST /api/admin/mod-reports/handle`, `GET /api/admin/config`, `POST /api/admin/config/update`, `GET /api/admin/users/list`, `GET /api/admin/users/get`, `POST /api/admin/users/action`, `GET /api/admin/instances/list`, `GET /api/admin/instances/get` | admin: refused | administration is the web's admin pages |
 | R | `GET /api/service/health-check` | mapped | 'OK' |
@@ -425,3 +428,110 @@ Every operation not served before this step, with its tier and answer. "Admin: r
 | R | `POST /api/pixelfed/v1/app/settings` | refused | app settings are not kept |
 | X | `POST /f/inbox`, `POST /users/{username}/inbox`, `GET /users/{username}/followers_synchronization`, `GET /f/block_sync`, `GET /i/actor`, `POST /i/actor/inbox`, `GET /i/actor/outbox`, `GET /stories/{username}/{id}`, `GET /storage/m/_v2/{pid}/{mhash}/{uhash}/{f}` | 404 | federation and storage paths of Pixelfed's own; PieFed federates at its own |
 
+## 11. Administration and in-app behaviours (2026-11-30, `feat/admin-inapp`)
+
+The owner's instructions of 2026-11-30 revised O4 and O5: serve an admin endpoint wherever PieFed's web admin page does
+the same, and make each in-app behaviour work wherever PieFed has the capability.
+
+### 11.1 The rule every admin endpoint follows
+
+- A token reaches administration only with Mastodon's admin scopes, granted to a person holding the role an admin maps
+  them to and reaching no further than that role's permissions the person holds (`app.oauth_server.admin_scopes`,
+  ruling 2026-11-09). PeerTube's and Pixelfed's apps use the same tokens; PeerTube's own password grant asks for no
+  scope, so the local client's tokens never reach administration (O12).
+- Each route then asks the permission its web page asks, on the row acted on (its home domain, RBAC), and writes
+  through that page's code, moved into shared functions both call: `app.shared.admin` (the users page's list, the
+  reports queue's list, the federation page's lists), `app.shared.registration` (the registration queue's approve and
+  deny, which the queue, its bulk actions, alpha, Lemmy and the apps call), `app.permissions.ban_refusal` and
+  `unban_refusal` (the profile's ban and unban rules), `app.shared.report` (resolve, ignore).
+- A list shows what the web's admin page shows the person: their domains only, nothing hidden here. A report filed by
+  an account hidden here stays listed with its reporter named as nobody (the web's `reporter_link`). An id filter
+  naming a hidden account lists nothing, as one naming nobody (`app.shared.admin.account_named`). Personal data (an
+  e-mail, an application's answer, an address) only to someone the web shows it to, for that person.
+
+### 11.2 PeerTube (`app/peertube/admin.py`)
+
+| Operation | Served as | Permission |
+|---|---|---|
+| `GET /users`, `GET /users/{id}` | the admin users page's list (local accounts), search, `blocked`, sort | 'administer all users' |
+| `DELETE /users/{id}` | the users page's delete; never the first account | 'administer all users' (RB6) |
+| `POST /users/{id}/block`, `/unblock` | the profile's ban (content kept) and unban | 'ban users'/'manage users'; unban 'ban users' |
+| `GET /users/registrations`, `POST .../{id}/accept`, `/reject` | the registration queue; a rejection removes the account | 'approve registrations' |
+| `GET /abuses`, `PUT /abuses/{id}` | the reports queue; Accepted resolves, Rejected ignores, Pending refused | 'administer all users' |
+| `GET/POST /server/blocklist/servers`, `DELETE .../{host}` | the federation page's blocklist | 'change instance settings' |
+
+Still refused (no PieFed form): `POST /users`, `PUT /users/{id}`, `DELETE /users/registrations/{id}`,
+`DELETE /abuses/{id}`, server account blocks and blocklist subscriptions, the video blacklist (PieFed's removal deletes
+a post, a blacklist only hides it), jobs, logs, config, instance images, plugins, runners, redundancy, server watched
+words and automatic tags (PieFed's blocked phrases block content; PeerTube's watched words only tag it), debug.
+
+### 11.3 Mastodon
+
+Mastodon's admin API is mapped in spec 2026-11-07-mastodon-client-api-design §8.4.
+
+### 11.4 Pixelfed
+
+`/api/admin/*` stays refused: Pixelfed's admin API has shapes of its own (AdminUser, cursor pages, autospam, its user
+actions `unlisted`, `cw`, `no_autolink`, `verify_email`) that were not built in this step. Candidates for the next:
+`mod-reports/list` and `handle` (`ignore` onto the queue's ignore; `cw` and `unlist` have no PieFed form),
+`users/list`, `users/get`, `users/action` (`delete` onto the users page's delete), `instances/list`, `get` and
+`moderate` (the federation page's blocklist), `stats` (the admin home's counts). `/api/v1/admin/domain_blocks` is
+Mastodon's admin API, now served (§11.3).
+
+`POST /api/v1.2/stories/publish` is served: pixelfed-rn's one-request story is S5's upload (the media upload) and
+publish (a post of the photo to the author's microblog with no words) in one. Text drawn over the photo (`overlays`) is
+refused (422) rather than dropped.
+
+Change-password and `account/remove/permanent` stay refused: Pixelfed's app registers a client of its own, and account
+security is kept to the instance's own local client (O13).
+
+### 11.5 Account security (O5 revised; `app/shared/account.py`)
+
+The password change, the account deletion and two-factor setup moved out of Lemmy's module into
+`app.shared.account`, which Lemmy v3 and v4 and PeerTube call. Each asks the current password (one bucket per address,
+`PASSWORD_LIMIT`); turning two-factor on asks a code from the new secret, off asks the password and a code from the
+person's own secret (both in the shared TOTP bucket); the first account is never deleted.
+
+- PeerTube: `PUT /users/me` with `currentPassword` and `password` changes the password (it answered 204 and changed
+  nothing before: a bug); `two-factor/request`, `confirm-request` and `disable` serve one's own account. All of them
+  only for a token of this instance's local client (O13); another app gets 403. `DELETE /users/me` stays refused:
+  PeerTube sends no password.
+- Lemmy: tokens are JWTs from a password login (with its second factor), the web session's equal; no third-party OAuth
+  client holds one, so the local-client rule has nothing to tell apart there.
+- Mastodon's client API has no such endpoints; Pixelfed's stay refused (§11.4).
+
+### 11.6 New-feature candidates (no PieFed home; not built)
+
+- **Mastodon featured tags, endorsements**: a profile's pinned hashtags and featured accounts. Needs a per-user table
+  of each, profile rendering and federation (`featured`, `featuredTags` collections).
+- **Mastodon `remove_from_followers`**: PieFed removes a follower only by a block. Needs a "remove follower" action
+  that deletes the UserFollower row and federates a Reject(Follow).
+- **Mastodon conversation mute**: PieFed's per-post notification toggle mutes replies to one's own post or comment,
+  not a whole thread a person joined. A thread mute needs a per-user, per-post mute row checked by every notification.
+- **Mastodon tag follow**: no followed hashtags. Needs a followed-tag table and a home-timeline source for them.
+- **Pixelfed collections, places, archive**: named photo sets (a collection table with ordered items), geotags (a
+  place table and post location), hiding one's own post from the profile without deleting it (a post flag every read
+  honours).
+- **Pixelfed timeline, web and app settings**: per-user settings rows for Pixelfed's own options.
+- **PeerTube player settings, video stats**: per-video player options; view counting (W2.1 counts none).
+- **Notification settings (PeerTube `PUT users/me/notification-settings`)**: PieFed's per-user switches (email
+  notifications, unread digests, per-community and per-post subscriptions) do not map onto PeerTube's per-event
+  web/email matrix one to one; a mapping needs the owner's choice of which PeerTube events map to which switches.
+- **Pixelfed in-app sign-up (O6)**: Pixelfed's flow verifies a code its own mailer sends; serving it needs a code
+  e-mail of PieFed's own, kept per address, before `register_user_from_api`.
+
+### 11.7 Decisions for the owner
+
+- **O12.** PeerTube's local client never holds admin scopes, so PeerTube administration needs a token from an app
+  registered with the admin scopes (Mastodon's registration and authorization code flow).
+- **O13.** Account security (password, two-factor, deletion) through an app only for this instance's local OAuth client
+  (security review 2026-11-30). Pixelfed's and Mastodon's apps register their own clients, so those stay refused there.
+- **O14.** Turning two-factor off from an app asks the password and a current code; the web's page asks neither (a web
+  gap left for the owner: `app.user.passkeys.user_totp_delete`).
+- **O15.** A password change ends every token, the app's own too, as on the web.
+- **O16.** Mastodon's DELETE of an account requires it suspended first, as Mastodon's does; PeerTube's DELETE follows
+  the users page (no suspension first).
+- **O17.** A Mastodon block's comment is the federation page's one reason, shown as public; a private comment is
+  refused, as is any severity but `suspend`.
+- **O18.** Report reopening and assignment, account disable/silence/sensitive and warnings are refused: PieFed has none.
+- **O19.** A Mastodon report about a community (no account to name) is not listed in Mastodon's admin reports.

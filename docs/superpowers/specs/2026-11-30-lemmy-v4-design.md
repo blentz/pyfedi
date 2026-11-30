@@ -252,3 +252,18 @@ Each was built as written, the conservative way where it touches security or pol
 - **A login for an account that has not finished joining** (predates this branch): v3's and alpha's password login
   handed a token to an account whose application waits for approval, or whose address is unchecked (the token for the
   latter was refused on use, the former's was not). `log_in_with_password` now refuses both, with Lemmy's codes.
+
+## 11. Shared with the apps' administration (2026-11-30, `feat/admin-inapp`)
+
+- The registration decision (v3's and v4's `registration_application/approve`, through alpha's
+  `put_registration_approve`) is now the web queue's own (`app.shared.registration`), so it writes the modlog entry
+  the queue writes; alpha's copy had lost it (a bug that predates this branch).
+- `admin/ban` and v3's `user/ban` reach alpha's ban, whose rule is now the profile's (`app.permissions.ban_refusal`);
+  alpha's unban asked `may_ban`, which 'manage users' alone passes, where the web asks 'ban users'
+  (`unban_refusal`; a bug that predates this branch).
+- The password change, the account deletion and the two-factor setup are `app.shared.account`'s, which PeerTube's app
+  now also calls. Lemmy's tokens are JWTs from a password login (with its second factor), the web session's equal; no
+  third-party OAuth client holds one, so the apps' local-client rule (completion spec §11.7 O13) has nothing to tell
+  apart here.
+- An admin's Lemmy lists were already scoped as the web's (`domains_for`, `domain_clause`), with reporters hidden here
+  named as a neutral person; the security review of this branch found nothing to change there.

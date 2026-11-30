@@ -206,3 +206,10 @@ The questions as asked:
 
 - Playlists (watch later), video uploads (W2.3), avatar changes, registration through the app, password reset from
   the app (the app is sent to the web page), notification settings beyond reading them, blocklists, and OpenID login.
+
+## Addendum (2026-11-30)
+
+PeerTube's password change (`PUT /users/me` with `currentPassword`) and two-factor setup (`two-factor/request`,
+`confirm-request`, `disable`) are served for a token of the local client alone; turning two-factor off asks the current
+password and a code. PeerTube's administration needs a token with the admin scopes, which the local client never
+holds. See spec 2026-11-30-peertube-pixelfed-completion §11.

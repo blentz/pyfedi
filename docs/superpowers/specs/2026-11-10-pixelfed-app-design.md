@@ -204,3 +204,9 @@ PieFed, as before; the answer is cached per agent class and says it varies by ag
 - `POST /api/v1.1/stories/publish {media_id, duration, can_reply, can_react}` posts the person's own upload to their
   microblog with no words, as `POST /api/v1/statuses` would: a story for a day, and a post. Duration, replies and
   reactions are not kept: a story shows for ten seconds, and a reply to it is a chat (S3).
+
+## Addendum (2026-11-30): S4 met
+
+pixelfed-rn 2.0.1 calls `POST /api/v1.2/stories/publish` (Pixelfed's `publishNext`, the image in one request), which
+meets S4's condition. It is served as S5's upload and publish in one; overlays are refused rather than dropped (spec
+2026-11-30-peertube-pixelfed-completion §11.4).
