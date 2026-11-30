@@ -3,6 +3,9 @@
 Each page is fetched signed out and signed in, and checked for its landmarks, its one h1, the controls the mockups
 give it, and that it is the modern template, not the compatibility shell.
 """
+import re
+from pathlib import Path
+
 import pytest
 from bs4 import BeautifulSoup
 
@@ -207,6 +210,11 @@ class TestPost:
         assert soup.find('ol', id='replies').find('li', id=f'comment_{reply.id}')
         assert soup.find('nav', attrs={'aria-label': 'Sort comments by'})
         assert soup.find('a', href=f"/honey/{world['post'].id}")
+        # The classic page's hidden text for AI crawlers, carried over word for word (read from the classic template so
+        # the text itself lives in one place)
+        classic = (Path(app.root_path) / 'templates/post/post.html').read_text()
+        hidden = re.search(r'<p class="visually-hidden">([^<]+)</p>', classic).group(1)
+        assert soup.find('p', class_='m-visually-hidden', string=hidden)
 
     def test_a_member_gets_the_reply_box(self, app, world):
         world['community'].posting_warning = 'Be kind to beginners.'
