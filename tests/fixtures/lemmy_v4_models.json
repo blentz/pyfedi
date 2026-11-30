@@ -1,0 +1,4653 @@
+{
+ "library": "lemmy-js-client 1.0.0-low-bandwidth-mode.2",
+ "roots": [
+  "AddAdminResponse",
+  "AddModToCommunityResponse",
+  "AdminOAuthProvider",
+  "CommentReportResponse",
+  "CommentResponse",
+  "CommentSlimView",
+  "CommentView",
+  "CommunityReportResponse",
+  "CommunityResponse",
+  "CommunityTag",
+  "CommunityView",
+  "CreateInvitationResponse",
+  "CustomEmojiResponse",
+  "EditTotpResponse",
+  "FederatedInstanceView",
+  "GenerateTotpSecretResponse",
+  "GetCaptchaResponse",
+  "GetCommunityResponse",
+  "GetMultiCommunityResponse",
+  "GetPersonDetailsResponse",
+  "GetPostResponse",
+  "GetSiteMetadataResponse",
+  "GetSiteResponse",
+  "ListCustomEmojisResponse",
+  "ListLoginsResponse",
+  "LocalImageView",
+  "LocalUserInvite",
+  "LocalUserView",
+  "LoginResponse",
+  "ModlogView",
+  "MultiCommunityResponse",
+  "MultiCommunityView",
+  "MyUserInfo",
+  "NodeInfo",
+  "NotificationView",
+  "PagedResponse",
+  "PendingFollowerView",
+  "PersonResponse",
+  "PersonView",
+  "PostCommentCombinedView",
+  "PostReportResponse",
+  "PostResponse",
+  "PostView",
+  "PrivateMessageReportResponse",
+  "PrivateMessageResponse",
+  "RegistrationApplicationResponse",
+  "RegistrationApplicationView",
+  "ReportCombinedView",
+  "ResolveObjectView",
+  "SearchResponse",
+  "SiteResponse",
+  "SuccessResponse",
+  "Tagline",
+  "TaglineResponse",
+  "UnreadCountsResponse",
+  "UploadImageResponse",
+  "VoteView",
+  "UserSettingsBackup",
+  "LemmyErrorType"
+ ],
+ "types": {
+  "ActivityId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "AddAdminResponse": {
+   "fields": [
+    {
+     "key": "admins",
+     "optional": false,
+     "type": "Array<PersonView>"
+    }
+   ],
+   "kind": "object"
+  },
+  "AddModToCommunityResponse": {
+   "fields": [
+    {
+     "key": "moderators",
+     "optional": false,
+     "type": "Array<CommunityModeratorView>"
+    }
+   ],
+   "kind": "object"
+  },
+  "AdminOAuthProvider": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "OAuthProviderId"
+    },
+    {
+     "key": "display_name",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "issuer",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "authorization_endpoint",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "token_endpoint",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "userinfo_endpoint",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "id_claim",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "client_id",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "scopes",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "auto_verify_email",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "account_linking_enabled",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "enabled",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "use_pkce",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "username_claim",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "CaptchaResponse": {
+   "fields": [
+    {
+     "key": "png",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "wav",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "uuid",
+     "optional": false,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "Comment": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "CommentId"
+    },
+    {
+     "key": "creator_id",
+     "optional": false,
+     "type": "PersonId"
+    },
+    {
+     "key": "post_id",
+     "optional": false,
+     "type": "PostId"
+    },
+    {
+     "key": "content",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "removed",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "deleted",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "ap_id",
+     "optional": false,
+     "type": "DbUrl"
+    },
+    {
+     "key": "local",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "path",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "distinguished",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "language_id",
+     "optional": false,
+     "type": "LanguageId"
+    },
+    {
+     "key": "score",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "upvotes",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "downvotes",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "child_count",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "report_count",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "unresolved_report_count",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "federation_pending",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "locked",
+     "optional": false,
+     "type": "boolean"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommentActions": {
+   "fields": [
+    {
+     "key": "voted_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "saved_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "vote_is_upvote",
+     "optional": true,
+     "type": "boolean"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommentId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "CommentReport": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "CommentReportId"
+    },
+    {
+     "key": "creator_id",
+     "optional": false,
+     "type": "PersonId"
+    },
+    {
+     "key": "comment_id",
+     "optional": false,
+     "type": "CommentId"
+    },
+    {
+     "key": "original_comment_text",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "reason",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "resolved",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "resolver_id",
+     "optional": true,
+     "type": "PersonId"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "violates_instance_rules",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "conclusion",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommentReportId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "CommentReportResponse": {
+   "fields": [
+    {
+     "key": "comment_report_view",
+     "optional": false,
+     "type": "CommentReportView"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommentReportView": {
+   "fields": [
+    {
+     "key": "comment_report",
+     "optional": false,
+     "type": "CommentReport"
+    },
+    {
+     "key": "comment",
+     "optional": false,
+     "type": "Comment"
+    },
+    {
+     "key": "post",
+     "optional": false,
+     "type": "Post"
+    },
+    {
+     "key": "community",
+     "optional": false,
+     "type": "Community"
+    },
+    {
+     "key": "creator",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "comment_creator",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "comment_actions",
+     "optional": true,
+     "type": "CommentActions"
+    },
+    {
+     "key": "resolver",
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "person_actions",
+     "optional": true,
+     "type": "PersonActions"
+    },
+    {
+     "key": "community_actions",
+     "optional": true,
+     "type": "CommunityActions"
+    },
+    {
+     "key": "creator_is_admin",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_is_moderator",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_banned",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_ban_expires_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "creator_banned_from_community",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_community_ban_expires_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "tags",
+     "optional": false,
+     "type": "CommunityTagsView"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommentResponse": {
+   "fields": [
+    {
+     "key": "comment_view",
+     "optional": false,
+     "type": "CommentView"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommentSlimView": {
+   "fields": [
+    {
+     "key": "comment",
+     "optional": false,
+     "type": "Comment"
+    },
+    {
+     "key": "creator",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "comment_actions",
+     "optional": true,
+     "type": "CommentActions"
+    },
+    {
+     "key": "person_actions",
+     "optional": true,
+     "type": "PersonActions"
+    },
+    {
+     "key": "creator_is_admin",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "can_mod",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_banned",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_is_moderator",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_banned_from_community",
+     "optional": false,
+     "type": "boolean"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommentSortType": {
+   "kind": "enum",
+   "values": [
+    "hot",
+    "top",
+    "new",
+    "old",
+    "controversial"
+   ]
+  },
+  "CommentView": {
+   "fields": [
+    {
+     "key": "comment",
+     "optional": false,
+     "type": "Comment"
+    },
+    {
+     "key": "creator",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "post",
+     "optional": false,
+     "type": "Post"
+    },
+    {
+     "key": "community",
+     "optional": false,
+     "type": "Community"
+    },
+    {
+     "key": "community_actions",
+     "optional": true,
+     "type": "CommunityActions"
+    },
+    {
+     "key": "comment_actions",
+     "optional": true,
+     "type": "CommentActions"
+    },
+    {
+     "key": "person_actions",
+     "optional": true,
+     "type": "PersonActions"
+    },
+    {
+     "key": "creator_is_admin",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "tags",
+     "optional": false,
+     "type": "CommunityTagsView"
+    },
+    {
+     "key": "can_mod",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_banned",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_ban_expires_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "creator_is_moderator",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_banned_from_community",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_community_ban_expires_at",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "Community": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "CommunityId"
+    },
+    {
+     "key": "name",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "title",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "sidebar",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "removed",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "deleted",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "nsfw",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "ap_id",
+     "optional": false,
+     "type": "DbUrl"
+    },
+    {
+     "key": "local",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "last_refreshed_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "icon",
+     "optional": true,
+     "type": "DbUrl"
+    },
+    {
+     "key": "banner",
+     "optional": true,
+     "type": "DbUrl"
+    },
+    {
+     "key": "posting_restricted_to_mods",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "instance_id",
+     "optional": false,
+     "type": "InstanceId"
+    },
+    {
+     "key": "visibility",
+     "optional": false,
+     "type": "CommunityVisibility"
+    },
+    {
+     "key": "summary",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "subscribers",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "posts",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "comments",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "users_active_day",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "users_active_week",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "users_active_month",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "users_active_half_year",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "subscribers_local",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "report_count",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "unresolved_report_count",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "local_removed",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "post_upvotes",
+     "optional": false,
+     "type": "VoteSettings"
+    },
+    {
+     "key": "post_downvotes",
+     "optional": false,
+     "type": "VoteSettings"
+    },
+    {
+     "key": "comment_upvotes",
+     "optional": false,
+     "type": "VoteSettings"
+    },
+    {
+     "key": "comment_downvotes",
+     "optional": false,
+     "type": "VoteSettings"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommunityActions": {
+   "fields": [
+    {
+     "key": "followed_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "blocked_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "became_moderator_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "received_ban_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "ban_expires_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "follow_state",
+     "optional": true,
+     "type": "CommunityFollowerState"
+    },
+    {
+     "key": "notifications",
+     "optional": true,
+     "type": "CommunityNotificationsMode"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommunityFollowerState": {
+   "kind": "enum",
+   "values": [
+    "accepted",
+    "pending",
+    "approval_required",
+    "denied"
+   ]
+  },
+  "CommunityFollowerView": {
+   "fields": [
+    {
+     "key": "community",
+     "optional": false,
+     "type": "Community"
+    },
+    {
+     "key": "follower",
+     "optional": false,
+     "type": "Person"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommunityId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "CommunityModeratorView": {
+   "fields": [
+    {
+     "key": "community",
+     "optional": false,
+     "type": "Community"
+    },
+    {
+     "key": "moderator",
+     "optional": false,
+     "type": "Person"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommunityNotificationsMode": {
+   "kind": "enum",
+   "values": [
+    "all_posts_and_comments",
+    "all_posts",
+    "replies_and_mentions",
+    "mute"
+   ]
+  },
+  "CommunityReport": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "CommunityReportId"
+    },
+    {
+     "key": "creator_id",
+     "optional": false,
+     "type": "PersonId"
+    },
+    {
+     "key": "community_id",
+     "optional": false,
+     "type": "CommunityId"
+    },
+    {
+     "key": "original_community_name",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "original_community_title",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "original_community_summary",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "original_community_sidebar",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "original_community_icon",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "original_community_banner",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "reason",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "resolved",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "resolver_id",
+     "optional": true,
+     "type": "PersonId"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "conclusion",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommunityReportId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "CommunityReportResponse": {
+   "fields": [
+    {
+     "key": "community_report_view",
+     "optional": false,
+     "type": "CommunityReportView"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommunityReportView": {
+   "fields": [
+    {
+     "key": "community_report",
+     "optional": false,
+     "type": "CommunityReport"
+    },
+    {
+     "key": "community",
+     "optional": false,
+     "type": "Community"
+    },
+    {
+     "key": "creator",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "resolver",
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "creator_is_admin",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_is_moderator",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_banned",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_ban_expires_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "creator_banned_from_community",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_community_ban_expires_at",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommunityResponse": {
+   "fields": [
+    {
+     "key": "community_view",
+     "optional": false,
+     "type": "CommunityView"
+    },
+    {
+     "key": "discussion_languages",
+     "optional": false,
+     "type": "Array<LanguageId>"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommunityTag": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "CommunityTagId"
+    },
+    {
+     "key": "ap_id",
+     "optional": false,
+     "type": "DbUrl"
+    },
+    {
+     "key": "name",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "display_name",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "summary",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "community_id",
+     "optional": false,
+     "type": "CommunityId"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "deleted",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "color",
+     "optional": false,
+     "type": "TagColor"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommunityTagId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "CommunityTagsView": {
+   "kind": "alias",
+   "type": "Array<CommunityTag>"
+  },
+  "CommunityView": {
+   "fields": [
+    {
+     "key": "community",
+     "optional": false,
+     "type": "Community"
+    },
+    {
+     "key": "community_actions",
+     "optional": true,
+     "type": "CommunityActions"
+    },
+    {
+     "key": "can_mod",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "tags",
+     "optional": false,
+     "type": "CommunityTagsView"
+    }
+   ],
+   "kind": "object"
+  },
+  "CommunityVisibility": {
+   "kind": "enum",
+   "values": [
+    "public",
+    "unlisted",
+    "local_only_public",
+    "local_only_private",
+    "private"
+   ]
+  },
+  "CreateInvitationResponse": {
+   "fields": [
+    {
+     "key": "invite",
+     "optional": false,
+     "type": "LocalUserInvite"
+    }
+   ],
+   "kind": "object"
+  },
+  "CustomEmoji": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "CustomEmojiId"
+    },
+    {
+     "key": "shortcode",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "image_url",
+     "optional": false,
+     "type": "DbUrl"
+    },
+    {
+     "key": "alt_text",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "category",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "CustomEmojiId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "CustomEmojiKeyword": {
+   "fields": [
+    {
+     "key": "custom_emoji_id",
+     "optional": false,
+     "type": "CustomEmojiId"
+    },
+    {
+     "key": "keyword",
+     "optional": false,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "CustomEmojiResponse": {
+   "fields": [
+    {
+     "key": "custom_emoji",
+     "optional": false,
+     "type": "CustomEmojiView"
+    }
+   ],
+   "kind": "object"
+  },
+  "CustomEmojiView": {
+   "fields": [
+    {
+     "key": "custom_emoji",
+     "optional": false,
+     "type": "CustomEmoji"
+    },
+    {
+     "key": "keywords",
+     "optional": false,
+     "type": "Array<CustomEmojiKeyword>"
+    }
+   ],
+   "kind": "object"
+  },
+  "DbUrl": {
+   "kind": "alias",
+   "type": "string"
+  },
+  "EditTotpResponse": {
+   "fields": [
+    {
+     "key": "enabled",
+     "optional": false,
+     "type": "boolean"
+    }
+   ],
+   "kind": "object"
+  },
+  "FederatedInstanceView": {
+   "fields": [
+    {
+     "key": "instance",
+     "optional": false,
+     "type": "Instance"
+    },
+    {
+     "key": "site",
+     "optional": true,
+     "type": "Site"
+    },
+    {
+     "key": "queue_state",
+     "optional": true,
+     "type": "FederationQueueState"
+    },
+    {
+     "key": "blocked",
+     "optional": true,
+     "type": "FederationBlockList"
+    },
+    {
+     "key": "allowed",
+     "optional": true,
+     "type": "FederationAllowList"
+    }
+   ],
+   "kind": "object"
+  },
+  "FederationAllowList": {
+   "fields": [
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "FederationBlockList": {
+   "fields": [
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "expires_at",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "FederationQueueState": {
+   "fields": [
+    {
+     "key": "instance_id",
+     "optional": false,
+     "type": "InstanceId"
+    },
+    {
+     "key": "last_successful_id",
+     "optional": true,
+     "type": "ActivityId"
+    },
+    {
+     "key": "last_successful_published_time_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "fail_count",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "last_retry_at",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "GenerateTotpSecretResponse": {
+   "fields": [
+    {
+     "key": "totp_secret_url",
+     "optional": false,
+     "type": "SensitiveString"
+    }
+   ],
+   "kind": "object"
+  },
+  "GetCaptchaResponse": {
+   "fields": [
+    {
+     "key": "ok",
+     "optional": true,
+     "type": "CaptchaResponse"
+    }
+   ],
+   "kind": "object"
+  },
+  "GetCommunityResponse": {
+   "fields": [
+    {
+     "key": "community_view",
+     "optional": false,
+     "type": "CommunityView"
+    },
+    {
+     "key": "site",
+     "optional": true,
+     "type": "Site"
+    },
+    {
+     "key": "moderators",
+     "optional": false,
+     "type": "Array<CommunityModeratorView>"
+    },
+    {
+     "key": "discussion_languages",
+     "optional": false,
+     "type": "Array<LanguageId>"
+    }
+   ],
+   "kind": "object"
+  },
+  "GetMultiCommunityResponse": {
+   "fields": [
+    {
+     "key": "multi_community_view",
+     "optional": false,
+     "type": "MultiCommunityView"
+    },
+    {
+     "key": "communities",
+     "optional": false,
+     "type": "Array<CommunityView>"
+    }
+   ],
+   "kind": "object"
+  },
+  "GetPersonDetailsResponse": {
+   "fields": [
+    {
+     "key": "person_view",
+     "optional": false,
+     "type": "PersonView"
+    },
+    {
+     "key": "site",
+     "optional": true,
+     "type": "Site"
+    },
+    {
+     "key": "moderates",
+     "optional": false,
+     "type": "Array<CommunityModeratorView>"
+    },
+    {
+     "key": "multi_communities_created",
+     "optional": false,
+     "type": "Array<MultiCommunityView>"
+    }
+   ],
+   "kind": "object"
+  },
+  "GetPostResponse": {
+   "fields": [
+    {
+     "key": "post_view",
+     "optional": false,
+     "type": "PostView"
+    },
+    {
+     "key": "community_view",
+     "optional": false,
+     "type": "CommunityView"
+    },
+    {
+     "key": "cross_posts",
+     "optional": false,
+     "type": "Array<PostView>"
+    },
+    {
+     "key": "moderators",
+     "optional": false,
+     "type": "Array<CommunityModeratorView>"
+    }
+   ],
+   "kind": "object"
+  },
+  "GetSiteMetadataResponse": {
+   "fields": [
+    {
+     "key": "metadata",
+     "optional": false,
+     "type": "LinkMetadata"
+    }
+   ],
+   "kind": "object"
+  },
+  "GetSiteResponse": {
+   "fields": [
+    {
+     "key": "site_view",
+     "optional": false,
+     "type": "SiteView"
+    },
+    {
+     "key": "admins",
+     "optional": false,
+     "type": "Array<PersonView>"
+    },
+    {
+     "key": "version",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "all_languages",
+     "optional": false,
+     "type": "Array<Language>"
+    },
+    {
+     "key": "discussion_languages",
+     "optional": false,
+     "type": "Array<LanguageId>"
+    },
+    {
+     "key": "tagline",
+     "optional": true,
+     "type": "Tagline"
+    },
+    {
+     "key": "oauth_providers",
+     "optional": false,
+     "type": "Array<PublicOAuthProvider>"
+    },
+    {
+     "key": "admin_oauth_providers",
+     "optional": false,
+     "type": "Array<AdminOAuthProvider>"
+    },
+    {
+     "key": "blocked_urls",
+     "optional": false,
+     "type": "Array<LocalSiteUrlBlocklist>"
+    },
+    {
+     "key": "active_plugins",
+     "optional": false,
+     "type": "Array<PluginMetadata>"
+    },
+    {
+     "key": "my_feed_token",
+     "optional": true,
+     "type": "SensitiveString"
+    },
+    {
+     "key": "last_application_duration_seconds",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "captcha_enabled",
+     "optional": false,
+     "type": "boolean"
+    }
+   ],
+   "kind": "object"
+  },
+  "ImageDetails": {
+   "fields": [
+    {
+     "key": "link",
+     "optional": false,
+     "type": "DbUrl"
+    },
+    {
+     "key": "width",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "height",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "content_type",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "blurhash",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "ImageMode": {
+   "kind": "enum",
+   "values": [
+    "none",
+    "store_link_previews",
+    "proxy_all_images"
+   ]
+  },
+  "Instance": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "InstanceId"
+    },
+    {
+     "key": "domain",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "software",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "version",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "InstanceId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "InvitationId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "Language": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "LanguageId"
+    },
+    {
+     "key": "code",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "name",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "usage_in_local_posts_percent",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "usage_in_local_comments_percent",
+     "optional": false,
+     "type": "number"
+    }
+   ],
+   "kind": "object"
+  },
+  "LanguageId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "LemmyErrorType": {
+   "kind": "enum",
+   "values": [
+    "block_keyword_too_short",
+    "block_keyword_too_long",
+    "couldnt_update",
+    "couldnt_create",
+    "report_reason_required",
+    "report_too_long",
+    "not_a_moderator",
+    "not_an_admin",
+    "cant_block_yourself",
+    "cant_note_yourself",
+    "passwords_do_not_match",
+    "email_not_verified",
+    "email_required",
+    "cannot_leave_admin",
+    "cannot_leave_mod",
+    "pictrs_response_error",
+    "pictrs_purge_response_error",
+    "pictrs_api_key_not_provided",
+    "pictrs_invalid_image_upload",
+    "no_content_type_header",
+    "not_an_image_type",
+    "image_upload_disabled",
+    "not_a_mod_or_admin",
+    "not_top_mod",
+    "not_logged_in",
+    "not_higher_mod",
+    "not_higher_admin",
+    "site_ban",
+    "deleted",
+    "person_is_blocked",
+    "community_is_blocked",
+    "instance_is_blocked",
+    "instance_is_private",
+    "invalid_password",
+    "invalid_invite_token",
+    "site_description_length_overflow",
+    "honeypot_failed",
+    "registration_application_is_pending",
+    "locked",
+    "max_comment_depth_reached",
+    "no_comment_edit_allowed",
+    "only_admins_can_create_communities",
+    "already_exists",
+    "language_not_allowed",
+    "no_post_edit_allowed",
+    "nsfw_not_allowed",
+    "edit_private_message_not_allowed",
+    "application_question_required",
+    "invalid_default_post_listing_type",
+    "registration_closed",
+    "registration_application_answer_required",
+    "registration_username_required",
+    "email_already_taken",
+    "username_already_taken",
+    "person_is_banned_from_community",
+    "no_id_given",
+    "incorrect_login",
+    "no_email_setup",
+    "local_site_not_setup",
+    "invalid_email_address",
+    "invalid_name",
+    "invalid_code_verifier",
+    "invalid_display_name",
+    "invalid_matrix_id",
+    "invalid_post_title",
+    "invalid_body_field",
+    "bio_length_overflow",
+    "alt_text_length_overflow",
+    "couldnt_generate_totp",
+    "missing_totp_token",
+    "missing_totp_secret",
+    "missing_invite_token",
+    "incorrect_totp_token",
+    "totp_already_enabled",
+    "blocked_url",
+    "invalid_url",
+    "email_send_failed",
+    "slurs",
+    "registration_denied",
+    "site_name_required",
+    "site_name_length_overflow",
+    "permissive_regex",
+    "invalid_regex",
+    "invalid_url_scheme",
+    "contradicting_filters",
+    "too_many_items",
+    "too_many_invites",
+    "ban_expiration_in_past",
+    "invalid_unix_time",
+    "invalid_bot_action",
+    "tag_not_in_community",
+    "cant_block_local_instance",
+    "unknown",
+    "url_length_overflow",
+    "oauth_authorization_invalid",
+    "oauth_id_claim_missing",
+    "oauth_username_claim_missing",
+    "oauth_token_request_send_failed",
+    "oauth_token_request_error_status",
+    "oauth_token_response_parse_failed",
+    "oauth_user_info_request_send_failed",
+    "oauth_user_info_error_status",
+    "oauth_user_info_parse_failed",
+    "oauth_registration_closed",
+    "not_found",
+    "post_schedule_time_must_be_in_future",
+    "too_many_scheduled_posts",
+    "cannot_combine_federation_blocklist_and_allowlist",
+    "couldnt_parse_pagination_token",
+    "plugin_error",
+    "invalid_fetch_limit",
+    "email_notifications_disabled",
+    "multi_community_update_wrong_user",
+    "cannot_combine_community_id_and_multi_community_id",
+    "multi_community_entry_limit_reached",
+    "too_many_requests",
+    "resolve_object_failed"
+   ]
+  },
+  "LinkMetadata": {
+   "fields": [
+    {
+     "key": "content_type",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "title",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "description",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "image",
+     "optional": true,
+     "type": "DbUrl"
+    },
+    {
+     "key": "image_width",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "image_height",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "embed_video_url",
+     "optional": true,
+     "type": "DbUrl"
+    },
+    {
+     "key": "video_width",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "video_height",
+     "optional": true,
+     "type": "number"
+    }
+   ],
+   "kind": "object"
+  },
+  "ListCustomEmojisResponse": {
+   "fields": [
+    {
+     "key": "custom_emojis",
+     "optional": false,
+     "type": "Array<CustomEmojiView>"
+    }
+   ],
+   "kind": "object"
+  },
+  "ListLoginsResponse": {
+   "fields": [
+    {
+     "key": "logins",
+     "optional": false,
+     "type": "Array<LoginToken>"
+    }
+   ],
+   "kind": "object"
+  },
+  "ListingType": {
+   "kind": "enum",
+   "values": [
+    "all",
+    "local",
+    "subscribed",
+    "moderator_view",
+    "suggested"
+   ]
+  },
+  "LocalImage": {
+   "fields": [
+    {
+     "key": "pictrs_alias",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "person_id",
+     "optional": true,
+     "type": "PersonId"
+    },
+    {
+     "key": "thumbnail_for_post_id",
+     "optional": true,
+     "type": "PostId"
+    }
+   ],
+   "kind": "object"
+  },
+  "LocalImageView": {
+   "fields": [
+    {
+     "key": "local_image",
+     "optional": false,
+     "type": "LocalImage"
+    },
+    {
+     "key": "person",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "post",
+     "optional": true,
+     "type": "Post"
+    }
+   ],
+   "kind": "object"
+  },
+  "LocalSite": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "LocalSiteId"
+    },
+    {
+     "key": "site_id",
+     "optional": false,
+     "type": "SiteId"
+    },
+    {
+     "key": "site_setup",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "community_creation_admin_only",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "email_verification_required",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "application_question",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "private_instance",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "default_theme",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "default_post_listing_type",
+     "optional": false,
+     "type": "ListingType"
+    },
+    {
+     "key": "legal_information",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "application_email_admins",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "slur_filter_regex",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "federation_enabled",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "registration_mode",
+     "optional": false,
+     "type": "RegistrationMode"
+    },
+    {
+     "key": "reports_email_admins",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "federation_signed_fetch",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "default_post_listing_mode",
+     "optional": false,
+     "type": "PostListingMode"
+    },
+    {
+     "key": "default_post_sort_type",
+     "optional": false,
+     "type": "PostSortType"
+    },
+    {
+     "key": "default_comment_sort_type",
+     "optional": false,
+     "type": "CommentSortType"
+    },
+    {
+     "key": "oauth_registration",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "default_post_upvotes",
+     "optional": false,
+     "type": "VoteSettings"
+    },
+    {
+     "key": "default_post_downvotes",
+     "optional": false,
+     "type": "VoteSettings"
+    },
+    {
+     "key": "default_comment_upvotes",
+     "optional": false,
+     "type": "VoteSettings"
+    },
+    {
+     "key": "default_comment_downvotes",
+     "optional": false,
+     "type": "VoteSettings"
+    },
+    {
+     "key": "default_post_time_range_seconds",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "nsfw_content_disallowed",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "local_users",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "local_posts",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "local_comments",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "local_communities",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "users_active_day",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "users_active_week",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "users_active_month",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "users_active_half_year",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "email_notifications_disabled",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "suggested_multi_community_id",
+     "optional": true,
+     "type": "MultiCommunityId"
+    },
+    {
+     "key": "default_items_per_page",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "image_mode",
+     "optional": false,
+     "type": "ImageMode"
+    },
+    {
+     "key": "image_proxy_bypass_domains",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "image_upload_timeout_seconds",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "image_max_thumbnail_size",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "image_max_avatar_size",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "image_max_banner_size",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "image_max_upload_size",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "image_allow_video_uploads",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "image_upload_disabled",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "linked_instances",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "total_posts",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "total_comments",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "total_users",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "total_communities",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "user_retention_month_percent",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "user_retention_half_year_percent",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "banned_users_percent",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "max_invites_per_user_allowed",
+     "optional": false,
+     "type": "number"
+    }
+   ],
+   "kind": "object"
+  },
+  "LocalSiteId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "LocalSiteRateLimit": {
+   "fields": [
+    {
+     "key": "local_site_id",
+     "optional": false,
+     "type": "LocalSiteId"
+    },
+    {
+     "key": "message_max_requests",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "message_interval_seconds",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "post_max_requests",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "post_interval_seconds",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "register_max_requests",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "register_interval_seconds",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "image_max_requests",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "image_interval_seconds",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "comment_max_requests",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "comment_interval_seconds",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "search_max_requests",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "search_interval_seconds",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "import_user_settings_max_requests",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "import_user_settings_interval_seconds",
+     "optional": false,
+     "type": "number"
+    }
+   ],
+   "kind": "object"
+  },
+  "LocalSiteUrlBlocklist": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "url",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "LocalUser": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "LocalUserId"
+    },
+    {
+     "key": "person_id",
+     "optional": false,
+     "type": "PersonId"
+    },
+    {
+     "key": "email",
+     "optional": true,
+     "type": "SensitiveString"
+    },
+    {
+     "key": "show_nsfw",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "theme",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "default_post_sort_type",
+     "optional": false,
+     "type": "PostSortType"
+    },
+    {
+     "key": "default_listing_type",
+     "optional": false,
+     "type": "ListingType"
+    },
+    {
+     "key": "interface_language",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "show_avatars",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "send_notifications_to_email",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "show_bot_accounts",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "show_read_posts",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "email_verified",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "accepted_application",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "open_links_in_new_tab",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "blur_nsfw",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "infinite_scroll_enabled",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "admin",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "post_listing_mode",
+     "optional": false,
+     "type": "PostListingMode"
+    },
+    {
+     "key": "totp_2fa_enabled",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "animated_images_enabled",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "collapse_bot_comments",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "last_donation_notification_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "private_messages_enabled",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "default_comment_sort_type",
+     "optional": false,
+     "type": "CommentSortType"
+    },
+    {
+     "key": "auto_mark_fetched_posts_as_read",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "hide_posts_with_media",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "default_post_time_range_seconds",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "show_score",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "show_upvotes",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "show_downvotes",
+     "optional": false,
+     "type": "VoteShow"
+    },
+    {
+     "key": "show_upvote_percentage",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "show_person_votes",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "default_items_per_page",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "invited_by_local_user_id",
+     "optional": true,
+     "type": "LocalUserId"
+    },
+    {
+     "key": "show_media",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "low_bandwidth_mode",
+     "optional": false,
+     "type": "LowBandwidthMode"
+    }
+   ],
+   "kind": "object"
+  },
+  "LocalUserId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "LocalUserInvite": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "InvitationId"
+    },
+    {
+     "key": "token",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "max_uses",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "uses_count",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "expires_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "LocalUserView": {
+   "fields": [
+    {
+     "key": "local_user",
+     "optional": false,
+     "type": "LocalUser"
+    },
+    {
+     "key": "person",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "banned",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "ban_expires_at",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "LoginResponse": {
+   "fields": [
+    {
+     "key": "jwt",
+     "optional": true,
+     "type": "SensitiveString"
+    },
+    {
+     "key": "registration_created",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "verify_email_sent",
+     "optional": false,
+     "type": "boolean"
+    }
+   ],
+   "kind": "object"
+  },
+  "LoginToken": {
+   "fields": [
+    {
+     "key": "user_id",
+     "optional": false,
+     "type": "LocalUserId"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "ip",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "user_agent",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "LowBandwidthMode": {
+   "kind": "enum",
+   "values": [
+    "auto",
+    "never",
+    "always"
+   ]
+  },
+  "Modlog": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "ModlogId"
+    },
+    {
+     "key": "kind",
+     "optional": false,
+     "type": "ModlogKind"
+    },
+    {
+     "key": "is_revert",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "reason",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "expires_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "bulk_action_parent_id",
+     "optional": true,
+     "type": "ModlogId"
+    },
+    {
+     "key": "child_count",
+     "optional": false,
+     "type": "number"
+    }
+   ],
+   "kind": "object"
+  },
+  "ModlogId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "ModlogKind": {
+   "kind": "enum",
+   "values": [
+    "admin_add",
+    "admin_ban",
+    "admin_allow_instance",
+    "admin_block_instance",
+    "admin_purge_comment",
+    "admin_purge_community",
+    "admin_purge_person",
+    "admin_purge_post",
+    "mod_add_to_community",
+    "mod_ban_from_community",
+    "admin_feature_post_site",
+    "mod_feature_post_community",
+    "mod_change_community_visibility",
+    "mod_lock_post",
+    "mod_remove_comment",
+    "admin_remove_community",
+    "mod_remove_post",
+    "mod_transfer_community",
+    "mod_lock_comment",
+    "mod_warn_comment",
+    "mod_warn_post"
+   ]
+  },
+  "ModlogView": {
+   "fields": [
+    {
+     "key": "modlog",
+     "optional": false,
+     "type": "Modlog"
+    },
+    {
+     "key": "moderator",
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "target_person",
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "target_instance",
+     "optional": true,
+     "type": "Instance"
+    },
+    {
+     "key": "target_community",
+     "optional": true,
+     "type": "Community"
+    },
+    {
+     "key": "target_post",
+     "optional": true,
+     "type": "Post"
+    },
+    {
+     "key": "target_comment",
+     "optional": true,
+     "type": "Comment"
+    }
+   ],
+   "kind": "object"
+  },
+  "MultiCommunity": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "MultiCommunityId"
+    },
+    {
+     "key": "creator_id",
+     "optional": false,
+     "type": "PersonId"
+    },
+    {
+     "key": "instance_id",
+     "optional": false,
+     "type": "InstanceId"
+    },
+    {
+     "key": "name",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "title",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "summary",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "local",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "deleted",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "ap_id",
+     "optional": false,
+     "type": "DbUrl"
+    },
+    {
+     "key": "last_refreshed_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "subscribers",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "subscribers_local",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "communities",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "sidebar",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "MultiCommunityId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "MultiCommunityResponse": {
+   "fields": [
+    {
+     "key": "multi_community_view",
+     "optional": false,
+     "type": "MultiCommunityView"
+    }
+   ],
+   "kind": "object"
+  },
+  "MultiCommunityView": {
+   "fields": [
+    {
+     "key": "multi",
+     "optional": false,
+     "type": "MultiCommunity"
+    },
+    {
+     "key": "follow_state",
+     "optional": true,
+     "type": "CommunityFollowerState"
+    },
+    {
+     "key": "owner",
+     "optional": false,
+     "type": "Person"
+    }
+   ],
+   "kind": "object"
+  },
+  "MyUserInfo": {
+   "fields": [
+    {
+     "key": "local_user_view",
+     "optional": false,
+     "type": "LocalUserView"
+    },
+    {
+     "key": "follows",
+     "optional": false,
+     "type": "Array<CommunityFollowerView>"
+    },
+    {
+     "key": "moderates",
+     "optional": false,
+     "type": "Array<CommunityModeratorView>"
+    },
+    {
+     "key": "multi_community_follows",
+     "optional": false,
+     "type": "Array<MultiCommunityView>"
+    },
+    {
+     "key": "community_blocks",
+     "optional": false,
+     "type": "Array<Community>"
+    },
+    {
+     "key": "instance_communities_blocks",
+     "optional": false,
+     "type": "Array<Instance>"
+    },
+    {
+     "key": "instance_persons_blocks",
+     "optional": false,
+     "type": "Array<Instance>"
+    },
+    {
+     "key": "person_blocks",
+     "optional": false,
+     "type": "Array<Person>"
+    },
+    {
+     "key": "keyword_blocks",
+     "optional": false,
+     "type": "Array<string>"
+    },
+    {
+     "key": "discussion_languages",
+     "optional": false,
+     "type": "Array<LanguageId>"
+    }
+   ],
+   "kind": "object"
+  },
+  "NodeInfo": {
+   "fields": [
+    {
+     "key": "version",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "software",
+     "optional": true,
+     "type": "NodeInfoSoftware"
+    },
+    {
+     "key": "protocols",
+     "optional": true,
+     "type": "Array<string>"
+    },
+    {
+     "key": "usage",
+     "optional": true,
+     "type": "NodeInfoUsage"
+    },
+    {
+     "key": "openRegistrations",
+     "optional": true,
+     "type": "boolean"
+    },
+    {
+     "key": "services",
+     "optional": true,
+     "type": "NodeInfoServices"
+    },
+    {
+     "key": "metadata",
+     "optional": true,
+     "type": "Map"
+    }
+   ],
+   "kind": "object"
+  },
+  "NodeInfoServices": {
+   "fields": [
+    {
+     "key": "inbound",
+     "optional": true,
+     "type": "Array<string>"
+    },
+    {
+     "key": "outbound",
+     "optional": true,
+     "type": "Array<string>"
+    }
+   ],
+   "kind": "object"
+  },
+  "NodeInfoSoftware": {
+   "fields": [
+    {
+     "key": "name",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "version",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "repository",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "homepage",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "NodeInfoUsage": {
+   "fields": [
+    {
+     "key": "users",
+     "optional": true,
+     "type": "NodeInfoUsers"
+    },
+    {
+     "key": "localPosts",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "localComments",
+     "optional": true,
+     "type": "number"
+    }
+   ],
+   "kind": "object"
+  },
+  "NodeInfoUsers": {
+   "fields": [
+    {
+     "key": "total",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "activeHalfyear",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "activeMonth",
+     "optional": true,
+     "type": "number"
+    }
+   ],
+   "kind": "object"
+  },
+  "Notification": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "NotificationId"
+    },
+    {
+     "key": "recipient_id",
+     "optional": false,
+     "type": "PersonId"
+    },
+    {
+     "key": "comment_id",
+     "optional": true,
+     "type": "CommentId"
+    },
+    {
+     "key": "read",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "kind",
+     "optional": false,
+     "type": "NotificationType"
+    },
+    {
+     "key": "post_id",
+     "optional": true,
+     "type": "PostId"
+    },
+    {
+     "key": "private_message_id",
+     "optional": true,
+     "type": "PrivateMessageId"
+    },
+    {
+     "key": "modlog_id",
+     "optional": true,
+     "type": "ModlogId"
+    },
+    {
+     "key": "creator_id",
+     "optional": false,
+     "type": "PersonId"
+    }
+   ],
+   "kind": "object"
+  },
+  "NotificationData": {
+   "kind": "tagged",
+   "tag": "type_",
+   "variants": {
+    "comment": "CommentView",
+    "mod_action": "ModlogView",
+    "post": "PostView",
+    "private_message": "PrivateMessageView"
+   }
+  },
+  "NotificationId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "NotificationType": {
+   "kind": "enum",
+   "values": [
+    "mention",
+    "reply",
+    "subscribed",
+    "private_message",
+    "mod_action"
+   ]
+  },
+  "NotificationView": {
+   "fields": [
+    {
+     "key": "notification",
+     "optional": false,
+     "type": "Notification"
+    },
+    {
+     "key": "data",
+     "optional": false,
+     "type": "NotificationData"
+    }
+   ],
+   "kind": "object"
+  },
+  "OAuthProviderId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "PagedResponse": {
+   "fields": [
+    {
+     "key": "items",
+     "optional": false,
+     "type": "Array<T>"
+    },
+    {
+     "key": "next_page",
+     "optional": true,
+     "type": "PaginationCursor"
+    },
+    {
+     "key": "prev_page",
+     "optional": true,
+     "type": "PaginationCursor"
+    }
+   ],
+   "kind": "object",
+   "params": [
+    "T"
+   ]
+  },
+  "PaginationCursor": {
+   "kind": "alias",
+   "type": "string"
+  },
+  "PendingFollowerView": {
+   "fields": [
+    {
+     "key": "person",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "community",
+     "optional": false,
+     "type": "Community"
+    },
+    {
+     "key": "is_new_instance",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "follow_state",
+     "optional": true,
+     "type": "CommunityFollowerState"
+    }
+   ],
+   "kind": "object"
+  },
+  "Person": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "PersonId"
+    },
+    {
+     "key": "name",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "display_name",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "avatar",
+     "optional": true,
+     "type": "DbUrl"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "ap_id",
+     "optional": false,
+     "type": "DbUrl"
+    },
+    {
+     "key": "bio",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "local",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "last_refreshed_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "banner",
+     "optional": true,
+     "type": "DbUrl"
+    },
+    {
+     "key": "deleted",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "matrix_user_id",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "bot_account",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "instance_id",
+     "optional": false,
+     "type": "InstanceId"
+    },
+    {
+     "key": "post_count",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "comment_count",
+     "optional": false,
+     "type": "number"
+    }
+   ],
+   "kind": "object"
+  },
+  "PersonActions": {
+   "fields": [
+    {
+     "key": "blocked_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "noted_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "note",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "voted_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "upvotes",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "downvotes",
+     "optional": true,
+     "type": "number"
+    }
+   ],
+   "kind": "object"
+  },
+  "PersonId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "PersonResponse": {
+   "fields": [
+    {
+     "key": "person_view",
+     "optional": false,
+     "type": "PersonView"
+    }
+   ],
+   "kind": "object"
+  },
+  "PersonView": {
+   "fields": [
+    {
+     "key": "person",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "is_admin",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "person_actions",
+     "optional": true,
+     "type": "PersonActions"
+    },
+    {
+     "key": "banned",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "ban_expires_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "community_actions",
+     "optional": true,
+     "type": "CommunityActions"
+    }
+   ],
+   "kind": "object"
+  },
+  "PluginMetadata": {
+   "fields": [
+    {
+     "key": "name",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "url",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "description",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "Post": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "PostId"
+    },
+    {
+     "key": "name",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "url",
+     "optional": true,
+     "type": "DbUrl"
+    },
+    {
+     "key": "body",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "creator_id",
+     "optional": false,
+     "type": "PersonId"
+    },
+    {
+     "key": "community_id",
+     "optional": false,
+     "type": "CommunityId"
+    },
+    {
+     "key": "removed",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "locked",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "deleted",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "nsfw",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "embed_title",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "embed_description",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "thumbnail_url",
+     "optional": true,
+     "type": "DbUrl"
+    },
+    {
+     "key": "ap_id",
+     "optional": false,
+     "type": "DbUrl"
+    },
+    {
+     "key": "local",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "embed_video_url",
+     "optional": true,
+     "type": "DbUrl"
+    },
+    {
+     "key": "language_id",
+     "optional": false,
+     "type": "LanguageId"
+    },
+    {
+     "key": "featured_community",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "featured_local",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "url_content_type",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "alt_text",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "scheduled_publish_time_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "newest_comment_time_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "comments",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "score",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "upvotes",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "downvotes",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "report_count",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "unresolved_report_count",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "federation_pending",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "embed_video_width",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "embed_video_height",
+     "optional": true,
+     "type": "number"
+    }
+   ],
+   "kind": "object"
+  },
+  "PostActions": {
+   "fields": [
+    {
+     "key": "read_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "read_comments_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "saved_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "voted_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "hidden_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "read_comments_amount",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "vote_is_upvote",
+     "optional": true,
+     "type": "boolean"
+    },
+    {
+     "key": "notifications",
+     "optional": true,
+     "type": "PostNotificationsMode"
+    }
+   ],
+   "kind": "object"
+  },
+  "PostCommentCombinedView": {
+   "kind": "tagged",
+   "tag": "type_",
+   "variants": {
+    "comment": "CommentView",
+    "post": "PostView"
+   }
+  },
+  "PostId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "PostListingMode": {
+   "kind": "enum",
+   "values": [
+    "list",
+    "card",
+    "small_card"
+   ]
+  },
+  "PostNotificationsMode": {
+   "kind": "enum",
+   "values": [
+    "all_comments",
+    "replies_and_mentions",
+    "mute"
+   ]
+  },
+  "PostReport": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "PostReportId"
+    },
+    {
+     "key": "creator_id",
+     "optional": false,
+     "type": "PersonId"
+    },
+    {
+     "key": "post_id",
+     "optional": false,
+     "type": "PostId"
+    },
+    {
+     "key": "original_post_name",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "original_post_url",
+     "optional": true,
+     "type": "DbUrl"
+    },
+    {
+     "key": "original_post_body",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "reason",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "resolved",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "resolver_id",
+     "optional": true,
+     "type": "PersonId"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "violates_instance_rules",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "conclusion",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "PostReportId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "PostReportResponse": {
+   "fields": [
+    {
+     "key": "post_report_view",
+     "optional": false,
+     "type": "PostReportView"
+    }
+   ],
+   "kind": "object"
+  },
+  "PostReportView": {
+   "fields": [
+    {
+     "key": "post_report",
+     "optional": false,
+     "type": "PostReport"
+    },
+    {
+     "key": "post",
+     "optional": false,
+     "type": "Post"
+    },
+    {
+     "key": "community",
+     "optional": false,
+     "type": "Community"
+    },
+    {
+     "key": "creator",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "post_creator",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "community_actions",
+     "optional": true,
+     "type": "CommunityActions"
+    },
+    {
+     "key": "post_actions",
+     "optional": true,
+     "type": "PostActions"
+    },
+    {
+     "key": "person_actions",
+     "optional": true,
+     "type": "PersonActions"
+    },
+    {
+     "key": "resolver",
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "creator_is_admin",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_is_moderator",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_banned",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_ban_expires_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "creator_banned_from_community",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_community_ban_expires_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "tags",
+     "optional": false,
+     "type": "CommunityTagsView"
+    }
+   ],
+   "kind": "object"
+  },
+  "PostResponse": {
+   "fields": [
+    {
+     "key": "post_view",
+     "optional": false,
+     "type": "PostView"
+    }
+   ],
+   "kind": "object"
+  },
+  "PostSortType": {
+   "kind": "enum",
+   "values": [
+    "active",
+    "hot",
+    "new",
+    "old",
+    "top",
+    "most_comments",
+    "new_comments",
+    "controversial",
+    "scaled"
+   ]
+  },
+  "PostView": {
+   "fields": [
+    {
+     "key": "post",
+     "optional": false,
+     "type": "Post"
+    },
+    {
+     "key": "creator",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "community",
+     "optional": false,
+     "type": "Community"
+    },
+    {
+     "key": "image_details",
+     "optional": true,
+     "type": "ImageDetails"
+    },
+    {
+     "key": "community_actions",
+     "optional": true,
+     "type": "CommunityActions"
+    },
+    {
+     "key": "person_actions",
+     "optional": true,
+     "type": "PersonActions"
+    },
+    {
+     "key": "post_actions",
+     "optional": true,
+     "type": "PostActions"
+    },
+    {
+     "key": "creator_is_admin",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "tags",
+     "optional": false,
+     "type": "CommunityTagsView"
+    },
+    {
+     "key": "can_mod",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_banned",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_ban_expires_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "creator_is_moderator",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_banned_from_community",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_community_ban_expires_at",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "PrivateMessage": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "PrivateMessageId"
+    },
+    {
+     "key": "creator_id",
+     "optional": false,
+     "type": "PersonId"
+    },
+    {
+     "key": "recipient_id",
+     "optional": false,
+     "type": "PersonId"
+    },
+    {
+     "key": "content",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "deleted",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "ap_id",
+     "optional": false,
+     "type": "DbUrl"
+    },
+    {
+     "key": "local",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "removed",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "deleted_by_recipient",
+     "optional": false,
+     "type": "boolean"
+    }
+   ],
+   "kind": "object"
+  },
+  "PrivateMessageId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "PrivateMessageReport": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "PrivateMessageReportId"
+    },
+    {
+     "key": "creator_id",
+     "optional": false,
+     "type": "PersonId"
+    },
+    {
+     "key": "private_message_id",
+     "optional": false,
+     "type": "PrivateMessageId"
+    },
+    {
+     "key": "original_pm_text",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "reason",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "resolved",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "resolver_id",
+     "optional": true,
+     "type": "PersonId"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "conclusion",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "PrivateMessageReportId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "PrivateMessageReportResponse": {
+   "fields": [
+    {
+     "key": "private_message_report_view",
+     "optional": false,
+     "type": "PrivateMessageReportView"
+    }
+   ],
+   "kind": "object"
+  },
+  "PrivateMessageReportView": {
+   "fields": [
+    {
+     "key": "private_message_report",
+     "optional": false,
+     "type": "PrivateMessageReport"
+    },
+    {
+     "key": "private_message",
+     "optional": false,
+     "type": "PrivateMessage"
+    },
+    {
+     "key": "creator",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "private_message_creator",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "resolver",
+     "optional": true,
+     "type": "Person"
+    },
+    {
+     "key": "creator_is_admin",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_banned",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_ban_expires_at",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "PrivateMessageResponse": {
+   "fields": [
+    {
+     "key": "private_message_view",
+     "optional": false,
+     "type": "PrivateMessageView"
+    }
+   ],
+   "kind": "object"
+  },
+  "PrivateMessageView": {
+   "fields": [
+    {
+     "key": "private_message",
+     "optional": false,
+     "type": "PrivateMessage"
+    },
+    {
+     "key": "creator",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "recipient",
+     "optional": false,
+     "type": "Person"
+    }
+   ],
+   "kind": "object"
+  },
+  "PublicOAuthProvider": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "OAuthProviderId"
+    },
+    {
+     "key": "display_name",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "authorization_endpoint",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "client_id",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "scopes",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "use_pkce",
+     "optional": false,
+     "type": "boolean"
+    }
+   ],
+   "kind": "object"
+  },
+  "RegistrationApplication": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "RegistrationApplicationId"
+    },
+    {
+     "key": "local_user_id",
+     "optional": false,
+     "type": "LocalUserId"
+    },
+    {
+     "key": "answer",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "admin_id",
+     "optional": true,
+     "type": "PersonId"
+    },
+    {
+     "key": "deny_reason",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "RegistrationApplicationId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "RegistrationApplicationResponse": {
+   "fields": [
+    {
+     "key": "registration_application",
+     "optional": false,
+     "type": "RegistrationApplicationView"
+    }
+   ],
+   "kind": "object"
+  },
+  "RegistrationApplicationView": {
+   "fields": [
+    {
+     "key": "registration_application",
+     "optional": false,
+     "type": "RegistrationApplication"
+    },
+    {
+     "key": "creator_local_user",
+     "optional": false,
+     "type": "LocalUser"
+    },
+    {
+     "key": "creator",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "admin",
+     "optional": true,
+     "type": "Person"
+    }
+   ],
+   "kind": "object"
+  },
+  "RegistrationMode": {
+   "kind": "enum",
+   "values": [
+    "closed",
+    "require_application",
+    "require_invitation",
+    "open"
+   ]
+  },
+  "ReportCombinedView": {
+   "kind": "tagged",
+   "tag": "type_",
+   "variants": {
+    "comment": "CommentReportView",
+    "community": "CommunityReportView",
+    "post": "PostReportView",
+    "private_message": "PrivateMessageReportView"
+   }
+  },
+  "ResolveObjectView": {
+   "kind": "tagged",
+   "tag": "type_",
+   "variants": {
+    "comment": "CommentView",
+    "community": "CommunityView",
+    "multi_community": "MultiCommunityView",
+    "person": "PersonView",
+    "post": "PostView"
+   }
+  },
+  "SearchResponse": {
+   "fields": [
+    {
+     "key": "resolve",
+     "optional": true,
+     "type": "ResolveObjectView"
+    },
+    {
+     "key": "comments",
+     "optional": false,
+     "type": "Array<CommentView>"
+    },
+    {
+     "key": "posts",
+     "optional": false,
+     "type": "Array<PostView>"
+    },
+    {
+     "key": "communities",
+     "optional": false,
+     "type": "Array<CommunityView>"
+    },
+    {
+     "key": "persons",
+     "optional": false,
+     "type": "Array<PersonView>"
+    },
+    {
+     "key": "multi_communities",
+     "optional": false,
+     "type": "Array<MultiCommunityView>"
+    },
+    {
+     "key": "prev_page",
+     "optional": true,
+     "type": "PaginationCursor"
+    },
+    {
+     "key": "next_page",
+     "optional": true,
+     "type": "PaginationCursor"
+    }
+   ],
+   "kind": "object"
+  },
+  "SensitiveString": {
+   "kind": "alias",
+   "type": "string"
+  },
+  "Site": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "SiteId"
+    },
+    {
+     "key": "name",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "sidebar",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "icon",
+     "optional": true,
+     "type": "DbUrl"
+    },
+    {
+     "key": "banner",
+     "optional": true,
+     "type": "DbUrl"
+    },
+    {
+     "key": "summary",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "ap_id",
+     "optional": false,
+     "type": "DbUrl"
+    },
+    {
+     "key": "last_refreshed_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "inbox_url",
+     "optional": false,
+     "type": "DbUrl"
+    },
+    {
+     "key": "instance_id",
+     "optional": false,
+     "type": "InstanceId"
+    },
+    {
+     "key": "content_warning",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "SiteId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "SiteResponse": {
+   "fields": [
+    {
+     "key": "site_view",
+     "optional": false,
+     "type": "SiteView"
+    }
+   ],
+   "kind": "object"
+  },
+  "SiteView": {
+   "fields": [
+    {
+     "key": "site",
+     "optional": false,
+     "type": "Site"
+    },
+    {
+     "key": "local_site",
+     "optional": false,
+     "type": "LocalSite"
+    },
+    {
+     "key": "local_site_rate_limit",
+     "optional": false,
+     "type": "LocalSiteRateLimit"
+    },
+    {
+     "key": "instance",
+     "optional": false,
+     "type": "Instance"
+    }
+   ],
+   "kind": "object"
+  },
+  "SuccessResponse": {
+   "fields": [
+    {
+     "key": "success",
+     "optional": false,
+     "type": "boolean"
+    }
+   ],
+   "kind": "object"
+  },
+  "TagColor": {
+   "kind": "enum",
+   "values": [
+    "color01",
+    "color02",
+    "color03",
+    "color04",
+    "color05",
+    "color06",
+    "color07",
+    "color08",
+    "color09",
+    "color10"
+   ]
+  },
+  "Tagline": {
+   "fields": [
+    {
+     "key": "id",
+     "optional": false,
+     "type": "TaglineId"
+    },
+    {
+     "key": "content",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "published_at",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "updated_at",
+     "optional": true,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "TaglineId": {
+   "kind": "alias",
+   "type": "number"
+  },
+  "TaglineResponse": {
+   "fields": [
+    {
+     "key": "tagline",
+     "optional": false,
+     "type": "Tagline"
+    }
+   ],
+   "kind": "object"
+  },
+  "UnreadCountsResponse": {
+   "fields": [
+    {
+     "key": "notification_count",
+     "optional": false,
+     "type": "number"
+    },
+    {
+     "key": "report_count",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "pending_follow_count",
+     "optional": true,
+     "type": "number"
+    },
+    {
+     "key": "registration_application_count",
+     "optional": true,
+     "type": "number"
+    }
+   ],
+   "kind": "object"
+  },
+  "UploadImageResponse": {
+   "fields": [
+    {
+     "key": "image_url",
+     "optional": false,
+     "type": "string"
+    },
+    {
+     "key": "filename",
+     "optional": false,
+     "type": "string"
+    }
+   ],
+   "kind": "object"
+  },
+  "UserSettingsBackup": {
+   "fields": [
+    {
+     "key": "display_name",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "bio",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "avatar",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "banner",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "matrix_id",
+     "optional": true,
+     "type": "string"
+    },
+    {
+     "key": "bot_account",
+     "optional": true,
+     "type": "boolean"
+    },
+    {
+     "key": "settings",
+     "optional": true,
+     "type": "LocalUser"
+    },
+    {
+     "key": "followed_communities",
+     "optional": false,
+     "type": "Array<string>"
+    },
+    {
+     "key": "saved_posts",
+     "optional": false,
+     "type": "Array<string>"
+    },
+    {
+     "key": "saved_comments",
+     "optional": false,
+     "type": "Array<string>"
+    },
+    {
+     "key": "blocked_communities",
+     "optional": false,
+     "type": "Array<string>"
+    },
+    {
+     "key": "blocked_users",
+     "optional": false,
+     "type": "Array<string>"
+    },
+    {
+     "key": "blocked_instances_communities",
+     "optional": false,
+     "type": "Array<string>"
+    },
+    {
+     "key": "blocked_instances_persons",
+     "optional": false,
+     "type": "Array<string>"
+    },
+    {
+     "key": "blocking_keywords",
+     "optional": false,
+     "type": "Array<string>"
+    },
+    {
+     "key": "discussion_languages",
+     "optional": false,
+     "type": "Array<string>"
+    }
+   ],
+   "kind": "object"
+  },
+  "VoteSettings": {
+   "kind": "enum",
+   "values": [
+    "all",
+    "local",
+    "subscribed",
+    "disable"
+   ]
+  },
+  "VoteShow": {
+   "kind": "enum",
+   "values": [
+    "show",
+    "show_for_others",
+    "hide"
+   ]
+  },
+  "VoteView": {
+   "fields": [
+    {
+     "key": "creator",
+     "optional": false,
+     "type": "Person"
+    },
+    {
+     "key": "creator_banned",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "creator_banned_from_community",
+     "optional": false,
+     "type": "boolean"
+    },
+    {
+     "key": "is_upvote",
+     "optional": false,
+     "type": "boolean"
+    }
+   ],
+   "kind": "object"
+  }
+ }
+}
