@@ -251,7 +251,6 @@ are paged by a Link header that apps follow as given.
 | `POST /api/v1/accounts/:id/endorse`, `/pin` | 422 | Profiles feature no accounts |
 | `POST /api/v1/accounts/:id/unendorse`, `/unpin` | the Relationship | Not featured, which nobody is |
 | `GET /api/v1/endorsements`, `/api/v1/accounts/:id/endorsements` | `[]` | As above |
-| `POST /api/v1/accounts/:id/remove_from_followers` | 422 | PieFed removes no follower but by a block |
 | `POST /api/v1/statuses/:id/pin` | 422; the status when its moderators pinned it | Nothing is pinned to a profile; a community's pin shows as `pinned` |
 | `POST /api/v1/statuses/:id/unpin` | the status; 422 when its moderators pinned it | Only they unpin it |
 | `POST /api/v1/statuses/:id/mute` | 422 | No conversation is muted |

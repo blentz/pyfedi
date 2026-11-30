@@ -217,12 +217,6 @@ def unendorse(account_id):
     return _unchanged(account_id)
 
 
-@bp.route('/api/v1/accounts/<int:account_id>/remove_from_followers', methods=['POST'])
-@require_oauth('write:follows')
-def remove_from_followers(account_id):
-    return _refused(account_id, 'PieFed cannot remove a follower; blocking them ends their follow')
-
-
 @bp.route('/api/v1/endorsements')
 @require_oauth('read:accounts')
 def endorsements():

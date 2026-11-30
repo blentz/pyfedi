@@ -250,7 +250,7 @@ def test_a_note_on_an_account(world):
     assert _call(world, 'post', '/api/v1/accounts/99999999/note', json={'comment': 'x'}).status_code == 404
 
 
-@pytest.mark.parametrize('action', ['endorse', 'pin', 'remove_from_followers'])
+@pytest.mark.parametrize('action', ['endorse', 'pin'])
 def test_featuring_an_account_and_removing_a_follower_are_refused(world, action):
     response = _call(world, 'post', f'/api/v1/accounts/{world["other"].id}/{action}')
     assert response.status_code == 422 and response.get_json()['error'].startswith('Validation failed')

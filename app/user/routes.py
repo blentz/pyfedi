@@ -2943,6 +2943,16 @@ def user_follow_request_reject(user_id):
     return _('Done')
 
 
+@bp.route('/user/follower/<int:user_id>/remove', methods=['POST'])
+@login_required
+def user_follower_remove(user_id):
+    """R3: a follower removed from one's own profile's followers tab (app.shared.user.remove_follower, as Mastodon's
+    remove_from_followers)."""
+    if shared_user.remove_follower(current_user, user_id):
+        flash(_('Removed from your followers.'))
+    return redirect(f'/u/{current_user.link()}')
+
+
 def _add_months(when, months):
     """`when` moved on by `months` calendar months, the day clamped to the target month's length: 31 October plus
     one month is 30 November. Only the month number used to change, which asked for 31 November and raised."""

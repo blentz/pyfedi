@@ -436,7 +436,14 @@ def answer_follow_request(user: User, requester_id: int, accept: bool) -> bool:
     # D1072: a rejection is False, as the column says ("None = request sent. True = accepted. False = Rejected")
     follow_request.is_accepted = accept
     db.session.commit()
-    if not requester.is_local() and not atproto_actors.is_atproto(requester):   # Bluesky asks no answer
+    _answer_follow(user, requester, accept)
+    return True
+
+
+def _answer_follow(user: User, requester: User, accept: bool) -> None:
+    """A remote requester's server told of `user`'s Accept or Reject of its Follow; Bluesky asks no answer, and a local
+    requester has none to get."""
+    if not requester.is_local() and not atproto_actors.is_atproto(requester):
         answer = {"@context": ap_signature.default_context(),
                   "actor": user.public_url(),
                   "to": [requester.public_url()],
@@ -446,6 +453,37 @@ def answer_follow_request(user: User, requester_id: int, accept: bool) -> bool:
                   "id": federation_urls.activity_id('accept' if accept else 'reject', user, gibberish(32))}
         ap_signature.send_post_request(ap_util.follow_answer_inbox(requester), answer, user.private_key,
                                        f"{user.public_url()}#main-key")
+
+
+def remove_follower(user: User, follower_id: int) -> bool:
+    """`follower_id` no longer follows `user` (R3, Mastodon's remove_from_followers): their follow's row goes, whether
+    accepted or still asked, and the counts with it. A remote follower's server is told by a Reject of the Follow, as a
+    refused request tells it (`_answer_follow`); a local follower's own follow row goes, as their unfollow would take
+    it. False when they do not follow `user`, or are nobody here (hidden here: one answer, F6)."""
+    follower = found_here(User, follower_id)
+    if follower is None or follower.id == user.id:
+        return False
+    outward = UserFollower.query.filter(UserFollower.local_user_id == follower.id,
+                                        UserFollower.remote_user_id == user.id, UserFollower.is_inward == False,
+                                        UserFollower.is_accepted.is_not(False)).all()
+    inward = UserFollower.query.filter(UserFollower.local_user_id == user.id,
+                                       UserFollower.remote_user_id == follower.id, UserFollower.is_inward == True,
+                                       UserFollower.is_accepted.is_not(False)).all()
+    if not outward and not inward:
+        return False
+    for row in outward:   # a local follower's follow: counted only once accepted, as unfollow_user_as uncounts it
+        if row.is_accepted:
+            follower.num_following -= 1
+            user.num_followers -= 1
+        db.session.delete(row)
+    for row in inward:
+        db.session.delete(row)
+    if outward:
+        db.session.execute(text('DELETE FROM "user_follow_request" WHERE user_id = :user_id AND follow_id = :follow_id'),
+                           {'user_id': follower.id, 'follow_id': user.id})
+    db.session.commit()
+    if inward:
+        _answer_follow(user, follower, False)
     return True
 
 

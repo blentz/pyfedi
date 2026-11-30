@@ -527,8 +527,7 @@ deletion; PieFed's rule (the first account only) is kept, as on the web.
 
 - **Mastodon featured tags, endorsements**: a profile's pinned hashtags and featured accounts. Needs a per-user table
   of each, profile rendering and federation (`featured`, `featuredTags` collections).
-- **Mastodon `remove_from_followers`**: PieFed removes a follower only by a block. Needs a "remove follower" action
-  that deletes the UserFollower row and federates a Reject(Follow).
+- **Mastodon `remove_from_followers`**: built (ruling R3, §12.1).
 - **Mastodon conversation mute**: PieFed's per-post notification toggle mutes replies to one's own post or comment,
   not a whole thread a person joined. A thread mute needs a per-user, per-post mute row checked by every notification.
 - **Mastodon tag follow**: no followed hashtags. Needs a followed-tag table and a home-timeline source for them.
@@ -567,3 +566,25 @@ deletion; PieFed's rule (the first account only) is kept, as on the web.
   account's request is refused, not let through on the password alone.
 - **O21.** (R1, conservative.) Lemmy's `totp/generate` and `totp/update`/`edit` are now refused: they carry no password,
   so serving them would let a token alone change two-factor login. Lemmy's apps set it up on the web.
+
+### 11.8 Bugs found and fixed (`feat/inapp-features`)
+
+- PeerTube's account-security routes caught every exception, the limiter's 429 too, and answered it as a 400 "not
+  right": a client over the bucket was told its password or code was wrong. The 429 now passes through (R1's tests
+  `test_codes_share_the_logins_bucket`, `test_password_guesses_share_one_bucket_across_the_apis`).
+
+## 12. In-app features (rulings R3 to R7, 2026-11-30, `feat/inapp-features`)
+
+### 12.1 Remove a follower (R3)
+
+`app.shared.user.remove_follower(user, follower_id)`: the follower's follow of `user` goes, accepted or still asked
+(a refused one is left as it is). A local follower's own follow row goes with the counts it carried, and their pending
+local request with it, as their unfollow would take them. A remote follower's inward row goes and its server gets a
+Reject of the Follow, the activity a refused request sends (`_answer_follow`, now shared with
+`answer_follow_request`); a Bluesky follower gets none, as no answer is asked there. The follower is looked up with
+`found_here`: one hidden here, oneself, or nobody removes nothing.
+
+- Mastodon `POST /api/v1/accounts/:id/remove_from_followers` (`write:follows`): the Relationship, whether or not they
+  followed (Mastodon's answer); an account nobody holds, or one hidden here, 404.
+- Web: the profile's followers tab shows its owner a "Remove" beside each follower, a POST with CSRF to
+  `/user/follower/<id>/remove`, which redirects back to the profile.

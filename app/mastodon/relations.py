@@ -167,6 +167,19 @@ def relationships():
     return jsonify(answer)
 
 
+@bp.route('/api/v1/accounts/<int:account_id>/remove_from_followers', methods=['POST'])
+@require_oauth('write:follows')
+def remove_from_followers(account_id):
+    """R3: the account no longer follows the viewer (app.shared.user.remove_follower: a remote one's server gets a
+    Reject of its Follow). Mastodon answers the Relationship whether or not they followed."""
+    person = _person(account_id)
+    if person is None:
+        return _not_found()
+    shared_user.remove_follower(g.oauth_user, person.id)
+    db.session.expire_all()
+    return jsonify(relationship(g.oauth_user, person.id))
+
+
 @bp.route('/api/v1/follow_requests')
 @require_oauth('read:follows')
 def follow_requests():
