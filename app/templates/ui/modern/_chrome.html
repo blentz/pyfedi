@@ -12,12 +12,13 @@
   </form>
   <nav class="m-modes" aria-label="{{ _('Mode') }}">
     <a href="/" class="m-mode"{{ ' aria-current="page"'|safe if mode == 'community' }}>{{ _('Community') }}</a>
-    <a href="/c/{{ microblogs_name }}" class="m-mode"{{ ' aria-current="page"'|safe if mode == 'microblog' }}>{{ _('Microblog') }}</a>
+    <a href="/timeline" class="m-mode"{{ ' aria-current="page"'|safe if mode == 'microblog' }}>{{ _('Microblog') }}</a>
     <span class="m-mode m-mode-soon">{{ _('Tube') }} <span class="m-soon">{{ _('soon') }}</span></span>
   </nav>
 </header>
 <nav class="m-rail" aria-label="{{ _('Main') }}">
-  <a class="m-nav" href="/"{{ ' aria-current="page"'|safe if request.path == '/' }}><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>{{ _('Home') }}</span></a>
+  {%- set home = '/timeline' if mode == 'microblog' else '/' %}
+  <a class="m-nav" href="{{ home }}"{{ ' aria-current="page"'|safe if request.path == home }}><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>{{ _('Home') }}</span></a>
   <a class="m-nav m-nav-more" href="/communities"{{ ' aria-current="page"'|safe if request.path == '/communities' }}><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 4a4 4 0 0 1 0 8"/><path d="M22 21a7 7 0 0 0-4-6.3"/></svg><span>{{ _('Communities') }}</span></a>
   <a class="m-nav m-nav-more" href="/explore"{{ ' aria-current="page"'|safe if request.path == '/explore' }}><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.2 7.8-2.1 6.3-6.3 2.1 2.1-6.3z"/></svg><span>{{ _('Explore') }}</span></a>
   <a class="m-nav m-nav-search" href="/search"{{ ' aria-current="page"'|safe if request.path == '/search' }}><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>{{ _('Search') }}</span></a>
@@ -31,7 +32,11 @@
     <a class="m-nav m-nav-more" href="{{ url_for('admin.admin_home') }}"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg><span>{{ _('Admin') }}</span></a>
     {% endif -%}
     {% if not view_actor -%}
+    {% if mode == 'microblog' -%}
+    <a class="m-nav m-nav-primary m-nav-write" href="{{ url_for('ui.timeline_write') }}"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>{{ _('Write a post') }}</span></a>
+    {%- else -%}
     <a class="m-nav m-nav-primary m-nav-write" href="{% if community %}{{ url_for('community.add_post', actor=community.link()) }}{% else %}{{ url_for('main.add_post') }}{% endif %}"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>{{ _('Create post') }}</span></a>
+    {%- endif %}
     {% endif -%}
   {% else -%}
     <a class="m-nav" href="/auth/login"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/></svg><span>{{ _('Log in') }}</span></a>

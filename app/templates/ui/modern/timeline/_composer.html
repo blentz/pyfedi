@@ -1,0 +1,27 @@
+{#- The composer (plan P2 task 6; mockup Main "Write a post"): a real form posting to ui.timeline_post, which answers
+    htmx with the new note and a fresh composer, and a plain form with the timeline. compose_count.js counts down the
+    characters left; the server holds the limit. Images go through the full compose form, linked here. -#}
+{% from 'ui/modern/_components/form.html' import field, errors_summary with context -%}
+<form class="m-composer m-card m-stack" id="m-composer" method="post" action="{{ url_for('ui.timeline_post') }}" hx-post="{{ url_for('ui.timeline_post') }}" hx-target="this" hx-swap="outerHTML">
+  <h2 class="m-visually-hidden">{{ _('Write a post') }}</h2>
+  {{ errors_summary(form) }}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ field(form.body, data_count=true) }}
+  <p class="m-hint m-count-left" id="m-note-left" aria-live="polite" hidden data-template="{{ _('%(num)s characters left', num='{n}') }}"></p>
+  <details class="m-more-options"{% if form.content_warning.data or form.content_warning.errors %} open{% endif %}>
+    <summary>{{ _('Content warning') }}</summary>
+    {{ field(form.content_warning) }}
+  </details>
+  <div class="m-field-row">
+    <fieldset class="m-fieldset m-radios"><legend>{{ form.visibility.label.text }}</legend>
+      {%- for choice in form.visibility %}<label class="m-check">{{ choice(class='m-checkbox') }} <span>{{ choice.label.text }}</span></label>{% endfor -%}
+    </fieldset>
+    <fieldset class="m-fieldset m-radios"><legend>{{ form.private_microblog.label.text }}</legend>
+      {%- for choice in form.private_microblog %}<label class="m-check">{{ choice(class='m-checkbox') }} <span>{{ choice.label.text }}</span></label>{% endfor -%}
+    </fieldset>
+  </div>
+  <div class="m-row">
+    <button type="submit" class="m-button">{{ _('Post') }}</button>
+    <a class="m-button m-button-secondary" href="{{ url_for('community.add_post', actor=microblogs_name, type='image') }}" rel="nofollow">{{ _('With an image') }}</a>
+  </div>
+</form>

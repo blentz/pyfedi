@@ -43,3 +43,6 @@ def styleguide():
     pairs = [(fg, bg, minimum, round(ratio(colours[fg]['light'], colours[bg]['light']), 2),
               round(ratio(colours[fg]['dark'], colours[bg]['dark']), 2)) for fg, bg, minimum in PAIRS]
     return render_template('ui/modern/styleguide.html', title=_('Style guide'), roles=ROLES, pairs=pairs)
+
+
+import app.timeline_routes  # noqa: E402,F401  (Microblog mode's pages, on this blueprint: modern UI P2)

@@ -1,0 +1,16 @@
+{#- The entries of a timeline page, and the way to the next (plan P2 task 4): the page's list items, and the fragment
+    "Show older posts" fetches, which takes that link's place. -#}
+{% from 'ui/modern/_components/note.html' import entry with context -%}
+{% for e in entries -%}
+  {% if caught_up is not none and loop.index0 == caught_up -%}
+  <li class="m-caught-up"><p>{{ _("You're caught up") }}{% if seen_at %} · {{ _('everything since %(when)s', when=localize_datetime(seen_at, locale)) }}{% endif %}</p></li>
+  {%- endif %}
+  {{ entry(e) }}
+{%- endfor %}
+{% if older -%}
+<li class="m-timeline-more"><a class="m-button m-button-secondary" href="{{ url_for(request.endpoint, before=older) }}" hx-get="{{ url_for(request.endpoint, before=older) }}" hx-target="closest li" hx-swap="outerHTML" rel="nofollow">{{ _('Show older posts') }}</a></li>
+{%- elif entries -%}
+<li class="m-timeline-end"><p class="m-hint">{{ _("That's everything.") }}</p></li>
+{%- else -%}
+<li class="m-timeline-end"><p class="m-hint">{% if tab == 'following' %}{{ _('Nothing here yet. Follow people to see their posts here, or look at what this server is saying.') }} <a href="{{ url_for('ui.timeline_local') }}">{{ _('This server') }}</a>{% else %}{{ _('Nothing here yet.') }}{% endif %}</p></li>
+{%- endif %}

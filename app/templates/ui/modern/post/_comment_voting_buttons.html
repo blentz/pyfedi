@@ -1,3 +1,6 @@
-{#- A comment's vote control, swapped in after a vote from a modern page (app/shared/reply.py; plan P1 task 4). -#}
+{#- A comment's vote control, swapped in after a vote from a modern page (app/shared/reply.py; plan P1 task 4); the
+    like control when the form came from one (`style=like`, Microblog mode, P2 task 5). -#}
 {% from 'ui/modern/_components/vote.html' import vote with context -%}
-{{ vote(comment, 'comment', recently_upvoted_replies, recently_downvoted_replies, community) }}
+{% from 'ui/modern/_components/like.html' import like with context -%}
+{% if request.form.get('style') == 'like' %}{{ like(comment, 'comment', recently_upvoted_replies) }}
+{%- else %}{{ vote(comment, 'comment', recently_upvoted_replies, recently_downvoted_replies, community) }}{% endif %}

@@ -1,0 +1,160 @@
+"""Microblog mode's pages (modern UI plan P2 tasks 4 and 6), on the `ui` blueprint: the Following, Local and Federated
+timelines, and the composer.
+
+These are modern pages only. A classic viewer is sent to the classic page closest to each: Following to the home
+page's Subscribed tab, Local and Federated to the microblogs community. A visitor asking for Following is sent to Local.
+"""
+from __future__ import annotations
+
+from flask import abort, current_app, flash, g, redirect, request, url_for
+from flask_babel import _
+from flask_login import current_user
+from werkzeug.datastructures import MultiDict
+
+from app import db, plugins, ui
+from app.activitypub.util import find_microblogging_community
+from app.community.forms import CreateDiscussionForm
+from app.constants import POST_STATUS_REVIEWING, POST_TYPE_ARTICLE, SRC_WEB
+from app.main.forms import NoteForm
+from app.models import Instance, utcnow
+from app.reads import timeline
+from app.shared import post as shared_post
+from app.ui_routes import bp
+from app.utils import (approval_required, can_create_post, joined_server_views, login_required, recently_upvoted_post_replies,
+                       recently_upvoted_posts, render_template, validation_required)
+from wtforms import StringField
+
+TABS = ('following', 'local', 'federated')
+CLASSIC = {'following': '/home/subscribed', 'local': '/c/microblogs', 'federated': '/c/microblogs'}
+
+
+class _NoteDiscussion(CreateDiscussionForm):
+    """The shared post form, carrying the composer's content warning to shared.post (which reads it by name)."""
+    content_warning = StringField()
+
+
+def _note_form() -> NoteForm:
+    """A fresh composer: "this server only" starts as the member's own setting (User.microblogs_private)."""
+    return NoteForm(formdata=None, private_microblog='private' if current_user.microblogs_private else 'public')
+
+
+def _modern() -> bool:
+    return ui.current_ui() == ui.MODERN
+
+
+def _microblogs():
+    """The local microblogs community when the viewer may post in it, else None."""
+    if not current_user.is_authenticated:
+        return None
+    microblogs = find_microblogging_community()
+    return microblogs if can_create_post(current_user, microblogs) else None
+
+
+def _page(tab: str, form: NoteForm | None = None, status: int = 200):
+    before = timeline.parse_cursor(request.args.get('before'))
+    viewer = current_user if current_user.is_authenticated else None
+    if tab == 'following':
+        result = timeline.following(viewer, before)
+    else:
+        result = (timeline.local if tab == 'local' else timeline.federated)(viewer, before)
+    caught_up = None
+    if tab == 'following' and before is None:
+        # "You're caught up" (idea 19): the entries older than the last time the viewer saw this page's top
+        seen = current_user.timeline_seen_at
+        caught_up = next((index for index, entry in enumerate(result.entries) if seen and entry.at <= seen), None)
+        current_user.timeline_seen_at = utcnow()
+        db.session.commit()
+    posts = [entry.post for entry in result.entries]
+    context = dict(tab=tab, entries=result.entries, older=result.older, caught_up=caught_up,
+                   seen_at=viewer.timeline_seen_at if viewer and caught_up is not None else None,
+                   thread_lengths=timeline.thread_lengths(posts),
+                   recently_upvoted=sorted(recently_upvoted_posts(viewer.id)) if viewer else [],
+                   recently_upvoted_replies=sorted(recently_upvoted_post_replies(viewer.id)) if viewer else [],
+                   title={'following': _('Following'), 'local': _('This server'), 'federated': _('Federated')}[tab])
+    if request.headers.get('HX-Request'):
+        return render_template('timeline/_entries.html', **context)
+    microblogs = _microblogs()
+    joined = sorted(joined_server_views(viewer.id)) if viewer else []
+    context.update(form=form or (_note_form() if microblogs else None),
+                   quiet_friends=timeline.quiet_friends(viewer) if viewer else [],
+                   server_views=Instance.query.filter(Instance.id.in_(joined)).order_by(Instance.domain).all()
+                   if joined else [])
+    return render_template('timeline/timeline.html', **context), status
+
+
+def _tab(tab: str):
+    if not _modern():
+        return redirect(CLASSIC[tab])
+    return _page(tab)
+
+
+@bp.route('/timeline', methods=['GET'])
+def timeline_following():
+    if not current_user.is_authenticated:
+        return redirect(url_for('ui.timeline_local'))
+    return _tab('following')
+
+
+@bp.route('/timeline/local', methods=['GET'])
+def timeline_local():
+    return _tab('local')
+
+
+@bp.route('/timeline/federated', methods=['GET'])
+def timeline_federated():
+    return _tab('federated')
+
+
+@bp.route('/timeline/write', methods=['GET'])
+@login_required
+def timeline_write():
+    """The composer as a page of its own: the Write a post link, for a page without the box or without scripts."""
+    if not _modern():
+        return redirect(url_for('main.add_post'))
+    if _microblogs() is None:
+        abort(403)
+    return render_template('timeline/write.html', form=_note_form(), title=_('Write a post'))
+
+
+@bp.route('/timeline/post', methods=['POST'])
+@login_required
+@validation_required
+@approval_required
+def timeline_post():
+    """A note from the composer, made through the shared post path as the quick post box's is (shared.post.make_post:
+    plugins, filters, visibility, this-server-only and federation all as there). htmx gets the new note for the top
+    of the timeline; a plain form goes back to it."""
+    microblogs = _microblogs()
+    if microblogs is None:
+        abort(403)
+    form = NoteForm()
+    if not form.validate_on_submit():
+        if request.headers.get('HX-Request'):   # 200: htmx swaps no 4xx, and the errors are the answer
+            return render_template('timeline/_composer.html', form=form)
+        return render_template('timeline/write.html', form=form, title=_('Write a post')), 422
+    fields = MultiDict({'communities': str(microblogs.id), 'title': '', 'body': form.body.data.strip(),
+                        'notify_author': 'y', 'timezone': current_user.timezone or 'UTC',
+                        'visibility': form.visibility.data, 'content_warning': (form.content_warning.data or '').strip()})
+    if language_id := current_user.language_id or g.site.language_id:   # none known: none sent, as the quick box
+        fields['language_id'] = str(language_id)
+    if form.private_microblog.data in ('public', 'private'):
+        fields['private_microblog'] = form.private_microblog.data
+    shared = _NoteDiscussion(formdata=fields, meta={'csrf': False})
+    del shared.flair
+    try:
+        data = plugins.fire_hook('before_post_create', {
+            'title': '', 'content': shared.body.data, 'community': microblogs.name, 'community_id': microblogs.id,
+            'post_type': POST_TYPE_ARTICLE, 'user_id': current_user.id})
+        shared.body.data = data.get('content', shared.body.data)
+        post = shared_post.make_post(shared, microblogs, POST_TYPE_ARTICLE, SRC_WEB)
+    except Exception:
+        db.session.rollback()   # a failed flush leaves the session unusable, the logging below included
+        current_app.logger.exception('note failed for user %s', current_user.get_id())
+        flash(_('Your post was not accepted. Please check the server log for details.'), 'error')
+        return redirect(url_for('ui.timeline_following'))
+    if post.status == POST_STATUS_REVIEWING:
+        flash(_('Because your account has not posted before we will review your post before allowing it to be published. Please wait.'), 'warning')
+    if request.headers.get('HX-Request'):
+        return render_template('timeline/_posted.html', post=post, form=_note_form(),
+                               recently_upvoted=[], recently_upvoted_replies=[], thread_lengths={})
+    return redirect(url_for('ui.timeline_following'))

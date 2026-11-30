@@ -1,0 +1,6 @@
+{#- ui.timeline_post's answer to htmx: a fresh composer in the old one's place, and the new note at the top of the
+    timeline, out of band. -#}
+{% from 'ui/modern/_components/note.html' import note with context -%}
+{% include 'ui/modern/timeline/_composer.html' %}
+<ol hx-swap-oob="afterbegin:#m-timeline"><li class="m-timeline-entry">{{ note(post) }}</li></ol>
+<p class="m-visually-hidden" role="status" hx-swap-oob="true" id="m-posted-status">{{ _('Posted.') }}</p>

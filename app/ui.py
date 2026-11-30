@@ -204,12 +204,55 @@ def score_visible(item, voted: bool) -> bool:
 
 # --- What the chrome shows
 
+MODES = ('community', 'microblog')
+MODE_COOKIE = 'mode'   # the viewer's last mode, for pages that belong to no mode (a profile, search, settings)
+_MODE = 'pf.mode'      # the request environ key: (mode, where it came from)
+
+
+def claim_mode(mode: str) -> str:
+    """A page whose subject has a home mode says so (spec §4.3, Q5): a microblog post's page is in Microblog mode
+    whatever mode the viewer came from. Called from the template before the chrome renders; answers ''."""
+    if mode in MODES and has_request_context():
+        flask.request.environ[_MODE] = (mode, 'page')
+    return ''
+
+
+def _surface_mode(path: str) -> str | None:
+    """The mode a path is a surface of, or None for a page that belongs to no mode."""
+    microblogs = f'/c/{MICROBLOGS_COMMUNITY_NAME}'
+    if path == '/timeline' or path.startswith('/timeline/') or path == microblogs or path.startswith(microblogs + '/') \
+            or path.startswith(microblogs + '@'):
+        return 'microblog'
+    if path in ('/', '/home') or path.startswith('/home/') or path.startswith('/c/'):
+        return 'community'
+    return None
+
+
 def current_mode() -> str:
-    """The mode the page is in, for the mode pill (MU24). P0 has no lenses yet: the microblogs community's pages are
-    Microblog, everything else Community. Tube arrives with P3."""
-    path = request.path if has_request_context() else ''
-    prefix = f'/c/{MICROBLOGS_COMMUNITY_NAME}'
-    return 'microblog' if path == prefix or path.startswith(prefix + '/') else 'community'
+    """The mode the page is in, for the mode pill (MU24) and the rail: what the page claimed, else the surface its
+    path is, else the viewer's last mode (a cookie, read through an allow-list), else Community."""
+    if not has_request_context():
+        return 'community'
+    claimed = flask.request.environ.get(_MODE)
+    if claimed:
+        return claimed[0]
+    surface = _surface_mode(flask.request.path)
+    if surface:
+        flask.request.environ[_MODE] = (surface, 'page')
+        return surface
+    remembered = flask.request.cookies.get(MODE_COOKIE)
+    return remembered if remembered in MODES else 'community'
+
+
+def remember_mode(response):
+    """An after_request hook: a modern HTML page that is a mode's surface remembers that mode for the pages that belong
+    to none. Session-length, like the `ui` cookie; set only when it changes."""
+    claimed = flask.request.environ.get(_MODE) if has_request_context() else None
+    if (claimed and response.mimetype == 'text/html' and response.status_code == 200
+            and flask.request.cookies.get(MODE_COOKIE) != claimed[0]):
+        response.set_cookie(MODE_COOKIE, claimed[0], httponly=True, samesite='Lax',
+                            secure=flask.current_app.config.get('SESSION_COOKIE_SECURE', False))
+    return response
 
 
 def viewer_font_scale() -> float | None:
@@ -235,13 +278,21 @@ def page_language() -> str:
     return chosen or (getattr(flask.g, 'locale', None) if has_request_context() else None) or 'en'
 
 
+def boostable(post) -> bool:
+    """Whether the post's boost can reach other servers (app.shared.tasks.boosts.boostable), for the boost control."""
+    from app.shared.tasks.boosts import boostable as can_reach   # the tasks import app.ui's importers
+    return can_reach(post)
+
+
 def register_template_globals(app) -> None:
     """The names the modern templates read, set once by register_request_hooks."""
     app.jinja_env.globals.update(ui=current_ui, ui_mode=current_mode, viewer_font_scale=viewer_font_scale,
                                  token_stylesheets=tokens.token_stylesheets, microblogs_name=MICROBLOGS_COMMUNITY_NAME,
                                  modern_offered=modern_offered, score_visible=score_visible,
-                                 page_language=page_language)
+                                 page_language=page_language, claim_mode=claim_mode,
+                                 boostable=boostable)
     app.after_request(vary_on_page)
+    app.after_request(remember_mode)
 
 
 # Modules that call Flask's render_template themselves, not app.utils.render_template, and so always render classic.

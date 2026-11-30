@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from random import randint
 
 from flask import redirect, url_for, flash, current_app, abort, request, g, make_response, jsonify
+from werkzeug.exceptions import HTTPException
 from flask_babel import _, force_locale, gettext
 from flask_login import current_user
 from app.federation_urls import activity_id, domain_site_name, object_base, owner_base
@@ -765,6 +766,37 @@ def post_vote(post_id: int, vote_direction, federate, emoji=None):
     else:
         federate = federate == 'public'
     return shared_post.vote_for_post(post_id, vote_direction, federate, emoji, SRC_WEB)
+
+
+def _boost(post_id: int, undo: bool):
+    """Boost or take back a boost of a post the viewer may see (modern UI P2 task 3). The shared code refuses a post
+    that cannot be boosted (banned, blocked by its author, not open); that is a 403 here."""
+    refuse_invisible_ids(post_id=post_id)
+    try:
+        (shared_post.unboost_post if undo else shared_post.boost_post)(post_id, SRC_WEB)
+    except HTTPException:
+        raise
+    except Exception:
+        abort(403)
+    return render_template('post/_boost.html', post=db.session.get(Post, post_id))
+
+
+@bp.route('/post/<int:post_id>/boost', methods=['POST'])
+@fragment_or_back(to_post)   # modern UI: a plain form POST goes back to the page
+@login_required
+@validation_required
+@approval_required
+def post_boost(post_id: int):
+    return _boost(post_id, undo=False)
+
+
+@bp.route('/post/<int:post_id>/unboost', methods=['POST'])
+@fragment_or_back(to_post)
+@login_required
+@validation_required
+@approval_required
+def post_unboost(post_id: int):
+    return _boost(post_id, undo=True)
 
 
 @bp.route('/comment/<int:comment_id>/<vote_direction>/<federate>', methods=['POST'])

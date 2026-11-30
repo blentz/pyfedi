@@ -12,7 +12,7 @@ them). Paging stays with the caller: an offset page, a keyset bookmark and the b
 from dataclasses import dataclass
 from datetime import timedelta
 
-from sqlalchemy import and_, asc, desc, exists, or_, text
+from sqlalchemy import and_, asc, desc, exists, or_, select, text
 
 from app import db
 from app.constants import COMMUNITY_KIND_MICROBLOGS, POST_STATUS_REVIEWING, POST_TYPE_EVENT, POST_TYPE_POLL
@@ -23,8 +23,8 @@ import app.feed.routes as feed_routes
 import app.topic.routes as topic_routes
 from app.feed_domains import shown_feed_communities
 from app.local_only import found_here, hidden_here_sql, without_local_only
-from app.models import Community, CommunityMember, Feed, FeedItem, Post, Tag, Topic, User, hidden_posts, read_posts, \
-    utcnow
+from app.models import Community, CommunityMember, Feed, FeedItem, Post, PostBoost, Tag, Topic, User, hidden_posts, \
+    read_posts, utcnow
 from app.reads.viewer import Restrictions
 from app.storefront import BOOST_WINDOW, ON_DOMAIN_PARAM, boosted_top_sql, current_storefront, on_domain, \
     on_domain_sql
@@ -47,6 +47,7 @@ class Listing:
     topic_id: int | None = None
     person_id: int | None = None
     person_ids: tuple[int, ...] | None = None
+    boosted_by: tuple[int, ...] | None = None   # the posts these people boosted (the modern UI's Following timeline)
     tag: str | None = None   # the posts carrying this hashtag, in any community the viewer may read (lower case)
     liked_only: bool = False
     saved_only: bool = False
@@ -273,6 +274,12 @@ def _scope(b: _Builder, user_id, restrictions: Restrictions, listing: Listing, n
         b.narrowed()
         b.posts = in_communities(Post.tags.any(and_(Tag.name == listing.tag, Tag.banned == False)))
         content_filters = user_filters_posts(user_id) if user_id else {}
+    elif listing.boosted_by is not None:
+        # posts boosted by a set of people, wherever they are: every block holds and only public posts list (a boost
+        # of a followers-only post cannot be made), as for any listing that is not an author's
+        b.narrowed()
+        boosts = select(PostBoost.post_id).where(PostBoost.user_id.in_(listing.boosted_by or (0,)))
+        b.posts = in_communities(Post.id.in_(boosts))
     elif listing.person_id or listing.person_ids is not None:
         b.narrowed()   # an author's posts, or a set of authors', with no block on authors
         profile_listing = True

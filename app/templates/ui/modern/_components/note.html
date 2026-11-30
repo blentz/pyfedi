@@ -1,0 +1,110 @@
+{#- Microblog mode's cards (modern UI P2 task 5; mockup Main). Import `with context`; the page gives `recently_upvoted`
+    and `recently_upvoted_replies` (sorted ids), and `thread_lengths` (post id: notes in its self-thread).
+
+    note(post, reply=none, compact=false)
+      A post or, with `reply`, a comment, as a note: avatar beside it, the name and handle, the time (its permalink),
+      a content warning as a disclosure, the body, media, a quote, "Thread · 1 of N", and the actions Reply, Boost (a
+      post), Like and More. `compact` drops media and actions, for the root above a folded conversation.
+    entry(e)
+      One timeline entry (app.reads.timeline.Entry): a note; a boost, with who boosted it, a Group post shown as the
+      discussion it is; or a conversation, its root compact, "N more replies from" the viewer's people, and the
+      newest reply. -#}
+{% from 'ui/modern/_components/people.html' import avatar, username, community_link with context %}
+{% from 'ui/modern/_components/like.html' import like with context %}
+{% from 'ui/modern/_components/boost.html' import boost with context %}
+{% from 'ui/modern/_components/quote.html' import quote with context %}
+{% from 'ui/modern/_components/react.html' import reactions with context %}
+
+{% macro handle(person) -%}
+@{{ person.user_name }}{% if not person.is_local() %}@{{ person.ap_domain }}{% endif %}
+{%- endmacro %}
+
+{% macro note(post, reply=none, compact=false) -%}
+{% set item = reply or post -%}
+{% set v = shown(item) -%}
+{% set href = url_for('post.continue_discussion', post_id=post.id, comment_id=reply.id) if reply else (post.slug or '/post/' ~ post.id) -%}
+{% set id = ('note-r' ~ reply.id) if reply else ('note-p' ~ post.id) -%}
+<article class="m-note{{ ' m-note-compact' if compact }}" id="{{ id }}" aria-labelledby="{{ id }}-by" lang="{{ v.code }}">
+  {{ avatar(item.author) }}
+  <div class="m-note-main">
+    <header class="m-note-head" id="{{ id }}-by">
+      {{ username(item.author) }} <span class="m-note-handle">{{ handle(item.author) }}</span>
+      <span aria-hidden="true"> · </span><a class="m-note-time" href="{{ href }}"><time datetime="{{ item.posted_at.isoformat() if item.posted_at else '' }}">{{ localize_datetime(item.posted_at or item.created_at, locale) }}</time></a>
+      {%- if item.visibility == 'followers' %} <span class="m-mark">{{ _('Followers only') }}</span>{% endif -%}
+      {%- if item.local_only %} <span class="m-mark">{{ _('This server only') }}</span>{% endif -%}
+    </header>
+    {%- if reply and reply.parent_id is none and not compact %}
+    <p class="m-note-context">{{ _('Replying to %(name)s', name=post.author.display_name()) }}</p>
+    {%- endif %}
+    {%- if item.deleted %}
+    <p class="m-hint">{{ _('Deleted') }}</p>
+    {%- else %}
+    {%- if v.cw %}<details class="m-cw"><summary>{{ v.cw }}</summary>{% endif %}
+    <div class="m-note-body m-prose">
+      {%- if not reply and not post.is_microblog() and post.title %}<p class="m-note-title"><a href="{{ href }}">{{ v.title }}</a></p>{% endif -%}
+      {{ (v.body_html if not compact else first_paragraph(v.body_html)) | community_links | feed_links | person_links | safe }}
+    </div>
+    {%- if not compact %}
+      {%- if not reply %}{% set blur_images = post.blur_images(current_user) %}{% include 'ui/modern/post/_post_media.html' %}{% endif -%}
+      {{ quote(item) }}
+    {%- endif %}
+    {%- if v.cw %}</details>{% endif %}
+    {%- endif %}
+    {%- if not reply and thread_lengths and post.id in thread_lengths and not compact %}
+    <p class="m-note-thread">{{ _('Thread · 1 of %(num)d', num=thread_lengths[post.id]) }} · <a href="{{ href }}">{{ _('Read the thread') }}<span class="m-visually-hidden">: {{ ngettext('%(num)d more post', '%(num)d more posts', thread_lengths[post.id] - 1) }}</span></a></p>
+    {%- endif %}
+    {%- if not compact %}
+    <footer class="m-actions m-note-actions">
+      {%- set replies = item.child_count if reply else post.reply_count -%}
+      <a class="m-action" href="{{ href }}#{{ 'reply_box' if not reply else 'comment_' ~ reply.id }}"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>{{ _('Reply') }}{% if replies %}<span class="m-count">{{ replies }}<span class="m-visually-hidden"> {{ ngettext('reply', 'replies', replies) }}</span></span>{% endif %}</a>
+      {%- if not reply %}{{ boost(post) }}{% endif %}
+      {{ like(item, 'comment' if reply else 'post', recently_upvoted_replies if reply else recently_upvoted) }}
+      {{ reactions(item, 'comment' if reply else 'post', post.community) }}
+      <details class="m-menu">
+        {%- set menu = url_for('post.post_reply_options', post_id=post.id, comment_id=reply.id) if reply else '/post/' ~ post.id ~ '/options_menu' %}
+        <summary class="m-action" aria-label="{{ _('More actions') }}"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></summary>
+        <div class="m-menu-panel" hx-get="{{ menu }}" hx-trigger="toggle from:closest details once" hx-swap="innerHTML"><a href="{{ menu }}" rel="nofollow">{{ _('Open the actions') }}</a></div>
+      </details>
+    </footer>
+    {%- endif %}
+  </div>
+</article>
+{%- endmacro %}
+
+{% macro discussion(post) -%}
+{#- A Group post in Microblog mode: what it is and where, and the way in. -#}
+{% set v = shown(post) -%}
+{% set href = post.slug or '/post/' ~ post.id -%}
+<article class="m-note m-note-discussion" id="note-p{{ post.id }}" aria-labelledby="note-p{{ post.id }}-title" lang="{{ v.code }}">
+  <div class="m-note-main">
+    <p class="m-note-title" id="note-p{{ post.id }}-title"><a href="{{ href }}">{{ v.title }}</a></p>
+    <p class="m-hint">{{ community_link(post.community) }} · {{ _('started by %(name)s', name=post.author.display_name()) }} · {{ ngettext('%(num)d comment', '%(num)d comments', post.reply_count) }}</p>
+    <p><a class="m-button m-button-secondary" href="{{ href }}#post_replies">{{ _('Join the discussion') }}</a></p>
+  </div>
+</article>
+{%- endmacro %}
+
+{% macro entry(e) -%}
+<li class="m-timeline-entry">
+{%- if e.kind == 'boost' %}
+  <p class="m-note-context"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>
+    {%- if e.post.is_microblog() %}{{ _('%(name)s boosted', name=e.booster.display_name()) }}{% else %}{{ _('%(name)s boosted a discussion from', name=e.booster.display_name()) }} {{ community_link(e.post.community) }}{% endif %}</p>
+  {% if e.post.is_microblog() %}{{ note(e.post) }}{% else %}{{ discussion(e.post) }}{% endif %}
+{%- elif e.kind == 'reply' %}
+  <p class="m-note-context">{{ ngettext('A conversation you follow · %(num)d reply', 'A conversation you follow · %(num)d replies', e.post.reply_count) }}</p>
+  {{ note(e.post, compact=true) }}
+  {%- if e.more %}
+  {%- set names = [] %}{% for r in e.more %}{% if r.author.display_name() not in names %}{% set appended = names.append(r.author.display_name()) %}{% endif %}{% endfor %}
+  <p class="m-note-more"><span class="m-avatars" aria-hidden="true">{% for r in e.more[:3] %}{{ avatar(r.author, 'small') }}{% endfor %}</span>
+    <a href="{{ url_for('post.continue_discussion', post_id=e.post.id, comment_id=e.reply.id) }}">{{ ngettext('%(num)d more reply from %(names)s', '%(num)d more replies from %(names)s', e.more|length, names=names|join(', ')) }}</a></p>
+  {%- endif %}
+  {{ note(e.post, e.reply) }}
+{%- else %}
+  {{ note(e.post) }}
+  {%- if e.more %}
+  <p class="m-note-more"><span class="m-avatars" aria-hidden="true">{% for r in e.more[:3] %}{{ avatar(r.author, 'small') }}{% endfor %}</span>
+    <a href="{{ e.post.slug or '/post/' ~ e.post.id }}#post_replies">{{ ngettext('%(num)d reply from people you follow', '%(num)d replies from people you follow', e.more|length) }}</a></p>
+  {%- endif %}
+{%- endif %}
+</li>
+{%- endmacro %}
