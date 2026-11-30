@@ -319,3 +319,14 @@ class TestInlineReply:
         assert soup.find('div', id=f'reply_to_{parent.id}')
         new = soup.find('ol', class_='m-new-reply').find('li', class_='m-comment-item')
         assert 'a second thought' in new.find(class_='m-comment-body').get_text()
+
+    @pytest.mark.parametrize('language_id', ['0', '-3', '99999999999', '2147483647', 'en', ''])
+    def test_a_language_that_names_nothing_falls_back(self, app, world, language_id):
+        """Pre-existing: an id naming no language was a 500 (an IntegrityError, then a TypeError in its handler)."""
+        from app.models import PostReply
+        client, token, parent, path = self.setup(app, world)
+        response = client.post(path, data={'csrf_token': token, 'body': f'reply [{language_id}]', 'language_id': language_id},
+                               headers={'HX-Request': 'true', 'X-PF-UI': 'modern'})
+        assert response.status_code == 200
+        reply = PostReply.query.filter_by(body=f'reply [{language_id}]').one()
+        assert reply.language_id is None or reply.language_id > 0

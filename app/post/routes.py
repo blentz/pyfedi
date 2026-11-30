@@ -1218,6 +1218,11 @@ def add_reply_inline(post_id: int, comment_id: int, nonce):
         try:
             language_id = int(request.form.get('language_id'))
         except (TypeError, ValueError):
+            language_id = None
+        # A number that names no language was an IntegrityError on the reply's foreign key, then a TypeError in the
+        # handler that caught it: a 500 (found by the modern UI P1 tests). Out of int4's range it never reached the
+        # lookup either. Either way it is answered as no language at all.
+        if language_id is None or not 0 < language_id < 2 ** 31 or db.session.get(Language, language_id) is None:
             language_id = current_user.language_id or g.site.language_id
 
         if content == '':
