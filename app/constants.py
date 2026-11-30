@@ -224,3 +224,6 @@ MAX_ALBUM_IMAGES_CEILING = 9
 # What User.donor_until holds while a label-granting subscription is active: the label then needs no renewal event, which
 # a site's Stripe webhook may not be sending (plan docs/superpowers/plans/2026-11-05-monetization-phase-1.md, P1).
 DONOR_WHILE_SUBSCRIBED = datetime(9999, 12, 31)
+
+# post_vote.emoji and post_reply_vote.emoji are String(50): a longer reaction was a 500 on the web and the API
+EMOJI_MAX_LENGTH = 50

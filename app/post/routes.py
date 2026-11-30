@@ -830,6 +830,7 @@ def comment_emoji_list(comment_id):
 # F10: the same three decorators as the vote routes, so an unverified or unapproved
 # account cannot cast an emoji upvote either; login_required also checks CSRF
 @bp.route('/post/<int:post_id>/emoji_set', methods=['POST'])
+@fragment_or_back(to_post)   # modern UI: a plain form POST goes back to the page
 @login_required
 @validation_required
 @approval_required
@@ -845,6 +846,7 @@ def post_emoji_set(post_id):
 
 
 @bp.route('/comment/<int:comment_id>/emoji_set', methods=['POST'])
+@fragment_or_back(to_comment)   # modern UI: a plain form POST goes back to the page
 @login_required
 @validation_required
 @approval_required

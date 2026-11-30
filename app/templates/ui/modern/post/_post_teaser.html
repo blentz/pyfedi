@@ -80,7 +80,7 @@
   {%- if blur_content %}</details>{% endif %}
   {%- if post.emoji_reactions and not low_bandwidth %}
   <ul class="m-reactions" aria-label="{{ _('Reactions') }}">
-    {%- for reaction in post.emoji_reactions %}<li title="{{ ', '.join(reaction['authors']) }}">{% if reaction['url'] and reaction['url'].startswith('https://') %}<img src="{{ reaction['url'] }}" width="20" height="20" alt="{{ reaction['token'] }}" referrerpolicy="no-referrer">{% else %}{{ reaction['token'] }}{% endif %} {{ reaction['count'] }}</li>{% endfor -%}
+    {%- for reaction in post.emoji_reactions %}<li><span class="m-reaction" title="{{ ', '.join(reaction['authors']) }}">{% if reaction['url'] and reaction['url'].startswith('https://') %}<img src="{{ reaction['url'] }}" width="20" height="20" alt="{{ reaction['token'] }}" referrerpolicy="no-referrer">{% else %}{{ reaction['token'] }}{% endif %} {{ reaction['count'] }}</span></li>{% endfor -%}
   </ul>
   {%- endif %}
   <footer class="m-actions">

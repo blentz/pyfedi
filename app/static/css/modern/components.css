@@ -215,7 +215,22 @@ a.m-mode:hover { color: var(--m-color-text); }
 .m-quote-meta { font-size: 0.875rem; color: var(--m-color-text-muted); }
 .m-quote a { display: inline-block; min-height: 1.5rem; padding-block: 0.125rem; }   /* WCAG 2.5.8 */
 .m-reactions { display: flex; flex-wrap: wrap; gap: 0.375rem; padding: 0; margin: 0; list-style: none; }
-.m-reactions li { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.125rem 0.5rem; border-radius: 999px; background: var(--m-color-surface); font-size: 0.875rem; }
+.m-reacting { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.m-reacting > form { margin: 0; }
+.m-reaction { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 1.75rem; padding: 0.125rem 0.5rem; border: 1px solid transparent; border-radius: 999px; background: var(--m-color-surface); color: inherit; font: inherit; font-size: 0.875rem; }
+button.m-reaction { cursor: pointer; }
+button.m-reaction:hover { border-color: var(--m-color-border); }
+.m-reaction[aria-pressed="true"] { border-color: var(--m-color-accent); }
+.m-react { position: relative; }
+.m-react > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--m-target); min-height: var(--m-target); border-radius: 999px; color: var(--m-color-text-muted); cursor: pointer; }
+.m-react > summary::-webkit-details-marker { display: none; }
+.m-react > summary:hover { background: var(--m-color-surface); }
+.m-react-panel { position: absolute; z-index: 5; inset-block-start: 100%; inset-inline-start: 0; width: min(20rem, 80vw); max-height: 18rem; overflow-y: auto; padding: 0.5rem; background: var(--m-color-surface-raised); border: 1px solid var(--m-color-border); border-radius: var(--m-radius-small); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.15); }
+.m-emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.25rem, 1fr)); gap: 0.25rem; }
+.m-emoji-grid + * > .m-emoji-grid { margin-block-start: 0.5rem; padding-block-start: 0.5rem; border-block-start: 1px solid var(--m-color-border); }
+.m-emoji-grid button { min-width: 2.25rem; min-height: 2.25rem; border: 0; border-radius: var(--m-radius-small); background: none; font-size: 1.25rem; cursor: pointer; }
+.m-emoji-grid button:hover, .m-emoji-grid button:focus-visible { background: var(--m-color-surface); }
+.m-emoji-grid img { display: block; margin: auto; }
 .m-filtered > summary, .m-blur > summary { cursor: pointer; min-height: var(--m-target); display: flex; align-items: center; color: var(--m-color-text-muted); font-weight: 600; }
 .m-blur[open] > summary { min-height: 0; font-size: 0.875rem; }
 

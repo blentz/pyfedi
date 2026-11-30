@@ -25,6 +25,8 @@ from app.utils import render_template, authorise_api_user, shorten_string, \
 
 
 def vote_for_reply(reply_id: int, vote_direction, federate: bool, emoji: str | None, src, auth=None):
+    if emoji is not None and len(emoji) > EMOJI_MAX_LENGTH:
+        abort(400)
     if src == SRC_API:
         reply = db.session.query(PostReply).filter_by(id=reply_id).one()
         user = authorise_api_user(auth, return_type='model')

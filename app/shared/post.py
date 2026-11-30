@@ -52,6 +52,8 @@ import app as app_pkg
 
 
 def vote_for_post(post_id: int, vote_direction, federate: bool, emoji: str, src, auth=None):
+    if emoji is not None and len(emoji) > EMOJI_MAX_LENGTH:
+        abort(400)
     if src == SRC_API:
         post = db.session.get(Post, post_id) or abort(404)
         user = authorise_api_user(auth, return_type='model')

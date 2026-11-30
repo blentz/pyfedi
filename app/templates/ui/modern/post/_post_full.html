@@ -4,6 +4,7 @@
 {% from 'ui/modern/_components/people.html' import avatar, username with context -%}
 {% from 'ui/modern/_components/vote.html' import vote with context -%}
 {% from 'ui/modern/_components/quote.html' import quote with context -%}
+{% from 'ui/modern/_components/react.html' import reactions with context -%}
 {% set v = shown(post) -%}
 {% set staff = post.community.is_moderator() or post.community.is_owner() or user_access('administer all communities', current_user.get_id(), on=post) or user_access('remove and restore content', current_user.get_id(), on=post) -%}
 {% set sees_deleted_original = not post.deleted or staff -%}
@@ -67,11 +68,7 @@
   {%- if post.tags %}
   <ul class="m-tag-cloud" aria-label="{{ _('Hashtags') }}">{% for tag in post.tags %}<li><a href="{{ url_for('tag.show_tag', tag=tag.name) }}">#{{ tag.display_as }}</a></li>{% endfor %}</ul>
   {%- endif %}
-  {%- if post.emoji_reactions and not low_bandwidth %}
-  <ul class="m-reactions" aria-label="{{ _('Reactions') }}">
-    {%- for reaction in post.emoji_reactions %}<li title="{{ ', '.join(reaction['authors']) }}">{% if reaction['url'] and reaction['url'].startswith('https://') %}<img src="{{ reaction['url'] }}" width="20" height="20" alt="{{ reaction['token'] }}" referrerpolicy="no-referrer">{% else %}{{ reaction['token'] }}{% endif %} {{ reaction['count'] }}</li>{% endfor -%}
-  </ul>
-  {%- endif %}
+  {{ reactions(post, 'post', post.community, can_upvote_here, disable_voting, communities_banned_from_list) }}
   <footer class="m-actions m-thread-actions">
     {{ vote(post, 'post', recently_upvoted, recently_downvoted, post.community, can_upvote_here, can_downvote_here, disable_voting, communities_banned_from_list, label=title) }}
     {%- if not score_visible(post, in_sorted_list(recently_upvoted or [], post.id) or in_sorted_list(recently_downvoted or [], post.id)) %}<span class="m-hint">{{ _('Score shows after you vote') }}</span>{% endif %}

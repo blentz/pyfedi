@@ -376,3 +376,91 @@ class TestMarkdownSource:
         assert soup.find('button')['hx-target'] == f'#m-comment-body-{reply.id}'
         soup = self.get(app, languages, f'/post/{post.id}/comment/{reply.id}/source/hide')
         assert soup.find('p').get_text() == 'une réponse'
+
+
+class TestReactions:
+    def test_a_member_gets_a_picker_that_works_without_scripts(self, app, world):
+        post = world['post']
+        _response, soup = fetch(app, f'/post/{post.id}', world['member'])
+        block = soup.find('div', id=f'm-reactions-post-{post.id}')
+        picker = block.find('details', class_='m-react')
+        assert picker.find('summary')['aria-label'] == 'Add a reaction'
+        form = picker.find('form')
+        assert form['method'] == 'post' and form['action'] == f'/post/{post.id}/emoji_set'
+        assert form['hx-target'] == f'#m-reactions-post-{post.id}' and form.find('input', attrs={'name': 'back'})
+        buttons = form.find('div', class_='m-emoji-grid').find_all('button')
+        assert len(buttons) == 24 and all(b['type'] == 'submit' and b['name'] == 'emoji' for b in buttons)
+        assert buttons[0]['value'] == '👍'
+        assert form.find('div', attrs={'hx-get': f'/post/{post.id}/emoji_list'})['hx-trigger'] == 'toggle from:closest details once'
+
+    def test_a_visitor_sees_reactions_without_buttons(self, app, world):
+        post = world['post']
+        post.emoji_reactions = [{'token': '🎉', 'url': '', 'count': 2, 'authors': ['a', 'b']}]
+        db.session.commit()
+        _response, soup = fetch(app, f'/post/{post.id}')
+        block = soup.find('div', id=f'm-reactions-post-{post.id}')
+        assert block.find('span', class_='m-reaction').get_text(' ', strip=True) == '🎉 2'
+        assert not block.find('button') and not block.find('details')
+
+    def test_a_comment_has_its_own_block(self, app, world):
+        reply = make_post_reply(world['post'], world['member'], 'hi')
+        reply.emoji_reactions = [{'token': ':blob:', 'url': 'https://e.test/blob.png', 'count': 1, 'authors': ['member']}]
+        db.session.commit()
+        _response, soup = fetch(app, f"/post/{world['post'].id}", world['member'])
+        block = soup.find('div', id=f'm-reactions-comment-{reply.id}')
+        mine = block.find('button', class_='m-reaction')
+        assert mine['value'] == ':blob:' and mine['aria-pressed'] == 'true' and mine.find('img')['alt'] == ':blob:'
+        assert block.find('form', class_='m-react-panel')['action'] == f'/comment/{reply.id}/emoji_set'
+
+    def test_low_bandwidth_shows_none(self, app, world):
+        post = world['post']
+        post.emoji_reactions = [{'token': '🎉', 'url': '', 'count': 2, 'authors': ['a', 'b']}]
+        db.session.commit()
+        forget_login()
+        client = app.test_client()
+        login(client, world['member'])
+        client.set_cookie('low_bandwidth', '1', domain='test.piefed.local')
+        soup = soup_of(client.get(f'/post/{post.id}'))
+        assert not soup.find('div', id=f'm-reactions-post-{post.id}').find(['ul', 'details'])
+
+    @pytest.mark.parametrize('kind', ['post', 'comment'])
+    def test_reacting_answers_with_the_block_or_goes_back(self, app, world, kind):
+        item = world['post'] if kind == 'post' else make_post_reply(world['post'], world['member'], 'hi')
+        db.session.commit()
+        client, token = signed_in(app, world['member'])
+        url = f'/{kind}/{item.id}/emoji_set'
+        soup = soup_of(client.post(url, data={'csrf_token': token, 'emoji': '🎉'}, headers=MODERN))
+        block = soup.find('div', id=f'm-reactions-{kind}-{item.id}')
+        assert block.find('button', class_='m-reaction', value='🎉')['aria-pressed'] == 'true'
+        response = client.post(url, data={'csrf_token': token, 'emoji': '🚀', 'back': '1'},
+                               headers={'Referer': f"http://test.piefed.local/post/{world['post'].id}"})
+        assert response.status_code == 302 and response.headers['Location'].endswith(f"/post/{world['post'].id}")
+        classic = client.post(url, data={'csrf_token': token, 'emoji': '👍'}, headers=CLASSIC).get_data(as_text=True)
+        assert 'message_reactions' in classic   # classic's fragment, unchanged
+
+    def test_the_custom_emoji_list(self, app, world):
+        from app.models import Emoji
+        db.session.add_all([Emoji(token=':blob:', url='https://e.test/blob.png', category='custom', aliases='', instance_id=1),
+                            Emoji(token=':odd:', url='', category='custom', aliases='', instance_id=1)])
+        db.session.commit()
+        client, _token = signed_in(app, world['member'])
+        soup = soup_of(client.get(f"/post/{world['post'].id}/emoji_list", headers=MODERN))
+        buttons = soup.find('div', class_='m-emoji-grid').find_all('button')
+        assert [b['value'] for b in buttons] == [':blob:', ':odd:']
+        assert buttons[0].find('img')['src'] == 'https://e.test/blob.png' and buttons[1].get_text() == ':odd:'
+
+    def test_no_custom_emoji_is_an_empty_answer(self, app, world):
+        client, _token = signed_in(app, world['member'])
+        assert client.get(f"/post/{world['post'].id}/emoji_list", headers=MODERN).get_data(as_text=True).strip() == ''
+
+    @pytest.mark.parametrize('kind', ['post', 'comment'])
+    def test_an_overlong_emoji_is_refused_not_a_500(self, app, world, kind):
+        """Pre-existing: post_vote.emoji and post_reply_vote.emoji are String(50); a longer one was a 500."""
+        item = world['post'] if kind == 'post' else make_post_reply(world['post'], world['member'], 'hi')
+        db.session.commit()
+        client, token = signed_in(app, world['member'])
+        response = client.post(f'/{kind}/{item.id}/emoji_set', data={'csrf_token': token, 'emoji': 'x' * 51},
+                               headers=MODERN)
+        assert response.status_code == 400
+        fifty = client.post(f'/{kind}/{item.id}/emoji_set', data={'csrf_token': token, 'emoji': 'x' * 50}, headers=MODERN)
+        assert fifty.status_code == 200

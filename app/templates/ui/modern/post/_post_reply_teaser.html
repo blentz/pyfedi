@@ -11,6 +11,7 @@
 {% from 'ui/modern/_components/people.html' import username, community_link with context -%}
 {% from 'ui/modern/_components/vote.html' import vote with context -%}
 {% from 'ui/modern/_components/quote.html' import quote with context -%}
+{% from 'ui/modern/_components/react.html' import reactions with context -%}
 {% if current_user.is_authenticated -%}
     {% set collapsed = ((post_reply.score <= current_user.reply_collapse_threshold and post_reply.collapsible) or post_reply.deleted) and not no_collapse -%}
 {% else -%}
@@ -53,11 +54,7 @@
     {%- endif -%}
   </div>
   <div id="post_reply_ai_check_{{ post_reply.id }}" aria-live="polite"></div>
-  {%- if post_reply.emoji_reactions and not low_bandwidth %}
-  <ul class="m-reactions" aria-label="{{ _('Reactions') }}">
-    {%- for reaction in post_reply.emoji_reactions %}<li title="{{ ', '.join(reaction['authors']) }}">{% if reaction['url'] and reaction['url'].startswith('https://') %}<img src="{{ reaction['url'] }}" width="20" height="20" alt="{{ reaction['token'] }}" referrerpolicy="no-referrer">{% else %}{{ reaction['token'] }}{% endif %} {{ reaction['count'] }}</li>{% endfor -%}
-  </ul>
-  {%- endif %}
+  {{ reactions(post_reply, 'comment', post_reply.post.community, can_upvote_here, disable_voting or banned_from_community, communities_banned_from_list) }}
   {%- if not banned_from_community %}
   <footer class="m-actions">
     {{ vote(post_reply, 'comment', recently_upvoted_replies, recently_downvoted_replies, post_reply.post.community, can_upvote_here, can_downvote_here, disable_voting, communities_banned_from_list) }}
