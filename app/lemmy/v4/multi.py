@@ -42,10 +42,14 @@ def _flattened(tree: list) -> list:
 
 
 def followed_feeds(user) -> list:
-    """MultiCommunityViews of the feeds `user` follows, for MyUserInfo."""
-    followed = set(subscribed_feeds(user.id))
-    feeds = _flattened(get_feed_list(None, {'mine_only': True, 'include_communities': False}, user_id=user.id)['feeds'])
-    return [multi_view(feed, user.id) for feed in feeds if feed['id'] in followed]
+    """MultiCommunityViews of the feeds `user` follows that they may still read (alpha's rule), for MyUserInfo."""
+    views = []
+    for feed_id in sorted(set(subscribed_feeds(user.id))):
+        try:
+            views.append(multi_view(get_feed(None, {'id': feed_id}, user_id=user.id), user.id))
+        except Exception:   # one alpha would not show them now (hidden here, or private and not theirs)
+            continue
+    return views
 
 
 def _feed(auth: str | None, given: dict) -> dict:
@@ -126,8 +130,8 @@ def edit_multi_community():
     feed = _owned(fields)
     auth, user_id = arguments.auth(), authorise_api_user(arguments.auth())
     if fields.get('deleted') is True:
-        alpha = post_feed_delete(auth, {'feed_id': feed.id, 'deleted': True})
-        view = multi_view(alpha, user_id)
+        view = multi_view(_feed(auth, {'id': feed.id}), user_id)   # the feed as it was, before it goes
+        post_feed_delete(auth, {'feed_id': feed.id, 'deleted': True})
         view['multi']['deleted'] = True
         return answer({'multi_community_view': view})
     data = {'feed_id': feed.id}
