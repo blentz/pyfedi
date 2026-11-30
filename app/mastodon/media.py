@@ -1,6 +1,6 @@
 """Media from a Mastodon app (plan W1.3; Tusky's contract in plan W1.0): POST /api/v2/media stores an image through
 the shared upload (app.shared.upload.process_upload, which records the uploader in user_file) and answers it at once,
-processed (200); GET and PUT /api/v1/media/:id read it and set its description. Only the uploader reaches an upload.
+processed (200); GET and PUT /api/v1/media/:id read it and set its description, DELETE deletes it. Only the uploader reaches an upload.
 Images only, as the alpha API's uploads: PieFed takes video and audio with a post, from moderators of media communities
 (spec A13.6)."""
 import mimetypes
@@ -15,7 +15,7 @@ from app.mastodon.errors import failure
 from app.mastodon.statuses import attachment
 from app.models import ALT_TEXT_MAX, File
 from app.oauth_server.protect import require_oauth
-from app.shared.upload import is_refused_upload, process_upload
+from app.shared.upload import is_refused_upload, process_file_delete, process_upload
 
 _PG_INT_MAX = 2 ** 31 - 1
 
@@ -91,3 +91,15 @@ def update_media(media_id):
         file.alt_text = _description(fields.get('description'))
         db.session.commit()
     return jsonify(attachment(file))
+
+
+@bp.route('/api/v1/media/<int:media_id>', methods=['DELETE'])
+@require_oauth('write:media')
+def delete_media(media_id):
+    """The upload deleted, as the web's media library deletes one of the person's own (app.shared.upload
+    .process_file_delete): whether or not a post shows it, as there."""
+    file = _own(media_id)
+    if file is None:
+        return jsonify({'error': 'Record not found'}), 404
+    process_file_delete(file.source_url, g.oauth_user.id)
+    return jsonify({})

@@ -41,7 +41,7 @@ def _configuration() -> dict:
                               'video_matrix_limit': 2304000},
         'polls': {'max_options': 10, 'max_characters_per_option': 50, 'min_expiration': 300,
                   'max_expiration': 2629746},
-        'translation': {'enabled': False},
+        'translation': {'enabled': bool(current_app.config['TRANSLATE_ENDPOINT'])},   # app.mastodon.status_extras
     }
 
 
