@@ -32,9 +32,10 @@ MODLOG_LISTED = ('mod_person_id', 'community_id', 'page', 'limit', 'type_', 'oth
 BANNED_LISTED = 500   # the banned accounts one answer lists, as the web's user list pages them
 
 
-def _reports(user, community_id: int | None):
-    """The unresolved reports `user` deals with (alpha's report lists' rule), in `community_id` if given."""
-    reports = Report.query.filter(Report.status < REPORT_STATE_RESOLVED)
+def _reports(user, community_id: int | None, unresolved_only: bool = True):
+    """The reports `user` deals with (alpha's report lists' rule), in `community_id` if given, the unresolved only
+    unless asked for every one. Lemmy 1.0's report list (app.lemmy.v4.moderation) reads them too."""
+    reports = Report.query.filter(Report.status < REPORT_STATE_RESOLVED) if unresolved_only else Report.query
     reachable = reachable_community_ids('moderate all communities', user.id)
     if reachable is not None:
         reports = reports.filter(Report.in_community_id.in_(sorted(reachable)))
@@ -156,18 +157,17 @@ def _person_view(person_id: int, viewer_id: int) -> dict:
     return shapes.person_view(user_view(user=person_id, variant=2, user_id=viewer_id))
 
 
-@bp.route('/api/v3/community/ban_user', methods=['POST'])
-def ban_from_community():
-    """BanFromCommunity through alpha's community ban and unban. Lemmy's ban without `expires` is for good. PieFed's
-    ban leaves the person's posts and comments where they are, so `remove_data` is refused rather than ignored."""
-    fields = arguments.fields()
+def community_ban(fields: dict, expires_key: str, remove_key: str) -> tuple[int, int]:
+    """BanFromCommunity through alpha's community ban and unban, its expiry (Unix seconds) and its removal of the
+    person's content under each version's names: (the person, the viewer). Lemmy's ban without an expiry is for good.
+    PieFed's ban leaves the person's posts and comments where they are, so a removal is refused rather than ignored."""
     if not isinstance(fields.get('ban'), bool):
         raise Exception('invalid_request')
-    if fields.get('remove_data') is True:
+    if fields.get(remove_key) is True:
         raise Exception('not_supported')
     body = {'community_id': fields.get('community_id'), 'user_id': fields.get('person_id')}
     if fields['ban']:
-        expires = _expiry(fields.get('expires'))
+        expires = _expiry(fields.get(expires_key))
         body['reason'] = fields.get('reason') or ''
         body.update({'expires_at': expires} if expires else {'permanent': True})
         data = CommunityModerationBanRequest().load(body, unknown=EXCLUDE)
@@ -175,27 +175,37 @@ def ban_from_community():
     else:
         data = CommunityModerationUnbanRequest().load(body, unknown=EXCLUDE)
         put_community_moderate_unban(arguments.auth(), data)
-    viewer = authorise_api_user(arguments.auth())
-    return jsonify(person_view=_person_view(data['user_id'], viewer), banned=fields['ban'])
+    return data['user_id'], authorise_api_user(arguments.auth())
+
+
+@bp.route('/api/v3/community/ban_user', methods=['POST'])
+def ban_from_community():
+    fields = arguments.fields()
+    person_id, viewer = community_ban(fields, 'expires', 'remove_data')
+    return jsonify(person_view=_person_view(person_id, viewer), banned=fields['ban'])
+
+
+def site_ban(fields: dict, expires_key: str, remove_key: str) -> dict:
+    """BanPerson through alpha's site ban and unban (who may ban whom is alpha's, as the web's), under each version's
+    names: alpha's answer. PieFed's site ban has no end, so one with an expiry is refused rather than made for good;
+    a removal of the person's content is alpha's purge of it."""
+    if not isinstance(fields.get('ban'), bool):
+        raise Exception('invalid_request')
+    if fields['ban']:
+        if fields.get(expires_key) is not None:
+            raise Exception('not_supported')
+        data = UserBanRequest().load({'person_id': fields.get('person_id'), 'ban_ip_address': False,
+                                      'purge_content': fields.get(remove_key) is True,
+                                      'reason': fields.get('reason') or ''}, unknown=EXCLUDE)
+        return post_user_ban(arguments.auth(), data)
+    return post_user_unban(arguments.auth(), UserUnbanRequest().load({'person_id': fields.get('person_id')},
+                                                                     unknown=EXCLUDE))
 
 
 @bp.route('/api/v3/user/ban', methods=['POST'])
 def ban_person():
-    """BanPerson through alpha's site ban and unban (who may ban whom is alpha's, as the web's). PieFed's site ban
-    has no end, so one with `expires` is refused rather than made for good."""
     fields = arguments.fields()
-    if not isinstance(fields.get('ban'), bool):
-        raise Exception('invalid_request')
-    if fields['ban']:
-        if fields.get('expires') is not None:
-            raise Exception('not_supported')
-        data = UserBanRequest().load({'person_id': fields.get('person_id'), 'ban_ip_address': False,
-                                      'purge_content': fields.get('remove_data') is True,
-                                      'reason': fields.get('reason') or ''}, unknown=EXCLUDE)
-        alpha = post_user_ban(arguments.auth(), data)
-    else:
-        alpha = post_user_unban(arguments.auth(), UserUnbanRequest().load({'person_id': fields.get('person_id')},
-                                                                          unknown=EXCLUDE))
+    alpha = site_ban(fields, 'expires', 'remove_data')
     return jsonify(person_view=shapes.person_view(alpha['person_view']), banned=fields['ban'])
 
 
