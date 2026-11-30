@@ -45,7 +45,7 @@ from app.federation_urls import MissingInstanceKey, activity_id, domain_site_nam
     instance_actor_signing, is_federating_url, local_object_for_url, object_base, owner_base, owner_domain
 from app.storefront import DomainInfo, acting_domain, default_domain, domain_authority, domain_by_id, domain_base_url, \
     hosted_instance_ids, instance_id_of, is_hosted_uri, link_on, registration_mode_on
-from app.models import User, Post, Community, File, PostReply, Instance, utcnow, vote_lock, \
+from app.models import User, Post, Community, File, PostReply, Instance, ThreadMute, utcnow, vote_lock, \
     PostVote, PostReplyVote, ActivityPubLog, Notification, Site, CommunityMember, InstanceRole, Report, Conversation, \
     Language, Tag, Poll, PollChoice, CommunityBan, CommunityJoinRequest, NotificationSubscription, \
     Licence, UserExtraField, Feed, FeedMember, FeedItem, CommunityFlair, UserFlair, Topic, Event, InstanceBan, Emoji, \
@@ -4398,7 +4398,8 @@ def create_post_reply(store_ap_json, community: Community, in_reply_to, request_
 
                 blocked_senders = blocked_users(recipient.id)
                 if post_reply.user_id not in blocked_senders and \
-                        post_reply.instance_id not in blocked_or_banned_instances(recipient.id):
+                        post_reply.instance_id not in blocked_or_banned_instances(recipient.id) and \
+                        not ThreadMute.muted(recipient.id, post_reply.post_id):   # R4: the thread muted
                     author = db.session.get(User, post_reply.user_id)
                     targets_data = {'gen': '0',
                                     'post_id': post_reply.post_id,
@@ -4777,9 +4778,19 @@ def notify_about_post_task(post_id):
         session.close()
 
 
+def _thread_unmuted(user_ids, post_id: int) -> set:
+    """`user_ids` but those who muted the thread of `post_id` (R4)."""
+    wanted = set(user_ids)
+    if not wanted:
+        return wanted
+    muted = {user_id for user_id, in db.session.query(ThreadMute.user_id).filter(ThreadMute.post_id == post_id,
+                                                                                  ThreadMute.user_id.in_(wanted))}
+    return wanted - muted
+
+
 def notify_about_post_reply(parent_reply: Union[PostReply, None], new_reply: PostReply):
     if parent_reply is None:  # This happens when a new_reply is a top-level comment, not a comment on a comment
-        send_notifs_to = notification_subscribers(new_reply.post.id, NOTIF_POST)
+        send_notifs_to = _thread_unmuted(notification_subscribers(new_reply.post.id, NOTIF_POST), new_reply.post_id)
         post = db.session.get(Post, new_reply.post.id)
         community = db.session.get(Community, post.community_id)
         author = db.session.get(User, new_reply.user_id)
@@ -4823,7 +4834,7 @@ def notify_about_post_reply(parent_reply: Union[PostReply, None], new_reply: Pos
             db.session.commit()
 
         # Send notifications based on subscriptions
-        send_notifs_to = set(notification_subscribers(parent_reply.id, NOTIF_REPLY))
+        send_notifs_to = _thread_unmuted(notification_subscribers(parent_reply.id, NOTIF_REPLY), new_reply.post_id)
         for notify_id in send_notifs_to:
             if new_reply.user_id != notify_id and can_view(new_reply, notify_id):
                 author = db.session.get(User, new_reply.user_id)
@@ -4977,7 +4988,8 @@ def update_post_reply_from_activity(reply: PostReply, request_json: dict):
                                             continue
 
                                 blocked_senders = blocked_users(recipient.id)
-                                if reply.user_id not in blocked_senders and reply.instance_id not in blocked_or_banned_instances(recipient.id):
+                                if reply.user_id not in blocked_senders and reply.instance_id not in blocked_or_banned_instances(recipient.id) \
+                                        and not ThreadMute.muted(recipient.id, reply.post_id):   # R4: the thread muted
                                     existing_notification = Notification.query.filter(Notification.user_id == recipient.id,
                                                                                       Notification.url == f"{current_app.config['SERVER_URL']}/comment/{reply.id}").first()
                                     if not existing_notification and recipient.id not in notified_ids:

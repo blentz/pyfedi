@@ -5,7 +5,7 @@ from app.constants import NOTIF_MENTION
 from app.federation_urls import activity_id, hosted_domain_names
 from app.local_only import federated_mentions
 from app.microblog_feed import shows_replies
-from app.models import Community, CommunityJoinRequest, CommunityMember, Notification, Post, \
+from app.models import Community, CommunityJoinRequest, CommunityMember, Notification, Post, ThreadMute, \
     PostReply, utcnow, User
 from app.shared.tasks.pages import can_deliver_to, reply_recipients
 from app.visibility import can_view, follower_instances, followers_only_addressing, is_open
@@ -93,7 +93,8 @@ def send_reply(reply_id, parent_id, edit=False, session=None):
 
     # Notify any local users that have been Mentioned
     for recipient in recipients:
-        if recipient.is_local() and recipient.id != parent.author.id and can_view(reply, recipient.id):
+        if recipient.is_local() and recipient.id != parent.author.id and can_view(reply, recipient.id) and \
+                not ThreadMute.muted(recipient.id, reply.post_id):   # R4: the thread muted
             if edit:
                 existing_notification = session.query(Notification).filter(Notification.user_id == recipient.id, Notification.url == f"{current_app.config['SERVER_URL']}/comment/{reply.id}").first()
             else:

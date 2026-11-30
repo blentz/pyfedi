@@ -24,6 +24,8 @@ from app.lemmy.v4.answers import answer, success
 from app.reads import inbox as reads_inbox
 from app.reads import post as reads_post
 from app.reads.viewer import Restrictions
+from app.models import ThreadMute
+from app.shared.post import mute_thread
 from app.utils import authorise_api_user
 
 DEFAULT_LIMIT = 20
@@ -160,7 +162,8 @@ def site_metadata():
     return answer({'metadata': link_metadata()})
 
 
-# PostNotificationsMode as alpha's post subscription: PieFed cannot mute a post (spec §7)
+# PostNotificationsMode: `mute` the post's thread (R4, app.shared.post.mute_thread), the others alpha's post subscription
+# with any mute lifted
 SUBSCRIBED = {'all_comments': True, 'replies_and_mentions': False}
 
 
@@ -168,13 +171,21 @@ SUBSCRIBED = {'all_comments': True, 'replies_and_mentions': False}
 def post_notifications():
     fields = arguments.fields()
     mode = fields.get('mode')
-    if mode == 'mute':
-        authorise_api_user(arguments.auth())
-        raise Exception('not_supported')
-    if mode not in SUBSCRIBED:
+    if mode != 'mute' and mode not in SUBSCRIBED:
         raise Exception('invalid_request')
-    data = SubscribePostRequest().load({'post_id': fields.get('post_id'), 'subscribe': SUBSCRIBED[mode]})
-    put_post_subscribe(arguments.auth(), data)
+    post = a_visible_post(integer_field(fields, 'post_id'), arguments.auth())
+    user_id = authorise_api_user(arguments.auth())
+    if mode == 'mute':
+        mute_thread(user_id, post, True)
+        return success()
+    was_muted = ThreadMute.muted(user_id, post.id)
+    mute_thread(user_id, post, False)
+    data = SubscribePostRequest().load({'post_id': post.id, 'subscribe': SUBSCRIBED[mode]})
+    try:
+        put_post_subscribe(arguments.auth(), data)
+    except Exception:
+        if not was_muted:   # unmuting was the change asked; the subscription was as asked already
+            raise
     return success()
 
 

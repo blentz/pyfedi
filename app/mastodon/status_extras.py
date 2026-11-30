@@ -11,9 +11,10 @@ answers a refusal.
 - quotes: the posts and comments quoting it that the viewer may read.
 - translate: through the translator the web's translate buttons use (TRANSLATE_ENDPOINT); 503 when none is set up or
   it fails, and 403 for a followers-only or direct status, which Mastodon never translates.
-- pin and mute: PieFed pins no status to a profile (a community's moderators pin, and that shows as `pinned`) and
-  mutes no conversation, so asking to is refused and asking to undo it answers the status as it is, when it is not
-  pinned or muted already. Revoking a quote and setting a quote policy have no form here either."""
+- pin: PieFed pins no status to a profile (a community's moderators pin, and that shows as `pinned`), so asking to is
+  refused and asking to undo it answers the status as it is. Revoking a quote and setting a quote policy have no form
+  here either.
+- mute and unmute: the status's thread (its post's) muted for the viewer's notifications (ruling R4)."""
 from flask import current_app, g, jsonify, request
 from markupsafe import escape
 
@@ -29,6 +30,7 @@ from app.mastodon.statuses import Page
 from app.models import Post, PostBoost, PostReply, PostReplyVote, PostVote, User
 from app.oauth_server.protect import require_oauth
 from app.post.routes import translated
+from app.shared.post import mute_thread
 from app.utils import allowlist_html, get_recipient_language, is_local_microblogs, user_access
 
 MAX_IDS = 40
@@ -164,17 +166,26 @@ def unpin(status_id):
     return _one(row)
 
 
+def _thread_muted(status_id, muted: bool):
+    """R4: the thread the status is part of (its post's) muted or unmuted for the viewer (app.shared.post.mute_thread):
+    no reply in it, nor a mention in one, notifies them. The status, with `muted`."""
+    row = _status(status_id)
+    if row is None:
+        return _not_found()
+    mute_thread(g.oauth_user.id, row if isinstance(row, Post) else row.post, muted)
+    return _one(row)
+
+
 @bp.route('/api/v1/statuses/<status_id>/mute', methods=['POST'])
 @require_oauth('write:mutes')
 def mute_conversation(status_id):
-    return _refuse('PieFed mutes no conversation') if _status(status_id) is not None else _not_found()
+    return _thread_muted(status_id, True)
 
 
 @bp.route('/api/v1/statuses/<status_id>/unmute', methods=['POST'])
 @require_oauth('write:mutes')
 def unmute_conversation(status_id):
-    row = _status(status_id)
-    return _one(row) if row is not None else _not_found()
+    return _thread_muted(status_id, False)
 
 
 @bp.route('/api/v1/statuses/<status_id>/quotes/<quoting_status_id>/revoke', methods=['POST'])

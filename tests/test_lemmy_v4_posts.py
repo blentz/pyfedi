@@ -156,7 +156,7 @@ def test_a_posts_notifications(world):
         'notifications'] == 'all_comments'
     call(world, 'put', '/post/notifications', {'post_id': post.id, 'mode': 'replies_and_mentions'})
     assert NotificationSubscription.query.filter_by(user_id=world['person'].id, entity_id=post.id).count() == 0
-    assert refused(world, 'put', '/post/notifications', {'post_id': post.id, 'mode': 'mute'}) == 'not_supported'
+    call(world, 'put', '/post/notifications', {'post_id': post.id, 'mode': 'mute'})   # R4: tests/test_thread_mute.py
     assert refused(world, 'put', '/post/notifications', {'post_id': post.id, 'mode': 'loud'}) == 'invalid_request'
 
 

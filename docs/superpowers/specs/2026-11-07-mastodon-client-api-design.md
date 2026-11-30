@@ -253,8 +253,6 @@ are paged by a Link header that apps follow as given.
 | `GET /api/v1/endorsements`, `/api/v1/accounts/:id/endorsements` | `[]` | As above |
 | `POST /api/v1/statuses/:id/pin` | 422; the status when its moderators pinned it | Nothing is pinned to a profile; a community's pin shows as `pinned` |
 | `POST /api/v1/statuses/:id/unpin` | the status; 422 when its moderators pinned it | Only they unpin it |
-| `POST /api/v1/statuses/:id/mute` | 422 | No conversation is muted |
-| `POST /api/v1/statuses/:id/unmute` | the status | Not muted, which none is |
 | `POST /api/v1/statuses/:id/quotes/:id/revoke`, `PUT /api/v1/statuses/:id/interaction_policy` | 422 | No quote is revoked, no quote policy kept |
 | `POST /api/v1/statuses/:id/translate` without a translator, or when it fails | 503 | Translation unavailable |
 | `POST /api/v1/statuses/:id/translate` of a followers-only or direct status | 403 | As Mastodon |

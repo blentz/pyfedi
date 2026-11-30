@@ -28,7 +28,7 @@ from app.community.util import tags_from_string_old, end_poll_date, flair_from_f
 from app.constants import *
 from app.models import File, Notification, NotificationSubscription, Poll, PollChoice, Post, PostBookmark, PostVote, \
     PostBoost, Report, Site, User, utcnow, Instance, Event, Community, CommunityFlair, votes_cast_today, post_file, \
-    ap_parse_datetime, PollChoiceVote, adjust_domain_post_count, served_path, _as_url
+    ap_parse_datetime, PollChoiceVote, adjust_domain_post_count, served_path, _as_url, ThreadMute
 from app.shared.media import MediaRefused, can_upload_media, media_kind_for, media_of, queue_probe, \
     store_uploaded_media, episode_form_wanted, with_episode
 from app.federation_urls import object_base
@@ -198,6 +198,17 @@ def remove_bookmark_post(post_id: int, src, auth=None):
 
     if src == SRC_API:
         return user_id
+
+
+def mute_thread(user_id: int, post: Post, muted: bool) -> None:
+    """R4: `user_id` mutes the thread of `post` (every reply in it and every mention in one stops notifying them), or
+    unmutes it. Doing either twice changes nothing. The caller has checked the person may read `post`."""
+    existing = db.session.get(ThreadMute, (user_id, post.id))
+    if muted and existing is None:
+        db.session.add(ThreadMute(user_id=user_id, post_id=post.id))
+    elif not muted and existing is not None:
+        db.session.delete(existing)
+    db.session.commit()
 
 
 def subscribe_post(post_id: int, subscribe, src, auth=None):

@@ -550,6 +550,7 @@
         <div class="notify_toggle pull-right">
             {% if current_user.is_authenticated and current_user.verified -%}
                 {% include 'post/_post_notification_toggle.html' -%}
+                {% include 'post/_post_thread_mute_toggle.html' -%}
             {% endif -%}
         </div>
         <div class="d-none share_desktop d-lg-flex">

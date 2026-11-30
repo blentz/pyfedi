@@ -23,7 +23,7 @@ from app.mastodon.entities import absolute, account, timestamp
 from app.mastodon.ids import status_id
 from app.mastodon.polls import poll_entity
 from app.mastodon.readable import readable
-from app.models import Post, PostBoost, PostBookmark, PostReply, PostReplyBookmark, PostReplyVote, PostVote, User
+from app.models import Post, PostBoost, PostBookmark, PostReply, PostReplyBookmark, PostReplyVote, PostVote, ThreadMute, User
 from app.quotes import quote_state
 from app.reads.users import listable_counts
 from app.storefront import current_storefront, domain_base_url
@@ -41,6 +41,7 @@ class Page:
         self.post_ids = [row.id for row in rows if isinstance(row, Post)]
         self.reply_ids = [row.id for row in rows if isinstance(row, PostReply)]
         self.authors = {row.author.id: row.author for row in rows}
+        self.thread_ids = list({row.id if isinstance(row, Post) else row.post_id for row in rows})
 
     def _mine(self, column, user_column, ids, *extra) -> set[int]:
         if self.viewer_id is None or not ids:
@@ -63,6 +64,11 @@ class Page:
     @cached_property
     def bookmarked_replies(self) -> set[int]:
         return self._mine(PostReplyBookmark.post_reply_id, PostReplyBookmark.user_id, self.reply_ids)
+
+    @cached_property
+    def muted_threads(self) -> set[int]:
+        """The posts whose threads the viewer muted (R4): a status's `muted`."""
+        return self._mine(ThreadMute.post_id, ThreadMute.user_id, self.thread_ids)
 
     @cached_property
     def boosted_posts(self) -> set[int]:
@@ -198,7 +204,8 @@ def status(row: Post | PostReply, page: Page, nested: bool = False) -> dict:
         'quote': _quote(row, page, nested),
     }
     if page.viewer_id is not None:
-        entity.update(favourited=favourited, reblogged=reblogged, muted=False, bookmarked=bookmarked,
+        muted = (row.post_id if is_reply else row.id) in page.muted_threads
+        entity.update(favourited=favourited, reblogged=reblogged, muted=muted, bookmarked=bookmarked,
                       pinned=False if is_reply else bool(row.sticky))
     if has_request_context() and request.args.get('_pe') == '1':
         entity.update(pixelfed_fields(row, entity))

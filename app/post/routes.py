@@ -2820,6 +2820,21 @@ def post_notification(post_id: int):
         abort(404)
 
 
+@bp.route('/post/<int:post_id>/mute', methods=['POST'])  # POST only: CSRF
+@login_required
+def post_thread_mute(post_id: int):
+    """R4: the post's thread muted, or unmuted, for the person's notifications (app.shared.post.mute_thread): the toggle
+    beside the replies bell, swapped in place by htmx, or back to the post without it."""
+    refuse_invisible_ids(post_id=post_id)
+    post = Post.query.filter_by(id=post_id, deleted=False).first()
+    if post is None or not can_view(post, current_user.id) or not can_view_private(post.community):
+        abort(404)
+    shared_post.mute_thread(current_user.id, post, not post.thread_muted_by(current_user.id))
+    if request.headers.get('HX-Request'):
+        return render_template('post/_post_thread_mute_toggle.html', post=post)
+    return redirect(url_for('activitypub.post_ap', post_id=post.id))
+
+
 @bp.route('/post_reply/<int:post_reply_id>/notification', methods=['POST'])  # POST only: CSRF (D994 sibling)
 @login_required
 def post_reply_notification(post_reply_id: int):

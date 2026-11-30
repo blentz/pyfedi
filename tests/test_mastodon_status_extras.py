@@ -136,9 +136,9 @@ def test_pinning_is_refused_unless_its_moderators_pinned_it(world):
         assert _call(world, 'post', f'/api/v1/statuses/12345/{action}').status_code == 404
 
 
-def test_muting_a_conversation_quote_revocation_and_quote_policy_are_refused(world):
+def test_quote_revocation_and_quote_policy_are_refused_and_a_conversation_is_muted(world):
     post = world['post']
-    assert _call(world, 'post', _path(post, '/mute')).status_code == 422
+    assert _ok(_call(world, 'post', _path(post, '/mute')))['muted'] is True   # R4: tests/test_thread_mute.py
     assert _ok(_call(world, 'post', _path(post, '/unmute')))['muted'] is False
     assert _call(world, 'post', _path(post, f'/quotes/{ids.status_id(world["reply"])}/revoke')).status_code == 422
     assert _call(world, 'put', _path(post, '/interaction_policy'), json={'quote_approval_policy': 'nobody'}) \

@@ -1,0 +1,5 @@
+{% set thread_muted = post.thread_muted_by(current_user.id) -%}
+<form method="post" action="{{ url_for('post.post_thread_mute', post_id=post.id) }}" class="d-inline thread_mute_toggle"
+hx-post="{{ url_for('post.post_thread_mute', post_id=post.id) }}" hx-trigger="submit throttle:1s" hx-swap="outerHTML"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" aria-live="assertive"
+class="btn btn-link p-0 border-0 align-baseline small no-underline{{ ' thread_muted' if thread_muted else '' }}"
+title="{{ _('Notify me of replies and mentions in this thread again') if thread_muted else _('Mute this thread: no notifications of its replies or mentions') }}"><span class="fe fe-message-circle" aria-hidden="true"></span> {{ _('Unmute thread') if thread_muted else _('Mute thread') }}</button></form>

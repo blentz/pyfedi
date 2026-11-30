@@ -4622,6 +4622,10 @@ class Post(db.Model):
     def posted_at_formatted(self, sort):
         return pendulum.instance(self.last_active if sort == 'active' and self.last_active else self.posted_at).format('YYYY-MM-DD HH:mm:ss ZZ')
 
+    def thread_muted_by(self, user_id: int) -> bool:
+        """Whether `user_id` muted this post's thread (R4): the web's toggle beside the replies bell."""
+        return ThreadMute.muted(user_id, self.id)
+
     def notify_new_replies(self, user_id: int) -> bool:
         existing_notification = db.session.query(NotificationSubscription).\
             filter(NotificationSubscription.entity_id == self.id,
@@ -5775,6 +5779,21 @@ class UserBlock(db.Model):
     blocked_id = db.Column(db.Integer, db.ForeignKey('user.id'), index=True)
     created_at = db.Column(db.DateTime, default=utcnow)
     blocked_via_blocklist = db.Column(db.Boolean, default=False)
+
+
+class ThreadMute(db.Model):
+    """`user_id` muted the thread of post `post_id` (ruling R4, Mastodon's conversation mute): no notification of a reply
+    anywhere in it, nor of a mention in one, reaches them, whichever subscription or mention would have sent it, until
+    they unmute it. Nothing else changes: the thread stays in every listing."""
+    __tablename__ = 'thread_mute'
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), primary_key=True)
+    post_id = db.Column(db.Integer, db.ForeignKey('post.id', ondelete='CASCADE'), primary_key=True, index=True)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    @staticmethod
+    def muted(user_id: int, post_id: int) -> bool:
+        """Whether `user_id` muted the thread of `post_id`: asked by every notification of a reply in it."""
+        return db.session.query(ThreadMute.user_id).filter_by(user_id=user_id, post_id=post_id).first() is not None
 
 
 class UserMute(db.Model):

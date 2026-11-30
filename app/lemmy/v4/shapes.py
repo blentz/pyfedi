@@ -11,7 +11,7 @@ from app.constants import DOWNVOTE_ACCEPT_ALL, DOWNVOTE_ACCEPT_INSTANCE, DOWNVOT
     DOWNVOTE_ACCEPT_NONE, DOWNVOTE_ACCEPT_TRUSTED
 from app.lemmy import shapes as v3
 from app.lemmy.v4 import names
-from app.models import Community, Post, User, hidden_posts
+from app.models import Community, Post, ThreadMute, User, hidden_posts
 from app.utils import authorise_api_user, can_moderate_at_all
 
 EPOCH = v3.EPOCH   # a time PieFed does not keep (spec §9 V6)
@@ -61,6 +61,21 @@ def hidden_post_ids() -> set:
             select(hidden_posts.c.hidden_post_id).where(hidden_posts.c.user_id == viewer)).scalars()) if viewer \
             else set()
     return request.environ['lemmy_v4.hidden']
+
+
+def muted_post_ids() -> set:
+    """The posts whose threads the viewer muted (R4), once per request: PostNotificationsMode `mute`."""
+    if 'lemmy_v4.muted' not in request.environ:
+        viewer = viewer_id()
+        request.environ['lemmy_v4.muted'] = set(db.session.execute(
+            select(ThreadMute.post_id).where(ThreadMute.user_id == viewer)).scalars()) if viewer else set()
+    return request.environ['lemmy_v4.muted']
+
+
+def _notifications(alpha: dict) -> str | None:
+    if alpha['post']['id'] in muted_post_ids():
+        return 'mute'
+    return 'all_comments' if alpha.get('activity_alert') else None
 
 
 def _since(flag) -> str | None:
@@ -179,7 +194,7 @@ def _post_actions(alpha: dict) -> dict | None:
     actions = {'read_at': _since(alpha.get('read')), 'saved_at': _since(alpha.get('saved')),
                'hidden_at': _since(alpha.get('hidden') or alpha['post']['id'] in hidden_post_ids()), 'voted_at': _since(alpha.get('my_vote')),
                'vote_is_upvote': (alpha['my_vote'] > 0) if alpha.get('my_vote') else None,
-               'notifications': 'all_comments' if alpha.get('activity_alert') else None}
+               'notifications': _notifications(alpha)}
     return actions if any(value is not None for value in actions.values()) else None
 
 

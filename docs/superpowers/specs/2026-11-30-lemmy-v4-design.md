@@ -60,7 +60,7 @@ v4 is a second adapter over the same handlers v3 uses. Nothing is forked:
 | invites | refused (§7) |
 | `GET person`, `person/content`, `person/list`, `POST person/note` | alpha's user, user list and note |
 | posts: `GET post`, `post/list`, `POST/PUT/DELETE post`, `like`, `like/list`, `save`, `hide`, `mark_as_read`, `mark_as_read/many`, `lock`, `feature`, `remove`, `report`, `report/resolve`, `site_metadata` | v3's, over alpha's |
-| `PUT post/notifications` | alpha's post subscription |
+| `PUT post/notifications` | alpha's post subscription; `mute` the thread mute (R4, spec 2026-11-30-peertube-pixelfed-completion §12.2) |
 | `PUT post/mod_edit` | alpha's moderator NSFW mark and flair |
 | comments: `GET comment`, `comment/list`, `comment/list/slim`, `POST/PUT/DELETE comment`, `like`, `like/list`, `save`, `distinguish`, `lock`, `remove`, `report`, `report/resolve` | v3's, alpha's comment lock |
 | communities: `GET community`, `community/list`, `community/random`, `POST/PUT/DELETE community`, `follow`, `mod`, `ban_user`, `remove`, `transfer` | v3's |
@@ -171,7 +171,6 @@ v3's (§7 of its spec) apply where the endpoint is the same. New in v4:
 | `post/warn`, `comment/warn` | `not_supported` | PieFed has no moderator warnings. |
 | `community/pending_follows/list` | empty | PieFed asks no approval of a follow from a Lemmy client. |
 | `community/pending_follows/approve` | `not_supported` | (the same) |
-| `PUT post/notifications` `mute` | `not_supported` | PieFed cannot mute a post: a reply to one's own comment still notifies. |
 | `PUT community/notifications` `mute`, `replies_and_mentions` | `not_supported` / unsubscribe | `replies_and_mentions` is PieFed's default (unsubscribed); `mute` has no match. |
 | invites (`POST/DELETE account/invite`, `GET list`) | `not_supported`, empty list | PieFed's invitations are to a community, not to the site. |
 | taglines | empty list; writes `not_supported` | PieFed has no taglines. |

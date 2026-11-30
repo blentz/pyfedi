@@ -528,8 +528,7 @@ deletion; PieFed's rule (the first account only) is kept, as on the web.
 - **Mastodon featured tags, endorsements**: a profile's pinned hashtags and featured accounts. Needs a per-user table
   of each, profile rendering and federation (`featured`, `featuredTags` collections).
 - **Mastodon `remove_from_followers`**: built (ruling R3, §12.1).
-- **Mastodon conversation mute**: PieFed's per-post notification toggle mutes replies to one's own post or comment,
-  not a whole thread a person joined. A thread mute needs a per-user, per-post mute row checked by every notification.
+- **Mastodon conversation mute**: built (ruling R4, §12.2).
 - **Mastodon tag follow**: no followed hashtags. Needs a followed-tag table and a home-timeline source for them.
 - **Pixelfed collections, places, archive**: named photo sets (a collection table with ordered items), geotags (a
   place table and post location), hiding one's own post from the profile without deleting it (a post flag every read
@@ -588,3 +587,38 @@ Reject of the Follow, the activity a refused request sends (`_answer_follow`, no
   followed (Mastodon's answer); an account nobody holds, or one hidden here, 404.
 - Web: the profile's followers tab shows its owner a "Remove" beside each follower, a POST with CSRF to
   `/user/follower/<id>/remove`, which redirects back to the profile.
+
+### 12.2 Conversation (thread) mute (R4)
+
+A new table, `thread_mute` (`user_id`, `post_id`, `created_at`; primary key the pair; both foreign keys cascade on
+delete, so a purged post or a deleted account takes its mutes with it), model `ThreadMute`, migration `bdd8ca197bc6`
+(chained from `c4a9e2f7b6d1`, a new table only: nothing existing changes). `app.shared.post.mute_thread(user_id, post,
+muted)` mutes or unmutes; twice is once. A thread is a post with every reply under it: muting from a reply mutes its
+post's thread, as Mastodon mutes a reply's whole conversation.
+
+**Every notification of a reply in the thread asks it** (`ThreadMute.muted`, or `_thread_unmuted` for a list):
+
+| Path | Where | Subtype |
+|---|---|---|
+| A top-level reply to a post one follows (the author follows their own) | `app.activitypub.util.notify_about_post_reply` | `top_level_comment_on_followed_post` |
+| A reply to a comment one follows (the author follows their own) | the same, nested arm | `new_reply_on_followed_comment` |
+| A mention in a reply that arrives | `app.activitypub.util.create_post_reply` | `comment_mention` |
+| A mention added by an edit that arrives | `app.activitypub.util.update_post_reply_from_activity` | `comment_mention` |
+| A mention in a reply made here (web, every API) | `app.shared.tasks.notes.send_reply` | `comment_mention` |
+
+Local and remote replies both reach `notify_about_post_reply` through `PostReply.new`. Not muted, as not replies'
+notifications: the post's own mentions (`post_mention`), votes, reports and moderation notices, and `answer_chosen`
+(a moderator's choice of one's reply as the answer, about one's own comment rather than a reply to anyone).
+
+Served by:
+
+- Mastodon `POST /api/v1/statuses/:id/mute`, `unmute` (`write:mutes`): the Status, its `muted` now true or false.
+  Status `muted` is the viewer's mute of the status's thread, on every status. Mastodon's rule that one must have taken
+  part in the conversation is not applied: a mute only takes notifications away. (Relationship has no `muted`; its
+  `muting` is an account's mute, unchanged.) Pixelfed's apps use the same paths.
+- Lemmy v4 `PUT /post/notifications` with `mode: mute` (refused `not_supported` before); `all_comments` and
+  `replies_and_mentions` lift a mute as well as set the subscription (an unmute alone succeeds even if the subscription
+  was as asked). PostActions `notifications` reads `mute` for a muted thread. Lemmy v3 and PeerTube have no form of
+  it.
+- Web: "Mute thread" / "Unmute thread", a POST with CSRF beside the post page's replies bell (htmx swaps it in place;
+  without htmx it goes back to the post). A post the person cannot see, deleted, or nobody's: 404.
