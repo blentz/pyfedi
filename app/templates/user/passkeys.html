@@ -34,7 +34,7 @@
                 <tr>
                     <td class="nowrap"><p>{{ totp.created_at.strftime('%e %b %Y') if totp.created_at else '' }}</p></td>
                     <td class="nowrap"><p>{{ totp.last_used_at.strftime('%e %b %Y') if totp.last_used_at else '' }}</p></td>
-                    <td class="nowrap text-center"><p><a href="#" data-url="{{ url_for('user.user_totp_delete', totp_id=totp.id) }}" class="confirm_first send_post" data-confirm="{{ _('Delete this authenticator app? You will no longer be able to log in with its codes.') }}"><span class="fe fe-delete" aria-hidden="true"></span> {{ _('Delete') }}</a></p></td>
+                    <td class="nowrap text-center"><p><a href="{{ url_for('user.user_totp_delete', totp_id=totp.id) }}"><span class="fe fe-delete" aria-hidden="true"></span> {{ _('Delete') }}</a></p></td>
                 </tr>
                 {% endfor %}
             </table>

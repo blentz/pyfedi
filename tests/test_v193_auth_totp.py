@@ -143,18 +143,55 @@ def test_the_security_page_lists_secrets_and_trusted_devices(app, person):
 # ----------------------------------------------------------------------------------------------------------------------
 
 def test_deleting_your_own_secret_removes_it(app, person):
-    row, _ = add_secret(person)
+    row, secret = add_secret(person)
     client = logged_in(app, person)
-    response = client.post(f'/user/totp/delete/{row.id}', data={'csrf_token': csrf(app, client)})
+    response = client.post(f'/user/totp/delete/{row.id}', data={'csrf_token': csrf(app, client), 'password': PASSWORD,
+                                                                'code': pyotp.TOTP(secret).now()})
     assert response.status_code == 302 and response.headers['Location'].endswith('/user/passkeys')
     assert UserTotpSecret.query.count() == 0
 
 
-def test_nobody_can_delete_another_users_secret(app, person, other):
-    row, _ = add_secret(other)
+def _not_now(secret) -> str:
+    totp = pyotp.TOTP(secret)
+    return next(code for code in ('123456', '654321', '111111') if not totp.verify(code, valid_window=2))
+
+
+@pytest.mark.parametrize('fields', ['none', 'password only', 'code only', 'wrong password', 'wrong code'])
+def test_removing_two_factor_asks_the_password_and_a_code(app, person, fields):
+    """R2 (O14 fixed): the web's removal asked nothing, so a session left open took the second factor away. It asks
+    the current password and a current code now, as every app's does (app.shared.account.reauthenticate)."""
+    row, secret = add_secret(person)
     client = logged_in(app, person)
-    response = client.post(f'/user/totp/delete/{row.id}', data={'csrf_token': csrf(app, client)})
-    assert response.status_code == 302
+    code = pyotp.TOTP(secret).now()
+    data = {'none': {}, 'password only': {'password': PASSWORD}, 'code only': {'code': code},
+            'wrong password': {'password': 'not it', 'code': code},
+            'wrong code': {'password': PASSWORD, 'code': _not_now(secret)}}[fields]
+    response = client.post(f'/user/totp/delete/{row.id}', data={'csrf_token': csrf(app, client), **data})
+    assert response.status_code in (200, 302)
+    assert db.session.get(UserTotpSecret, row.id) is not None
+
+
+def test_the_removal_page_asks_for_the_password_and_a_code(app, person):
+    row, _secret = add_secret(person)
+    page = logged_in(app, person).get(f'/user/totp/delete/{row.id}')
+    assert page.status_code == 200
+    body = page.get_data(as_text=True)
+    assert 'name="password"' in body and 'name="code"' in body   # CSRF: test_removal_needs_the_csrf_token
+    listing = logged_in(app, person).get('/user/passkeys').get_data(as_text=True)
+    assert f'/user/totp/delete/{row.id}' in listing
+
+
+def test_another_users_removal_page_is_not_found(app, person, other):
+    row, _secret = add_secret(other)
+    assert logged_in(app, person).get(f'/user/totp/delete/{row.id}').status_code == 404
+
+
+def test_nobody_can_delete_another_users_secret(app, person, other):
+    row, secret = add_secret(other)
+    client = logged_in(app, person)
+    response = client.post(f'/user/totp/delete/{row.id}', data={'csrf_token': csrf(app, client), 'password': PASSWORD,
+                                                                'code': pyotp.TOTP(secret).now()})
+    assert response.status_code == 404
     assert db.session.get(UserTotpSecret, row.id) is not None
 
 

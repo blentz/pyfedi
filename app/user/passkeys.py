@@ -11,11 +11,13 @@ from webauthn.helpers.structs import PublicKeyCredentialDescriptor, \
     AttestationConveyancePreference, AuthenticatorSelectionCriteria, ResidentKeyRequirement
 from flask_login import current_user
 from flask_babel import _
+from werkzeug.exceptions import HTTPException
 
 from app import db, cache
 from app.branding import current_branding
 from app.user import bp
-from app.user.forms import TotpConfirmForm
+from app.user.forms import TotpConfirmForm, TotpRemoveForm
+import app.shared.account as shared_account
 from app.models import Passkey, UserTotpSecret, UserTrustedDevice
 from app.storefront import current_storefront, storefront_url
 from app.utils import render_template, login_required
@@ -66,15 +68,27 @@ def user_totp_setup():
 
 
 # ----------------------------------------------------------------------
-@bp.route('/user/totp/delete/<int:totp_id>', methods=['POST'])
+@bp.route('/user/totp/delete/<int:totp_id>', methods=['GET', 'POST'])
 @login_required
 def user_totp_delete(totp_id):
-    totp_secret = UserTotpSecret.query.filter(UserTotpSecret.id == totp_id,
-                                              UserTotpSecret.user_id == current_user.id).first()
-    if totp_secret:
-        db.session.delete(totp_secret)
-        db.session.commit()
-    return redirect(url_for('user.user_passkey_list'))
+    """R2: one's own second factor removed only with the current password and a current code (CSRF as every form),
+    through the apps' rule (app.shared.account.totp_secret_removed); another's, or none, is not found."""
+    if not UserTotpSecret.query.filter(UserTotpSecret.id == totp_id, UserTotpSecret.user_id == current_user.id).first():
+        abort(404)
+    form = TotpRemoveForm()
+    if form.validate_on_submit():
+        try:
+            shared_account.totp_secret_removed(current_user, totp_id, form.password.data, form.code.data)
+        except HTTPException:
+            raise
+        except Exception as refused:
+            flash(_('That password is not right.') if str(refused) == 'incorrect_login'
+                  else _('Invalid code, please try again.'), 'error')
+        else:
+            flash(_('Two-factor authentication removed.'), 'success')
+            return redirect(url_for('user.user_passkey_list'))
+    return render_template('user/totp_remove.html', title=_('Remove two-factor authentication'), form=form,
+                           user=current_user)
 
 
 # ----------------------------------------------------------------------

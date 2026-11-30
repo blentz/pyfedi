@@ -549,8 +549,12 @@ deletion; PieFed's rule (the first account only) is kept, as on the web.
   registered with the admin scopes (Mastodon's registration and authorization code flow).
 - **O13.** (Replaced by ruling R1, §11.5.) Account security (password, two-factor, deletion) through an app only for
   this instance's local OAuth client (security review 2026-11-30).
-- **O14.** Turning two-factor off from an app asks the password and a current code; the web's page asks neither (a web
-  gap left for the owner: `app.user.passkeys.user_totp_delete`).
+- **O14.** Turning two-factor off from an app asks the password and a current code. Fixed for the web by ruling R2
+  (2026-11-30): `app.user.passkeys.user_totp_delete` is a page (GET) whose form (POST, CSRF) asks the current password
+  and a current code, through the apps' rule (`app.shared.account.totp_secret_removed`, which calls `reauthenticate`
+  and shares its buckets); the Security page's link opens it instead of posting at once. Another's secret is 404. An
+  account with no password (one that signs in only by a connected account) cannot remove a second factor on the web
+  until it sets one by the reset link: the conservative reading of "requires the current password".
 - **O15.** A password change ends every token, the app's own too, as on the web.
 - **O16.** Mastodon's DELETE of an account requires it suspended first, as Mastodon's does; PeerTube's DELETE follows
   the users page (no suspension first).

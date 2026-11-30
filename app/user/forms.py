@@ -359,6 +359,16 @@ class BlockInstanceForm(FlaskForm):
     submit = SubmitField(_l('Block instance'))
 
 
+class TotpRemoveForm(FlaskForm):
+    """R2: removing a second factor asks the current password and a current code."""
+    password = PasswordField(_l('Current password'), validators=[DataRequired(), Length(max=129)],
+                             render_kw={'autocomplete': 'current-password'})
+    code = StringField(_l('Authentication code'), validators=[DataRequired(), Length(min=6, max=6)],
+                       render_kw={'placeholder': _l('6-digit code'), 'autocomplete': 'one-time-code',
+                                  'inputmode': 'numeric'})
+    submit = SubmitField(_l('Remove two-factor authentication'))
+
+
 class TotpConfirmForm(FlaskForm):
     code = StringField(_l('Authentication code'), validators=[DataRequired(), Length(min=6, max=6)],
                        render_kw={'placeholder': _l('6-digit code'), 'autocomplete': 'one-time-code',

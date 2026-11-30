@@ -1,0 +1,28 @@
+{% if theme() != 'piefed' and file_exists('app/templates/themes/' + theme() + '/base.html') -%}
+    {% extends 'themes/' + theme() + '/base.html' -%}
+{% else -%}
+    {% extends "base.html" -%}
+{% endif -%}
+{% from 'bootstrap5/form.html' import render_form %}
+{% set active_child = 'passkeys' %}
+
+{% block app_content %}
+<div class="row">
+    <main class="col-12 col-lg-8 position-relative main_pane">
+        <nav class="mb-2" id="breadcrumb_nav" title="{{ _('Navigation') }}">
+          <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/">{{ _('Home') }}</a></li>
+            <li class="breadcrumb-item"><a href="/u/{{ user.link() }}">{{ user.display_name() }}</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('user.user_passkey_list') }}">{{ _('Security') }}</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ _('Two-factor authentication') }}</li>
+          </ol>
+        </nav>
+        <h1>{{ _('Remove two-factor authentication') }}</h1>
+        {% include "user/_user_nav.html" %}
+        <p>{{ _('You will no longer be able to log in with this authenticator app\'s codes. Enter your current password and a code from your authenticator app to confirm.') }}</p>
+        <form method="post" role="form">
+            {{ render_form(form) }}
+        </form>
+    </main>
+</div>
+{% endblock %}

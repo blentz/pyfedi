@@ -9,14 +9,14 @@ token (the web asks no current password for a new one, an app does)."""
 import pyotp
 
 from app import db, limiter
-from app.api.alpha.routes import is_trusted_request
+import app.api.alpha.routes as alpha_routes   # a module import: the web's user pages reach this module first
 from app.branding import current_branding
 from app.ldap_utils import sync_user_to_ldap
 from app.log_scrub import log_ldap_sync_failure
 from app.models import User, UserTotpSecret
 from app.onion_store import onion_store_needed, request_redis
 from app.shared.auth import TOTP_LIMIT, TOTP_SCOPE, second_factor_refusal
-from app.user.routes import delete_own_account
+import app.user.routes as user_routes   # a module import, as above
 
 PASSWORD_LIMIT = '20/hour'           # a current password is checked: the login's
 PASSWORD_SCOPE = 'lemmy-change-password'
@@ -26,7 +26,7 @@ PASSWORD_LENGTH = (8, 129)           # the profile form's new password (app.user
 
 
 def _password_checked(user: User, password, scope: str) -> None:
-    with limiter.shared_limit(PASSWORD_LIMIT, scope=scope, exempt_when=is_trusted_request):
+    with limiter.shared_limit(PASSWORD_LIMIT, scope=scope, exempt_when=alpha_routes.is_trusted_request):
         if not isinstance(password, str) or not user.check_password(password):
             raise Exception('incorrect_login')
 
@@ -72,7 +72,7 @@ def delete_account(user: User, password, code=None) -> None:
     reauthenticate(user, password, code, DELETE_SCOPE)
     if user.id == 1:
         raise Exception('couldnt_update_user')
-    delete_own_account(user)
+    user_routes.delete_own_account(user)
 
 
 def _pending_key(user: User) -> str:
@@ -102,7 +102,7 @@ def totp_pending(user: User) -> str | None:
 def totp_enable(user: User, code) -> None:
     """Two-factor login on, by a code from the secret just generated; the code counts in every login's bucket.
     Raises Exception('missing_totp_secret') or ('incorrect_totp_token')."""
-    with limiter.shared_limit(TOTP_LIMIT, scope=TOTP_SCOPE, exempt_when=is_trusted_request):
+    with limiter.shared_limit(TOTP_LIMIT, scope=TOTP_SCOPE, exempt_when=alpha_routes.is_trusted_request):
         secret = totp_pending(user)
         if secret is None:
             raise Exception('missing_totp_secret')
@@ -118,6 +118,18 @@ def totp_enable(user: User, code) -> None:
 
 def _totp_removed(user: User) -> None:
     UserTotpSecret.query.filter_by(user_id=user.id).delete()
+    db.session.commit()
+
+
+def totp_secret_removed(user: User, totp_id: int, password, code) -> None:
+    """One of the person's two-factor secrets removed, after the current password and a current code (reauthenticate):
+    the web's Security page (R2, which fixed O14: it asked neither). Raises Exception('not_found') for a secret that is
+    not theirs, or what reauthenticate raises."""
+    secret = UserTotpSecret.query.filter(UserTotpSecret.id == totp_id, UserTotpSecret.user_id == user.id).first()
+    if secret is None:
+        raise Exception('not_found')
+    reauthenticate(user, password, code)
+    db.session.delete(secret)
     db.session.commit()
 
 
