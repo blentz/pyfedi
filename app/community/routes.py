@@ -63,6 +63,7 @@ from app.feed_domains import feed_view_domain, feeds_shown_here_clause, listed_f
 from app.local_only import community_local_only, content_local_only, found_here, hidden_here, hidden_here_sql, local_only_visible_rss, \
     without_local_only, without_local_only_actors
 from app.visibility import is_open, listable_clause, visible_to_clause
+from app.ui_actions import fragment_or_back, to_community
 from app.utils import etag_stamp, max_album_images
 from app.utils import user_banned_from_community, back, get_setting, render_template, markdown_to_html, validation_required, can_moderate, \
     shorten_string, community_membership, _capped_get, PAGE_MAX_BYTES, \
@@ -2229,6 +2230,7 @@ def community_unban_user(community_id: int, user_id: int):
 
 
 @bp.route('/<int:community_id>/notification', methods=['POST'])
+@fragment_or_back(to_community)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def community_notification(community_id: int):
     try:
@@ -2238,6 +2240,7 @@ def community_notification(community_id: int):
 
 
 @bp.route('/<int:community_id>/fave', methods=['POST'])
+@fragment_or_back(to_community)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def community_fave(community_id: int):
     try:

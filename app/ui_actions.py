@@ -48,3 +48,7 @@ def to_comment(comment_id: int, **_ignored) -> str:
 
 def to_reply(post_reply_id: int, **_ignored) -> str:
     return f'/comment/{post_reply_id}'
+
+
+def to_community(community_id: int, **_ignored) -> str:
+    return f'/community/{community_id}'

@@ -1,0 +1,212 @@
+{#- A community's front door in Community mode (plan P1 task 7; mockup Community). The route is show_community's,
+    unchanged; this reads its context as classic community/community.html does. The community's token set applies
+    (`context_tokens`, spec §5.3 layer 3), so its accent and fonts are the moderators' (MU8). -#}
+{% extends 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/layout.html' import side_card, pager, tabs, sorts with context %}
+{% from 'ui/modern/_components/people.html' import avatar, username, community_link with context %}
+{% set context_tokens = ('community', community.id) %}
+{% set card_layout = 'card' %}
+{% set member_state = community_membership(current_user, community) if current_user.is_authenticated else none %}
+{% set is_member = member_state in [SUBSCRIPTION_MEMBER, SUBSCRIPTION_MODERATOR, SUBSCRIPTION_OWNER] %}
+{% set can_see = not (community.private and (current_user.is_anonymous or not community.is_member(current_user))) %}
+{% set may_post = not banned_from_community and (not community.restricted_to_mods or member_state in [SUBSCRIPTION_MODERATOR, SUBSCRIPTION_OWNER]) %}
+{% set here = '?layout=' ~ (post_layout or '') ~ '&content_type=' ~ (content_type or 'posts') ~ '&flair=' ~ (flair or '') %}
+
+{% block app_content %}
+<div class="m-page m-page-with-side">
+  <div class="m-column">
+    <header class="m-front{{ ' m-front-dead' if is_dead }}">
+      {% if community.header_image() and not low_bandwidth -%}
+      <img class="m-front-banner" src="{{ community.header_image() }}" alt="">
+      {% endif -%}
+      <nav class="m-breadcrumbs" aria-label="{{ _('Breadcrumbs') }}">
+        <ol>
+          {% for breadcrumb in breadcrumbs -%}
+          <li>{% if breadcrumb.url %}<a href="{{ breadcrumb.url }}">{{ breadcrumb.text }}</a>{% else %}{{ breadcrumb.text }}{% endif %}</li>
+          {% endfor -%}
+          <li aria-current="page">{{ ((view_actor if instance_details_shown() else none) or community_label(community))|shorten }}</li>
+        </ol>
+      </nav>
+      <div class="m-front-id">
+        {{ avatar(community) }}
+        <div class="m-front-name">
+          <h1>{{ (view_actor if instance_details_shown() else none) or community.title }}</h1>
+          {% if instance_details_shown() %}<p class="m-hint">{{ community.lemmy_link() }}</p>{% endif %}
+        </div>
+        {% if current_user.is_authenticated and not view_actor -%}
+        <div class="m-front-actions">
+          {% if member_state == SUBSCRIPTION_PENDING -%}
+            <form method="post" action="/community/{{ community.link() }}/unsubscribe" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-button m-button-secondary">{{ _('Pending') }}<span class="m-visually-hidden">, {{ _('cancel the request') }}</span></button></form>
+          {% elif is_member -%}
+            {% include 'ui/modern/community/_leave_button.html' %}
+          {% elif merged_members -%}
+            <form method="post" action="{{ url_for('community.join_all', actor=community_href(community)) }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-button">{{ _('Join') }}<span class="m-visually-hidden"> {{ community.display_name() }}</span></button></form>
+          {% elif not community.instance.gone_forever -%}
+            {% include 'ui/modern/community/_join_button.html' %}
+          {% endif -%}
+          {% include 'ui/modern/community/_notification_toggle.html' %}
+        </div>
+        {% elif view_actor and current_user.is_authenticated -%}
+        <div class="m-front-actions">{% include 'ui/modern/community/_server_view_button.html' %}</div>
+        {% endif -%}
+      </div>
+      <p class="m-front-facts">
+        {%- if community.nsfw %}<span class="m-chip m-chip-warn">{{ _('NSFW') }}</span> {% endif -%}
+        {%- if community.nsfl %}<span class="m-chip m-chip-warn">{{ _('NSFL') }}</span> {% endif -%}
+        {{ ngettext('%(count)s member', '%(count)s members', round_invisible_digits(community.total_subscriptions_count or community.subscriptions_count), count=community.humanize_subscribers(total=True)) }}
+        · {{ ngettext('%(count)s here this week', '%(count)s here this week', round_invisible_digits(community.active_weekly or 0), count=humanize_number(community.active_weekly or 0)) }}
+      </p>
+      {% if merged_members -%}
+      <details class="m-merged" id="merged_members">
+        <summary>{{ ngettext('This page shows posts from %(num)d community called %(name)s.', 'This page shows posts from %(num)d communities called %(name)s.', merged_members | length, name=community.title) }} <span class="m-link-like">{{ _('Which ones') }}</span></summary>
+        <ul class="m-list">{% for member in merged_members %}<li><a href="/c/{{ member.link() }}">{{ member.lemmy_link() }}</a></li>{% endfor %}</ul>
+        {% if merged_others_to_join and current_user.is_authenticated -%}
+        <form method="post" action="{{ url_for('community.join_all', actor=community_href(community)) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-button m-button-secondary">{{ ngettext('Join the other %(num)d', 'Join the other %(num)d', merged_others_to_join) }}</button></form>
+        {% endif -%}
+      </details>
+      {% endif -%}
+    </header>
+
+    {%- if not view_actor %}
+    {%- set kinds = [('?content_type=posts', _('Posts'), content_type == 'posts'), ('?content_type=comments', _('Comments'), content_type == 'comments')] -%}
+    {%- if has_events %}{% set appended = kinds.append(('?content_type=events', _('Events'), content_type == 'events')) %}{% endif -%}
+    {%- if show_galleries %}{% set appended = kinds.append(('?content_type=galleries', _('Galleries'), content_type == 'galleries')) %}{% endif -%}
+    {%- set appended = kinds.append(('#about_community', _('About and rules'), false)) -%}
+    {{ tabs(_('In this community'), kinds) }}
+    {%- endif %}
+
+    <div class="m-toolbar">
+      {%- set current_sort = sort or 'hot' -%}
+      {%- set main_sorts = [('?sort=hot' ~ here, _('Hot'), current_sort == 'hot'), ('?sort=new' ~ here, _('New'), current_sort == 'new'), ('?sort=active' ~ here, _('Active'), current_sort == 'active'), ('?sort=old' ~ here, _('Old'), current_sort == 'old')] -%}
+      {%- if live_button %}{% set appended = main_sorts.append(('?sort=live', _('Live'), current_sort == 'live')) %}{% endif -%}
+      {%- set top = [] -%}
+      {%- for key, text in [('top_12h', _('12 hours')), ('top', _('Day')), ('top_1w', _('Week')), ('top_1m', _('Month')), ('top_1y', _('Year')), ('top_all', _('All time'))] %}{% set appended = top.append(('?sort=' ~ key ~ here, text, current_sort == key)) %}{% endfor -%}
+      {{ sorts(_('Sort posts by'), main_sorts, top, _('Top')) }}
+      {%- if not view_actor and may_post %}
+      <a class="m-button" href="/community/{{ community.link() }}/submit" rel="nofollow">{{ _('New post') }}</a>
+      {%- endif %}
+    </div>
+    {%- if flair %}
+    <p class="m-notice m-notice-info">{{ _('Showing posts with the flair %(flair)s.', flair=flair) }} <a href="?content_type={{ content_type }}">{{ _('Show all posts') }}</a></p>
+    {%- endif %}
+
+    {% if not can_see -%}
+      <p class="m-notice m-notice-info">{{ _('You need to be a member to see the contents of this private community.') }}</p>
+    {% elif content_type == 'comments' -%}
+      {% if comments and comments.items -%}
+      <ol class="m-comments m-comment-list">
+        {% for post_reply in comments.items -%}
+          {% with teaser=True, children=[] %}{% include 'ui/modern/post/_post_reply_teaser.html' %}{% endwith %}
+        {% endfor -%}
+      </ol>
+      {% else -%}
+      <p class="m-empty">{{ _('No comments in this community yet.') }}</p>
+      {% endif -%}
+    {% else -%}
+      {% if posts and not sticky_posts and not posts.items and backfill_in_progress(community.id) -%}
+      <p class="m-notice m-notice-info">{{ _('Fetching recent posts from %(host)s. They will appear here within a minute or two; refresh the page to see them.', host=community.ap_domain) }}</p>
+      {% endif -%}
+      {% if live -%}
+      <p class="m-live-bar"><span id="live_status" class="m-chip" role="status">{{ _('Live') }}</span>
+        <button type="button" id="live_pill" class="m-button m-live-pill" hidden></button></p>
+      {% endif -%}
+      {% if sticky_posts or (posts and posts.items) -%}
+      <div class="m-feed{{ ' m-feed-tiles' if post_layout in ('masonry', 'masonry_wide') }}"{% if live %} id="live_feed"
+           data-posts-url="{{ url_for('community.live_posts_fragment', actor=view_actor or community.link()) }}"
+           data-cursor="{{ live_cursor }}"
+           data-sse-url="{{ notif_server ~ '/live/stream?feed=' ~ live_sse_feed if notif_server else '' }}"
+           data-str-live="{{ _('Live') }}" data-str-paused="{{ _('Paused') }}"
+           data-str-new-posts="{{ _('New posts: %(num)s', num='%d') }}"{% endif %}>
+        {% for post in sticky_posts or [] -%}{% include 'ui/modern/post/_post_teaser.html' %}{% endfor -%}
+        {% for post in posts.items -%}{% include 'ui/modern/post/_post_teaser.html' %}{% endfor -%}
+      </div>
+      {% else -%}
+      <div class="m-empty">
+        <p>{{ _('No posts in this community yet.') }}</p>
+        {% if not view_actor and may_post and current_user.is_authenticated %}<p><a class="m-button" href="/community/{{ community.link() }}/submit">{{ _('Write the first post') }}</a></p>{% endif %}
+      </div>
+      {% endif -%}
+    {% endif -%}
+    {% if can_see %}{{ pager(prev_url, next_url, _('Older posts') if live else none) }}{% endif %}
+  </div>
+
+  <aside class="m-side" aria-label="{{ _('About this community') }}">
+    {% if not hide_community_actions and not view_actor -%}
+    <section class="m-card m-side-card" id="community_actions" aria-label="{{ _('Community actions') }}">
+      <form method="get" action="/search" role="search">
+        <label class="m-visually-hidden" for="search_community">{{ _('Search this community') }}</label>
+        <input class="m-input" type="search" id="search_community" name="q" placeholder="{{ _('Search this community') }}">
+        <input type="hidden" name="community" value="{{ community.link() }}">
+      </form>
+      <p class="m-row">
+        {%- if is_member %}<a href="{{ url_for('community.community_membership_manage', community_id=community.id) }}" rel="nofollow">{{ _('Membership') }}</a>{% endif -%}
+        {%- if is_moderator or is_owner or is_admin %}<a href="/community/{{ community.link() }}/moderate">{{ _('Moderate') }}</a>{% endif -%}
+        {%- if current_user.is_authenticated and can_moderate(community, current_user) %}<a href="{{ url_for('community.community_edit', community_id=community.id) }}">{{ _('Settings') }}</a>{% endif -%}
+        {%- if community.can_invite() %}<a href="/community/{{ community.link() }}/invite" rel="nofollow">{{ _('Invite others') }}</a>{% endif -%}
+      </p>
+    </section>
+    {% endif -%}
+    {% call side_card(community.title, 'about_community') %}
+      {% if community.local_only %}<p class="m-notice">{{ _('This community does not federate with other instances.') }}</p>{% endif %}
+      {% if community.private %}<p class="m-notice">{{ _('This community is private and only visible to members.') }}</p>{% endif %}
+      {% if community.new_mods_wanted or (community.is_local() and community.un_moderated) %}<p class="m-notice m-notice-warning">{{ _('This community needs more moderators. Contact the %(instance_name)s admin team to apply.', instance_name=community.ap_domain) }}</p>{% endif %}
+      {% if community.description_html %}<div class="m-prose">{{ community.description_html|community_links|feed_links|safe }}</div>{% endif %}
+      {% if can_see -%}
+        {% if not view_actor and current_user.is_authenticated and not banned_from_community -%}
+        <p>{{ _('Your flair:') }} {% if user_flair and current_user.id in user_flair %}<span class="m-mark">{{ user_flair[current_user.id] }}</span>{% else %}{{ _('none') }}{% endif %} · <a href="{{ url_for('community.community_my_flair', actor=community.link()) }}">{{ _('Set my flair') }}</a></p>
+        {% endif -%}
+        {% if mods and not community.private_mods -%}
+        <h3>{{ _('Moderators') }}</h3>
+        <ul class="m-list">{% for mod in mods %}<li>{{ username(mod, user_notes=user_notes) }}</li>{% endfor %}</ul>
+        {% if un_moderated %}<p class="m-error">{{ _('Moderators have not been active recently.') }}</p>{% endif %}
+        <p><a href="/modlog?communities={{ community.id }}">{{ _('Modlog') }}</a></p>
+        {% endif -%}
+        {% if community.content_retention != -1 %}<p>{{ _('Posts older than %(number)s days will be removed.', number=community.content_retention) }}</p>{% endif %}
+        {% if not community.is_local() -%}
+        <ul class="m-list">
+          <li><a href="{{ community.public_url() }}">{{ _('View community on original server') }}</a></li>
+          {% if instance_domain and current_user.is_authenticated %}<li><a href="/community/{{ community.link() }}/move">{{ _('Move community to %(instance_domain)s', instance_domain=instance_domain) }}</a></li>{% endif %}
+          <li><a href="{{ url_for('search.retrieve_remote_post') }}">{{ _('Retrieve a post from the original server') }}</a></li>
+          {% if user_access('administer all communities', current_user.get_id(), on=community) %}<li><a href="{{ url_for('community.fixup_from_remote', actor=community.ap_id) }}">{{ _('Refresh community information from remote') }}</a></li>{% endif %}
+        </ul>
+        {% endif -%}
+        <dl class="m-stats">
+          <div><dt>{{ _('Members') }}</dt><dd>{{ community.humanize_subscribers(total=True) }}</dd></div>
+          <div><dt>{{ _('Here') }}</dt><dd>{{ community.humanize_subscribers(total=False) }}</dd></div>
+          <div><dt>{{ _('Posts') }}</dt><dd>{{ humanize_number(community.post_count) }}</dd></div>
+          <div><dt>{{ _('Comments') }}</dt><dd>{{ humanize_number(community.post_reply_count) }}</dd></div>
+          <div><dt>{{ _('Active this month') }}</dt><dd>{{ humanize_number(community.active_monthly or 0) }}</dd></div>
+        </dl>
+        {% if rss_feed %}<p><a href="{{ rss_feed }}" rel="nofollow">{{ _('RSS feed') }}</a></p>{% endif %}
+      {% endif -%}
+    {% endcall %}
+    {% if upcoming_events and can_see -%}
+    {% call side_card(_('Upcoming events'), 'upcoming_events') %}
+      <ul class="m-list">{% for event in upcoming_events %}<li><a href="/post/{{ event[2] }}">{{ event[1] }}</a> <time class="m-hint" datetime="{{ event[0].strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ event[0].strftime('%Y-%m-%d %H:%M UTC') }}</time></li>{% endfor %}</ul>
+    {% endcall %}
+    {% endif -%}
+    {% if related_communities -%}
+    {% call side_card(_('Related communities'), 'related_communities') %}
+      <ul class="m-list">{% for related in related_communities %}<li>{{ community_link(related) }}</li>{% endfor %}</ul>
+      <p><a href="/communities">{{ _('More communities') }}</a></p>
+    {% endcall %}
+    {% endif -%}
+    {% if community_feeds -%}
+    {% call side_card(_('Feeds'), 'community_feeds') %}
+      <ul class="m-list">{% for feed in community_feeds %}<li><a href="/f/{{ feed.link() }}">{{ feed.title }}</a></li>{% endfor %}</ul>
+    {% endcall %}
+    {% endif -%}
+    {% if microblog_servers -%}
+    {% call side_card(_('Servers'), 'microblog_servers') %}
+      <ul class="m-list">{% for host, count in microblog_servers %}<li><a href="/c/{{ microblogs_name }}@{{ host }}">{{ host }}</a> <span class="m-hint">{{ count }}</span></li>{% endfor %}</ul>
+    {% endcall %}
+    {% endif -%}
+  </aside>
+</div>
+{% endblock %}
+
+{% block end_scripts %}
+{% if live -%}
+<script type="module" src="{{ url_for('static', filename='js/live_feed.js', changed=getmtime('js/live_feed.js')) }}" nonce="{{ nonce }}"></script>
+{% endif -%}
+{% endblock %}

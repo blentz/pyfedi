@@ -98,3 +98,91 @@ class TestHome:
         configure(default_ui='classic')
         _response, soup = fetch(app, '/')
         assert not soup.find(class_='m-body') and soup.find(id='side_pane')
+
+
+class TestCommunity:
+    def path(self, world):
+        return f"/c/{world['community'].link()}"
+
+    def test_a_visitor_sees_the_front_door(self, app, world):
+        response, soup = fetch(app, self.path(world))
+        assert response.status_code == 200 and is_ported(soup)
+        assert soup.find('h1').get_text(strip=True) == world['community'].title
+        assert len(soup.find_all('h1')) == 1
+        assert soup.find('nav', attrs={'aria-label': 'In this community'}).find('a', attrs={'aria-current': 'page'})
+        assert soup.find('nav', attrs={'aria-label': 'Sort posts by'})
+        assert soup.find('article', id=f"post_{world['post'].id}")
+        assert soup.find(id='about_community') and not soup.find(class_='m-front-actions')
+
+    def test_a_member_can_leave_and_toggle(self, app, world):
+        _response, soup = fetch(app, self.path(world), world['member'])
+        actions = soup.find(class_='m-front-actions')
+        assert actions.find('form', action=f"/community/{world['community'].link()}/unsubscribe")
+        toggles = actions.find(id=f"community-{world['community'].id}-notification-toggle")
+        for form in toggles.find_all('form'):
+            assert form.find('input', attrs={'name': 'back'})['value'] == '1'
+        assert soup.find('a', string='New post')
+
+    def test_someone_not_in_it_can_join(self, app, world):
+        from tests.factories import make_user
+        outsider = make_user(world['member'].instance, 'outsider', local=True)
+        outsider.verified = True
+        db.session.commit()
+        _response, soup = fetch(app, self.path(world), outsider)
+        assert soup.find(class_='m-front-actions').find('form', action=f"/community/{world['community'].link()}/subscribe")
+
+    def test_the_communitys_tokens_apply(self, app, world):
+        from app.tokens import store
+        from tests.test_modern_ui_tokens import default_data
+        assert store('community', world['community'].id, default_data()) == []
+        db.session.commit()
+        _response, soup = fetch(app, self.path(world))
+        hrefs = [link['href'] for link in soup.find_all('link', rel='stylesheet')]
+        assert any(href.startswith(f"/tokens/community/{world['community'].id}.css") for href in hrefs)
+
+    def test_a_private_community_is_for_its_members(self, app, world):
+        world['community'].private = True
+        db.session.commit()
+        from tests.factories import make_user
+        outsider = make_user(world['member'].instance, 'outsider2', local=True)
+        db.session.commit()
+        assert fetch(app, self.path(world), outsider)[0].status_code == 403   # the route refuses, as in classic
+        response, soup = fetch(app, self.path(world), world['member'])
+        assert response.status_code == 200 and soup.find('article', id=f"post_{world['post'].id}")
+
+    def test_the_comments_tab(self, app, world):
+        from tests.factories import make_post_reply
+        reply = make_post_reply(world['post'], world['member'], body='nice bench')
+        reply.body_html = '<p>nice bench</p>'
+        db.session.commit()
+        _response, soup = fetch(app, self.path(world) + '?content_type=comments')
+        item = soup.find('li', id=f'comment_{reply.id}')
+        assert item and 'THE BENCH' in item.find(class_='m-comment-context').get_text()
+
+    def test_an_empty_community_invites_a_first_post(self, app, world):
+        world['post'].deleted = True
+        db.session.commit()
+        _response, soup = fetch(app, self.path(world), world['member'])
+        assert soup.find(class_='m-empty').find('a', string='Write the first post')
+
+    def test_a_flair_filter_says_so(self, app, world):
+        _response, soup = fetch(app, self.path(world) + '?flair=Restoration')
+        assert soup.find(string=lambda text: text and 'Showing posts with the flair Restoration' in text)
+
+    def test_joining_from_a_modern_page_gets_the_modern_leave_button(self, app, world):
+        from tests.factories import make_user
+        from tests.test_admin_site_profile import csrf
+        outsider = make_user(world['member'].instance, 'joiner', local=True, with_keys=True)
+        outsider.verified = True
+        db.session.commit()
+        forget_login()
+        client = app.test_client()
+        login(client, outsider)
+        token = csrf(app, client)
+        forget_login()
+        response = client.post(f"/community/{world['community'].link()}/subscribe", data={'csrf_token': token},
+                               headers={'HX-Request': 'true', 'X-PF-UI': 'modern'})
+        soup = BeautifulSoup(response.get_data(as_text=True), 'html.parser')
+        assert response.status_code == 200, response.get_data(as_text=True)[:300]
+        assert soup.find('button', class_='m-button-secondary'), response.get_data(as_text=True)[:600]
+        assert soup.find('button', class_='m-button-secondary').get_text(' ', strip=True).startswith('Leave')

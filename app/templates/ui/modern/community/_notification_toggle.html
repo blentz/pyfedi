@@ -1,0 +1,16 @@
+{#- New-post notifications and favourite for a community (plan P1 task 7): two toggle buttons, each a form; htmx swaps
+    this group for the route's answer, and without scripts the route sends the browser back. -#}
+{% set notify = community.notify_new_posts(current_user.id) -%}
+{% set is_fave = community.id in favorite_communities(current_user.get_id()) -%}
+<span class="m-toggles" id="community-{{ community.id }}-notification-toggle">
+  <form method="post" action="/community/{{ community.id }}/notification" class="m-inline-form"
+        hx-post="/community/{{ community.id }}/notification" hx-target="#community-{{ community.id }}-notification-toggle" hx-swap="outerHTML" hx-trigger="submit throttle:1s">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="1">
+    <button type="submit" class="m-action" aria-pressed="{{ 'true' if notify else 'false' }}" title="{{ _('Notify about every new post. Not advisable in high traffic communities!') }}"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>{{ _('Notify me of new posts') }}</button>
+  </form>
+  <form method="post" action="/community/{{ community.id }}/fave" class="m-inline-form"
+        hx-post="/community/{{ community.id }}/fave" hx-target="#community-{{ community.id }}-notification-toggle" hx-swap="outerHTML" hx-trigger="submit throttle:1s">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="1">
+    <button type="submit" class="m-action" aria-pressed="{{ 'true' if is_fave else 'false' }}"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>{{ _('Favourite') }}</button>
+  </form>
+</span>

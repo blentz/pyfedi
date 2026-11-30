@@ -11,7 +11,7 @@ from werkzeug.exceptions import Forbidden
 
 from app import db
 from app.models import Notification
-from app.ui_actions import FIELD, fragment_or_back, to_comment, to_post, to_reply
+from app.ui_actions import FIELD, fragment_or_back, to_comment, to_community, to_post, to_reply
 from tests.factories import make_notification
 from tests.test_admin_site_profile import csrf
 from tests.test_post_actions import a_reply, as_user, env  # noqa: F401  (env is a fixture)
@@ -81,11 +81,12 @@ def test_the_defaults():
     assert to_post(post_id=3, vote_direction='upvote') == '/post/3'
     assert to_comment(comment_id=4, post_id=3) == '/comment/4'
     assert to_reply(post_reply_id=5) == '/comment/5'
+    assert to_community(community_id=6) == '/community/6'
 
 
 # --- the routes that carry it ---
 
-def routes(post, reply, notification):
+def routes(post, reply, notification, community):
     """(path, what to patch so only the answer's shape is under test, or None to run it for real)."""
     return [
         (f'/post/{post.id}/upvote/default', 'app.shared.post.vote_for_post'),
@@ -99,16 +100,18 @@ def routes(post, reply, notification):
         (f'/post_reply/{reply.id}/notification', 'app.post.routes.subscribe_reply'),
         (f'/notification/{notification.id}/read', None),
         (f'/notification/{notification.id}/unread', None),
+        (f'/community/{community.id}/notification', 'app.shared.community.subscribe_community'),
+        (f'/community/{community.id}/fave', 'app.shared.community.favorite_community'),
     ]
 
 
 @pytest.fixture
 def setup(app, env):  # noqa: F811
-    _anon, _community, post, _mod, author, outsider = env
+    _anon, community, post, _mod, author, outsider = env
     reply = a_reply(post, author)
     notification = make_notification(outsider, post)
     client = as_user(app, outsider)
-    return client, csrf(app, client), routes(post, reply, notification)
+    return client, csrf(app, client), routes(post, reply, notification, community)
 
 
 def send(client, path, target, data, headers):
