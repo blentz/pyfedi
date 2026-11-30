@@ -997,7 +997,6 @@ def user_settings_import_export():
             if file_ext not in ('.json', '.csv'):
                 abort(400)
 
-            redis_key = f"import:{user.id}:{gibberish(15)}"
             imported_data = import_file.stream.read(SETTINGS_IMPORT_MAX_BYTES + 1)
             if len(imported_data) > SETTINGS_IMPORT_MAX_BYTES:
                 flash(_('That file is too large to import.'), 'error')
@@ -1010,11 +1009,7 @@ def user_settings_import_export():
                     return redirect(url_for('user.user_settings_import_export'))
                 imported_data = python_json.dumps({'followed_users': handles[:IMPORT_MAX_ENTRIES]}).encode()
 
-            with onion_store_needed():   # over the onion it waits in the RAM-only onion store (app/onion_store.py)
-                request_redis().set(redis_key, imported_data, ex=3600)
-
-            # import settings in background task
-            import_settings(redis_key)
+            queue_settings_import(user, imported_data)
 
             flash(_('Your subscriptions, follows and blocks are being imported. If you have many it could take a few '
                     'minutes.'))
@@ -1426,22 +1421,26 @@ def delete_account():
         return redirect(url_for('main.index'))
 
     if form.validate_on_submit():
-        end_subscriptions_of(current_user)
-        current_user.delete_dependencies()
-        current_user.banned = True
-        current_user.email = f'deleted_{current_user.id}@deleted.com'
-        current_user.deleted_by = current_user.id
-        db.session.commit()
-
-        if current_app.debug:
-            send_deletion_requests(current_user.id)
-        else:
-            send_deletion_requests.delay(current_user.id)
-
+        delete_own_account(current_user)
         logout_user()
         flash(_('Account deletion in progress. Give it a few minutes.'), 'success')
         return redirect(url_for('main.index'))
     return render_template('user/delete_account.html', title=_('Delete my account'), form=form, user=current_user)
+
+
+def delete_own_account(user: User) -> None:
+    """`user` deletes their own account: their subscriptions end, it is hidden at once, and the deletion is sent out
+    in the background. Not user 1, which the caller refuses. The settings page's and Lemmy's delete_account."""
+    end_subscriptions_of(user)
+    user.delete_dependencies()
+    user.banned = True
+    user.email = f'deleted_{user.id}@deleted.com'
+    user.deleted_by = user.id
+    db.session.commit()
+    if current_app.debug:
+        send_deletion_requests(user.id)
+    else:
+        send_deletion_requests.delay(user.id)
 
 
 @celery.task
@@ -1655,11 +1654,22 @@ def notifications_all_read():
     return redirect(url_for('user.notifications', type=original_notif_type))
 
 
-def import_settings(redis_key):
+def import_settings(redis_key, user_id=None):
+    user_id = current_user.id if user_id is None else user_id
     if current_app.debug:
-        import_settings_task(current_user.id, redis_key)
+        import_settings_task(user_id, redis_key)
     else:
-        import_settings_task.delay(current_user.id, redis_key)
+        import_settings_task.delay(user_id, redis_key)
+
+
+def queue_settings_import(user: User, imported_data: bytes) -> None:
+    """Import a settings file (Lemmy's export format, which PieFed's export also writes) for `user` in the background:
+    it waits in Redis for the task, over the onion in the RAM-only onion store (app/onion_store.py). The settings page's
+    and Lemmy's import_settings; the caller has checked its size."""
+    redis_key = f"import:{user.id}:{gibberish(15)}"
+    with onion_store_needed():
+        request_redis().set(redis_key, imported_data, ex=3600)
+    import_settings(redis_key, user.id)
 
 
 def settings_import_store(redis_key: str):

@@ -405,7 +405,7 @@ def test_an_onion_settings_import_waits_in_the_onion_store(app, world, main_redi
         stored['_fresh'] = True
     token = onion_page(client, '/user/settings/import_export').find('meta', attrs={'name': 'csrf-token'})['content']
     queued = []
-    monkeypatch.setattr('app.user.routes.import_settings', queued.append)
+    monkeypatch.setattr('app.user.routes.import_settings', lambda key, user_id: queued.append(key))
     contents = json.dumps({'followed_communities': []}).encode()
     response = onion_post(client, '/user/settings/import_export', content_type='multipart/form-data',
                           data={'submit': 'Import', 'csrf_token': token, 'import_file': (io.BytesIO(contents), 'settings.json')})

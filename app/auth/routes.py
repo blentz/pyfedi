@@ -5,7 +5,6 @@ from flask import abort, flash, g, jsonify, make_response, redirect, request, ur
 from flask_babel import _
 from flask_login import current_user, login_user, logout_user
 from sqlalchemy import func
-import pyotp
 
 from app import db, limiter, oauth
 from app.auth import bp
@@ -24,7 +23,6 @@ from app.referral import normalise_code, referral_mode_on
 from app.auth.util import (
     oauth_on_this_domain,
     handle_abandoned_open_instance,
-    notify_admins_of_registration,
     process_login,
     process_registration_form,
     register_on_paid_domain,
@@ -36,15 +34,18 @@ from app.auth.util import (
     send_email_verification,
     random_token,
     finish_totp_login,
+    confirm_email,
+    password_reset_requested,
+    reset_address_allowed,
+    totp_matched,
 )
-from app.email import send_password_reset_email, send_registration_approved_email
-from app.models import User, UserRegistration, utcnow
+from app.email import send_registration_approved_email
+from app.models import User
 from app.onion import clearnet_only, is_onion_request
 from app.onion_guard import WAIT_MIN_AGE, onion_proof_refused, onion_wait_form, onion_wait_target, proof_asked
 from app.shared.tasks import task_selector
 from app.utils import (
     create_captcha,
-    finalize_user_setup,
     registration_check,
     render_template,
     login_required,
@@ -99,15 +100,7 @@ def totp_login():
 
     form = TotpLoginForm()
     if form.validate_on_submit():
-        code = form.code.data.strip()
-        matched = None
-        for totp_secret in user.totp_secrets:
-            if pyotp.TOTP(totp_secret.get_secret()).verify(code, valid_window=1):
-                matched = totp_secret
-                break
-        if matched is not None:
-            matched.last_used_at = utcnow()
-            db.session.commit()
+        if totp_matched(user, form.code.data.strip()):   # the API's logins ask the same (app.lemmy.site)
             session.pop('totp_login_user_id', None)
             return finish_totp_login(user, form.trust_device.data)
         flash(_('Invalid code, please try again.'), 'error')
@@ -238,13 +231,10 @@ def reset_password_request():
     form = ResetPasswordRequestForm()
     if form.validate_on_submit():
         form.email.data = form.email.data.strip()
-        if form.email.data.lower().startswith('postmaster@') or form.email.data.lower().startswith('abuse@') \
-                or form.email.data.lower().startswith('noc@'):
+        if not reset_address_allowed(form.email.data):
             flash(_('Sorry, you cannot use that email address.'), 'error')
         else:
-            user = User.query.filter(func.lower(User.email) == func.lower(form.email.data)).filter_by(ap_id=None, deleted=False).first()
-            if user:
-                send_password_reset_email(user)
+            if password_reset_requested(form.email.data):   # Lemmy's password_reset asks the same (app.lemmy)
                 flash(_('If an account exists, a link has been sent.'))
                 return redirect(url_for('auth.login'))
             else:
@@ -285,20 +275,7 @@ def verify_email(token):
         if user.verified:  # guard against users double-clicking the link in the email
             flash(_('Thank you for verifying your email address.'))
             return redirect(url_for('auth.login'))
-        user.verified = True
-        user.verification_token = random_token(16)
-
-        # Update any pending application status from -1 to 0 when email is verified
-        application = UserRegistration.query.filter_by(user_id=user.id, status=-1).first()
-        if application:
-            application.status = 0
-
-            # Now notify admins since application is ready for review
-            notify_admins_of_registration(application)
-
-        db.session.commit()
-        if not user.waiting_for_approval() and user.private_key is None:  # only finalize user set up if this is a brand new user. People can also end up doing this process when they change their email address in which case we DO NOT want to reset their keys, etc!
-            finalize_user_setup(user)
+        confirm_email(user)   # Lemmy's verify_email does the same (app.lemmy)
         flash(_('Thank you for verifying your email address.'))
     else:
         flash(_('Email address validation failed.'), 'error')

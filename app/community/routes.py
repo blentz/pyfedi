@@ -1962,30 +1962,8 @@ def community_make_owner(community_id: int, user_id: int):
     community = db.session.get(Community, community_id) or abort(404)
     user = db.session.get(User, user_id) or abort(404)
 
-    if (community.is_owner() or user_access('moderate all communities', current_user.get_id(), on=community)) and community.is_moderator(user):
-
-        new_owner_membership = CommunityMember.query.filter(CommunityMember.community_id == community_id, CommunityMember.user_id == user.id).first()
-        new_owner_membership.is_owner = True
-
-        db.session.commit()
-
-        # Flush cache
-        cache.delete_memoized(moderating_communities, current_user.id)
-        cache.delete_memoized(moderating_communities, user.id)
-
-        cache.delete_memoized(moderating_communities_ids, current_user.id)
-        cache.delete_memoized(moderating_communities_ids, user.id)
-        cache.delete_memoized(moderating_communities_ids_all_users)
-
-        cache.delete_memoized(joined_communities, current_user.id)
-        cache.delete_memoized(joined_communities, user.id)
-
-        cache.delete_memoized(community_moderators, community_id)
-        cache.delete_memoized(Community.moderators, community)
-
-        cache.delete_memoized(alpha_views.cached_modlist_for_community)
-        delete_memoized_everywhere(alpha_views.cached_modlist_for_user, user)
-
+    if shared_community.may_make_owner(community, current_user, user):   # Lemmy's community/transfer asks it too
+        shared_community.make_owner(community, current_user, user)
     else:
         abort(401)
 

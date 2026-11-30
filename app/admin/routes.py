@@ -71,6 +71,7 @@ from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes
     settings_snapshot, sync_allowlist, sync_blocklist
 from app.admin.tenant import may_edit_branding, tenant_for
 from app.roles import grant_role
+from app.shared.site import delete_emoji, save_emoji
 from app.oauth_server import admin_scopes
 from app.permissions import domains_for, holds_any_grant, home_domain_id, may_act_on_user, may_ban
 from app.federation_urls import object_base
@@ -3241,18 +3242,19 @@ def admin_user_delete(user_id):
     return redirect(referrer())
 
 
-def delete_user_account(user: User) -> None:
-    """Hide `user` at once and delete the account in the background, as `current_user`. Not user 1; the caller checks
-    may_act_on_user."""
+def delete_user_account(user: User, actor: User | None = None) -> None:
+    """Hide `user` at once and delete the account in the background, as `actor` (by default `current_user`; Lemmy's
+    purge names the admin by token). Not user 1; the caller checks may_act_on_user."""
+    actor_id = current_user.id if actor is None else actor.id
     user.banned = True  # Unsubscribing everyone could take a long time so until that is completed hide this user from the UI by banning it.
     user.last_active = utcnow()
-    user.deleted_by = current_user.id
+    user.deleted_by = actor_id
     db.session.commit()
 
     if current_app.debug:
-        admin_user_delete_task(user.id, current_user.id)
+        admin_user_delete_task(user.id, actor_id)
     else:
-        admin_user_delete_task.delay(user.id, current_user.id)
+        admin_user_delete_task.delay(user.id, actor_id)
 
 
 @celery.task
@@ -3864,11 +3866,7 @@ def admin_emoji():
 def admin_emoji_add():
     form = EmojiForm()
     if form.validate_on_submit():
-        e = Emoji(token=form.token.data, url=form.url.data, category=form.category.data, aliases=form.aliases.data,
-                  instance_id=1)
-        db.session.add(e)
-        db.session.commit()
-        cache.delete_memoized(get_emoji_replacements)
+        save_emoji(None, form.token.data, form.url.data, form.category.data, form.aliases.data)
         flash(_('Emoji saved.'))
         return redirect(url_for('admin.admin_emoji'))
 
@@ -3884,12 +3882,7 @@ def admin_emoji_edit(emoji_id):
     form = EmojiForm(original_page=emoji, obj=emoji)
 
     if form.validate_on_submit():
-        emoji.token = form.token.data
-        emoji.url = form.url.data
-        emoji.aliases = form.aliases.data
-        emoji.category = form.category.data
-        db.session.commit()
-        cache.delete_memoized(get_emoji_replacements)
+        save_emoji(emoji, form.token.data, form.url.data, form.category.data, form.aliases.data)
         flash(_('Emoji saved.'))
         return redirect(url_for('admin.admin_emoji'))
 
@@ -3901,10 +3894,7 @@ def admin_emoji_edit(emoji_id):
 @login_required
 @permission_required('change instance settings')
 def admin_emoji_delete(emoji_id):
-    emoji = db.session.get(Emoji, emoji_id) or abort(404)
-    db.session.delete(emoji)
-    db.session.commit()
-    cache.delete_memoized(get_emoji_replacements)
+    delete_emoji(db.session.get(Emoji, emoji_id) or abort(404))
     flash(_('Emoji deleted.'))
     return redirect(url_for('admin.admin_emoji'))
 

@@ -8,6 +8,7 @@ from typing import Any
 from unicodedata import normalize
 
 import httpx
+import pyotp
 from flask import current_app, flash, g, make_response, redirect, request, session, url_for
 from flask_babel import _
 from flask_login import current_user, login_user
@@ -21,7 +22,7 @@ from app import cache, db, plugins
 from app.activitypub.util import users_total
 from app.auth.forms import LoginForm, RegistrationForm
 from app.constants import NOTIF_REGISTRATION
-from app.email import send_verification_email
+from app.email import send_password_reset_email, send_verification_email
 from app.ldap_utils import sync_user_to_ldap, login_with_ldap
 from app.local_names import local_named
 from app.storefront import (DomainInfo, paid_registration, current_storefront, default_domain, domain_base_url, domain_for_host, home_storefront,
@@ -979,3 +980,49 @@ def render_login_form(form):
                            google_oauth=oauth_client_id("google"),
                            mastodon_oauth=oauth_client_id("mastodon"),
                            discord_oauth=oauth_client_id("discord"))
+
+
+def reset_address_allowed(email: str) -> bool:
+    """Whether a password reset may be asked for `email`: never for a role address (postmaster@, abuse@, noc@)."""
+    return not email.strip().lower().startswith(('postmaster@', 'abuse@', 'noc@'))
+
+
+def password_reset_requested(email: str) -> bool:
+    """Send the reset link to the local account `email` names, if one does and the address is allowed. Whether one
+    was sent: the web says so, an API does not, so as not to tell which addresses hold accounts."""
+    if not reset_address_allowed(email):
+        return False
+    user = User.query.filter(func.lower(User.email) == func.lower(email.strip())).filter_by(ap_id=None, deleted=False)\
+        .first()
+    if user is None:
+        return False
+    send_password_reset_email(user)
+    return True
+
+
+def confirm_email(user: User) -> None:
+    """`user`'s address is verified: a new token, an application waiting for it goes to the admins, and a brand new
+    account is set up. Not for a banned account, which the caller refuses. Asked by the emailed link and by Lemmy's
+    verify_email."""
+    user.verified = True
+    user.verification_token = random_token(16)
+    # Update any pending application status from -1 to 0 when email is verified
+    application = UserRegistration.query.filter_by(user_id=user.id, status=-1).first()
+    if application:
+        application.status = 0
+        notify_admins_of_registration(application)   # it is ready for review now
+    db.session.commit()
+    # only a brand new account is set up: one whose address changed keeps its keys
+    if not user.waiting_for_approval() and user.private_key is None:
+        finalize_user_setup(user)
+
+
+def totp_matched(user: User, code: str) -> bool:
+    """Whether `code` is a current code of one of `user`'s two-factor secrets (a step either way allowed, as the web's
+    login asks); the one it matched records its use. The web's two-factor login and Lemmy's login ask it."""
+    for totp_secret in user.totp_secrets:
+        if pyotp.TOTP(totp_secret.get_secret()).verify(code, valid_window=1):
+            totp_secret.last_used_at = utcnow()
+            db.session.commit()
+            return True
+    return False

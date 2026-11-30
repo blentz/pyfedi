@@ -54,6 +54,7 @@ from app.post.util import post_type_to_form_url_type
 # The module, not the names: app.shared.post reaches this file through a blueprint
 # package before they are defined (import cycle: app.shared.post)
 import app.shared.post as shared_post
+import app.shared.reply as shared_reply
 from app.shared.reply import make_reply, edit_reply, bookmark_reply, remove_bookmark_reply, subscribe_reply, \
     delete_reply, mod_remove_reply, vote_for_reply, lock_post_reply, report_reply, choose_answer, unchoose_answer, \
     set_collapse_post_reply
@@ -1608,10 +1609,8 @@ def post_purge(post_id: int):
     refuse_invisible_unless_moderating(post)
     if not post.deleted:
         abort(404)
-    if post.deleted_by == current_user.id or post.community.is_moderator() or user_access('administer all communities', current_user.get_id(), on=post):
-        post.delete_dependencies()
-        db.session.delete(post)
-        db.session.commit()
+    if shared_post.may_purge_post(post, current_user):   # Lemmy's admin/purge/post asks the same
+        shared_post.purge_post(post)
         flash(_('Post purged.'))
     else:
         abort(401)
@@ -2793,12 +2792,9 @@ def post_reply_purge(post_id: int, comment_id: int):
 
     if not post_reply.deleted:
         abort(404)
-    if post_reply.deleted_by == current_user.id or post.community.is_moderator() or user_access('remove and restore content', current_user.get_id(), on=post):
+    if shared_reply.may_purge_reply(post_reply, current_user):   # Lemmy's admin/purge/comment asks the same
         if not post_reply.has_replies():
-            with app_pkg.redis_client.lock(f"lock:post_reply:{post_reply.id}", timeout=10, blocking_timeout=6):
-                post_reply.delete_dependencies()
-                db.session.delete(post_reply)
-                db.session.commit()
+            shared_reply.purge_reply(post_reply)
             flash(_('Comment purged.'))
         else:
             flash(_('Comments that have been replied to cannot be purged.'))

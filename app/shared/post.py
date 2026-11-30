@@ -16,6 +16,7 @@ from pillow_heif import register_heif_opener
 from sqlalchemy import text, Integer
 from sqlalchemy.orm.exc import NoResultFound
 
+from app.permissions import user_access
 from app import db, cache, plugins, limiter
 from app.activitypub.serializers.microblog import body_hashtags
 from app.activitypub.util import find_hashtag_or_create, make_image_sizes, notify_about_post, host_of, \
@@ -1790,3 +1791,17 @@ def vote_for_poll(post_id, votes, src, auth=None):
             if not already_voted:
                 task_selector('vote_for_poll', post_id=post_id, user_id=user.id,
                               choice_text=db.session.get(PollChoice, int(choice_id)).choice_text)
+
+
+def may_purge_post(post, user) -> bool:
+    """Whether `user` may purge `post` (delete it for good, once deleted): whoever deleted it, a moderator of its
+    community, or a holder of 'administer all communities' that reaches it. The post page's and Lemmy's purge."""
+    return post.deleted_by == user.id or post.community.is_moderator(user) \
+        or user_access('administer all communities', user.id, on=post)
+
+
+def purge_post(post) -> None:
+    """Delete `post` and everything that hangs off it for good; the caller has asked may_purge_post."""
+    post.delete_dependencies()
+    db.session.delete(post)
+    db.session.commit()

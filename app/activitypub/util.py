@@ -6403,6 +6403,24 @@ def process_announce_of_uri(request_json, community, id, store_ap_json) -> Union
     return post
 
 
+def custom_emoji_view(emoji, base, published: str) -> dict:
+    """Lemmy's CustomEmojiView of `emoji`, its image on `base`: the site document's and custom_emoji's answer."""
+    shortcode = emoji.token.strip(':') if emoji.token else ''   # the token without its colons
+    keywords = [{"custom_emoji_id": emoji.id, "keyword": alias} for alias in (emoji.aliases or '').split()]
+    return {
+        "custom_emoji": {
+            "id": emoji.id,
+            "local_site_id": 1,
+            "shortcode": shortcode,
+            "image_url": link_on(emoji.url, base),
+            "alt_text": shortcode,
+            "category": emoji.category if emoji.category else "",
+            "published": published
+        },
+        "keywords": keywords
+    }
+
+
 def lemmy_site_data(domain: DomainInfo):
     """The Lemmy site document `domain` answers /api/v3/site with: its URLs, its name (`domain_site_name`), its
     instance actor's key, its own counts and the admins and staff whose accounts are on it. The description, sidebar
@@ -6517,28 +6535,7 @@ def lemmy_site_data(domain: DomainInfo):
     # the same files, so a sister domain names ours on itself (plan C3)
     local_emojis = Emoji.query.filter_by(instance_id=1).all()
     for emoji in local_emojis:
-        # Extract shortcode from token (remove colons if present)
-        shortcode = emoji.token.strip(':') if emoji.token else ''
-
-        # Parse aliases (space-separated string) into keyword objects
-        keywords = []
-        if emoji.aliases:
-            for alias in emoji.aliases.split():
-                keywords.append({"custom_emoji_id": emoji.id, "keyword": alias})
-
-        emoji_data = {
-            "custom_emoji": {
-                "id": emoji.id,
-                "local_site_id": 1,
-                "shortcode": shortcode,
-                "image_url": link_on(emoji.url, base),
-                "alt_text": shortcode,
-                "category": emoji.category if emoji.category else "",
-                "published": site.created_at.isoformat()
-            },
-            "keywords": keywords
-        }
-        data['custom_emojis'].append(emoji_data)
+        data['custom_emojis'].append(custom_emoji_view(emoji, base, site.created_at.isoformat()))
 
     # Admins, and the holders of roles listed publicly, whose accounts are on this domain: another domain's would name
     # that domain. Once each, admin first: someone may be both.

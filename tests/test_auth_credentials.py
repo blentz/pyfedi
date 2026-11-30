@@ -515,7 +515,7 @@ def request_reset(client, email):
 def test_asking_for_a_reset_link(app, env):
     anon, person = env
 
-    with patch('app.auth.routes.send_password_reset_email') as sent:
+    with patch('app.auth.util.send_password_reset_email') as sent:
         response = request_reset(anon, 'person@example.com')
 
     assert response.status_code == 302
@@ -528,7 +528,7 @@ def test_the_reset_request_says_the_same_thing_either_way(app, env, email):
     sibling was measured against."""
     anon, person = env
 
-    with patch('app.auth.routes.send_password_reset_email'):
+    with patch('app.auth.util.send_password_reset_email'):
         with patch('app.auth.routes.flash') as flashed:
             request_reset(anon, email)
 
@@ -539,7 +539,7 @@ def test_the_reset_request_says_the_same_thing_either_way(app, env, email):
 def test_an_unknown_address_is_sent_no_reset_link(app, env):
     anon, person = env
 
-    with patch('app.auth.routes.send_password_reset_email') as sent:
+    with patch('app.auth.util.send_password_reset_email') as sent:
         request_reset(anon, 'nobody@example.com')
 
     assert sent.call_args is None
@@ -552,7 +552,7 @@ def test_role_addresses_are_refused(app, env, email):
     which is not the account holder."""
     anon, person = env
 
-    with patch('app.auth.routes.send_password_reset_email') as sent:
+    with patch('app.auth.util.send_password_reset_email') as sent:
         with patch('app.auth.routes.flash') as flashed:
             request_reset(anon, email)
 
@@ -592,7 +592,7 @@ def test_verifying_an_email_address(app, env):
     person.private_key = None
     db.session.commit()
 
-    with patch('app.auth.routes.finalize_user_setup') as finalized:
+    with patch('app.auth.util.finalize_user_setup') as finalized:
         response = anon.get('/auth/verify_email/a-token')
 
     assert response.status_code == 302
@@ -609,7 +609,7 @@ def test_verifying_rotates_the_token(app, env):
     person.verification_token = 'a-token'
     db.session.commit()
 
-    with patch('app.auth.routes.finalize_user_setup'):
+    with patch('app.auth.util.finalize_user_setup'):
         anon.get('/auth/verify_email/a-token')
 
     db.session.refresh(person)
@@ -623,7 +623,7 @@ def test_clicking_the_link_twice_is_harmless(app, env):
     person.verification_token = 'a-token'
     db.session.commit()
 
-    with patch('app.auth.routes.finalize_user_setup') as finalized:
+    with patch('app.auth.util.finalize_user_setup') as finalized:
         with patch('app.auth.routes.flash') as flashed:
             response = anon.get('/auth/verify_email/a-token')
 
@@ -672,7 +672,7 @@ def test_verifying_moves_an_application_into_the_queue(app, env):
     db.session.add(application)
     db.session.commit()
 
-    with patch('app.auth.routes.notify_admins_of_registration') as notified:
+    with patch('app.auth.util.notify_admins_of_registration') as notified:
         response = anon.get('/auth/verify_email/a-token')
 
     db.session.refresh(application)
@@ -694,7 +694,7 @@ def test_an_application_already_in_the_queue_is_not_announced_again(app, env):
     db.session.add(application)
     db.session.commit()
 
-    with patch('app.auth.routes.notify_admins_of_registration') as notified:
+    with patch('app.auth.util.notify_admins_of_registration') as notified:
         anon.get('/auth/verify_email/a-token')
 
     assert notified.call_args is None
@@ -712,7 +712,7 @@ def test_an_account_that_already_has_keys_is_not_set_up_again(app, env):
     db.session.commit()
     assert person.private_key is not None
 
-    with patch('app.auth.routes.finalize_user_setup') as finalized:
+    with patch('app.auth.util.finalize_user_setup') as finalized:
         anon.get('/auth/verify_email/a-token')
 
     assert finalized.call_args is None
@@ -724,7 +724,7 @@ def test_verifying_logs_the_person_in(app, env):
     person.verification_token = 'a-token'
     db.session.commit()
 
-    with patch('app.auth.routes.finalize_user_setup'):
+    with patch('app.auth.util.finalize_user_setup'):
         anon.get('/auth/verify_email/a-token')
 
     with anon.session_transaction() as session:
@@ -742,7 +742,7 @@ def test_a_verified_applicant_is_told_when_approval_is_needed(app, env):
     db.session.commit()
 
     with patch('app.auth.routes.send_registration_approved_email') as sent:
-        with patch('app.auth.routes.finalize_user_setup'):
+        with patch('app.auth.util.finalize_user_setup'):
             anon.get('/auth/verify_email/a-token')
 
     assert sent.call_args.args[0].id == person.id

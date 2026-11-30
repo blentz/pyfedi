@@ -992,3 +992,36 @@ def comm_flair_ap_format(flair: CommunityFlair | int | str) -> dict | None:
     flair_dict["blurImages"] = flair.blur_images
 
     return flair_dict
+
+
+def may_make_owner(community: Community, actor: User, user: User) -> bool:
+    """Whether `actor` may make `user`, one of `community`'s moderators, an owner too: an owner of it, or a holder of
+    'moderate all communities' that reaches it (the web's community_make_owner)."""
+    return (community.is_owner(actor) or user_access('moderate all communities', actor.id, on=community)) \
+        and community.is_moderator(user)
+
+
+def make_owner(community: Community, actor: User, user: User) -> None:
+    """`user` owns `community` as well as moderating it; the caller has asked may_make_owner."""
+    membership = CommunityMember.query.filter(CommunityMember.community_id == community.id,
+                                              CommunityMember.user_id == user.id).first()
+    membership.is_owner = True
+    db.session.commit()
+    for person in (actor, user):
+        cache.delete_memoized(moderating_communities, person.id)
+        cache.delete_memoized(moderating_communities_ids, person.id)
+        cache.delete_memoized(joined_communities, person.id)
+    cache.delete_memoized(moderating_communities_ids_all_users)
+    cache.delete_memoized(community_moderators, community.id)
+    cache.delete_memoized(Community.moderators, community)
+    cache.delete_memoized(alpha_views.cached_modlist_for_community)
+    delete_memoized_everywhere(alpha_views.cached_modlist_for_user, user)
+
+
+def show_in_all(community: Community, actor: User, shown: bool) -> None:
+    """List `community` in the All feed or leave it out of it, as the admin community page's 'Show in All' does: for a
+    holder of 'administer communities pages' that reaches it. Raises Exception('not_an_admin') for anyone else."""
+    if not user_access('administer communities pages', actor.id, on=community):
+        raise Exception('not_an_admin')
+    community.show_all = shown
+    db.session.commit()

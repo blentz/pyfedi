@@ -63,7 +63,7 @@ KNOWN_GET_MUTATORS = {
 
     # GET by protocol: an external service redirects the browser here, so the
     # method is not ours to choose. Each carries its own single-use token.
-    'auth.verify_email', 'auth.google_connect_callback',
+    'auth.google_connect_callback',
     'auth.mastodon_connect_callback', 'auth.discord_connect_callback',
     'user.connect_oauth', 'user.user_newsletter_unsubscribe',
     'user.user_email_notifs_unsubscribe',

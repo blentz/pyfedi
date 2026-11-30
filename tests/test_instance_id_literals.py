@@ -32,7 +32,7 @@ ALLOWED = {
                                              "this server's monthly active count on its own Instance row"),
     ('app/post/routes.py', 'comment_emoji_list'): (1, "row 1 is the default domain's: emoji are site-wide, and the "
                                                       "site's own are stored on row 1, so they sort first"),
-    ('app/admin/routes.py', 'admin_emoji_add'): (1, "row 1 is the default domain's: emoji are site-wide, and an "
+    ('app/shared/site.py', 'save_emoji'): (1, "row 1 is the default domain's: emoji are site-wide, and an "
                                                     "admin's are stored on row 1"),
     ('app/activitypub/util.py', 'lemmy_site_data'): (3, "row 1 is the default domain's: the Lemmy site document "
                                                         "describes the default domain's site, its emoji and admins"),

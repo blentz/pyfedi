@@ -72,3 +72,4 @@ def log_in_with_password(username: str, password: str):
         ...
 
     return user
+

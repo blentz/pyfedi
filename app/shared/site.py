@@ -4,8 +4,8 @@ from flask_login import current_user
 
 from app import cache, db
 from app.constants import *
-from app.models import InstanceBlock
-from app.utils import authorise_api_user, blocked_or_banned_instances, blocked_instances
+from app.models import Emoji, InstanceBlock
+from app.utils import authorise_api_user, blocked_or_banned_instances, blocked_instances, get_emoji_replacements
 
 
 def block_remote_instance(instance_id, src, auth=None):
@@ -50,3 +50,21 @@ def unblock_remote_instance(instance_id, src, auth=None):
         return user_id
     else:
         return  # let calling function handle confirmation flash message and redirect
+
+
+def save_emoji(emoji, token: str, url: str | None, category: str, aliases: str | None):
+    """Store `emoji` (a new one when None) with these values, as the admin emoji page and Lemmy's custom_emoji do
+    (both check them first: EmojiForm's lengths), and forget the memoised replacements. The emoji."""
+    if emoji is None:
+        emoji = Emoji(instance_id=1)
+        db.session.add(emoji)
+    emoji.token, emoji.url, emoji.category, emoji.aliases = token, url, category, aliases
+    db.session.commit()
+    cache.delete_memoized(get_emoji_replacements)
+    return emoji
+
+
+def delete_emoji(emoji) -> None:
+    db.session.delete(emoji)
+    db.session.commit()
+    cache.delete_memoized(get_emoji_replacements)

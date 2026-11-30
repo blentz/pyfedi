@@ -6,6 +6,8 @@ from flask_login import current_user
 from sqlalchemy import text
 from sqlalchemy.orm.exc import NoResultFound
 
+from app.permissions import user_access
+import app as app_pkg
 from app import db, limiter
 from app.atproto import identity as atproto_identity
 from app.constants import *
@@ -699,3 +701,17 @@ def unchoose_answer(post_reply_id, src, auth=None):
 
     if src == SRC_API:
         return user.id, post_reply
+
+def may_purge_reply(reply, user) -> bool:
+    """Whether `user` may purge `reply` (once deleted): whoever deleted it, a moderator of its community, or a holder
+    of 'remove and restore content' that reaches its post. The post page's and Lemmy's purge."""
+    return reply.deleted_by == user.id or reply.post.community.is_moderator(user) \
+        or user_access('remove and restore content', user.id, on=reply.post)
+
+
+def purge_reply(reply) -> None:
+    """Delete `reply` for good, under its lock; the caller has asked may_purge_reply and that it has no replies."""
+    with app_pkg.redis_client.lock(f"lock:post_reply:{reply.id}", timeout=10, blocking_timeout=6):
+        reply.delete_dependencies()
+        db.session.delete(reply)
+        db.session.commit()
