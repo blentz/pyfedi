@@ -100,6 +100,9 @@ MUTATING_HELPERS = (
     'subscribe_reply(', 'sticky_post(', 'lock_post(', 'mark_post_read(',
     'block_another_user(', 'toggle_post_notification(', 'report_post(',
     'purge_user_then_delete(',
+    # reached as `shared_user.delete_notifications(`, an attribute call `_calls_by_name` does not follow: the web's
+    # notification delete moved into it, so the view still writes on a bare GET
+    'delete_notifications(',
 )
 
 SHARED_ROOT = APP_ROOT / 'shared'

@@ -564,6 +564,11 @@ def finalize_user_registration(user, form):
 
 
 def register_from_api(data: dict) -> dict:
+    """POST /api/alpha/user/register's answer (register_user_from_api)."""
+    return register_user_from_api(data)[1]
+
+
+def register_user_from_api(data: dict) -> tuple:
     """POST /api/alpha/user/register (spec 2026-10-31 referral codes, API registration section).
 
     The web form's rules, applied to a JSON body: the same `RegistrationForm` validates the name, address and
@@ -571,7 +576,7 @@ def register_from_api(data: dict) -> dict:
     registering is agreeing to the terms (apps show them, as Lemmy's do); the captcha comes as captcha_uuid and
     captcha_answer from GET /user/get_captcha; the onion refuses, because its proof-of-work and wait step are the
     web form's; and the account is never logged in -- a jwt is returned instead, when the account is usable now.
-    Answers Lemmy's {jwt, registration_created, verify_email_sent}. A refusal is a bare `Exception`, which the API's
+    Answers the new account and Lemmy's {jwt, registration_created, verify_email_sent}. A refusal is a bare `Exception`, which the API's
     error handler hands back as a 400 with that message (app/api/alpha/__init__.py, D895); a subclass would be a 500."""
     storefront = current_storefront()
     if storefront.is_onion or is_onion_request():
@@ -632,8 +637,8 @@ def register_from_api(data: dict) -> dict:
     elif user.verified:
         finalize_user_setup(user)
     usable = user.verified and application is None and not user.banned
-    return {'jwt': user.encode_jwt_token() if usable else None, 'registration_created': application is not None,
-            'verify_email_sent': verify_email_sent}
+    return user, {'jwt': user.encode_jwt_token() if usable else None, 'registration_created': application is not None,
+                  'verify_email_sent': verify_email_sent}
 
 
 def oauth_on_this_domain(provider) -> bool:
@@ -1026,3 +1031,12 @@ def totp_matched(user: User, code: str) -> bool:
             db.session.commit()
             return True
     return False
+
+
+def resend_verification(user) -> None:
+    """The emailed check sent to `user` again, with a token made for it if it has none (the web's resend page, and a
+    Mastodon app's emails/confirmations). Raises what sending raises."""
+    if not user.verification_token:
+        user.verification_token = random_token(16)
+        db.session.commit()
+    send_email_verification(user)

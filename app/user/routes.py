@@ -24,7 +24,8 @@ from app.activitypub.util import find_actor_or_create, extract_domain_and_actor
 import app.auth.util as auth_util
 from app.community.util import retrieve_mods_and_backfill, search_for_community
 from app.instance.util import mastodon_csv_handles
-from app.user.profile_images import replace_avatar, replace_cover
+from app.user.profile_images import remove_avatar_of, remove_cover_of, replace_avatar, replace_cover
+from app.user.profile_text import set_indexable
 from app.constants import *
 from app.email import send_verification_email
 from app.federation_urls import activity_id, domain_site_name, owner_base
@@ -542,13 +543,7 @@ def edit_profile(actor):
 @bp.route('/user/remove_avatar', methods=['POST'])
 @login_required
 def remove_avatar():
-    if current_user.avatar_id:
-        current_user.avatar.delete_from_disk()
-        file = db.session.get(File, current_user.avatar_id)
-        file.delete_from_disk()
-        current_user.avatar_id = None
-        db.session.delete(file)
-        db.session.commit()
+    remove_avatar_of(current_user)
     return _('Avatar removed!')
 
 
@@ -556,14 +551,7 @@ def remove_avatar():
 @bp.route('/user/remove_cover', methods=['POST'])
 @login_required
 def remove_cover():
-    if current_user.cover_id:
-        current_user.cover.delete_from_disk()
-        file = db.session.get(File, current_user.cover_id)
-        file.delete_from_disk()
-        current_user.cover_id = None
-        db.session.delete(file)
-        db.session.commit()
-        cache.delete_memoized(User.cover_image, current_user)
+    remove_cover_of(current_user)
     return '<div> ' + _('Banner removed!') + '</div>'
 
 
@@ -760,10 +748,9 @@ def user_settings():
     form.read_languages.choices = select_choices(read_language_choices())
     if form.validate_on_submit():
         old_read_languages = current_user.read_language_ids
-        propagate_indexable = form.indexable.data != current_user.indexable
         current_user.newsletter = form.newsletter.data
         current_user.searchable = form.searchable.data
-        current_user.indexable = form.indexable.data
+        set_indexable(current_user, form.indexable.data)
         current_user.hide_read_posts = form.hide_read_posts.data
         current_user.default_sort = form.default_sort.data
         current_user.default_comment_sort = form.default_comment_sort.data
@@ -792,10 +779,6 @@ def user_settings():
         current_user.profile_comments = form.profile_comments.data
         current_user.profile_followers = form.profile_followers.data
         current_user.ap_manually_approves_followers = form.manually_approves_followers.data
-        if propagate_indexable:
-            db.session.execute(text('UPDATE "post" set indexable = :indexable WHERE user_id = :user_id'),
-                               {'user_id': current_user.id,
-                                'indexable': current_user.indexable})
 
         if current_user.page_length and current_user.page_length > current_app.config['PAGE_LENGTH']:
             current_user.page_length = current_app.config['PAGE_LENGTH']
@@ -1579,10 +1562,7 @@ def notification_goto(notification_id):
 def notification_delete(notification_id):
     notification = db.session.get(Notification, notification_id) or abort(404)
     if notification.user_id == current_user.id:
-        if not notification.read:
-            current_user.unread_notifications -= 1
-        db.session.delete(notification)
-        db.session.commit()
+        shared_user.delete_notifications(current_user, [notification])
         if request.headers.get("HX-Request"):
             return ""
     return redirect(url_for('user.notifications'))

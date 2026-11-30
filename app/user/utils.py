@@ -500,11 +500,14 @@ def _get_user_subscribed_communities(user):
     return []
 
 
-def insert_or_update_user_note(text, user):
-    usernote = UserNote.query.filter(UserNote.target_id == user.id, UserNote.user_id == current_user.id).first()
+def insert_or_update_user_note(text, user, owner=None):
+    """`owner`'s (the signed-in person's by default) private note on `user`, replaced on each save: the web's note form
+    and a Mastodon app's account note (app.mastodon.accounts)."""
+    owner = owner or current_user
+    usernote = UserNote.query.filter(UserNote.target_id == user.id, UserNote.user_id == owner.id).first()
     if usernote:
         usernote.body = text
     else:
-        usernote = UserNote(target_id=user.id, user_id=current_user.id, body=text)
+        usernote = UserNote(target_id=user.id, user_id=owner.id, body=text)
         db.session.add(usernote)
     db.session.commit()

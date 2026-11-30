@@ -959,7 +959,7 @@ def test_a_resend_keeps_the_token_the_account_already_has(app, env):
     person.verification_token = 'the-first-token'
     db.session.commit()
 
-    with patch('app.auth.routes.send_email_verification'):
+    with patch('app.auth.util.send_email_verification'):
         client.post('/auth/resend_email', data={'email': 'person@example.com',
                                                 'submit': 'Resend'})
 
@@ -975,7 +975,7 @@ def test_an_account_with_no_token_is_given_one(app, env):
     person.verification_token = ''
     db.session.commit()
 
-    with patch('app.auth.routes.send_email_verification'):
+    with patch('app.auth.util.send_email_verification'):
         client.post('/auth/resend_email', data={'email': 'person@example.com',
                                                 'submit': 'Resend'})
 

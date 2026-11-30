@@ -14,6 +14,7 @@ from app.discovery import KIND_PERSON
 from app.discovery.search import discovery_fallback, viewer_allows_nsfw
 from app.instance import bp
 from app.instance.util import is_fedi_handle, bulk_follow, mastodon_csv_handles
+from app.reads.users import directory_people
 from app.models import Instance, User, Post, read_posts, AllowedInstances, BannedInstances, utcnow
 from app.shared.site import block_remote_instance, unblock_remote_instance
 from app.storefront import current_instance_id, hidden_instance_ids, hosted_instance_ids, instance_visible_here
@@ -151,19 +152,7 @@ def instance_people(instance_domain):
         if instance is None or not instance_visible_here(instance.id):
             abort(404)
 
-    if user_access('administer all users', current_user.get_id()):
-        people = User.query.filter_by(deleted=False, banned=False, bot=False, bot_override=False)
-        if instance_ids := silenced_instances():
-            people = people.filter(or_(User.instance_id.not_in(instance_ids), User.instance_id == None))
-        if instance:
-            people = people.filter(User.instance_id == instance.id)
-    else:
-        people = User.query.filter_by(deleted=False, banned=False, searchable=True, bot=False, bot_override=False)
-        if instance_ids := silenced_instances():
-            people = people.filter(or_(User.instance_id.not_in(instance_ids), User.instance_id == None))
-        if instance:
-            people = people.filter(User.instance_id == instance.id)
-    people = without_local_only_actors(people, User)   # a logged-out visitor sees no local-only account
+    people = directory_people(current_user.get_id(), instance.id if instance else None)
     if filter_by:
         people = people.filter(User.instance_id.in_(select(Instance.id).where(func.lower(Instance.software) == 'pixelfed')))
     if search:

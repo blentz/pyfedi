@@ -32,3 +32,26 @@ def replace_cover(user: User, upload) -> bool:
     if saved:
         cache.delete_memoized(User.cover_image, user)
     return _replace(user, saved, 'cover')
+
+
+def remove_avatar_of(user: User) -> None:
+    """`user`'s avatar removed, file and all (the profile page's remove, and a Mastodon app's DELETE profile/avatar)."""
+    if user.avatar_id:
+        user.avatar.delete_from_disk()
+        file = db.session.get(File, user.avatar_id)
+        file.delete_from_disk()
+        user.avatar_id = None
+        db.session.delete(file)
+        db.session.commit()
+
+
+def remove_cover_of(user: User) -> None:
+    """`user`'s banner removed, file and all."""
+    if user.cover_id:
+        user.cover.delete_from_disk()
+        file = db.session.get(File, user.cover_id)
+        file.delete_from_disk()
+        user.cover_id = None
+        db.session.delete(file)
+        db.session.commit()
+        cache.delete_memoized(User.cover_image, user)

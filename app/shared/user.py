@@ -515,3 +515,14 @@ def report_user(person: User, reasons: str, description: str, src, auth=None) ->
     person.reports += 1
     db.session.commit()
     return report
+
+
+def delete_notifications(user: User, notifications) -> None:
+    """`user`'s own `notifications` deleted, their unread count kept with them: the web's delete of one notification
+    (app.user.routes.notification_delete), and a Mastodon app's dismiss and clear."""
+    for notification in notifications:
+        if not notification.read:
+            user.unread_notifications -= 1
+        db.session.delete(notification)
+    db.session.commit()
+

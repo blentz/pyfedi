@@ -31,12 +31,12 @@ from app.auth.util import (
     render_registration_form,
     handle_banned_user,
     get_country,
-    send_email_verification,
     random_token,
     finish_totp_login,
     confirm_email,
     password_reset_requested,
     reset_address_allowed,
+    resend_verification,
     totp_matched,
 )
 from app.email import send_registration_approved_email
@@ -205,15 +205,10 @@ def resend_email():
             flash(_("If an account exists, a link has been sent"))
             return redirect(url_for('auth.check_email'))
 
-        # Create verification token if it doesn't exist already or else verification is impossible
-        if not user.verification_token:
-            user.verification_token = random_token(16)
-            db.session.commit()
-
         # D1164. An `if user:` stood here, below the `if user is None: return`
         # eight lines above it: an arm that could not be false.
         try:
-            send_email_verification(user)
+            resend_verification(user)   # with a verification token made first if it has none
             flash(_("If an account exists, a link has been sent"))
             return redirect(url_for('auth.check_email'))
         except Exception:

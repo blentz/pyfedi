@@ -281,7 +281,7 @@ def test_the_resend_form_says_the_same_thing_either_way(app, env, email):
     True`."""
     anon, person = env
 
-    with patch('app.auth.routes.send_email_verification'):
+    with patch('app.auth.util.send_email_verification'):
         with patch('app.auth.routes.flash') as flashed:
             response = resend_to(anon, email)
 
@@ -296,7 +296,7 @@ def test_a_known_address_is_actually_sent_the_email(app, env):
     person.verified = False
     db.session.commit()
 
-    with patch('app.auth.routes.send_email_verification') as sent:
+    with patch('app.auth.util.send_email_verification') as sent:
         resend_to(anon, 'person@example.com')
 
     assert sent.call_args.args[0].id == person.id
@@ -307,7 +307,7 @@ def test_an_unknown_address_is_sent_nothing(app, env):
     is what stops the form being used to mail strangers."""
     anon, person = env
 
-    with patch('app.auth.routes.send_email_verification') as sent:
+    with patch('app.auth.util.send_email_verification') as sent:
         resend_to(anon, 'nobody@example.com')
 
     assert sent.call_args is None
@@ -320,7 +320,7 @@ def test_an_account_with_no_verification_token_is_given_one(app, env):
     person.verification_token = None
     db.session.commit()
 
-    with patch('app.auth.routes.send_email_verification'):
+    with patch('app.auth.util.send_email_verification'):
         resend_to(anon, 'person@example.com')
 
     db.session.refresh(person)
@@ -330,7 +330,7 @@ def test_an_account_with_no_verification_token_is_given_one(app, env):
 def test_a_mail_server_that_refuses_says_so(app, env):
     anon, person = env
 
-    with patch('app.auth.routes.send_email_verification',
+    with patch('app.auth.util.send_email_verification',
                side_effect=Exception('smtp is down')):
         with patch('app.auth.routes.flash') as flashed:
             response = resend_to(anon, 'person@example.com')

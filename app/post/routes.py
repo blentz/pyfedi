@@ -698,34 +698,39 @@ def post_embed_code(post_id):
 def post_oembed(post_id):
     with limiter.limit('10/minute'):
         post = db.session.get(Post, post_id) or abort(404)
+        return jsonify(oembed_document(post))
 
-        # D1119. oEmbed is what a chat client or a link preview fetches, so
-        # this JSON is the widest possible audience: it carried a PRIVATE
-        # community's post title and its author's name to anyone. Measured:
-        # `PROBE aq1 oembed of a private post: 200 | title: True`.
-        refuse_private_community(post)
-        refuse_unpublished_post(post)
-        refuse_invisible(post)
 
-        # D1085: the page's placeholder title for a post its author deleted, with the same exception for its viewers
-        title = post.title
-        if post.deleted and post.deleted_by == post.user_id and not (
-                post.community.is_moderator() or post.community.is_owner() or user_access('administer all communities', current_user.get_id(), on=post)):
-            title = _('deleted by author')
+def oembed_document(post):
+    """`post`'s oEmbed, refused (aborted) where its page would refuse the reader: the web's oembed link, and
+    Mastodon's /api/oembed (app.mastodon.discover)."""
+    # D1119. oEmbed is what a chat client or a link preview fetches, so
+    # this JSON is the widest possible audience: it carried a PRIVATE
+    # community's post title and its author's name to anyone. Measured:
+    # `PROBE aq1 oembed of a private post: 200 | title: True`.
+    refuse_private_community(post)
+    refuse_unpublished_post(post)
+    refuse_invisible(post)
 
-        iframe_url = url_for('post.post_embed', post_id=post.id, _external=True)
-        oembed = {
-            "version": "1.0",
-            "type": "rich",
-            "provider_name": domain_site_name(current_storefront(), g.site),
-            "provider_url": storefront_url(),
-            "title": title,
-            "html": f"<p><iframe src='{iframe_url}' class='piefed-embed' style='max-width: 100%; border: 0' width='400' allowfullscreen='allowfullscreen'></iframe><script src='{storefront_url()}/static/js/embed.js' async='async'></script></p>",
-            "width": 400,
-            "height": 300,
-            "author_name": post.author.display_name(),
-        }
-        return jsonify(oembed)
+    # D1085: the page's placeholder title for a post its author deleted, with the same exception for its viewers
+    title = post.title
+    if post.deleted and post.deleted_by == post.user_id and not (
+            post.community.is_moderator() or post.community.is_owner() or user_access('administer all communities', current_user.get_id(), on=post)):
+        title = _('deleted by author')
+
+    iframe_url = url_for('post.post_embed', post_id=post.id, _external=True)
+    oembed = {
+        "version": "1.0",
+        "type": "rich",
+        "provider_name": domain_site_name(current_storefront(), g.site),
+        "provider_url": storefront_url(),
+        "title": title,
+        "html": f"<p><iframe src='{iframe_url}' class='piefed-embed' style='max-width: 100%; border: 0' width='400' allowfullscreen='allowfullscreen'></iframe><script src='{storefront_url()}/static/js/embed.js' async='async'></script></p>",
+        "width": 400,
+        "height": 300,
+        "author_name": post.author.display_name(),
+    }
+    return oembed
 
 
 # D1021's second site, and the one with the largest reach: as a GET, an
@@ -1631,6 +1636,17 @@ def _translate_source(item, v) -> str:
     return v.code
 
 
+def translated(item, target: str) -> dict:
+    """`item`, a post or a comment, as the configured translator (TRANSLATE_ENDPOINT) puts the variant shown of it into
+    `target`: its body, then a post's title (None for a comment's), each '' when the translator failed, and the source
+    language asked for. The web's translate buttons and a Mastodon app's translate (app.mastodon.status_extras)."""
+    v = variants.shown(item)
+    source = _translate_source(item, v)
+    body = libretranslate_string(v.body_html, source=source, target=target)
+    title = libretranslate_string(v.title, source=source, target=target) if isinstance(item, Post) else None
+    return {'body_html': body, 'title': title, 'source': source}
+
+
 @bp.route('/post_teaser/<int:post_id>/translate', methods=['POST'])
 @login_required
 def post_teaser_translate(post_id: int):
@@ -1684,14 +1700,8 @@ def post_translate(post_id: int):
 
     if current_app.config['TRANSLATE_ENDPOINT']:
         recipient_language = get_recipient_language(current_user.id)
-        v = variants.shown(post)
-        source = _translate_source(post, v)
-        result = libretranslate_string(v.body_html,
-                                       source=source,
-                                       target=recipient_language)
-        result_title = libretranslate_string(v.title,
-                                             source=source,
-                                             target=recipient_language)
+        done = translated(post, recipient_language)
+        result, result_title = done['body_html'], done['title']
         # D1381, as above. The body is meant to be HTML -- it is the translation
         # of `body_html` -- so it goes through the sanitiser every other
         # `body_html` reader relies on rather than being escaped; the title is
@@ -1715,11 +1725,7 @@ def post_reply_translate(post_reply_id: int):
     refuse_private_community(post_reply.post)  # D1124
     if current_app.config['TRANSLATE_ENDPOINT']:
         recipient_language = get_recipient_language(current_user.id)
-        v = variants.shown(post_reply)
-        source = _translate_source(post_reply, v)
-        result = libretranslate_string(v.body_html,
-                                       source=source,
-                                       target=recipient_language)
+        result = translated(post_reply, recipient_language)['body_html']
         return f'<div class="col-12 pr-0" lang="{escape(recipient_language)}">' + allowlist_html(result) + "</div>"
     return _('Translation is not configured on this instance.')  # D1126
 

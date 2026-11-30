@@ -370,7 +370,7 @@ class TestAPendingAccount:
         assert 'jwt' not in (response.get_json() or {})
 
     def test_it_gets_no_verification_mail(self, env, pending):
-        with patch('app.auth.routes.send_email_verification') as mail:
+        with patch('app.auth.util.send_email_verification') as mail:
             env.client.post('/auth/resend_email', base_url=PAID, data={'email': 'joiner@example.com'})
 
         mail.assert_not_called()

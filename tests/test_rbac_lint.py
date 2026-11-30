@@ -212,8 +212,9 @@ def test_anywhere_is_asked_only_by_menus():
 # About the whole instance on purpose: what is acted on has no home domain, so no scoped grant could reach it.
 UNSCOPED_ON_PURPOSE = {
     'community/routes.py': {'administer all communities': 1},   # fixup_from_remote: a remote community
-    'instance/routes.py': {'administer all users': 1},          # a remote instance's people
-    'reads/users.py': {'administer all users': 1},              # the person list: the web directory's own check, above
+    # the person list (the web directory's own check, above) and a remote instance's people, moved here from
+    # instance/routes.py as directory_people, which the people page and Mastodon's directory both call
+    'reads/users.py': {'administer all users': 2},
     # a conversation, and so its reports: reporting one, and listing and resolving them
     'api/alpha/utils/private_message.py': {'administer all users': 5},
     'lemmy/moderation.py': {'administer all users': 1},   # Lemmy's count of those message reports, as alpha's list

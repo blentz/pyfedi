@@ -1,6 +1,8 @@
 """A person's display name and bio as an app sets them: the Mastodon API's update_credentials and PeerTube's PUT
 users/me make the same change the profile page makes."""
 import app.api.alpha.views as alpha_views
+from sqlalchemy import text
+
 from app import cache, db
 from app.federation_urls import owner_base
 from app.models import User
@@ -17,3 +19,12 @@ def set_profile_text(user: User, display_name: str | None, note: str | None) -> 
     db.session.commit()
     cache.delete_memoized(user_pronouns)
     cache.delete_memoized(alpha_views.user_view)
+
+
+def set_indexable(user: User, indexable: bool) -> None:
+    """Whether search engines may index `user`'s profile and posts (the settings page's and update_credentials'
+    `indexable`): a change is carried to every post of theirs, which keeps its own copy. Committed by the caller."""
+    if indexable != user.indexable:
+        db.session.execute(text('UPDATE "post" set indexable = :indexable WHERE user_id = :user_id'),
+                           {'user_id': user.id, 'indexable': indexable})
+    user.indexable = indexable
