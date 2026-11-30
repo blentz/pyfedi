@@ -10,6 +10,7 @@
     THREAD_CUTOFF_DEPTH the replies are a "Continue this thread" link, which htmx swaps for them in place. -#}
 {% from 'ui/modern/_components/people.html' import username, community_link with context -%}
 {% from 'ui/modern/_components/vote.html' import vote with context -%}
+{% from 'ui/modern/_components/quote.html' import quote with context -%}
 {% if current_user.is_authenticated -%}
     {% set collapsed = ((post_reply.score <= current_user.reply_collapse_threshold and post_reply.collapsible) or post_reply.deleted) and not no_collapse -%}
 {% else -%}
@@ -47,6 +48,7 @@
     {%- else -%}
       {%- if v.cw %}<details class="m-cw"><summary>{{ v.cw }}</summary>{% endif -%}
       {{ v.body_html | community_links | feed_links | person_links | safe }}
+      {{ quote(post_reply) }}
       {%- if v.cw %}</details>{% endif -%}
     {%- endif -%}
   </div>

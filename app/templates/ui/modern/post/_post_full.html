@@ -3,6 +3,7 @@
     (D1085) are kept: moderators and admins see its original, anyone else a placeholder where its author deleted it. -#}
 {% from 'ui/modern/_components/people.html' import avatar, username with context -%}
 {% from 'ui/modern/_components/vote.html' import vote with context -%}
+{% from 'ui/modern/_components/quote.html' import quote with context -%}
 {% set v = shown(post) -%}
 {% set staff = post.community.is_moderator() or post.community.is_owner() or user_access('administer all communities', current_user.get_id(), on=post) or user_access('remove and restore content', current_user.get_id(), on=post) -%}
 {% set sees_deleted_original = not post.deleted or staff -%}
@@ -55,6 +56,7 @@
     {%- if post.body_html and sees_deleted_original %}{{ v.body_html | community_links | feed_links | person_links | safe }}{% endif -%}
     {%- if archive_link %}<p><a href="{{ archive_link }}" rel="nofollow ugc noindex">{{ _('No paywall link') }}</a></p>{% endif -%}
     {%- if post.licence_id %}<p class="m-hint">{{ _('Licence') }}: {{ post.licence.name }}</p>{% endif -%}
+    {%- if sees_deleted_original %}{{ quote(post) }}{% endif -%}
   </div>
   {%- if post.type == POST_TYPE_POLL and not post.deleted %}{% include 'ui/modern/post/_poll.html' %}{% endif %}
   {%- if v.cw and sees_deleted_original %}</details>{% endif %}
