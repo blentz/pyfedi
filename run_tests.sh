@@ -11,6 +11,19 @@ cd "$(dirname "$0")"
 
 COMPOSE="podman-compose -f compose.test.yaml"
 
+# In a git worktree, .git is a file naming a directory inside the main checkout's .git, by its absolute host path,
+# which the bind mount of ./ does not reach: `git ls-files` failed in test-runner, and with it the guards that list
+# the tracked files (tests/test_no_first_domain_literal.py). So the common git dir is mounted too, read-only, at the
+# same absolute path. The override lives in this worktree's own git dir, never in the tree. Not for a run on another
+# podman connection (run_tests_remote.sh): its copy is a repository of its own, and the host path is not there.
+if [ -f .git ] && [ -z "${CONTAINER_CONNECTION:-}" ] && [ "${1:-}" != "--down" ]; then
+    git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
+    worktree_compose="$(git rev-parse --path-format=absolute --git-dir)/compose.test.worktree.yaml"
+    printf 'services:\n  test-runner:\n    volumes:\n      - "%s:%s:ro,z"\n' "$git_common_dir" "$git_common_dir" \
+        > "$worktree_compose"
+    COMPOSE="$COMPOSE -f $worktree_compose"
+fi
+
 if [ "${1:-}" = "--down" ]; then
     # podman-compose names the project after this directory, so this only stops
     # the stack belonging to THIS checkout. Another checkout's stack keeps running.
