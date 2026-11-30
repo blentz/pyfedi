@@ -26,7 +26,7 @@ from app.local_only import community_local_only, one_here, user_local_only
 from app.local_names import local_named
 from app.models import CommunityBlock, CommunityDeletion, CommunityMember, Notification, NotificationSubscription, User, Conversation, \
     Community, Language, File, CommunityFlair, utcnow, CommunityInvitation, CommunityFavorite, \
-    CommunityFlairBlock, Topic, Post, _as_url
+    CommunityFlairBlock, Topic, Post, Report, _as_url
 from app.shared.tasks import task_selector
 from app.shared.upload import process_upload
 from app.user.utils import search_for_user
@@ -1025,3 +1025,37 @@ def show_in_all(community: Community, actor: User, shown: bool) -> None:
         raise Exception('not_an_admin')
     community.show_all = shown
     db.session.commit()
+
+
+def report_community(community: Community, reporter: User, reasons: str, description: str) -> Report:
+    """A report of `community` by `reporter`, as the community's report page makes one (and Lemmy 1.0's
+    community/report, spec 2026-11-30-lemmy-v4-design §7), and its notification to the instance's admin."""
+    # D1393: the report's display names are what admin/reports/community_report.html reads
+    targets_data = {'gen': '0',
+                    'suspect_community_id': community.id,
+                    'suspect_community_name': community.stored_link(),
+                    'reporter_id': reporter.id,
+                    'reporter_user_name': reporter.stored_link()}
+    report = Report(reasons=reasons, description=description, type=REPORT_TYPE_COMMUNITY, reporter_id=reporter.id,
+                    suspect_community_id=community.id, source_instance_id=reporter.instance_id, targets=targets_data)
+    db.session.add(report)
+    db.session.commit()  # Need to commit to get an id
+
+    # Add the report id to the targets data
+    targets_data['report_id'] = report.id
+    report.targets = targets_data
+
+    # Notify admin
+    # todo: find all instance admin(s). for now just load User.id == 1
+    admins = [db.session.get(User, 1) or abort(404)]
+    for admin in admins:
+        with force_locale(get_recipient_language(admin.id)):
+            notification = Notification(user_id=admin.id, title=gettext('A community has been reported'),
+                                        url=community.local_url(),
+                                        author_id=reporter.id, notif_type=NOTIF_REPORT,
+                                        subtype='community_reported',
+                                        targets=targets_data)
+            db.session.add(notification)
+            admin.unread_notifications += 1
+    db.session.commit()
+    return report

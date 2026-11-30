@@ -9,7 +9,7 @@ from bs4 import BeautifulSoup
 from flask import redirect, url_for, flash, request, make_response, current_app, abort, g, json
 from markupsafe import Markup, escape
 from flask_login import current_user
-from flask_babel import _, force_locale, gettext, ngettext
+from flask_babel import _, ngettext
 from wtforms.validators import Length, Optional
 from slugify import slugify
 from sqlalchemy import any_, or_, asc, desc, text
@@ -89,7 +89,7 @@ from app.shared.tasks import task_selector
 # The module, not the names: app.shared.feed reaches this file through a blueprint
 # package before they are defined (import cycle: app.shared.feed)
 import app.shared.feed as shared_feed
-from app.utils import is_valid_xml_utf8, get_recipient_language, subscribed_feeds, feed_membership, is_local_microblogs, ap_alternate_url, joined_server_views
+from app.utils import is_valid_xml_utf8, subscribed_feeds, feed_membership, is_local_microblogs, ap_alternate_url, joined_server_views
 from app.activitypub.serializers.podcast import uses_podcast_episode
 from app.storefront import (canonicalise_text, current_storefront, default_storefront, delete_memoized_everywhere, domain_authority, domain_base_url,
                             domain_for_host, federating_base, hosted_instance_ids, instance_id_of, path_name, storefront_host,
@@ -1720,38 +1720,8 @@ def community_report(community_id: int):
         # added with this round; these two display names are what it reads, the
         # same way its four siblings read theirs, because `Report` has FK columns
         # and no relationships for a template to follow.
-        targets_data = {'gen': '0',
-                        'suspect_community_id': community.id,
-                        'suspect_community_name': community.stored_link(),
-                        'reporter_id': current_user.id,
-                        'reporter_user_name': current_user.stored_link()}
-        report = Report(reasons=form.reasons_to_string(form.reasons.data),
-                        description=form.description.data,
-                        type=REPORT_TYPE_COMMUNITY,
-                        reporter_id=current_user.id,
-                        suspect_community_id=community.id,
-                        source_instance_id=current_user.instance_id,
-                        targets=targets_data)
-        db.session.add(report)
-        db.session.commit()  # Need to commit to get an id
-
-        # Add the report id to the targets data
-        targets_data['report_id'] = report.id
-        report.targets = targets_data
-
-        # Notify admin
-        # todo: find all instance admin(s). for now just load User.id == 1
-        admins = [db.session.get(User, 1) or abort(404)]
-        for admin in admins:
-            with force_locale(get_recipient_language(admin.id)):
-                notification = Notification(user_id=admin.id, title=gettext('A community has been reported'),
-                                            url=community.local_url(),
-                                            author_id=current_user.id, notif_type=NOTIF_REPORT,
-                                            subtype='community_reported',
-                                            targets=targets_data)
-                db.session.add(notification)
-                admin.unread_notifications += 1
-        db.session.commit()
+        shared_community.report_community(community, current_user, form.reasons_to_string(form.reasons.data),
+                                          form.description.data)
 
         # todo: federate report to originating instance
         if not community.is_local() and form.report_remote.data:

@@ -83,10 +83,10 @@ def _integer(fields: dict, name: str) -> int:
     return value
 
 
-@bp.route('/api/v3/community/remove', methods=['POST'])
-def remove_community():
-    """An admin removes a community (Lemmy's RemoveCommunity) as the admin page deletes one ('administer communities
-    pages' on it): hidden now and deleted after the grace period. `removed: false` calls that off."""
+def community_removed():
+    """An admin removes a community (Lemmy's RemoveCommunity, v3's and v4's) as the admin page deletes one
+    ('administer communities pages' on it): hidden now and deleted after the grace period. `removed: false` calls that
+    off. The community."""
     user = authorise_api_user(arguments.auth(), return_type='model')
     fields = arguments.fields()
     community = a_community(_integer(fields, 'community_id'))
@@ -98,7 +98,12 @@ def remove_community():
         schedule_deletion(community, user, fields.get('reason') or '')
     elif not restore(community, user):
         raise Exception('couldnt_update_community')   # nothing waits to be deleted
-    return _community_response(get_community(arguments.auth(), {'id': community.id}))
+    return community
+
+
+@bp.route('/api/v3/community/remove', methods=['POST'])
+def remove_community():
+    return _community_response(get_community(arguments.auth(), {'id': community_removed().id}))
 
 
 @bp.route('/api/v3/community/hide', methods=['PUT'])
@@ -113,11 +118,10 @@ def hide_community():
     return jsonify(success=True)
 
 
-@bp.route('/api/v3/community/transfer', methods=['POST'])
-def transfer_community():
-    """Lemmy hands a community to one of its moderators. PieFed's communities may have several owners, so the
-    moderator is made an owner as the community's moderators page does (an owner, or an admin of communities, may);
-    the owners there already stay owners."""
+def community_transferred():
+    """Lemmy hands a community to one of its moderators (v3's and v4's). PieFed's communities may have several owners,
+    so the moderator is made an owner as the community's moderators page does (an owner, or an admin of communities,
+    may); the owners there already stay owners. The community."""
     user = authorise_api_user(arguments.auth(), return_type='model')
     fields = arguments.fields()
     community = a_community(_integer(fields, 'community_id'))
@@ -125,6 +129,11 @@ def transfer_community():
     if not may_make_owner(community, user, person):
         raise Exception('not_a_mod_or_admin')
     make_owner(community, user, person)
-    alpha = get_community(arguments.auth(), {'id': community.id})
+    return community
+
+
+@bp.route('/api/v3/community/transfer', methods=['POST'])
+def transfer_community():
+    alpha = get_community(arguments.auth(), {'id': community_transferred().id})
     return jsonify(community_view=shapes.community_view(alpha['community_view']),
                    moderators=[shapes.moderator_view(row) for row in alpha['moderators']], discussion_languages=[])

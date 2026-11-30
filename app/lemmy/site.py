@@ -121,12 +121,18 @@ RESOLVED = {'comment': ('comment', shapes.comment_view), 'post': ('post', shapes
             'community': ('community', shapes.community_view), 'person': ('person', shapes.person_view)}
 
 
+def resolved_object() -> dict:
+    """Alpha's answer for the object the query's `q` names (v3's and v4's): its URL or handle, fetched from its server
+    if need be, which needs a login."""
+    data = ResolveObjectRequest().load(arguments.query(('q',)), unknown=EXCLUDE)
+    return get_resolve_object(arguments.auth(), data)
+
+
 @bp.route('/api/v3/resolve_object')
 def resolve_object():
     """An object by its URL or handle, fetched from its server if need be (alpha's, which needs a login). A feed,
     which Lemmy has no object for, is not found."""
-    data = ResolveObjectRequest().load(arguments.query(('q',)), unknown=EXCLUDE)
-    alpha = get_resolve_object(arguments.auth(), data)
+    alpha = resolved_object()
     found = {lemmy: shape(alpha[key]) for lemmy, (key, shape) in RESOLVED.items() if alpha.get(key)}
     if not found:
         raise Exception('couldnt_find_object')
