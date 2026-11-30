@@ -305,6 +305,13 @@ a.m-mode:hover { color: var(--m-color-text); }
 .m-thumb { max-height: 9rem; width: auto; }
 .m-quote { margin: 0; padding: 0.75rem 1rem; border-inline-start: 4px solid var(--m-color-border); background: var(--m-color-surface-raised); border-radius: var(--m-radius-small); }
 
+/* Search (P1 task 11) */
+.m-segmented { flex-direction: row; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.m-segmented > legend { width: 100%; }
+.m-examples { display: grid; gap: 0.5rem; margin: 0; }
+.m-examples > div { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; gap: 1rem; }
+.m-examples dd { margin: 0; }
+
 /* The reply box: the community's guidelines first (mockup Thread) */
 .m-reply-box { display: flex; flex-direction: column; gap: 0.75rem; padding: var(--m-space); background: var(--m-color-surface-raised); border: 1px solid var(--m-color-border); border-radius: var(--m-radius); }
 .m-guidelines { padding: 0.75rem 1rem; border-inline-start: 4px solid var(--m-color-accent); background: var(--m-color-surface); border-radius: var(--m-radius-small); }

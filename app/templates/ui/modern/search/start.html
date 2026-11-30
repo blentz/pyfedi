@@ -1,0 +1,26 @@
+{#- Search, before a query (search.run_search; plan P1 task 11): the form, then how searches work. -#}
+{% extends 'ui/modern/base.html' %}
+{% block app_content %}
+<div class="m-page">
+  <div class="m-column">
+    <h1>{{ _('Search for...') }}</h1>
+    {% include 'ui/modern/search/_search_form.html' %}
+    <section aria-labelledby="examples_title">
+      <h2 class="m-section-title" id="examples_title">{{ _('Example searches:') }}</h2>
+      <dl class="m-examples">
+        <div><dt><code>{{ _('star wars') }}</code></dt><dd>{{ _('There is an implied "and" here. Results will have both words somewhere in them.') }}</dd></div>
+        <div><dt><code>{{ _('star or wars') }}</code></dt><dd>{{ _('This will broaden the search to include results that contain any of the words.') }}</dd></div>
+        <div><dt><code>{{ _('star -wars') }}</code></dt><dd>{{ _('To search for things containing "star" but not "wars" you can put a - before the word you want to exclude.') }}</dd></div>
+        <div><dt><code>{{ _('"star wars"') }}</code></dt><dd>{{ _('Results will have exactly that phrase in them.') }}</dd></div>
+      </dl>
+    </section>
+    {% if default_user_add_remote or can_add_remote -%}
+    <section aria-labelledby="remote_title">
+      <h2 class="m-section-title" id="remote_title">{{ _('Trying to add a community or post from another instance?') if instance_details_shown() else _('Trying to add a community or post?') }}</h2>
+      <p class="m-row"><a class="m-button m-button-secondary" href="{{ url_for('community.add_remote') }}">{{ _('Add remote community') if instance_details_shown() else _('Add community') }}</a>
+        <a class="m-button m-button-secondary" href="{{ url_for('search.retrieve_remote_post') }}">{{ _('Retrieve remote post') if instance_details_shown() else _('Retrieve post') }}</a></p>
+    </section>
+    {% endif -%}
+  </div>
+</div>
+{% endblock %}

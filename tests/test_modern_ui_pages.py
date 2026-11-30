@@ -552,3 +552,27 @@ class TestCompose:
         assert response.status_code == 200 and is_ported(soup)
         assert 'answer me' in soup.find('blockquote', class_='m-quote').get_text()
         assert soup.find('textarea', attrs={'name': 'body'})
+
+
+class TestSearch:
+    def test_the_start_page(self, app, world):
+        response, soup = fetch(app, '/search')
+        assert response.status_code == 200 and is_ported(soup)
+        form = soup.find('form', class_='m-search-form')
+        assert form['method'] == 'get' and form['action'] == '/search'
+        for control in form.find_all(['input', 'select']):
+            if control.get('type') in ('hidden', 'radio', 'checkbox'):
+                continue
+            assert form.find('label', attrs={'for': control['id']}), control.get('name')
+        assert [r['value'] for r in form.find_all('input', attrs={'name': 'search_for'})] == ['posts', 'comments', 'communities', 'people']
+        assert soup.find('dl', class_='m-examples')
+
+    def test_results_keep_the_query(self, app, world):
+        response, soup = fetch(app, '/search?q=bench')
+        assert response.status_code == 200 and is_ported(soup)
+        assert soup.find('h1').get_text().startswith('Search results')
+        assert soup.find('details').find('input', id='search_term')['value'] == 'bench'
+
+    def test_no_comments_says_so(self, app, world):
+        _response, soup = fetch(app, '/search?q=zzzznothing&search_for=comments')
+        assert soup.find(string='No comments match your search.') and not soup.find(string='No posts match your search.')
