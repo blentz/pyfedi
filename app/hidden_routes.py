@@ -168,12 +168,14 @@ NON_OBJECT_ARGUMENTS = {
     # community; their routes answer a hidden one as one nobody holds (app.peertube.entities.find_video, actors,
     # subscriptions._named)
     'video_id': ('/api/v1/videos/', '/videos/watch/', '/w/', '/api/v1/users/me/videos/',
-                 '/api/v1/users/me/history/videos/'),
+                 '/api/v1/users/me/history/videos/', '/download/videos/generate/'),
     'thread_id': ('/api/v1/videos/',),
     'handle': ('/api/v1/accounts/', '/api/v1/video-channels/', '/api/v1/users/me/subscriptions/'),
     'playlist_id': ('/api/v1/video-playlists/',),
     # its sign-up's application, whose account the check refuses when hidden here (app.peertube.signup)
     'registration_id': ('/api/v1/users/registrations/',),
+    # the person's own report and its (never kept) messages: anyone else's is answered as none (app.peertube.abuses)
+    'abuse_id': ('/api/v1/abuses/',), 'metric': ('/api/v1/videos/',),   # a statistic's name 'abuse_message_id': ('/api/v1/abuses/',),
     'locale': ('/client/locales/',),   # a language code: PeerTube's server translations name no row
     # Pixelfed's account by name (plan W1.4a): a hidden account is answered as one nobody holds, Pixelfed's []
     # and gpodder sync's (plan W4): the person signed in, whose own rows alone a call reaches (app.gpodder.auth)

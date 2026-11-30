@@ -210,6 +210,32 @@ def comment_thread(video_id, thread_id):
     return jsonify(_branch(entry, post, thread_id)) if entry is not None else not_found()
 
 
+def _found(entries: list[dict], comment_id: int):
+    """The entry for `comment_id` anywhere in the tree `entries`, or None."""
+    for entry in entries:
+        if entry['comment'].id == comment_id:
+            return entry
+        if (below := _found(entry['replies'], comment_id)) is not None:
+            return below
+    return None
+
+
+@bp.route('/api/v1/videos/<video_id>/comments/<int:comment_id>/replies')
+@signed_in(optional=True)
+def comment_replies(video_id, comment_id):
+    """A comment's direct replies (PeerTube 8.3), each a tree of its own as the thread read gives it, so a reply the
+    thread hides is hidden here too. Oldest first, as a conversation reads; `-createdAt` newest first."""
+    post = find_video(video_id)
+    entry = _found(_thread(post), comment_id) if post is not None else None
+    if entry is None:
+        return not_found()
+    start, count = entities.window()
+    children = entry['replies'][::-1] if request.args.get('sort') == '-createdAt' else entry['replies']
+    thread_id = entry['comment'].root_id or entry['comment'].id
+    return jsonify({'total': len(children),
+                    'data': [_branch(child, post, thread_id) for child in children[start:start + count]]})
+
+
 # search (§3.4)
 
 def _tags() -> list[str]:
