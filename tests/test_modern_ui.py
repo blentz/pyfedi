@@ -254,6 +254,13 @@ class TestRendering:
         forget_login()
         assert set(ui.PAGE_HEADERS) <= set(client_for(app).get('/keyboard_shortcuts', headers=headers).vary)
 
+    def test_the_vary_hook_never_works_out_the_ui_itself(self, app, people, monkeypatch):
+        """It runs on error answers too, some with a session that must not be queried (the 429 handler's)."""
+        with app.test_request_context('/'):
+            monkeypatch.setattr(ui, 'resolve', lambda: pytest.fail('the hook asked the database'))
+            response = ui.vary_on_page(__import__('flask').Response('x', mimetype='text/html'))
+        assert 'X-PF-UI' not in response.vary
+
     def test_a_modern_non_html_answer_is_left_alone(self, app, people):
         configure(default_ui='modern')
         forget_login()

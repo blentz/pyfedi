@@ -158,9 +158,11 @@ PAGE_HEADERS = (PAGE_HEADER, 'HX-Request', 'Sec-Fetch-Dest')   # what page_is_mo
 
 
 def vary_on_page(response):
-    """An after_request hook: under the modern UI an HTML answer depends on every header `page_is_modern` reads, so
-    caches must key on all of them, or a script's classic fragment could be served as the page (security review)."""
-    if response.mimetype == 'text/html' and has_request_context() and is_modern():
+    """An after_request hook: an HTML answer rendered under the modern UI depends on every header `page_is_modern`
+    reads, so caches must key on all of them, or a script's classic fragment could be served as the page (security
+    review). It reads only what this request already worked out (the memo `current_ui` leaves) and never asks the
+    database: it runs on error answers too, some of them with a session that must not be touched (the 429's)."""
+    if response.mimetype == 'text/html' and has_request_context() and flask.request.environ.get(_MEMO) == MODERN:
         response.vary.update(PAGE_HEADERS)
     return response
 
