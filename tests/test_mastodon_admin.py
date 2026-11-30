@@ -9,13 +9,13 @@ from app import db
 from app.constants import REPORT_STATE_DISCARDED, REPORT_STATE_NEW, REPORT_STATE_RESOLVED, REPORT_TYPE_POST, \
     REPORT_TYPE_REPLY, REPORT_TYPE_USER
 from app.mastodon import ids
-from app.models import AllowedInstances, BannedInstances, ModLog, Report, Role, RolePermission, SiteDomain, User, \
-    UserRegistration
+from app.models import AllowedInstances, BannedInstances, ModLog, Report, Role, RolePermission, RolePermissionDomain, \
+    SiteDomain, User, UserRegistration
 from app.oauth_server import admin_scopes, tokens
 from app.shared import admin as shared_admin
 from app.storefront import clear_domain_cache
 from app.utils import set_setting
-from tests.factories import grant_role, limit_role, make_community, make_instance, make_post, make_post_reply, \
+from tests.factories import grant_role, limit_role, make_admin, make_community, make_instance, make_post, make_post_reply, \
     make_user, make_user_registration
 
 ADMIN_SCOPES = 'read write admin:read admin:write'
@@ -571,3 +571,68 @@ def test_a_block_is_changed_only_as_a_suspension(world):
     set_setting(admin_scopes.SETTING, narrow.id)
     grant_role(world['staffer'], narrow)
     assert _post(world, '/api/v1/admin/domain_blocks', {'domain': 'other.example.test'}).status_code == 403
+
+
+# Personal data and searches by it follow the per-domain grant (security review 2026-11-30) --------------------------
+
+def _split(world, limited):
+    """Two domains, a person homed on each, and a holder of every permission instance-wide but those `limited`, which
+    their role reaches on x alone."""
+    x = SiteDomain(domain='x.split.example.test', scheme='https', federates=True)
+    y = SiteDomain(domain='y.split.example.test', scheme='https', federates=True)
+    db.session.add_all([x, y])
+    db.session.commit()
+    clear_domain_cache()
+    homed = {}
+    for tag, domain, ip in (('x', x, '198.51.100.1'), ('y', y, '198.51.100.2')):
+        person = make_user(None, f'{tag}split', local=True)
+        person.site_domain_id, person.ip_address, person.email = domain.id, ip, f'{tag}split@example.test'
+        db.session.commit()
+        homed[tag] = person
+    role = _role('SplitRole', *EVERYTHING)
+    for row in RolePermission.query.filter_by(role_id=role.id):
+        if row.permission in limited:
+            row.all_domains = False
+            row.domains = [RolePermissionDomain(role_id=role.id, permission=row.permission, site_domain_id=x.id)]
+    db.session.commit()
+    set_setting(admin_scopes.SETTING, role.id)
+    holder = make_user(None, 'splitadmin', local=True)
+    holder.site_domain_id = x.id
+    db.session.commit()
+    grant_role(holder, role)
+    return {**homed, 'token': world['token'](holder)}
+
+
+def test_a_domain_scoped_admin_finds_nobody_by_another_domains_address(world):
+    """Users are administered everywhere, account details seen on x alone: the address search reaches x's alone."""
+    split = _split(world, ('view user details',))
+    assert _get(world, '/api/v1/admin/accounts?ip=198.51.100.2', split['token']).get_json() == []
+    found = _get(world, '/api/v1/admin/accounts?ip=198.51.100.1', split['token']).get_json()
+    assert [entry['username'] for entry in found] == ['xsplit'] and found[0]['ip'] == '198.51.100.1'
+
+
+def test_a_report_shows_no_personal_data_of_an_account_outside_the_scope(world):
+    """The queue lists a report by the account it is about (x's); the one who filed it is y's, whose address and
+    e-mail the holder may not see."""
+    split = _split(world, ('view user details', 'administer all users'))
+    db.session.add(Report(reasons='Spam', type=REPORT_TYPE_USER, reporter_id=split['y'].id,
+                          suspect_user_id=split['x'].id, status=REPORT_STATE_NEW))
+    db.session.commit()
+    [entry] = _get(world, '/api/v1/admin/reports', split['token']).get_json()
+    assert entry['target_account']['email'] == 'xsplit@example.test'
+    reporter = entry['account']
+    assert reporter['username'] == 'ysplit'
+    assert reporter['email'] == '' and reporter['ip'] is None and reporter['ips'] == [] \
+        and reporter['invite_request'] is None
+
+
+def test_an_instance_wide_admin_still_sees_everything(world):
+    split = _split(world, ('view user details', 'administer all users'))
+    make_admin(world['staffer'])
+    db.session.add(Report(reasons='Spam', type=REPORT_TYPE_USER, reporter_id=split['y'].id,
+                          suspect_user_id=split['x'].id, status=REPORT_STATE_NEW))
+    db.session.commit()
+    assert [entry['username'] for entry in _get(world, '/api/v1/admin/accounts?ip=198.51.100.2').get_json()] == \
+        ['ysplit']
+    [entry] = _get(world, '/api/v1/admin/reports').get_json()
+    assert entry['account']['email'] == 'ysplit@example.test' and entry['account']['ip'] == '198.51.100.2'

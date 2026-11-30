@@ -120,19 +120,25 @@ def _role(person: User) -> dict:
 
 
 def admin_account(person: User) -> dict:
-    """Mastodon's Admin::Account. The address the account signed in from only to someone who may see account details
-    ('view user details', which shows the accounts sharing it on the web)."""
+    """Mastodon's Admin::Account. Personal data only as the web's admin pages show it to the actor for this person,
+    on the person's home domain (a report's reporter may be homed where the actor administers nobody): the e-mail
+    address and the application's answer to whoever administers the person's account ('administer all users', the
+    users page and its edit page), the address they signed in from to whoever may see account details ('view user
+    details', which shows the accounts sharing it). Otherwise '' and null, as Mastodon's schema has them."""
     actor = g.oauth_user
     application = UserRegistration.query.filter_by(user_id=person.id).order_by(UserRegistration.id.desc()).first()
+    administers = person.is_local() and _may('administer all users', False) and \
+        user_access('administer all users', actor.id, on=person)
     shows_ip = person.is_local() and bool(person.ip_address) and _may('view user details', False) and \
         user_access('view user details', actor.id, on=person)
     return {
         'id': str(person.id), 'username': person.user_name,
         'domain': None if person.is_local() else person.ap_domain, 'created_at': timestamp(person.created),
-        'email': (person.email or '') if person.is_local() else '', 'ip': person.ip_address if shows_ip else None,
+        'email': (person.email or '') if administers else '', 'ip': person.ip_address if shows_ip else None,
         'ips': [{'ip': person.ip_address, 'used_at': timestamp(person.last_seen or person.created)}] if shows_ip
         else [],
-        'locale': person.interface_language or '', 'invite_request': application.answer if application else None,
+        'locale': person.interface_language or '',
+        'invite_request': application.answer if application and administers else None,
         'role': _role(person), 'confirmed': bool(person.verified),
         'approved': application is None or application.status != 0, 'disabled': False, 'silenced': False,
         'suspended': bool(person.banned), 'sensitized': False, 'created_by_application_id': None,
@@ -222,9 +228,11 @@ def _accounts_listed(origin: str | None, status: str | None, staff: bool):
     if args.get('by_domain'):
         people = people.filter(func.lower(User.ap_domain) == args['by_domain'].strip().lower())
     if args.get('ip'):
-        if not _may('view user details', False):
+        # only among the accounts whose details the person may see, on the domains they may see them on
+        details = shared_admin.scope_of('view user details', g.oauth_user)
+        if not _may('view user details', False) or details is None:
             return people.filter(false())
-        people = people.filter(User.ip_address == args['ip'].strip())
+        people = people.filter(User.ip_address == args['ip'].strip(), details.clause(User.site_domain_id))
     return people
 
 
