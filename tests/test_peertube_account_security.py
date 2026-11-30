@@ -9,6 +9,7 @@ import pytest
 
 from app import db
 from app.models import User, UserTotpSecret
+from app.oauth_server import tokens
 from tests.peertube_world import build, call
 
 PASSWORD = 'the-current-password'
@@ -78,16 +79,54 @@ def test_two_factor_needs_the_current_password(world):
                 json={'requestToken': 'x', 'otpToken': '123456'}).status_code == 400   # nothing pending
 
 
-def test_two_factor_is_turned_off_with_the_password(world):
+def _on(world):
+    secret = pyotp.random_base32()
     stored = UserTotpSecret(user_id=world['person'].id)
-    stored.set_secret(pyotp.random_base32())
+    stored.set_secret(secret)
     db.session.add(stored)
     db.session.commit()
+    return pyotp.TOTP(secret)
+
+
+def test_two_factor_is_turned_off_with_the_password_and_a_code(world):
+    """A stolen password alone does not take the second factor away (security review 2026-11-30): a code from the
+    person's own secret too, counted in the shared bucket of codes."""
+    totp = _on(world)
     path = f"/api/v1/users/{world['person'].id}/two-factor/disable"
-    assert call(world, 'post', path, json={'currentPassword': 'wrong'}).status_code == 400
-    assert UserTotpSecret.query.filter_by(user_id=world['person'].id).count() == 1
-    assert call(world, 'post', path, json={'currentPassword': PASSWORD}).status_code == 204
+    wrong_code = '000000' if totp.now() != '000000' else '111111'
+    for body in ({'currentPassword': 'wrong', 'otpToken': totp.now()}, {'currentPassword': PASSWORD},
+                 {'currentPassword': PASSWORD, 'otpToken': wrong_code}):
+        assert call(world, 'post', path, json=body).status_code == 400
+        assert UserTotpSecret.query.filter_by(user_id=world['person'].id).count() == 1
+    assert call(world, 'post', path, json={'currentPassword': PASSWORD, 'otpToken': totp.now()}).status_code == 204
     assert UserTotpSecret.query.filter_by(user_id=world['person'].id).count() == 0
+
+
+def _third_party(world):
+    registered, _secret = tokens.register_app('Another app', ['https://app.example/cb'], 'read write', None)
+    access, _refresh = tokens.issue_token(registered, world['person'], 'read write')
+    return {'Authorization': f'Bearer {access}'}
+
+
+@pytest.mark.parametrize('method, path, body', [
+    ('put', '/api/v1/users/me', {'currentPassword': PASSWORD, 'password': 'a-new-password'}),
+    ('post', '/api/v1/users/{id}/two-factor/request', {'currentPassword': PASSWORD}),
+    ('post', '/api/v1/users/{id}/two-factor/confirm-request', {'requestToken': 'x', 'otpToken': '123456'}),
+    ('post', '/api/v1/users/{id}/two-factor/disable', {'currentPassword': PASSWORD, 'otpToken': '123456'}),
+])
+def test_only_the_instances_own_client_changes_account_security(world, method, path, body):
+    """Another app's token, even with write, changes no password and no second factor: only the local client's,
+    which the person gave their password to (security review 2026-11-30)."""
+    _on(world) if path.endswith('disable') else None
+    response = call(world, method, path.format(id=world['person'].id), headers=_third_party(world), json=body)
+    assert response.status_code == 403 and response.mimetype == 'application/problem+json'
+    db.session.expire_all()
+    assert _me(world).check_password(PASSWORD)
+
+
+def test_another_app_still_edits_the_profile(world):
+    assert call(world, 'put', '/api/v1/users/me', headers=_third_party(world), json={'displayName': 'Renamed'}
+                ).status_code == 204
 
 
 @pytest.mark.parametrize('kind', ['request', 'confirm-request', 'disable'])

@@ -113,8 +113,9 @@ def totp_disable_by_code(user: User, code) -> None:
         _totp_removed(user)
 
 
-def totp_disable_by_password(user: User, password) -> None:
-    """Two-factor login off, by the current password (PeerTube's; the web asks neither). Raises
-    Exception('incorrect_login')."""
+def totp_disable(user: User, password, code) -> None:
+    """Two-factor login off, by the current password and a code from the person's own secret, so a stolen password
+    alone does not take the second factor away (security review 2026-11-30; the web's page asks neither). Raises
+    Exception('incorrect_login') or ('incorrect_totp_token')."""
     _password_checked(user, password, PASSWORD_SCOPE)
-    _totp_removed(user)
+    totp_disable_by_code(user, code)

@@ -97,6 +97,8 @@ def update_me():
     except ValueError as invalid:
         return problem(400, 'invalid_request', f'{invalid} is too long or not text')
     if 'password' in fields:   # PeerTube's change-password form: the current password first (app.shared.account)
+        if (refusal := local_client_only()) is not None:
+            return refusal
         try:
             shared_account.change_password(g.oauth_user, fields.get('currentPassword'), fields.get('password'))
         except Exception as refused:
@@ -106,9 +108,21 @@ def update_me():
     return '', 204
 
 
+def local_client_only():
+    """An account's security (its password, its second factor) is changed only through this instance's own local
+    client, whose token the person got by giving it their password: never by another app's token, whatever its
+    scope (security review 2026-11-30). A refusal, or None."""
+    if g.oauth_token.app.client_id != tokens.local_client_id():
+        return problem(403, 'forbidden', "An account's password and two-factor login are changed through this "
+                                         "instance's own app or its web pages")
+    return None
+
+
 def _own(user_id: int):
-    """Two-factor login is set up for oneself alone."""
-    return None if user_id == g.oauth_user.id else problem(403, 'forbidden', 'You can only change your own account')
+    """Two-factor login is set up for oneself alone, through the local client."""
+    if user_id != g.oauth_user.id:
+        return problem(403, 'forbidden', 'You can only change your own account')
+    return local_client_only()
 
 
 def _request_token(secret: str) -> str:
@@ -153,12 +167,14 @@ def two_factor_confirm(user_id):
 @bp.route('/api/v1/users/<int:user_id>/two-factor/disable', methods=['POST'])
 @signed_in('write')
 def two_factor_disable(user_id):
-    """Two-factor login off, after the current password (PeerTube's rule; the web asks neither)."""
+    """Two-factor login off, after the current password (PeerTube's rule) and a code from the person's own secret
+    (`otpToken`, which PeerTube's form does not send: stricter, so a stolen password alone cannot take it away)."""
     refusal = _own(user_id)
     if refusal:
         return refusal
     try:
-        shared_account.totp_disable_by_password(g.oauth_user, _fields().get('currentPassword'))
+        fields = _fields()
+        shared_account.totp_disable(g.oauth_user, fields.get('currentPassword'), fields.get('otpToken'))
     except Exception as refused:
         return problem(400, 'invalid_request', PASSWORD_REFUSALS.get(str(refused), str(refused)))
     return '', 204
