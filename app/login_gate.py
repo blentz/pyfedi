@@ -54,7 +54,7 @@ OPEN = frozenset({
     'lemmy_v4.site', 'lemmy_v4.login', 'lemmy_v4.register', 'lemmy_v4.get_captcha', 'lemmy_v4.password_reset',
     'lemmy_v4.password_change', 'lemmy_v4.verify_email', 'lemmy_v4.resend_verification_email',
     # Pixelfed's server configuration, which its app reads before anyone signs in (plan W1.4a)
-    'mastodon.pixelfed_app_config',
+    'mastodon.pixelfed_app_config', 'mastodon.pixelfed_health_check',   # and its health check, as main.health
     # Mastodon's about, privacy and terms documents, sign-up and the emailed check sent again, as the web's about,
     # privacy, register and resend pages are open (each still checks its own token: app.oauth_server.protect)
     'mastodon.extended_description', 'mastodon.privacy_policy', 'mastodon.terms_of_service',

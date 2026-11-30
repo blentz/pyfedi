@@ -332,6 +332,13 @@ def direct_read(conversation_id):
         if whole_number(up_to) is None:
             return _refused('message_id is not a message id')
         unread = unread.filter(ChatMessage.id <= whole_number(up_to))
+    mark_read(me, unread)
+    return jsonify(_state(found[0], membership.member(found[0].id, me.id)))
+
+
+def mark_read(me: User, unread) -> set:
+    """The messages `unread` selects marked read, with their notifications; their ids. Pixelfed's older thread API
+    marks its reads this way too (app.mastodon.pixelfed_direct)."""
     read_ids = set()
     for message in unread.all():
         message.read = True
@@ -342,7 +349,7 @@ def direct_read(conversation_id):
             notification.read = True
             me.unread_notifications = max((me.unread_notifications or 0) - 1, 0)
     db.session.commit()
-    return jsonify(_state(found[0], membership.member(found[0].id, me.id)))
+    return read_ids
 
 
 def _set(conversation_id, **values):

@@ -161,7 +161,8 @@ NON_OBJECT_ARGUMENTS = {
     'quoting_status_id': ('/api/v1/statuses/',), 'group_key': ('/api/v2/notifications/',),
     'scheduled_id': ('/api/v1/scheduled_statuses/',), 'date': ('/api/v1/instance/terms_of_service/',),
     'request_id': ('/api/v1/notifications/requests/',), 'featured_id': ('/api/v1/featured_tags/',),
-    'collection_id': ('/api/v1/collections/',), 'item_id': ('/api/v1/collections/',),
+    'collection_id': ('/api/v1/collections/', '/api/v1.1/collections/', '/api/pixelfed/v1/collections/'),
+    'item_id': ('/api/v1/collections/',),
     'refresh_id': ('/api/v1_alpha/async_refreshes/',), 'emoji_name': ('/api/v1/announcements/',),
     'filter_status_id': ('/api/v2/filters/statuses/',),
     # PeerTube's API (plans W2.1, W2.2): a video id names a post, a thread id a comment of it, a handle a person or a
@@ -174,7 +175,13 @@ NON_OBJECT_ARGUMENTS = {
                '/api/v1/player-settings/video-channels/', '/api/v1/watched-words/accounts/',
                '/api/v1/automatic-tags/'),
     # what PeerTube keeps and PieFed does not: each is answered alike whatever it names (app.peertube.absent)
-    '_kind': ('/api/v1/', '/feeds/'), '_ref': ('/api/v1/', '/feeds/'), '_video': ('/api/v1/runners/',),
+    '_kind': ('/api/v1/', '/feeds/', '/api/v1.1/', '/api/pixelfed/v1/', '/api/auth/'), '_ref': ('/api/v1/', '/feeds/'),
+    '_video': ('/api/v1/runners/',),
+    # and Pixelfed's (app.mastodon.pixelfed_more): its groups and administration, a collection, a place, a token of
+    # the person's own (anyone else's answered as none), an instance ban
+    '_rest': ('/api/v0/groups/', '/api/admin/'),
+    'place_id': ('/api/v1.1/places/', '/api/pixelfed/v1/places/'), 'token_id': ('/api/v1.1/accounts/',),
+    'block_id': ('/api/v1/admin/domain_blocks/',),
     'playlist_id': ('/api/v1/video-playlists/',),
     # its sign-up's application, whose account the check refuses when hidden here (app.peertube.signup)
     'registration_id': ('/api/v1/users/registrations/',),
