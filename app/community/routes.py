@@ -12,7 +12,8 @@ from flask_login import current_user
 from flask_babel import _, force_locale, gettext, ngettext
 from wtforms.validators import Length, Optional
 from slugify import slugify
-from sqlalchemy import or_, asc, desc, text
+from sqlalchemy import any_, or_, asc, desc, text
+from sqlalchemy.orm import aliased
 from sqlalchemy.orm.exc import NoResultFound
 from ics import Calendar, Event, DisplayAlarm
 
@@ -39,7 +40,8 @@ from app.community.util import search_for_community, actor_to_community, \
     find_potential_moderators, hashtags_used_in_community, publicize_community, \
     community_theme_list, set_community_theme_allowed, get_community_theme_allowed, delete_community_task, \
     notify_admins_of_post_needing_approval
-from app.constants import MICROBLOGS_COMMUNITY_NAME, SUBSCRIPTION_MEMBER, SUBSCRIPTION_OWNER, POST_TYPE_LINK, POST_TYPE_ARTICLE, POST_TYPE_IMAGE, \
+import app.plain_names as plain_names
+from app.constants import MICROBLOGS_COMMUNITY_NAME, SUBSCRIPTION_NONMEMBER, SUBSCRIPTION_MEMBER, SUBSCRIPTION_OWNER, POST_TYPE_LINK, POST_TYPE_ARTICLE, POST_TYPE_IMAGE, \
     SUBSCRIPTION_PENDING, SUBSCRIPTION_MODERATOR, REPORT_STATE_NEW, REPORT_STATE_ESCALATED, REPORT_STATE_RESOLVED, \
     REPORT_STATE_DISCARDED, POST_TYPE_VIDEO, NOTIF_COMMUNITY, POST_TYPE_POLL, SRC_WEB, \
     NOTIF_REPORT, NOTIF_BAN, NOTIF_UNBAN, NOTIF_REPORT_ESCALATION, NOTIF_MENTION, POST_STATUS_REVIEWING, \
@@ -327,19 +329,29 @@ POST_CONTENT_TYPES = ('posts', 'events', 'galleries')
 
 
 def community_post_query(community: Community, content_type: str, flair: str = '', tag: str = '',
-                         from_instance=None):
+                         from_instance=None, member_ids=None):
     """The posts `community` shows the current viewer: listable, and filtered by that viewer's
     settings and blocks. Unsorted and unpaginated, sticky posts included; callers order and page it.
 
     Shared by the community page and its Live fragment, so the two can never disagree on what a
     viewer may see. Returns (query, content_filters).
     from_instance limits it to posts by authors on that instance (a server view).
+    member_ids, for a merged view of same-named communities (plain names spec, "The merged view"), are the ids of
+    every community it shows, `community` among them. A post cross-posted to several of them is listed once, as its
+    oldest copy among them that is still up.
     """
     # No Post.private filter: private is the microblog marker (Post.new() sets it
     # for any titleless object), not a privacy flag -- non-public objects are
     # refused at ingest by create_post(). Filtering it here hid every microblog
     # from the community that carries them, e.g. another PieFed's /c/microblogs@<host>.
-    posts = without_local_only(Post.query.filter(Post.community_id == community.id, listable_clause(Post)), Post)
+    if member_ids:
+        posts = without_local_only(Post.query.filter(Post.community_id.in_(member_ids), listable_clause(Post)), Post)
+        copy = aliased(Post)
+        posts = posts.filter(~db.session.query(copy.id).filter(
+            copy.id == any_(Post.cross_posts), copy.id < Post.id, copy.community_id.in_(member_ids),
+            copy.deleted.is_(False), copy.status > POST_STATUS_REVIEWING).exists())
+    else:
+        posts = without_local_only(Post.query.filter(Post.community_id == community.id, listable_clause(Post)), Post)
     if from_instance is not None:   # a server view: /c/microblogs@<host> (spec 2026-10-08)
         posts = posts.filter(Post.instance_id == from_instance.id)
 
@@ -388,19 +400,25 @@ def community_post_query(community: Community, content_type: str, flair: str = '
         if blocked_accounts := blocked_users(current_user.id):
             posts = posts.filter(Post.user_id.not_in(blocked_accounts))
 
-    # Filter by post flair
-    flair_id = None
+    # Filter by post flair: in a merged view, a flair of that text in any of its communities
+    community_ids = member_ids or [community.id]
+    shown_flair_ids = []
     if flair:
-        flair_id = find_flair_id(flair, community.id)
-        if flair_id:
-            posts = posts.join(post_flair).filter(post_flair.c.flair_id == flair_id)
+        if member_ids:
+            shown_flair_ids = [row.id for row in CommunityFlair.query.filter(
+                CommunityFlair.community_id.in_(member_ids), CommunityFlair.flair == flair.strip())]
+        elif flair_id := find_flair_id(flair, community.id):
+            shown_flair_ids = [flair_id]
+        if shown_flair_ids:
+            posts = posts.join(post_flair).filter(post_flair.c.flair_id.in_(shown_flair_ids))
 
     # Remove posts with flair the user has blocked
     if current_user.is_authenticated:
         blocked_flair = CommunityFlairBlock.query.filter(CommunityFlairBlock.user_id == current_user.id,
-                                                         CommunityFlairBlock.community_id == community.id).all()
+                                                         CommunityFlairBlock.community_id.in_(community_ids)).all()
         if blocked_flair:
-            blocked_flair_ids = [bf.community_flair_id for bf in blocked_flair if bf.community_flair_id != flair_id]
+            blocked_flair_ids = [bf.community_flair_id for bf in blocked_flair
+                                 if bf.community_flair_id not in shown_flair_ids]
             # sub-query - posts that have any blocked flair
             blocked_post_ids = db.session.query(post_flair.c.post_id).filter(post_flair.c.flair_id.in_(blocked_flair_ids))
             posts = posts.filter(Post.id.not_in(blocked_post_ids))
@@ -431,8 +449,12 @@ def visible_community_or_abort(community: Community) -> None:
 # @bp.route('/c/<actor>', methods=['GET']) - defined in activitypub/routes.py, which calls this function for user requests. A bit weird.
 @login_required_if_private_instance
 @check_anoobis
-def show_community(community: Community, from_instance=None):
+def show_community(community: Community, from_instance=None, merged=None):
+    """The community page. `merged`, from a bare /c/<name> for a reader without instance details, is every
+    same-named community the page shows together, `community` (the one the name resolves to) first; its header,
+    sidebar, moderators and actions stay `community`'s (plain names spec, "The merged view")."""
     visible_community_or_abort(community)
+    member_ids = [member.id for member in merged] if merged else None
 
     block_honey_pot()
 
@@ -494,8 +516,11 @@ def show_community(community: Community, from_instance=None):
         post_layout = 'list'        # Live inserts teasers into a list; masonry cannot take them
 
     # If nothing has changed since their last visit, return HTTP 304
+    last_active = max((member.last_active for member in merged if member.last_active),
+                      default=community.last_active) if merged else community.last_active
     current_etag = (f"{community.id}{'@' + str(from_instance.id) if from_instance is not None else ''}"
-                    f"{sort}{post_layout}_{etag_stamp(community.last_active)}")
+                    f"{'+' + '+'.join(map(str, member_ids[1:])) if merged else ''}"
+                    f"{sort}{post_layout}_{etag_stamp(last_active)}")
     if current_user.is_anonymous and request_etag_matches(current_etag):
         return return_304(current_etag)
 
@@ -551,7 +576,8 @@ def show_community(community: Community, from_instance=None):
     posts = None
     comments = None
     if content_type in POST_CONTENT_TYPES:
-        posts, content_filters = community_post_query(community, content_type, flair, tag, from_instance=from_instance)
+        posts, content_filters = community_post_query(community, content_type, flair, tag, from_instance=from_instance,
+                                                      member_ids=member_ids)
         user = None if current_user.is_anonymous else current_user
 
 
@@ -625,7 +651,8 @@ def show_community(community: Community, from_instance=None):
         # Measured: `PROBE s1 replies shown: ['reply to a removed post']` and
         # `PROBE s2 replies shown for a post under review: [...]`. The two
         # filters are the ones the posts branch applies to Post itself.
-        comments = without_local_only(community.replies.join(Post, PostReply.post_id == Post.id).filter(
+        replies = PostReply.query.filter(PostReply.community_id.in_(member_ids)) if merged else community.replies
+        comments = without_local_only(replies.join(Post, PostReply.post_id == Post.id).filter(
             Post.deleted == False, Post.status > POST_STATUS_REVIEWING, listable_clause(PostReply)), PostReply)
 
         # filter out nsfw and nsfl if desired
@@ -783,7 +810,7 @@ def show_community(community: Community, from_instance=None):
     description = shorten_string(community.description, 150) if community.description else None
     og_image = community.image.source_url if community.image_id else None
 
-    page_actor = view_actor or community.link()
+    page_actor = view_actor or (community.name if merged else community.link())   # a merged view's pages stay merged
     if content_type in POST_CONTENT_TYPES:
         next_url = url_for('activitypub.community_profile',
                            actor=page_actor,
@@ -871,6 +898,8 @@ def show_community(community: Community, from_instance=None):
                                          post_layout=post_layout, content_type=content_type, current_app=current_app,
                                          microblog_mode=microblog_mode,
                                          user_has_feeds=user_has_feeds, current_feed_id=current_feed_id,
+                                         merged_members=merged or [],
+                                         merged_others_to_join=merged_others_to_join(community, merged),
                                          current_feed_title=current_feed_title, user_flair=user_flair, sticky_posts=sticky_posts))
     # C1 item 1: as the post page (D1086). Both Vary values set below already name Accept.
     if ap_alternate:
@@ -1101,6 +1130,40 @@ def subscribe(actor):
     else:
         # send them back where they came from
         return back('/c/' + actor)
+
+
+def merged_others_to_join(community, merged) -> int:
+    """How many of a merged view's other communities the signed-in reader could still join, once they are in (or
+    asked to join) `community` itself; 0 otherwise, when the view's own Join button joins them all."""
+    if not merged or current_user.is_anonymous or \
+            community_membership(current_user, community) == SUBSCRIPTION_NONMEMBER:
+        return 0
+    blocked = set(blocked_communities(current_user.id))
+    return sum(community_membership(current_user, member) == SUBSCRIPTION_NONMEMBER and member.id not in blocked
+               for member in merged[1:])
+
+
+@bp.route('/<actor>/join_all', methods=['POST'])
+@login_required
+@validation_required
+@approval_required
+def join_all(actor):
+    """Join every community a merged view shows (plain names spec, "The merged view"): the page at the bare
+    /c/<actor>. Ones the reader already joined, asked to join or is banned from are left as they are."""
+    members = plain_names.merged_view_members(actor)
+    if not members:
+        abort(404)
+    joined = 0
+    blocked = set(blocked_communities(current_user.id))   # the first member is the page itself, which may be one
+    for member in members:
+        if community_membership(current_user, member) == SUBSCRIPTION_NONMEMBER and member.id not in blocked:
+            joined += do_subscribe(member.link(), current_user.id, admin_preload=True).get('status') == 'joined'
+    if joined:
+        flash(ngettext('You joined %(num)d community called %(name)s.',
+                       'You joined %(num)d communities called %(name)s.', joined, name=members[0].title))
+    else:
+        flash(_('You were already in every community called %(name)s that you can join.', name=members[0].title))
+    return back('/c/' + plain_names.community_href(members[0]))
 
 
 def server_view_button_response(actor: str, joined: bool, htmx: bool):

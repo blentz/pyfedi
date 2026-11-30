@@ -17,6 +17,9 @@
                                 <a class="w-100 btn btn-warning" href="{{ url_for('community.community_membership_manage', community_id=community.id) }}" rel="nofollow">{{ _('Membership') }}</a>
                             {% elif current_user.is_authenticated and community_membership(current_user, community) == SUBSCRIPTION_PENDING -%}
                                 <form method="post" action="/community/{{ community.link() }}/unsubscribe"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="w-100 btn btn-outline-secondary">{{ _('Pending') }}</button></form>
+                            {% elif merged_members -%}
+                                {#- a merged view: Join joins every community it shows #}
+                                <form method="post" action="{{ url_for('community.join_all', actor=community_href(community)) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="w-100 btn btn-primary">{{ _('Join') }}</button></form>
                             {% else -%}
                                 {% if not community.instance.gone_forever %}
                                     <form method="post" action="/community/{{ community.link() }}/subscribe"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="w-100 btn btn-primary">{{ _('Join') }}</button></form>
@@ -25,7 +28,22 @@
                         </div>
                     {% endif -%}
                 </div>
-
+{% if merged_members %}
+                    <div class="mb-2" id="merged_members">
+                        <p class="mb-1">{{ ngettext('This page shows posts from %(num)d community called %(name)s.', 'This page shows posts from %(num)d communities called %(name)s.', merged_members | length, name=community.title) }}</p>
+                        <details>
+                            <summary>{{ _('Which communities') }}</summary>
+                            <ul class="list-unstyled mb-0">
+                                {% for member in merged_members -%}
+                                    <li><a href="/c/{{ member.link() }}">{{ member.lemmy_link() }}</a></li>
+                                {% endfor -%}
+                            </ul>
+                        </details>
+                        {% if merged_others_to_join -%}
+                            <form method="post" action="{{ url_for('community.join_all', actor=community_href(community)) }}" class="mt-2"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="w-100 btn btn-outline-primary">{{ ngettext('Join the other %(num)d', 'Join the other %(num)d', merged_others_to_join) }}</button></form>
+                        {% endif -%}
+                    </div>
+                {% endif %}
                 <div class="row mb-2">
                   {% if is_moderator or is_owner or is_admin -%}
                     <div class="col-6">

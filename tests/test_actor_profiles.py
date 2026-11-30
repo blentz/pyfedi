@@ -80,7 +80,7 @@ def _double_the_renderers(monkeypatch):
                  'show_profile': activitypub_routes.user_routes,
                  'show_feed': activitypub_routes.feed_routes}[name]
         monkeypatch.setattr(owner, name,
-                            lambda obj, _n=name: calls[_n].append(obj) or f'HTML:{_n}')
+                            lambda obj, _n=name, **_options: calls[_n].append(obj) or f'HTML:{_n}')
     monkeypatch.setattr(activitypub_routes, 'resolve_remote_handle', lambda actor: None)
     return calls
 
