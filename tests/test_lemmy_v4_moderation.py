@@ -274,9 +274,14 @@ def test_the_modlog_is_one_list_of_lemmy_1_s_kinds(moderated):
     comment_entry = body['items'][0]
     assert comment_entry['target_comment']['id'] == reply.id and comment_entry['target_person']['id'] == \
         moderated['author'].id and comment_entry['modlog']['reason'] == 'Rude'
-    paged = call(moderated, 'get', '/modlog', {'limit': '2', 'page_cursor': '2'}, model, headers={})
-    assert [entry['modlog']['kind'] for entry in paged['items']] == ['mod_remove_post', 'mod_remove_post']
-    assert paged['prev_page'] == '1' and 'next_page' not in paged
+    walked, cursor = [], None   # five entries (one of them left out, its person gone), two at a time
+    for _ in range(3):
+        paged = call(moderated, 'get', '/modlog', {'limit': '2', **({'page_cursor': cursor} if cursor else {})},
+                     model, headers={})
+        walked.append([(entry['modlog']['kind'], entry['modlog']['is_revert']) for entry in paged['items']])
+        cursor = paged.get('next_page')
+    assert walked == [kinds[:1], kinds[1:3], kinds[3:]] and cursor is None and 'prev_page' not in paged
+    assert refused(moderated, 'get', '/modlog', {'page_cursor': 'x'}, headers={}) == 'couldnt_parse_pagination_token'
     only = call(moderated, 'get', '/modlog', {'type_': 'mod_lock_post', 'post_id': post.id}, model, headers={})
     assert [entry['target_post']['id'] for entry in only['items']] == [post.id]
     assert call(moderated, 'get', '/modlog', {'type_': 'admin_purge_post'}, model, headers={}) == {'items': []}

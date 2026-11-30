@@ -89,6 +89,13 @@ handler says nothing, when the page came back full; `prev_page` when the page is
 positive page number is refused `couldnt_parse_pagination_token`. `limit` is Lemmy's 1 to 50 (`invalid_fetch_limit`
 outside it); alpha's own ceiling (`PAGE_LENGTH`) still applies under it.
 
+The two lists merged from several of PieFed's (the notifications with the messages received, §5, and the modlog's
+categories) page by keyset instead: a cursor names the last entry a page answered (the notification list's
+`<microseconds>_<rank>_<id>`, the modlog's entry id), each list is read from after it, at most `limit + 1` rows of
+each, and there is no `prev_page`. A cursor that names no entry is `couldnt_parse_pagination_token`. Reading the first
+`page × limit` rows of each list and slicing, as they first did, let a deep cursor make every list read that many rows
+(§10). Alpha's modlog itself takes no `limit` above PAGE_LENGTH, so no caller reads more than a page of a category.
+
 A thread asked for by depth with no cursor and no limit is v3's whole thread (up to 300 comments, alpha's pages read in
 turn), with no `next_page`. `account/saved` and `account/liked` of both kinds merge a page of posts with the same page
 of comments, newest first; each item comes once over the pages.
@@ -232,6 +239,10 @@ Each was built as written, the conservative way where it touches security or pol
   `app/reads/post.py`, which alpha's single-post read and `a_visible_post` ask.
 - **A post's or comment's moderator acknowledgement** carried no counts in v3 but would have in v4 (V11): caught
   in review before it shipped.
+- **Unbounded merged reads** (found in review on this branch, fixed before it shipped): `/api/v4/modlog` asked
+  alpha's modlog for `page × limit` entries of each category, and the notification list read `page × limit` rows of
+  each source, so a deep cursor made every list read that many rows. Both page by keyset now (§4), and alpha's
+  `get_modlog` refuses a page or limit below 1 and caps `limit` at PAGE_LENGTH (it took any).
 - **A login for an account that has not finished joining** (predates this branch): v3's and alpha's password login
   handed a token to an account whose application waits for approval, or whose address is unchecked (the token for the
   latter was refused on use, the former's was not). `log_in_with_password` now refuses both, with Lemmy's codes.

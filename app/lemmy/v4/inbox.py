@@ -4,6 +4,8 @@ own notifications (the web's notification page's) and the messages the person re
 entry's view is built for the person through alpha's checks, and one they may no longer see is left out. A message's
 notification id is its id negated, so one id names either, and marking one read marks that row (alpha's handlers).
 Sending, editing, deleting and reporting a message are v3's, over alpha's handlers."""
+from datetime import datetime, timedelta
+
 from flask import request
 
 from app import db, limiter
@@ -31,6 +33,7 @@ KINDS = {'all': {'reply', 'mention', 'subscribed', 'private_message'}, 'reply': 
          'subscribed': {'subscribed'}, 'private_message': {'private_message'}, 'mod_action': set()}
 COMMENTED = (NOTIF_REPLY, NOTIF_POST)   # a notification about a comment; a mention may be of either
 DEFAULT_LIMIT = 20
+EPOCH = datetime(1970, 1, 1)   # a cursor's times count from it (the stored times are naive UTC)
 
 
 def _flag(name: str) -> bool:
@@ -81,23 +84,48 @@ def _message(message, user_id: int) -> dict:
             'data': data}
 
 
+def _cursor() -> tuple | None:
+    """The entry a page cursor names, `<microseconds since the epoch>_<rank>_<id>`, as (time, rank, id); None for no
+    cursor."""
+    given = request.args.get('page_cursor') or ''
+    if not given:
+        return None
+    parts = given.split('_')
+    if len(parts) != 3 or not all(part.isdigit() for part in parts):
+        raise Exception('couldnt_parse_pagination_token')
+    micros, rank, row_id = (int(part) for part in parts)
+    return EPOCH + timedelta(microseconds=micros), rank, row_id
+
+
+def _cursor_of(row) -> str:
+    rank = reads_inbox.MESSAGE_RANK if isinstance(row, ChatMessage) else reads_inbox.NOTIFICATION_RANK
+    return f'{(row.created_at - EPOCH) // timedelta(microseconds=1)}_{rank}_{row.id}'
+
+
+def _order(row) -> tuple:
+    rank = reads_inbox.MESSAGE_RANK if isinstance(row, ChatMessage) else reads_inbox.NOTIFICATION_RANK
+    return row.created_at, rank, row.id
+
+
 @bp.route('/account/notification/list')
 def list_notifications():
-    """PagedResponse<NotificationView>: a page of the notifications and the messages received, merged newest first."""
+    """PagedResponse<NotificationView>: a page of the notifications and the messages received, merged newest first. A
+    cursor is the last entry a page answered (spec §4): each list is read from after it, at most `limit + 1` rows of
+    each, however far the person has paged."""
     user_id = authorise_api_user(arguments.auth())
     kinds = KINDS.get(request.args.get('type_') or 'all')
     if kinds is None:
         raise Exception('invalid_request')
-    page, limit = paging.page(), paging.limit(DEFAULT_LIMIT)
+    before, limit = _cursor(), paging.limit(DEFAULT_LIMIT)
     unread_only, creator_id = _flag('unread_only'), _creator()
     sources = []
     if kinds - {'private_message'}:
-        sources.append(reads_inbox.notifications(user_id, kinds, unread_only, creator_id))
+        sources.append(reads_inbox.notifications(user_id, kinds, unread_only, creator_id, before))
     if 'private_message' in kinds:
-        sources.append(reads_inbox.received_messages(user_id, unread_only, creator_id))
-    # the newest page * limit of each, merged: the page is the slice of that the cursor names
-    rows = sorted((row for source in sources for row in source.limit(page * limit).all()),
-                  key=lambda row: (row.created_at, row.id), reverse=True)[(page - 1) * limit:page * limit]
+        sources.append(reads_inbox.received_messages(user_id, unread_only, creator_id, before))
+    candidates = sorted((row for source in sources for row in source.limit(limit + 1).all()), key=_order,
+                        reverse=True)
+    rows = candidates[:limit]
     notified = [row for row in rows if not isinstance(row, ChatMessage)]
     hidden = dict(zip((row.id for row in notified), hidden_notifications(notified)))
     items = []
@@ -109,8 +137,10 @@ def list_notifications():
                 items.append(_notification(row, arguments.auth(), user_id))
             except Exception:   # about a comment or post the person may not see now, or no longer there
                 continue
-    total = sum(source.count() for source in sources)
-    return answer(paging.paged(items, total > page * limit))
+    answered = {'items': items}
+    if len(candidates) > limit:
+        answered['next_page'] = _cursor_of(rows[-1])
+    return answer(answered)
 
 
 def unread_notification_count(user) -> int:

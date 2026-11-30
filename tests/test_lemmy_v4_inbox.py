@@ -66,9 +66,21 @@ def test_one_kind(inbox, kind, listed):
 
 def test_a_list_pages_by_cursor(inbox):
     first = call(inbox, 'get', '/account/notification/list', {'limit': 3}, PAGED)
-    assert _kinds(first) == ['private_message', 'subscribed', 'mention'] and first['next_page'] == '2'
-    second = call(inbox, 'get', '/account/notification/list', {'limit': 3, 'page_cursor': '2'}, PAGED)
-    assert _kinds(second) == ['reply'] and second['prev_page'] == '1' and 'next_page' not in second
+    assert _kinds(first) == ['private_message', 'subscribed', 'mention'] and first['next_page']
+    second = call(inbox, 'get', '/account/notification/list', {'limit': 3, 'page_cursor': first['next_page']}, PAGED)
+    assert _kinds(second) == ['reply'] and 'next_page' not in second
+    walked, cursor = [], None   # one at a time: a page ending on a message, and one ending on a notification
+    for _ in range(5):
+        page = call(inbox, 'get', '/account/notification/list', {'limit': 1, **({'page_cursor': cursor} if cursor
+                                                                                 else {})}, PAGED)
+        walked += _kinds(page)
+        cursor = page.get('next_page')
+        if cursor is None:
+            break
+    assert walked == ['private_message', 'subscribed', 'mention', 'reply'] and cursor is None
+    for cursor in ('2', 'a_b_c', '1_2'):
+        assert refused(inbox, 'get', '/account/notification/list', {'page_cursor': cursor}) == \
+            'couldnt_parse_pagination_token'
 
 
 def test_unread_and_by_creator(inbox):
