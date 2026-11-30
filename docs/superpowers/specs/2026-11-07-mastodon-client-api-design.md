@@ -2,7 +2,10 @@
 
 Date: 2026-11-07
 Status: owner rulings M1-M8 given 2026-11-07 (§6); part of the API-completeness plan
-(`docs/superpowers/plans/2026-11-07-api-completeness.md`, workstream W1). Nothing here is built yet.
+(`docs/superpowers/plans/2026-11-07-api-completeness.md`, workstream W1). Phases 1-4 built as planned (`app/mastodon/`,
+`app/oauth_server/`). Completed 2026-11-30 on `feat/mastodon-complete`: 200 of the 210 operations of Mastodon's API
+(abraham/mastodon-openapi 5.0) are served, each mapped onto what PieFed has or answered as Mastodon answers for a
+feature it has nothing in; streaming alone is not served (§8).
 
 The client-app harness (`interop/apps/README.md`, 2026-11-07) checked the top apps of five platforms against PieFed.
 The Lemmy apps that speak PieFed's own API all work: Voyager, Blorp and Photon on the web, and Voyager, Thunder and
@@ -159,3 +162,148 @@ reminder. Unit tests cover every route at 100% line and branch, as for the alpha
   stub (upstream's, for Lemmy's instance crawlers) answers a full Lemmy site document. If Mlem decodes it as Lemmy, it
   logs in with `/api/v3/user/login`, which 404s. iOS cannot run in the harness; worth a manual check with Mlem before
   touching the stub, which crawlers rely on.
+
+## 8. The whole API (completion, 2026-11-30)
+
+Of the 210 operations in abraham/mastodon-openapi 5.0, 200 are served; the 10 `/api/v1/streaming/*` operations are
+not (below). Each new route reuses the code the web's page or the alpha API runs, with that page's permission check
+(moved into a function both call where the web did it inline), its rate limit, and its openness on a private instance.
+Ids, errors and paging follow §3 and the earlier phases: status ids are the snowflakes of `app.mastodon.ids`; a
+refusal is `{"error": ...}` with Mastodon's status (404 `Record not found` for anything the viewer may not see, one
+answer for absent and hidden, 422 `Validation failed: ...` for a write refused, 403 for a scope or a permission); lists
+are paged by a Link header that apps follow as given.
+
+### 8.1 Served, and how each maps
+
+- **Bookmarks, favourites, blocks, domain blocks** (`app/mastodon/saved.py`): bookmarks are PieFed's bookmarks of posts
+  and comments; favourites are the person's upvotes (M5); blocks their account blocks. A Mastodon domain block blocks a
+  whole server, which is PieFed's instance block (the web's and the alpha API's `block_remote_instance`), not its block
+  of a link domain; a domain this instance has never met is refused (422), one's own instance is refused as the web
+  refuses it, and unblocking a domain not blocked answers `{}`. Lists are paged by when each thing was kept
+  (`app/mastodon/keyed.py`: a cursor of digits naming the marker), and leave out a status the viewer may no longer
+  read or an account or server hidden on this domain. The Relationship now says `domain_blocking` and carries the
+  viewer's `note`.
+- **Notifications** (`notifications.py`, `grouped.py`): one notification by id; `dismiss` deletes it as the web's
+  delete does (`app.shared.user.delete_notifications`, which the web now calls), keeping the unread count; `clear`
+  deletes every notification an app is shown (the kinds with a Mastodon form) and leaves the others (bans, reports,
+  moderation) for the web's page. `unread_count` (v1 and v2) counts unread ones an app would be shown, by PieFed's own
+  read mark (no Mastodon marker is kept), to `limit` (100, at most 1000). v2's grouped notifications are v1's, each
+  its own group `ungrouped-<id>`: Mastodon groups favourites, boosts and follows, and PieFed notifies only follows of
+  those, so an app shows the same list. A group, its accounts and its dismissal follow from the key.
+- **Statuses** (`status_extras.py`): several by `id[]` (those the viewer may read, in order); `favourited_by` lists the
+  upvoters to whoever the web's voting activity page shows them (the community's moderators, staff who moderate every
+  community) and refuses anyone else 403, as that page does; `reblogged_by` lists boosters to anyone who may read the
+  post (a boost is a public Announce); `history` is the one version PieFed keeps (no earlier versions are stored);
+  `quotes` are the posts and comments quoting it that the viewer may read; `translate` goes through the translator the
+  web's translate buttons use (`TRANSLATE_ENDPOINT`, `app.post.routes.translated`, which the web now calls), and the
+  instance documents now say `translation.enabled` when one is set up.
+- **Scheduled statuses** (`scheduled.py`): PieFed's scheduled posts. `scheduled_at` on `POST /api/v1/statuses` makes
+  one (UTC, at least five minutes ahead, as Mastodon requires) and answers a ScheduledStatus; a reply or a direct
+  status is not scheduled (422), since PieFed schedules posts alone. Listing, rescheduling (the alpha API's edit, the
+  instant kept in the author's timezone) and cancelling (the shared delete) reach only the person's own.
+- **Accounts** (`accounts.py`, `routes.py`): sign-up is the web form's rules through the alpha API's registration
+  (`register_user_from_api`), with the app's own token, open on a private instance as the web form is, at the web
+  form's rate (300 a day and 10 in 5 minutes per address); `agreement` must be true. A token comes back only for an
+  account that may sign in at once; one whose address must be checked, whose application waits for an admin, or that
+  is banned is made and answered 403 with Mastodon's reason (`Your login is missing a confirmed e-mail address`,
+  `... is currently pending approval`, `... is currently disabled`) and no token. `emails/confirmations` takes the own
+  token of an account whose address has gone unchecked and sends the check again (the web's resend page's code,
+  `resend_verification`), at the web's rate, and does nothing else for it. The profile (Mastodon 4.5's `/api/v1/profile`) reads and edits what update_credentials does; removing the avatar
+  or banner is the profile page's remove (`remove_avatar_of`, `remove_cover_of`, which the web now calls). A note on an
+  account is the web's note on a profile. `/oauth/userinfo` gives OpenID Connect's claims to a `profile` token.
+- **The instance** (`about.py`): `extended_description` is the about page's text (its CMS page, else the domain's about
+  text); `privacy_policy` the privacy page's (its CMS page, else the shipped one); both, and the terms, are open on a
+  private instance as their web pages are, and a members-only CMS page is answered to a signed-in person alone.
+  `terms_of_service` is the terms URL the sign-up form links. `peers` are the servers met and not lost (none banned,
+  none local-only); `activity` twelve weeks of local statuses, sign-ups and logins; `translation_languages` the
+  translator's pairs. A time PieFed does not keep is the epoch, as the announcement's.
+- **Discovery** (`discover.py`, `timelines.py`, `chats.py`): `directory` is the web's people page's list
+  (`app.reads.users.directory_people`, which the page now calls), `local` this server's, `order=new` newest first;
+  `timelines/link` the posts linking a URL that All shows; `timelines/direct` the person's chat messages as direct
+  statuses; `/api/oembed` a post's oEmbed as the web's oembed link answers it (`app.post.routes.oembed_document`), for
+  a URL naming a post on this domain, with that link's checks and rate.
+- **Media**: `DELETE /api/v1/media/:id` deletes the person's own upload, as the web's media library does, whether or
+  not a post shows it (Mastodon refuses an attached one; the web does not).
+
+### 8.2 Bugs found and fixed
+
+- `scheduled_at` on a new status was ignored: the status was published at once.
+- `update_credentials` ignored `locked` (an app's "approve followers" switch changed nothing), and its `indexable` was
+  not carried to the person's posts, which keep their own copy, as the settings page carries it
+  (`app.user.profile_text.set_indexable`, which the settings page now calls).
+- The Relationship always said `domain_blocking: false` and `note: ""`.
+- The instance documents said `translation.enabled: false` with a translator set up.
+- Security: a post not yet published (scheduled, a draft, held for review) was readable by anyone through the API by
+  its status id (`readable` asked nothing of a post's status): one status, its thread, several at once, and the
+  actions, replies and lists that take an id. It predates this branch (`GET /api/v1/statuses/:id` and `/context` had
+  it). `readable` now refuses it but to its author, its community's moderators and staff who moderate every
+  community, as its web page does; PeerTube's and gpodder's reads, which ask `readable` too, are fixed with it.
+- Security: an OAuth token acted for an account the web login refuses because it has not finished joining: a paid
+  domain's unpaid sign-up (`registration_pending_since`) or an application not yet approved. `usable_user` now
+  refuses both, for every token however it was made (with the unverified, banned and deleted it refused already).
+
+### 8.3 What PieFed has no form of, answered as Mastodon answers
+
+| Endpoint | Answer | Why |
+|---|---|---|
+| `POST /api/v1/lists`, `PUT`/`DELETE /api/v1/lists/:id`, `POST`/`DELETE /api/v1/lists/:id/accounts` | 422 (404 for a list that is not one) | A list is a community the person joined (M2): join or leave the community |
+| `GET /api/v1/lists/:id/accounts`, `GET /api/v1/accounts/:id/lists` | `[]` | A community's list holds no accounts |
+| `POST /api/v1/accounts/:id/endorse`, `/pin` | 422 | Profiles feature no accounts |
+| `POST /api/v1/accounts/:id/unendorse`, `/unpin` | the Relationship | Not featured, which nobody is |
+| `GET /api/v1/endorsements`, `/api/v1/accounts/:id/endorsements` | `[]` | As above |
+| `POST /api/v1/accounts/:id/remove_from_followers` | 422 | PieFed removes no follower but by a block |
+| `POST /api/v1/statuses/:id/pin` | 422; the status when its moderators pinned it | Nothing is pinned to a profile; a community's pin shows as `pinned` |
+| `POST /api/v1/statuses/:id/unpin` | the status; 422 when its moderators pinned it | Only they unpin it |
+| `POST /api/v1/statuses/:id/mute` | 422 | No conversation is muted |
+| `POST /api/v1/statuses/:id/unmute` | the status | Not muted, which none is |
+| `POST /api/v1/statuses/:id/quotes/:id/revoke`, `PUT /api/v1/statuses/:id/interaction_policy` | 422 | No quote is revoked, no quote policy kept |
+| `POST /api/v1/statuses/:id/translate` without a translator, or when it fails | 503 | Translation unavailable |
+| `POST /api/v1/statuses/:id/translate` of a followers-only or direct status | 403 | As Mastodon |
+| `POST /api/v1/tags/:name/follow`, `/feature` | 422 (404 for no such tag) | No hashtag is followed or featured |
+| `POST /api/v1/tags/:name/unfollow`, `/unfeature` | the Tag | Neither, which none is |
+| `POST /api/v1/featured_tags` | 422 | No profile features a hashtag |
+| `DELETE /api/v1/featured_tags/:id` | 404 | None exists |
+| `GET /api/v1/suggestions` | `[]` | Nobody is suggested (as v2) |
+| `DELETE /api/v1/suggestions/:id` | `{}` | Not suggested, which nobody is |
+| `GET /api/v1/notifications/requests` | `[]` | Nothing is filtered into requests |
+| `GET /api/v1/notifications/requests/merged` | `{"merged": true}` | Nothing waits to merge |
+| `GET /api/v1/notifications/requests/:id`, `POST .../:id/accept`, `.../:id/dismiss` | 404 | None exists |
+| `POST /api/v1/notifications/requests/accept`, `/dismiss` | `{}` | Mastodon passes over ids that name none |
+| `PATCH /api/v2/notifications/policy` | the policy when every value asked is `accept`; else 422 | Every kind is accepted, the one policy there is |
+| `GET /api/v1/accounts/:id/collections`, `/in_collections` | `{"collections": []}` | No collections (4.6) |
+| `POST /api/v1/collections` | 422 | As above |
+| `GET`/`PATCH`/`DELETE /api/v1/collections/:id`, its items and revoke | 404 | None exists |
+| `GET /api/v1/annual_reports` | empty | No annual report is made |
+| `GET /api/v1/annual_reports/:year`, `POST .../read` | 404 | As above |
+| `GET /api/v1/annual_reports/:year/state` | `{"state": "ineligible"}` | As above |
+| `POST /api/v1/annual_reports/:year/generate` | 422 | As above |
+| `GET /api/v1_alpha/async_refreshes/:id` | 404 | Nothing refreshes asynchronously |
+| `PUT`/`DELETE /api/v1/announcements/:id/reactions/:name` | 422 (404 with no announcement) | The admin's banner takes no reactions |
+| `GET /api/v2/filters/:id/statuses` | `[]` | Filters are keywords and hold no statuses |
+| `POST /api/v2/filters/:id/statuses` | 422 | As above |
+| `GET`/`DELETE /api/v2/filters/statuses/:id` | 404 | None exists |
+| `GET /api/v1/instance/terms_of_service` (and `/:date`) with no terms URL set | 404 | As Mastodon with no terms; PieFed keeps no dated versions, so a date finds the one there is |
+
+### 8.4 Streaming
+
+No streaming server is built, and `/api/v1/streaming/*`, `health` included, is not served: a health answer would claim
+a service that is not there. The instance documents name no `streaming_api` URL (`urls` is empty in v1 and v2), so apps
+fall back to polling, as §1 intended.
+
+### 8.5 For the owner
+
+- `MASTODON_COMPAT` stays `4.0.0`, so apps do not ask for 4.3+'s grouped notifications or 4.5's profile and quotes,
+  though they are served now; raising it changes what apps try (quote posting, notification policies).
+- Activity's `logins` count accounts last seen in a week, since PieFed keeps no record of each login: earlier weeks
+  undercount.
+- `emails/confirmations` does not change an unchecked account's address, which Mastodon allows and the web does not
+  offer.
+- Sign-up answers 403 with no token where Mastodon answers a token that waits on confirmation or approval: an app
+  shows the reason and the person signs in once they may. Refusing every token of an unpaid sign-up or an unapproved
+  application also applies to tokens issued before an admin moved an account back to waiting, which the web login
+  refuses too.
+- A community's moderators and staff read an unpublished post through the API as the web shows it them.
+- Removing a follower, muting a conversation (PieFed's post notification toggle is a near fit) and following
+  hashtags are refused; each would be a new feature.
+- Deleting one's own media deletes it from the posts that show it, as the web's media library does; Mastodon refuses
+  that.
