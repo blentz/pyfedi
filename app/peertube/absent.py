@@ -82,8 +82,6 @@ TABLE = [
     # writes PieFed cannot do, or does on the web alone (O5), and features its config says are off
     ('/api/v1/users/<int:user_id>/reset-password', ['POST'], REFUSED, OPEN,
      'Reset the password from the emailed link', None),
-    ('/api/v1/users/<int:user_id>/two-factor/<any(request, "confirm-request", disable):_kind>', ['POST'], REFUSED,
-     PERSON, 'Two-factor login is set up on the web here', None),
     ('/api/v1/users/<int:user_id>/imports/import-resumable', ['POST', 'PUT', 'DELETE'], REFUSED, PERSON,
      'Account imports are not offered through this API', None),
     ('/api/v1/users/<int:user_id>/exports/request', ['POST'], REFUSED, PERSON,

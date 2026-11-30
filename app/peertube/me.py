@@ -1,6 +1,8 @@
 """The signed-in person as PeerTube's apps read and change it (spec 2026-11-09-peertube-login-design §3): GET and PUT
 users/me. Every field the official app requires is there; each setting PieFed has not got is PeerTube's default,
 the welcome and setup prompts answered as already seen."""
+import hashlib
+
 from flask import g, jsonify, request
 from sqlalchemy import and_, desc, or_
 
@@ -13,6 +15,13 @@ from app.peertube.auth import problem, signed_in
 from app.peertube.videos import UNLIMITED, listable_communities
 from app.shared.media import can_upload_media
 from app.user.profile_text import set_profile_text
+import app.shared.account as shared_account
+
+PASSWORD_REFUSALS = {'incorrect_login': 'The current password is not right',
+                     'invalid_password': 'The new password must be 8 to 129 characters long',
+                     'incorrect_totp_token': 'That code is not right',
+                     'missing_totp_secret': 'No two-factor request is waiting',
+                     'totp_already_enabled': 'Two-factor authentication is already on'}
 
 MAX_DISPLAY_NAME, MAX_DESCRIPTION = 120, 5000
 NSFW_POLICIES = {0: 'display', 1: 'do_not_list'}   # PieFed's hide_nsfw; its blur and fade are PeerTube's blur
@@ -57,7 +66,7 @@ def me(user: User, with_email: bool) -> dict:
         'noWelcomeModal': True, 'videoQuota': UNLIMITED, 'videoQuotaDaily': UNLIMITED,
         'videoChannels': [entities.channel(community) for community in owned_channels(user)],
         'notificationSettings': {name: 1 for name in NOTIFICATION_SETTINGS},
-        'pluginAuth': None, 'twoFactorEnabled': False,
+        'pluginAuth': None, 'twoFactorEnabled': bool(user.totp_secrets.count()),
     }
 
 
@@ -81,17 +90,83 @@ def _text(fields: dict, name: str, limit: int) -> str | None:
 def update_me():
     """The display name and description change; PeerTube's player and modal settings, which PieFed has not got, are
     taken and left as they are, as PeerTube leaves a field it does not know."""
-    fields = request.get_json(silent=True)
-    if not isinstance(fields, dict):
-        fields = request.form.to_dict()
+    fields = _fields()
     try:
         display_name = _text(fields, 'displayName', MAX_DISPLAY_NAME)
         description = _text(fields, 'description', MAX_DESCRIPTION)
     except ValueError as invalid:
         return problem(400, 'invalid_request', f'{invalid} is too long or not text')
+    if 'password' in fields:   # PeerTube's change-password form: the current password first (app.shared.account)
+        try:
+            shared_account.change_password(g.oauth_user, fields.get('currentPassword'), fields.get('password'))
+        except Exception as refused:
+            return problem(400, 'invalid_request', PASSWORD_REFUSALS.get(str(refused), str(refused)))
     if display_name is not None or description is not None:
         set_profile_text(g.oauth_user, display_name, description)
     return '', 204
+
+
+def _own(user_id: int):
+    """Two-factor login is set up for oneself alone."""
+    return None if user_id == g.oauth_user.id else problem(403, 'forbidden', 'You can only change your own account')
+
+
+def _request_token(secret: str) -> str:
+    """What names a pending secret to its confirmation: a digest of it, sent to the one who was given the secret."""
+    return hashlib.sha256(secret.encode()).hexdigest()[:32]
+
+
+@bp.route('/api/v1/users/<int:user_id>/two-factor/request', methods=['POST'])
+@signed_in('write')
+def two_factor_request(user_id):
+    """A new secret, after the current password (PeerTube's rule; app.shared.account keeps it until a code)."""
+    refusal = _own(user_id)
+    if refusal:
+        return refusal
+    fields = _fields()
+    try:
+        shared_account.check_current_password(g.oauth_user, fields.get('currentPassword'))
+        secret, uri = shared_account.totp_begin(g.oauth_user)
+    except Exception as refused:
+        return problem(400, 'invalid_request', PASSWORD_REFUSALS.get(str(refused), str(refused)))
+    return jsonify({'otpRequest': {'requestToken': _request_token(secret), 'secret': secret, 'uri': uri}})
+
+
+@bp.route('/api/v1/users/<int:user_id>/two-factor/confirm-request', methods=['POST'])
+@signed_in('write')
+def two_factor_confirm(user_id):
+    """Two-factor login on, by a code from the secret just requested, which `requestToken` names."""
+    refusal = _own(user_id)
+    if refusal:
+        return refusal
+    fields = _fields()
+    pending = shared_account.totp_pending(g.oauth_user)
+    if pending is None or fields.get('requestToken') != _request_token(pending):
+        return problem(400, 'invalid_request', 'No two-factor request of that token is waiting')
+    try:
+        shared_account.totp_enable(g.oauth_user, fields.get('otpToken'))
+    except Exception as refused:
+        return problem(400, 'invalid_request', PASSWORD_REFUSALS.get(str(refused), str(refused)))
+    return '', 204
+
+
+@bp.route('/api/v1/users/<int:user_id>/two-factor/disable', methods=['POST'])
+@signed_in('write')
+def two_factor_disable(user_id):
+    """Two-factor login off, after the current password (PeerTube's rule; the web asks neither)."""
+    refusal = _own(user_id)
+    if refusal:
+        return refusal
+    try:
+        shared_account.totp_disable_by_password(g.oauth_user, _fields().get('currentPassword'))
+    except Exception as refused:
+        return problem(400, 'invalid_request', PASSWORD_REFUSALS.get(str(refused), str(refused)))
+    return '', 204
+
+
+def _fields() -> dict:
+    body = request.get_json(silent=True)
+    return body if isinstance(body, dict) else request.form.to_dict()
 
 
 @bp.route('/api/v1/users/me/video-quota-used')

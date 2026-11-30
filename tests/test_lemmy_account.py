@@ -107,8 +107,8 @@ def test_a_password_change_the_web_would_refuse_is_refused(world, body, error):
 
 
 def test_a_directory_that_fails_does_not_undo_a_password_change(world):
-    with patch('app.lemmy.account.sync_user_to_ldap', side_effect=RuntimeError('down')), \
-            patch('app.lemmy.account.log_ldap_sync_failure') as logged:
+    with patch('app.shared.account.sync_user_to_ldap', side_effect=RuntimeError('down')), \
+            patch('app.shared.account.log_ldap_sync_failure') as logged:
         _call(world, 'put', '/api/v3/user/change_password', {'new_password': 'a new password here',
                                                              'new_password_verify': 'a new password here',
                                                              'old_password': PASSWORD}, 'LoginResponse')

@@ -5,7 +5,6 @@ deletion also ask for the current password, which Lemmy's requests carry. No sec
 is the two-factor secret's URL, to the person setting it up, as the web's setup page shows it."""
 import json
 
-import pyotp
 from flask import jsonify, request
 from marshmallow import EXCLUDE
 
@@ -14,30 +13,22 @@ from app.api.alpha.routes import is_trusted_request
 from app.api.alpha.schema import UserMediaRequest, UserRegistrationRequest
 from app.api.alpha.utils.user import get_user_captcha, get_user_media, post_user_logout, post_user_register
 from app.api.alpha.views import user_view
-from app.auth.util import confirm_email, password_reset_requested, totp_matched
-from app.branding import current_branding
-from app.ldap_utils import sync_user_to_ldap
+from app.auth.util import confirm_email, password_reset_requested
 from app.lemmy import arguments, bp, pictrs, shapes
 from app.lemmy.errors import refusal
 from app.lemmy.site import answer
 from app.activitypub.util import lemmy_site_data
 from app.federation_urls import federating_storefront
-from app.log_scrub import log_ldap_sync_failure
-from app.models import Role, RoleGrant, User, UserTotpSecret
-from app.onion_store import onion_store_needed, request_redis
+from app.models import Role, RoleGrant, User
 from app.roles import RoleError, revoke_grant
-from app.shared.auth import TOTP_LIMIT, TOTP_SCOPE
-from app.user.routes import SETTINGS_IMPORT_MAX_BYTES, delete_own_account, export_user_settings, \
-    queue_settings_import
+import app.shared.account as shared_account
+from app.user.routes import SETTINGS_IMPORT_MAX_BYTES, export_user_settings, queue_settings_import
 from app.utils import authorise_api_user
 
 REGISTER_LIMIT = '300 per day;10 per 5 minutes'   # the web form's and alpha's, a bucket of each API's own
 CAPTCHA_LIMIT = '60 per hour'                      # alpha's: each one is a stored code
 LOGOUT_LIMIT = '5/minute'                          # alpha's
 RESET_LIMIT = '300 per day;10 per 5 minutes'       # the web's reset request
-PASSWORD_LIMIT = '20/hour'                         # a current password is checked: the login's
-TOTP_PENDING_SECONDS = 600                         # a secret generated waits this long for its first code
-PASSWORD_LENGTH = (8, 129)                         # the profile form's new password (app.user.forms.ProfileForm)
 
 
 def text(fields: dict, name: str) -> str:
@@ -91,19 +82,7 @@ def password_changed():
     user = authorise_api_user(arguments.auth(), return_type='model')
     fields = arguments.fields()
     new, again, old = (text(fields, name) for name in ('new_password', 'new_password_verify', 'old_password'))
-    with limiter.shared_limit(PASSWORD_LIMIT, scope='lemmy-change-password', exempt_when=is_trusted_request):
-        if not user.check_password(old):
-            raise Exception('incorrect_login')
-    if new != again:
-        raise Exception('passwords_do_not_match')
-    if not PASSWORD_LENGTH[0] <= len(new.strip()) <= PASSWORD_LENGTH[1]:
-        raise Exception('invalid_password')
-    user.set_password(new)
-    db.session.commit()
-    try:
-        sync_user_to_ldap(user.user_name, user.email, new.strip())
-    except Exception as failure:   # as the profile page: a directory that fails does not undo the change
-        log_ldap_sync_failure(user.user_name, failure)
+    shared_account.change_password(user, old, new, again)   # every app's (app.shared.account)
     return user
 
 
@@ -179,13 +158,7 @@ def account_deleted() -> None:
     """The account deleted as its settings page deletes it, after the password. PieFed's deletion takes the account's
     content as the web's does, whatever `delete_content` says; the first account is never deleted."""
     user = authorise_api_user(arguments.auth(), return_type='model')
-    password = text(arguments.fields(), 'password')
-    with limiter.shared_limit(PASSWORD_LIMIT, scope='lemmy-delete-account', exempt_when=is_trusted_request):
-        if not user.check_password(password):
-            raise Exception('incorrect_login')
-    if user.id == 1:
-        raise Exception('couldnt_update_user')
-    delete_own_account(user)
+    shared_account.delete_account(user, text(arguments.fields(), 'password'))   # every app's (app.shared.account)
 
 
 @bp.route('/api/v3/user/delete_account', methods=['POST'])
@@ -246,20 +219,9 @@ def list_logins():
     return jsonify([])
 
 
-def _pending_key(user) -> str:
-    return f'lemmy-totp-pending:{user.id}'
-
-
 def totp_generated() -> str:
-    """A new two-factor secret for the person, as the web's setup page makes one, kept (in the onion store over the
-    onion) until a code from it turns it on: its URL."""
-    user = authorise_api_user(arguments.auth(), return_type='model')
-    if user.totp_secrets.count():
-        raise Exception('totp_already_enabled')
-    secret = pyotp.random_base32()
-    with onion_store_needed():
-        request_redis().set(_pending_key(user), secret, ex=TOTP_PENDING_SECONDS)
-    return pyotp.TOTP(secret).provisioning_uri(name=user.email or user.user_name, issuer_name=current_branding().name)
+    """A new two-factor secret for the person, as the web's setup page makes one (app.shared.account): its URL."""
+    return shared_account.totp_begin(authorise_api_user(arguments.auth(), return_type='model'))[1]
 
 
 @bp.route('/api/v3/user/totp/generate', methods=['POST'])
@@ -279,26 +241,10 @@ def totp_updated() -> bool:
     code, enabled = text(fields, 'totp_token').strip(), fields.get('enabled')
     if not isinstance(enabled, bool):
         raise Exception('invalid_request')
-    with limiter.shared_limit(TOTP_LIMIT, scope=TOTP_SCOPE, exempt_when=is_trusted_request):   # every login's codes too
-        if enabled:
-            with onion_store_needed():
-                pending = request_redis().get(_pending_key(user))
-            if pending is None:
-                raise Exception('missing_totp_secret')
-            secret = pending.decode() if isinstance(pending, bytes) else pending
-            if not pyotp.TOTP(secret).verify(code, valid_window=1):
-                raise Exception('incorrect_totp_token')
-            totp_secret = UserTotpSecret(user_id=user.id)
-            totp_secret.set_secret(secret)
-            db.session.add(totp_secret)
-            db.session.commit()
-            with onion_store_needed():
-                request_redis().delete(_pending_key(user))
-        else:
-            if not totp_matched(user, code):
-                raise Exception('incorrect_totp_token')
-            UserTotpSecret.query.filter_by(user_id=user.id).delete()
-            db.session.commit()
+    if enabled:
+        shared_account.totp_enable(user, code)
+    else:
+        shared_account.totp_disable_by_code(user, code)
     return enabled
 
 
