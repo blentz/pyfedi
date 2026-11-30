@@ -29,6 +29,7 @@ PASSWORDS = 'Password-protected videos are not offered on this instance'
 PLAYLISTS = 'Playlists are not kept on this instance'
 RUNNERS = 'Remote runners are not used by this instance'
 WORDS = 'Watched words and automatic tags are not kept on this instance'
+LANGUAGE = 'The interface language is a setting on the web here'
 
 # path, methods, answer, who may ask, the refusal's reason (or the empty answer's body), what the path names
 TABLE = [
@@ -117,8 +118,8 @@ TABLE = [
     ('/api/v1/video-playlists', ['POST'], REFUSED, PERSON, PLAYLISTS, None),
     ('/api/v1/server/contact', ['POST'], REFUSED, OPEN, 'The contact form is not offered through this API', None),
     ('/api/v1/server/logs/client', ['POST'], REFUSED, OPEN, 'Client logs are not taken', None),
-    ('/api/v1/client-config/<any("update-language", "update-interface-language"):_kind>', ['POST'], REFUSED, OPEN,
-     'The interface language is a setting on the web here', None),
+    ('/api/v1/client-config/update-language', ['POST'], REFUSED, OPEN, LANGUAGE, None),
+    ('/api/v1/client-config/update-interface-language', ['POST'], REFUSED, OPEN, LANGUAGE, None),
     ('/api/v1/runners/<any(register, unregister):_kind>', ['POST'], REFUSED, OPEN, RUNNERS, None),
     ('/api/v1/runners', ['GET'], REFUSED, OPEN, RUNNERS, None),
     ('/api/v1/runners/<_ref>', ['DELETE'], REFUSED, OPEN, RUNNERS, None),
@@ -164,7 +165,7 @@ TABLE = [
     ('/api/v1/videos/<video_id>/comments/<int:comment_id>/approve', ['POST'], MISSING, PERSON, None, None),
     ('/api/v1/server/blocklist/public-log', ['GET'], MISSING, OPTIONAL, None, None),
     ('/api/v1/plugins/<_ref>/public-settings', ['GET'], MISSING, OPTIONAL, None, None),
-    ('/feeds/<any("videos", "video-comments", "subscriptions"):_kind>.<_ref>', ['GET'], MISSING, OPTIONAL, None,
+    ('/feeds/<any(videos, "video-comments", subscriptions):_kind>.<_ref>', ['GET'], MISSING, OPTIONAL, None,
      None),
     ('/feeds/podcast/videos.xml', ['GET'], MISSING, OPTIONAL, None, None),
     # none: an empty answer, of something that exists when the path names it

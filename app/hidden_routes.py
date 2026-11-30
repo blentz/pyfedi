@@ -175,7 +175,7 @@ NON_OBJECT_ARGUMENTS = {
                '/api/v1/player-settings/video-channels/', '/api/v1/watched-words/accounts/',
                '/api/v1/automatic-tags/'),
     # what PeerTube keeps and PieFed does not: each is answered alike whatever it names (app.peertube.absent)
-    '_kind': ('/api/v1/', '/feeds/', '/api/v1.1/', '/api/pixelfed/v1/', '/api/auth/'), '_ref': ('/api/v1/', '/feeds/'),
+    '_kind': ('/api/v1/', '/feeds/', '/api/v1.1/', '/api/pixelfed/v1/'), '_ref': ('/api/v1/', '/feeds/'),
     '_video': ('/api/v1/runners/',),
     # and Pixelfed's (app.mastodon.pixelfed_more): its groups and administration, a collection, a place, a token of
     # the person's own (anyone else's answered as none), an instance ban
@@ -190,7 +190,8 @@ NON_OBJECT_ARGUMENTS = {
     'image': ('/api/v1/video-channels/',), 'collaborator_id': ('/api/v1/video-channels/',),
     'answer': ('/api/v1/video-channels/',),
     'session_id': ('/api/v1/users/',),   # one of the person's own tokens (anyone else's: app.peertube.personal)
-    'abuse_id': ('/api/v1/abuses/',), 'metric': ('/api/v1/videos/',),   # a statistic's name 'abuse_message_id': ('/api/v1/abuses/',),
+    'abuse_id': ('/api/v1/abuses/',), 'abuse_message_id': ('/api/v1/abuses/',),
+    'metric': ('/api/v1/videos/',),   # a statistic's name
     'locale': ('/client/locales/',),   # a language code: PeerTube's server translations name no row
     # Pixelfed's account by name (plan W1.4a): a hidden account is answered as one nobody holds, Pixelfed's []
     # and gpodder sync's (plan W4): the person signed in, whose own rows alone a call reaches (app.gpodder.auth)
