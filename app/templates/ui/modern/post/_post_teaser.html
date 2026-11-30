@@ -74,7 +74,7 @@
   <p class="m-post-link"><a href="{{ href }}">{{ _('Vote in the poll') }}<span class="m-visually-hidden">: {{ title }}</span></a></p>
   {%- endif %}
   {%- if post.body_html %}
-  <div class="m-post-preview">{% if v.cw %}<p>{{ v.cw }}</p>{% else %}{{ first_paragraph(v.body_html) | safe }}{% endif %}</div>
+  <div class="m-post-preview" id="post_preview_{{ post.id }}">{% if v.cw %}<p>{{ v.cw }}</p>{% else %}{{ first_paragraph(v.body_html) | safe }}{% endif %}</div>
   {%- endif %}
   {%- if not v.cw %}{{ quote(post) }}{% endif %}{# the post page shows it inside the warning #}
   {%- if blur_content %}</details>{% endif %}

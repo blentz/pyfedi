@@ -1,0 +1,8 @@
+{#- post.post_reply_source on a modern page: the comment's markdown source, or back as it shows, with a button to
+    switch back. The route escapes the source and withholds a comment the viewer may not see. -#}
+{% if state == 'show' -%}
+<div class="m-source">{{ reply_body | safe }}</div>
+<p><button type="button" class="m-link-button" hx-get="{{ url_for('post.post_reply_source', post_id=post_id, comment_id=comment_id, state='hide') }}" hx-target="#m-comment-body-{{ comment_id }}" hx-swap="innerHTML">{{ _('Hide markdown source') }}</button></p>
+{%- else -%}
+{{ reply_body | community_links | feed_links | person_links | safe }}
+{%- endif %}

@@ -1,17 +1,30 @@
 """Modern UI P1 close-out: the classic features P1 left out, ported (quote cards, reactions, translate, the AI check,
 markdown source, flair, hover cards, the admin's charts, the settings search and font size, the compose editor)."""
+import math
+from unittest.mock import patch
+
 import pytest
+from bs4 import BeautifulSoup
 from flask import g
 
 from app import db
+from app.models import Language
+from app.post.routes import _ai_verdict
+from tests.conftest import forget_login
 from tests.factories import make_post, make_post_reply
-from tests.test_modern_ui_pages import fetch, is_ported, world  # noqa: F401  (world is a fixture)
+from tests.test_admin_site_profile import csrf, login
+from tests.test_modern_ui_pages import build_world, fetch, is_ported
 
 pytestmark = pytest.mark.usefixtures('site')
 
 
 @pytest.fixture
-def quoting(world):  # noqa: F811
+def world(app, db_session):
+    return build_world()
+
+
+@pytest.fixture
+def quoting(world):
     """A second post in the community whose body quotes the first."""
     target = world['post']
     post = make_post(world['community'], world['member'], 'https://test.piefed.local/post/2', title='A REPLY POST')
@@ -78,3 +91,288 @@ class TestSettingsScripts:
         assert '/static/js/settings_search.js' in scripts and '/static/js/font_size.js' in scripts
         nonce = soup.find('script', src=lambda v: v and 'font_size.js' in v)['nonce']
         assert nonce
+
+
+MODERN = {'HX-Request': 'true', 'X-PF-UI': 'modern'}
+CLASSIC = {'HX-Request': 'true'}
+
+
+def signed_in(app, user):
+    forget_login()
+    client = app.test_client()
+    login(client, user)
+    g.pop('csrf_token', None)   # generate_csrf caches its token in g, and the test's app context outlives a request
+    return client, csrf(app, client)
+
+
+def soup_of(response):
+    return BeautifulSoup(response.get_data(as_text=True), 'html.parser')
+
+
+@pytest.fixture
+def languages(world):
+    """The member reads English; the post and a comment on it are in French."""
+    english = Language.query.filter_by(code='en').first() or Language(code='en', name='English')
+    french = Language.query.filter_by(code='fr').first() or Language(code='fr', name='French')
+    db.session.add_all([english, french])
+    db.session.commit()
+    world['member'].language_id = english.id
+    world['post'].language_id = french.id
+    world['post'].body = 'où **commencer**'
+    reply = make_post_reply(world['post'], world['member'], 'une réponse ' * 12)
+    reply.body_html = '<p>une réponse</p>'
+    reply.language_id = french.id
+    db.session.commit()
+    world['reply'] = reply
+    return world
+
+
+def menu(app, world, path, headers=None):
+    client, _token = signed_in(app, world['member'])
+    forget_login()
+    return soup_of(client.get(path, headers=headers or {}))
+
+
+class TestScriptOnlyMenuItems:
+    """Translate, the AI check and markdown source: htmx alone, so only in the menu htmx fetched."""
+
+    @pytest.fixture(autouse=True)
+    def services(self, app, monkeypatch):
+        monkeypatch.setitem(app.config, 'TRANSLATE_ENDPOINT', 'http://lt.test')
+        monkeypatch.setitem(app.config, 'DETECT_AI_ENDPOINT', 'https://ai.example/x')
+
+    @staticmethod
+    def moderate(world):
+        from app.models import CommunityMember
+        CommunityMember.query.filter_by(user_id=world['member'].id).update({'is_moderator': True})
+        db.session.commit()
+
+    def test_the_post_page_menu_offers_all_three(self, app, languages):
+        post = languages['post']
+        self.moderate(languages)
+        soup = menu(app, languages, f'/post/{post.id}/True/options_menu', MODERN)
+        buttons = {b.get_text(strip=True): b for b in soup.find_all('button', type='button')}
+        assert buttons['Translate']['hx-post'] == f'/post/{post.id}/translate'
+        assert buttons['Translate']['hx-target'] == f'#m-post-body-{post.id}'
+        assert buttons['Written by AI?']['hx-target'] == '#ai_check_result'
+        assert buttons['View markdown source']['hx-get'] == f'/post/{post.id}/source/show'
+
+    def test_a_card_menu_translates_the_title_alone(self, app, languages):
+        post = languages['post']
+        soup = menu(app, languages, f'/post/{post.id}/options_menu', MODERN)
+        translate = soup.find('button', string='Translate')
+        assert translate['hx-post'] == f'/post_teaser/{post.id}/translate'
+        assert translate['hx-target'] == f'#post_title_{post.id}' and translate['hx-swap'] == 'outerHTML'
+        assert not soup.find('button', string='Written by AI?') and not soup.find('button', string='View markdown source')
+
+    def test_a_member_who_does_not_moderate_is_not_offered_the_ai_check(self, app, languages):
+        soup = menu(app, languages, f"/post/{languages['post'].id}/True/options_menu", MODERN)
+        assert not soup.find('button', string='Written by AI?') and soup.find('button', string='Translate')
+
+    def test_the_menu_page_without_scripts_has_none_of_them(self, app, languages):
+        post, reply = languages['post'], languages['reply']
+        for path in (f'/post/{post.id}/True/options_menu', f'/post/{post.id}/comment/{reply.id}/options_menu'):
+            soup = menu(app, languages, path)
+            assert soup.find('h1') and not soup.find('button', type='button', attrs={'hx-target': True})
+
+    def test_nothing_to_translate_offers_no_translation(self, app, languages):
+        languages['post'].language_id = languages['member'].language_id
+        db.session.commit()
+        soup = menu(app, languages, f"/post/{languages['post'].id}/True/options_menu", MODERN)
+        assert not soup.find('button', string='Translate')
+
+    def test_the_comment_menu_offers_all_three(self, app, languages):
+        post, reply = languages['post'], languages['reply']
+        self.moderate(languages)
+        soup = menu(app, languages, f'/post/{post.id}/comment/{reply.id}/options_menu', MODERN)
+        buttons = {b.get_text(strip=True): b for b in soup.find_all('button', type='button')}
+        assert buttons['Translate']['hx-target'] == f'#m-comment-body-{reply.id}'
+        assert buttons['Written by AI?']['hx-target'] == f'#post_reply_ai_check_{reply.id}'
+        assert buttons['View markdown source']['hx-get'] == f'/post/{post.id}/comment/{reply.id}/source/show'
+
+    def test_a_short_comment_is_not_offered_the_ai_check(self, app, languages):
+        languages['reply'].body = 'short'
+        db.session.commit()
+        self.moderate(languages)
+        soup = menu(app, languages, f"/post/{languages['post'].id}/comment/{languages['reply'].id}/options_menu", MODERN)
+        assert not soup.find('button', string='Written by AI?')
+        assert soup.find('button', string='Translate')   # the rest of the menu is there
+
+    def test_the_pages_have_the_targets(self, app, languages):
+        post, reply = languages['post'], languages['reply']
+        _response, soup = fetch(app, f'/post/{post.id}', languages['member'])
+        assert soup.find(id=f'm-post-body-{post.id}') and soup.find(id='ai_check_result')['aria-live'] == 'polite'
+        assert soup.find(id=f'm-comment-body-{reply.id}') and soup.find(id=f'post_reply_ai_check_{reply.id}')
+        _response, soup = fetch(app, '/home/new/all', languages['member'])
+        assert soup.find(id=f'post_preview_{post.id}') and soup.find('a', id=f'post_title_{post.id}')
+
+
+def fake_translation(text, source, target):
+    return f'[{target}]{text}'
+
+
+class TestTranslate:
+    @pytest.fixture(autouse=True)
+    def endpoint(self, app, monkeypatch):
+        monkeypatch.setitem(app.config, 'TRANSLATE_ENDPOINT', 'http://lt.test')
+
+    def post(self, app, world, path, headers):
+        client, token = signed_in(app, world['member'])
+        with patch('app.post.routes.libretranslate_string', side_effect=fake_translation):
+            return client.post(path, data={'csrf_token': token}, headers=headers)
+
+    def test_a_post_on_its_page(self, app, languages):
+        post = languages['post']
+        post.title = 'le <b>titre</b>'
+        db.session.commit()
+        soup = soup_of(self.post(app, languages, f'/post/{post.id}/translate', MODERN))
+        heading = soup.find('h1', id='post_heading')
+        assert heading['hx-swap-oob'] == 'true' and heading.get_text() == '[en]le <b>titre</b>' and not heading.find('b')
+        assert str(soup.find('div', lang='en')) == '<div lang="en">[en]<p>where do I start</p></div>'   # sanitised html
+        assert soup.find('p', string='Machine translated')
+
+    def test_a_card(self, app, languages):
+        post = languages['post']
+        soup = soup_of(self.post(app, languages, f'/post_teaser/{post.id}/translate', MODERN))
+        link = soup.find('a', id=f'post_title_{post.id}')
+        assert link.get_text() == '[en]THE BENCH' and link['lang'] == 'en'
+        preview = soup.find('div', id=f'post_preview_{post.id}')
+        assert preview['hx-swap-oob'] == 'true' and 'm-post-preview' in preview['class']
+
+    def test_a_card_with_no_title_and_no_body(self, app, languages):
+        post = languages['post']
+        post.title = ''
+        post.body_html = None
+        db.session.commit()
+        with patch('app.post.routes.libretranslate_string', return_value=''):
+            client, token = signed_in(app, languages['member'])
+            soup = soup_of(client.post(f'/post_teaser/{post.id}/translate', data={'csrf_token': token}, headers=MODERN))
+        assert soup.find('a').get_text() == f"Post by {languages['member'].display_name()}"
+        assert not soup.find('div')
+
+    def test_a_comment(self, app, languages):
+        reply = languages['reply']
+        soup = soup_of(self.post(app, languages, f'/post_reply/{reply.id}/translate', MODERN))
+        assert soup.find('div', lang='en').get_text() == '[en]une réponse'
+
+    def test_classic_answers_are_as_they_were(self, app, languages):
+        post, reply = languages['post'], languages['reply']
+        html = self.post(app, languages, f'/post/{post.id}/translate', CLASSIC).get_data(as_text=True)
+        assert html == ('<div class="post_body">[en]<p>where do I start</p></div>'
+                        '<h1 class="mt-2 post_title" hx-swap-oob="outerHTML:h1.post_title">[en]THE BENCH</h1>')
+        html = self.post(app, languages, f'/post_reply/{reply.id}/translate', CLASSIC).get_data(as_text=True)
+        assert html == '<div class="col-12 pr-0" lang="en">[en]<p>une réponse</p></div>'
+        html = self.post(app, languages, f'/post_teaser/{post.id}/translate', CLASSIC).get_data(as_text=True)
+        assert html == (f'<h3><a href="{post.slug or "/post/" + str(post.id)}" class="post_teaser_title_a">[en]THE BENCH</a></h3>'
+                        f'<div id="post_preview_{post.id}" hx-swap-oob="innerHTML">[en]<p>where do I start</p></div>')
+
+
+class TestAiVerdict:
+    @pytest.mark.parametrize('answer', [None, [], 'ai', {}, {'detection_result': 'ai'}, {'confidence': 0.5},
+                                        {'detection_result': 3, 'confidence': 0.5},
+                                        {'detection_result': 'ai', 'confidence': '0.5'},
+                                        {'detection_result': 'ai', 'confidence': True},
+                                        {'detection_result': 'ai', 'confidence': math.nan},
+                                        {'detection_result': 'ai', 'confidence': math.inf}])
+    def test_an_answer_of_another_shape_is_no_verdict(self, answer):
+        assert _ai_verdict(answer) is None
+
+    def test_a_verdict(self):
+        assert _ai_verdict({'detection_result': 'ai', 'confidence': 0.934}) == {'result': 'ai', 'ai': True, 'percent': 93}
+        assert _ai_verdict({'detection_result': 'human', 'confidence': 1}) == {'result': 'human', 'ai': False, 'percent': 100}
+
+
+def detector(answer=None, status=200, not_json=False):
+    fetched = patch('app.post.routes.get_request').start()
+    fetched.return_value.status_code = status
+    if not_json:
+        fetched.return_value.json.side_effect = ValueError('not json')
+    else:
+        fetched.return_value.json.return_value = answer
+    return fetched
+
+
+class TestAiCheck:
+    @pytest.fixture(autouse=True)
+    def endpoint(self, app, monkeypatch):
+        monkeypatch.setitem(app.config, 'DETECT_AI_ENDPOINT', 'https://ai.example/x')
+        yield
+        patch.stopall()
+
+    def check(self, app, world, path, headers=CLASSIC):
+        client, token = signed_in(app, world['member'])
+        return client.post(path, data={'csrf_token': token}, headers=headers).get_data(as_text=True)
+
+    def test_a_post_with_its_link(self, app, languages):
+        detector({'detection_result': 'ai', 'confidence': 0.9, 'attachment': {'detection_result': 'human', 'confidence': 0.2}})
+        html = self.check(app, languages, f"/post/{languages['post'].id}/check_ai")
+        assert html == (f'<div class="w-100 alert alert-warning">Post: AI <a href="#" hx-post="/post/{languages["post"].id}/set_ai">'
+                        'Set AI flag on this post</a><br>90% confident</div>'
+                        '<div class="w-100 alert alert-success">Link: HUMAN<br>20% confident</div>')
+
+    def test_a_malformed_link_verdict_is_left_out(self, app, languages):
+        detector({'detection_result': 'human', 'confidence': 0.1, 'attachment': 'what'})
+        html = self.check(app, languages, f"/post/{languages['post'].id}/check_ai")
+        assert html == '<div class="w-100 alert alert-success">Post: HUMAN<br>10% confident</div>'
+
+    def test_blocked(self, app, languages):
+        detector({'detection_result': 'none'})
+        assert self.check(app, languages, f"/post/{languages['post'].id}/check_ai") == \
+            '<div class="w-100 alert alert-success">Detection blocked</div>'
+
+    @pytest.mark.parametrize('kind', ['shape', 'json'])
+    def test_an_answer_of_another_shape_is_quiet(self, app, languages, kind):
+        detector({'detection_result': ['ai']}) if kind == 'shape' else detector(not_json=True)
+        assert self.check(app, languages, f"/post/{languages['post'].id}/check_ai") == ''
+        assert self.check(app, languages, f"/post_reply/{languages['reply'].id}/check_ai") == ''
+
+    def test_a_comment_verdict_is_escaped(self, app, languages):
+        """Pre-existing: the comment route put the detector's words into its HTML unescaped."""
+        detector({'detection_result': '<img src=x onerror=alert(1)>', 'confidence': 0.5})
+        html = self.check(app, languages, f"/post_reply/{languages['reply'].id}/check_ai")
+        assert '<img' not in html and '&lt;IMG SRC=X ONERROR=ALERT(1)&gt;' in html
+        assert html.startswith('<div class="w-100 mb-0 mt-2 alert alert-success">')
+
+    def test_a_comment_with_no_body_is_too_short(self, app, languages):
+        languages['reply'].body = None
+        db.session.commit()
+        assert self.check(app, languages, f"/post_reply/{languages['reply'].id}/check_ai") == 'Body text is too short to be sure.'
+
+    def test_modern(self, app, languages):
+        post = languages['post']
+        detector({'detection_result': 'ai', 'confidence': 0.9, 'attachment': {'detection_result': 'human', 'confidence': 0.2}})
+        soup = BeautifulSoup(self.check(app, languages, f'/post/{post.id}/check_ai', MODERN), 'html.parser')
+        notices = soup.find_all('div', class_='m-notice')
+        assert 'm-notice-warning' in notices[0]['class'] and 'm-notice-success' in notices[1]['class']
+        assert notices[0].find('p').get_text() == 'Post: AI, 90% confident'
+        assert notices[0].find('button')['hx-post'] == f'/post/{post.id}/set_ai'
+        assert notices[1].find('p').get_text() == 'Link: HUMAN, 20% confident' and not notices[1].find('button')
+        detector({'detection_result': 'none'})
+        soup = BeautifulSoup(self.check(app, languages, f'/post/{post.id}/check_ai', MODERN), 'html.parser')
+        assert soup.find('p', class_='m-notice-info')
+        detector({'detection_result': 'human', 'confidence': 0.3})
+        soup = BeautifulSoup(self.check(app, languages, f"/post_reply/{languages['reply'].id}/check_ai", MODERN), 'html.parser')
+        assert soup.find('p').get_text() == 'HUMAN, 30% confident'
+
+
+class TestMarkdownSource:
+    def get(self, app, world, path):
+        client, _token = signed_in(app, world['member'])
+        return soup_of(client.get(path, headers=MODERN))
+
+    def test_a_post_shows_its_source_and_goes_back(self, app, languages):
+        post = languages['post']
+        soup = self.get(app, languages, f'/post/{post.id}/source/show')
+        assert soup.find('div', class_='m-source').find('code').get_text() == 'où **commencer**'
+        back = soup.find('button')
+        assert back['hx-get'] == f'/post/{post.id}/source/hide' and back['hx-target'] == f'#m-post-body-{post.id}'
+        soup = self.get(app, languages, f'/post/{post.id}/source/hide')
+        assert soup.find('p').get_text() == 'where do I start' and not soup.find('button')
+
+    def test_a_comment_shows_its_source_and_goes_back(self, app, languages):
+        post, reply = languages['post'], languages['reply']
+        soup = self.get(app, languages, f'/post/{post.id}/comment/{reply.id}/source/show')
+        assert soup.find('code').get_text().startswith('une réponse')
+        assert soup.find('button')['hx-target'] == f'#m-comment-body-{reply.id}'
+        soup = self.get(app, languages, f'/post/{post.id}/comment/{reply.id}/source/hide')
+        assert soup.find('p').get_text() == 'une réponse'

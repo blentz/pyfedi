@@ -1,0 +1,5 @@
+{#- post.post_translate on a modern page: the body, translated and sanitised by the route, into the post's body, and
+    the title out of band. -#}
+<div lang="{{ language }}">{{ body }}</div>
+<p class="m-hint">{{ _('Machine translated') }}</p>
+<h1 class="m-thread-title" id="post_heading" hx-swap-oob="true" lang="{{ language }}">{{ title or _('Post by %(name)s', name=post.author.display_name()) }}</h1>

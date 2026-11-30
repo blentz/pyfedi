@@ -1,15 +1,19 @@
 {#- A post's More menu (post.post_options; plan P1 task 8). htmx fills the card's disclosure with it; without scripts
     the "Open the actions" link opens it as a page of its own. The items and who sees each are classic
     post/post_options.html's; each action that changes something is a real form (the routes answer a plain POST with
-    a redirect back), and the ones that cannot be undone ask first, in a disclosure that needs no script. -#}
+    a redirect back), and the ones that cannot be undone ask first, in a disclosure that needs no script. Translate,
+    the AI check and markdown source are htmx alone: the post page asks for this menu with `offer_markdown_source`
+    True, so that says whether the post's body (on its page) or a card's title is what they change. -#}
 {% extends 'ui/modern/_fragment.html' if request.headers.get('HX-Request') else 'ui/modern/base.html' %}
-{% from 'ui/modern/_components/menu.html' import link, act with context %}
+{% from 'ui/modern/_components/menu.html' import link, act, swap with context %}
 {% block app_content %}
 {% if not request.headers.get('HX-Request') -%}
 <p><a href="{{ post.slug or '/post/' ~ post.id }}">{{ _('Back to the post') }}</a></p>
 <h1>{{ _('Actions') }}</h1>
 {% endif -%}
 {% set staff = post.community.is_moderator() or post.community.is_owner() -%}
+{% set on_page = offer_markdown_source == 'True' -%}
+{% set v = shown(post) -%}
 <ul class="m-menu-list" aria-label="{{ _('Post actions') }}">
 {% if current_user.is_authenticated -%}
   {% if post.user_id == current_user.id and not post.deleted %}{{ link(url_for('post.post_edit', post_id=post.id), _('Edit')) }}{% endif %}
@@ -41,6 +45,13 @@
     {% if post.domain_id and post.type not in (POST_TYPE_IMAGE, POST_TYPE_GALLERY) %}{{ act('/post/' ~ post.id ~ '/block_domain', _('Block domain %(domain)s', domain=post.domain.name)) }}{% endif %}
     {% if post.instance_id and post.instance_id != current_user.instance_id %}{{ act('/post/' ~ post.id ~ '/block_instance', _("Hide every post from author's instance: %(name)s", name=post.instance.domain)) }}{% endif %}
   {% endif -%}
+  {% if can_translate and not post.deleted and current_user.language_id and post.language_id and (current_user.language_id != (v.language_id or post.language_id) or post.community.always_translate) -%}
+    {% set query = '?lang=' ~ v.code if v.others else '' -%}
+    {% if on_page %}{{ swap(url_for('post.post_translate', post_id=post.id) ~ query, _('Translate'), '#m-post-body-' ~ post.id) }}
+    {% else %}<li><button type="button" hx-post="/post_teaser/{{ post.id }}/translate{{ query }}" hx-target="#post_title_{{ post.id }}" hx-swap="outerHTML">{{ _('Translate') }}</button></li>{% endif %}
+  {% endif -%}
+  {% if on_page and can_detect_ai and (staff or user_access('moderate all communities', current_user.get_id(), on=post)) %}{{ swap(url_for('post.post_check_ai', post_id=post.id), _('Written by AI?'), '#ai_check_result') }}{% endif %}
+  {% if on_page and post.body %}{{ swap(url_for('post.post_source', post_id=post.id, state='show'), _('View markdown source'), '#m-post-body-' ~ post.id, get=true) }}{% endif %}
   {% if post.type == POST_TYPE_IMAGE and post.image and post.image.hash and user_access('manage blocklists', current_user.get_id()) %}{{ link(url_for('post.post_block_image', post_id=post.id), _('Ban image everywhere forever')) }}{% endif %}
 {% elif not post.deleted -%}
   {{ link(url_for('post.post_share_mastodon', post_id=post.id), _('Share')) }}

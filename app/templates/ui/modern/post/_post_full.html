@@ -53,11 +53,14 @@
   {% include 'ui/modern/post/_post_media.html' %}
   {%- if blur_images and post.type in (POST_TYPE_IMAGE, POST_TYPE_GALLERY, POST_TYPE_VIDEO) %}</details>{% endif %}
   <div class="m-thread-body m-prose">
+    <div id="m-post-body-{{ post.id }}">
     {%- if post.body_html and sees_deleted_original %}{{ v.body_html | community_links | feed_links | person_links | safe }}{% endif -%}
+    </div>
     {%- if archive_link %}<p><a href="{{ archive_link }}" rel="nofollow ugc noindex">{{ _('No paywall link') }}</a></p>{% endif -%}
     {%- if post.licence_id %}<p class="m-hint">{{ _('Licence') }}: {{ post.licence.name }}</p>{% endif -%}
     {%- if sees_deleted_original %}{{ quote(post) }}{% endif -%}
   </div>
+  <div id="ai_check_result" aria-live="polite"></div>
   {%- if post.type == POST_TYPE_POLL and not post.deleted %}{% include 'ui/modern/post/_poll.html' %}{% endif %}
   {%- if v.cw and sees_deleted_original %}</details>{% endif %}
   {%- if post.type == POST_TYPE_EVENT %}<p><a class="m-button m-button-secondary" href="{{ url_for('post.show_post_ical', post_id=post.id) }}">{{ _('Add to calendar') }}</a></p>{% endif %}

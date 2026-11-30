@@ -21,6 +21,11 @@ pytestmark = pytest.mark.usefixtures('site')
 
 @pytest.fixture
 def world(app, db_session):
+    return build_world()
+
+
+def build_world():
+    """A public site with a member, a community they joined and a post in it, the modern UI the default."""
     site = db.session.get(Site, 1)
     site.private_instance = False
     db.session.commit()

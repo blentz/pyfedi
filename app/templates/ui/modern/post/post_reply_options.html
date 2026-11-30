@@ -1,12 +1,14 @@
 {#- A comment's More menu (post.post_reply_options; plan P1 task 8): classic post/post_reply_options.html's items and
-    who sees each, as links and forms (ui/modern/_components/menu.html). A fragment for htmx, a page without scripts. -#}
+    who sees each, as links and forms (ui/modern/_components/menu.html). A fragment for htmx, a page without scripts;
+    translate, the AI check and markdown source are in the fragment alone. -#}
 {% extends 'ui/modern/_fragment.html' if request.headers.get('HX-Request') else 'ui/modern/base.html' %}
-{% from 'ui/modern/_components/menu.html' import link, act, page_head with context %}
+{% from 'ui/modern/_components/menu.html' import link, act, swap, page_head with context %}
 {% block app_content %}
 {{ page_head('/post/' ~ post.id ~ '#comment_' ~ post_reply.id) }}
 {% set staff = post.community.is_moderator() or post.community.is_owner() -%}
 {% set restorer = staff or user_access('remove and restore content', current_user.get_id(), on=post_reply) -%}
 {% set mine = current_user.is_authenticated and post_reply.user_id == current_user.id -%}
+{% set v = shown(post_reply) -%}
 <ul class="m-menu-list" aria-label="{{ _('Comment actions') }}">
 {% if current_user.is_authenticated -%}
   {% if mine and (not post_reply.deleted or user_access('moderate all communities', current_user.get_id(), on=post_reply)) %}{{ link(url_for('post.post_reply_edit', post_id=post.id, comment_id=post_reply.id), _('Edit')) }}{% endif %}
@@ -28,7 +30,10 @@
   {% if post_reply.community.is_moderator() or user_access('moderate all communities', current_user.get_id(), on=post_reply) -%}
     {{ act(url_for('post.post_reply_collapse', post_id=post_reply.post_id, post_reply_id=post_reply.id, mode='no' if post_reply.collapsible else 'yes'), _('Exempt from auto-collapse') if post_reply.collapsible else _('Allow auto-collapse')) }}
     {{ link(url_for('post.post_reply_view_voting_activity', comment_id=post_reply.id), _('View voting activity')) }}
+    {% if can_detect_ai and (post_reply.body or '')|length >= 100 %}{{ swap(url_for('post.post_reply_check_ai', post_reply_id=post_reply.id), _('Written by AI?'), '#post_reply_ai_check_' ~ post_reply.id) }}{% endif %}
   {% endif -%}
+  {% if can_translate and not post_reply.deleted and current_user.language_id and post_reply.language_id and (current_user.language_id != (v.language_id or post_reply.language_id) or post_reply.community.always_translate) %}{{ swap(url_for('post.post_reply_translate', post_reply_id=post_reply.id) ~ ('?lang=' ~ v.code if v.others else ''), _('Translate'), '#m-comment-body-' ~ post_reply.id) }}{% endif %}
+  {% if post_reply.body and not post_reply.deleted %}{{ swap(url_for('post.post_reply_source', post_id=post.id, comment_id=post_reply.id, state='show'), _('View markdown source'), '#m-comment-body-' ~ post_reply.id, get=true) }}{% endif %}
 {% endif -%}
 {% if post_reply.ap_id %}{{ link(post_reply.ap_id, _('View original on %(domain)s', domain=post_reply.instance.domain)) }}{% endif %}
 {% if current_user.is_authenticated and not post_reply.deleted %}{{ link(url_for('post.post_reply_report', post_id=post.id, comment_id=post_reply.id), _('Report to moderators')) }}{% endif %}

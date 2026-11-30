@@ -347,3 +347,4 @@ a.m-mode:hover { color: var(--m-color-text); }
 
 /* The compatibility shell: a classic page's content inside modern chrome */
 .m-compat-content { max-width: 72rem; }
+.m-source pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.875rem; }

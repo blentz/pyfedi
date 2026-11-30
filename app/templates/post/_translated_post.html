@@ -1,0 +1,2 @@
+{#- post.post_translate: the body, translated and sanitised by the route, and the title out of band. -#}
+<div class="post_body">{{ body }}</div><h1 class="mt-2 post_title" hx-swap-oob="outerHTML:h1.post_title">{{ title }}</h1>

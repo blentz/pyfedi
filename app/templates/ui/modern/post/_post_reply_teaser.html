@@ -42,7 +42,7 @@
     {{ _('in') }} {{ community_link(post_reply.post.community) }}
   </p>
   {%- endif %}
-  <div class="m-comment-body">
+  <div class="m-comment-body" id="m-comment-body-{{ post_reply.id }}">
     {%- if post_reply.deleted and not show_deleted -%}
       <p class="m-hint">{{ _('Deleted by the author') if post_reply.deleted_by == post_reply.user_id else _('Deleted by a moderator') }}</p>
     {%- else -%}
@@ -52,6 +52,7 @@
       {%- if v.cw %}</details>{% endif -%}
     {%- endif -%}
   </div>
+  <div id="post_reply_ai_check_{{ post_reply.id }}" aria-live="polite"></div>
   {%- if post_reply.emoji_reactions and not low_bandwidth %}
   <ul class="m-reactions" aria-label="{{ _('Reactions') }}">
     {%- for reaction in post_reply.emoji_reactions %}<li title="{{ ', '.join(reaction['authors']) }}">{% if reaction['url'] and reaction['url'].startswith('https://') %}<img src="{{ reaction['url'] }}" width="20" height="20" alt="{{ reaction['token'] }}" referrerpolicy="no-referrer">{% else %}{{ reaction['token'] }}{% endif %} {{ reaction['count'] }}</li>{% endfor -%}
