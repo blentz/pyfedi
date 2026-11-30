@@ -17,6 +17,10 @@ from app.peertube import bp
 from app.peertube.entities import problem   # every PeerTube error of PieFed's in one shape
 
 REFUSALS = {401: 'invalid_token', 403: 'forbidden', 422: 'invalid_token'}
+# An account with two-factor authentication logging in without its code, or with a wrong one: PeerTube's own answers,
+# which send its apps to ask for the code (MissingTwoFactorError, InvalidTwoFactorError)
+SECOND_FACTOR = {'missing_totp_token': (401, 'missing_two_factor', 'Missing two factor header'),
+                 'incorrect_totp_token': (400, 'invalid_two_factor', 'Invalid two factor header')}
 
 
 def signed_in(scope: str = 'read', optional: bool = False):
@@ -63,11 +67,14 @@ def oauth_client_local():
 
 def _as_peertube(response):
     """Authlib's answer, its errors in PeerTube's shape: every refusal a 400, as PeerTube's are, which is also what
-    the official app takes to mean "log in again" for a refresh."""
+    the official app takes to mean "log in again" for a refresh. The one exception is PeerTube's own: a two-factor
+    account's missing code is its 401 `missing_two_factor`, a wrong one its 400 `invalid_two_factor`."""
     if response.status_code < 400:
         return response
     body = response.get_json(silent=True) or {}
     code = body.get('error') or 'invalid_request'
+    if code == 'invalid_grant' and body.get('error_description') in SECOND_FACTOR:
+        return problem(*SECOND_FACTOR[body['error_description']])
     return problem(400, code, body.get('error_description') or 'Invalid request')
 
 

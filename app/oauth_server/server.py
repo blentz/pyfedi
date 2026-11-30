@@ -108,6 +108,9 @@ class RefreshTokenGrant(grants.RefreshTokenGrant):
 
 
 PASSWORD_LIMIT = '20/hour'   # the API's password login's (app.api.alpha.routes.post_alpha_user_login)
+OTP_FIELD = 'otp'   # the code of an account with two-factor authentication, beside its username and password
+OTP_HEADER = 'X-PeerTube-OTP'   # where PeerTube's own apps send it instead (its OTP.HEADER_NAME)
+SECOND_FACTOR_REFUSALS = ('missing_totp_token', 'incorrect_totp_token')   # app.shared.auth.second_factor_refusal
 
 
 class PasswordGrant(grants.ResourceOwnerPasswordCredentialsGrant):
@@ -128,6 +131,12 @@ class PasswordGrant(grants.ResourceOwnerPasswordCredentialsGrant):
             raise UnauthorizedClientError("The client is not authorized to use 'grant_type=password'")
         return client
 
+    def _second_factor(self):
+        """The code an account with two-factor authentication logs in with (owner ruling: every API password login
+        asks it): the `otp` field, in whichever form the request came, else PeerTube's header. Missing, the login
+        refuses such an account invalid_grant `missing_totp_token`; wrong, `incorrect_totp_token`."""
+        return self.request.payload.data.get(OTP_FIELD) or flask_request.headers.get(OTP_HEADER)
+
     def authenticate_user(self, username, password):
         if not username or not password:
             raise InvalidRequestError("Missing 'username' or 'password' in request.")
@@ -139,10 +148,12 @@ class PasswordGrant(grants.ResourceOwnerPasswordCredentialsGrant):
 
     def _checked_user(self, username, password):
         try:
-            user = log_in_with_password(username, password)
+            user = log_in_with_password(username, password, self._second_factor())
         except Exception as refusal:   # the one exception the login raises for every refusal; an abort passes through
             if str(refusal) == 'incorrect_login':
                 return None
+            if str(refusal) in SECOND_FACTOR_REFUSALS:   # told apart, as Lemmy's login does, after a right password
+                raise InvalidGrantError(description=str(refusal))
             raise
         return user if tokens.usable_user(user) else None
 

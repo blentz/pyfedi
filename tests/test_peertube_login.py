@@ -266,7 +266,7 @@ def test_a_local_client_whose_secret_changed_is_given_the_new_one(world, monkeyp
 
 
 def test_the_onion_gates_wait_is_a_429_in_peertubes_shape(world, monkeypatch):
-    def wait(username, password):
+    def wait(username, password, totp_code=None):
         flask_abort(429)
     monkeypatch.setattr('app.oauth_server.server.log_in_with_password', wait)
     _refused(_token(world['client'], _local(world['client'])), 'too_many_requests', 429)

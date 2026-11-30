@@ -155,6 +155,14 @@ whole list. The shapes below are therefore requirements, and contract tests chec
 - P4 (a): TubeLab is left out.
 - P5: history is read marks.
 
+**Ruled 2026-11-30:** every API password login asks an account with two-factor authentication for its code. The
+password grant (here and at `/oauth/token`) takes it as the `otp` field, in whichever form the request came, or in
+PeerTube's `X-PeerTube-OTP` header, which its own apps send. The check is the shared login's
+(`app.shared.auth.log_in_with_password`), its codes counted in the bucket every API login's share
+(`TOTP_LIMIT`, scope `lemmy-totp`). Refusals, after a right password only:
+- `/oauth/token`: 400 `invalid_grant`, `error_description` `missing_totp_token` or `incorrect_totp_token`;
+- `/api/v1/users/token`: PeerTube's own, 401 `missing_two_factor` or 400 `invalid_two_factor`.
+
 The questions as asked:
 
 
