@@ -154,12 +154,14 @@ def page_is_modern() -> bool:
     return headers.get('Sec-Fetch-Dest', 'document') in ('document', 'iframe')
 
 
+PAGE_HEADERS = (PAGE_HEADER, 'HX-Request', 'Sec-Fetch-Dest')   # what page_is_modern reads
+
+
 def vary_on_page(response):
-    """An after_request hook: under the modern UI a script's request is answered by `PAGE_HEADER`, so caches must key
-    on it."""
-    if (request.headers.get('HX-Request') or request.headers.get('Sec-Fetch-Dest', 'document') not in ('document', 'iframe')) \
-            and is_modern():
-        response.vary.add(PAGE_HEADER)
+    """An after_request hook: under the modern UI an HTML answer depends on every header `page_is_modern` reads, so
+    caches must key on all of them, or a script's classic fragment could be served as the page (security review)."""
+    if response.mimetype == 'text/html' and has_request_context() and is_modern():
+        response.vary.update(PAGE_HEADERS)
     return response
 
 

@@ -246,14 +246,18 @@ class TestRendering:
         assert 'm-body' not in html and 'navbarSupportedContent' in html
         assert 'X-PF-UI' not in response.vary   # classic fragments never differ by it
 
-    def test_a_modern_fragment_varies_on_the_page_header(self, app, people):
+    @pytest.mark.parametrize('headers', [{}, {'HX-Request': 'true'}, {'Sec-Fetch-Dest': 'empty'},
+                                         {'HX-Request': 'true', 'X-PF-UI': 'modern'}])
+    def test_a_modern_answer_varies_on_every_header_that_picks_it(self, app, people, headers):
+        """Security review: a script's classic fragment must never be a cached page, nor a page a fragment."""
         configure(default_ui='modern')
         forget_login()
-        assert 'X-PF-UI' in client_for(app).get('/keyboard_shortcuts', headers={'HX-Request': 'true'}).vary
+        assert set(ui.PAGE_HEADERS) <= set(client_for(app).get('/keyboard_shortcuts', headers=headers).vary)
+
+    def test_a_modern_non_html_answer_is_left_alone(self, app, people):
+        configure(default_ui='modern')
         forget_login()
-        assert 'X-PF-UI' in client_for(app).get('/keyboard_shortcuts', headers={'Sec-Fetch-Dest': 'empty'}).vary
-        forget_login()
-        assert 'X-PF-UI' not in client_for(app).get('/keyboard_shortcuts').vary   # a full page is always modern
+        assert 'X-PF-UI' not in client_for(app).get('/tokens/schema/v1.json').vary
 
     def test_modern_pages_send_the_header_and_the_shell_does_not(self, app, people):
         configure(default_ui='modern')
