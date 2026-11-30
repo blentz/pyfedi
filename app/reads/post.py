@@ -6,11 +6,30 @@ each text to its own status.
 """
 from app import db
 from app.activitypub.util import normalise_actor_string
+from app.constants import POST_STATUS_PUBLISHED
 from app.local_only import hidden_here
-from app.models import Community, Post
+from app.models import Community, Post, User
+from app.permissions import user_access
 from app.reads.viewer import Restrictions
 from app.storefront import current_storefront, domain_authority
 from app.visibility import can_view
+
+
+def unpublished_refused(post: Post, viewer_id: int | None) -> bool:
+    """Whether a post not yet published (scheduled, a draft, or held for review) is refused the viewer, as its web
+    page refuses it (app.post.util.post_refusal, app.post.routes.refuse_unpublished_post): it is its author's, its
+    community's moderators' and staff's who moderate every community, and nobody else's until it is published. Every
+    API's read and action of one post asks it (the Mastodon API's `readable`, alpha's and Lemmy's through
+    `refuse_unreadable_post` and `a_visible_post`)."""
+    if post.status >= POST_STATUS_PUBLISHED:
+        return False
+    if viewer_id is None:
+        return True
+    if viewer_id == post.user_id:
+        return False
+    community = db.session.get(Community, post.community_id)
+    return not (community.is_moderator(db.session.get(User, viewer_id)) or
+                user_access('moderate all communities', viewer_id, on=community))
 
 
 def refuse_unreadable_post(post: Post, user_id: int | None, restrictions: Restrictions) -> None:
@@ -21,7 +40,7 @@ def refuse_unreadable_post(post: Post, user_id: int | None, restrictions: Restri
     to an anonymous reader: `can_view`) is `post not found` too, so the answer does not confirm it exists (interop D7);
     a post of a private community the viewer does not belong to is refused by name, signed in or not. A deleted or
     removed post is not refused (its view blanks it), and neither is one by a person or instance the viewer blocked."""
-    if not can_view(post, user_id):
+    if not can_view(post, user_id) or unpublished_refused(post, user_id):
         raise Exception('post not found')
     if post.community.private and post.community_id not in restrictions.private_community_ids:
         raise Exception('Private community - membership required')

@@ -34,11 +34,12 @@ from app.reads.viewer import Restrictions
 
 
 def a_visible_post(post_id, auth):
-    """a_post for an action: a post the caller may not see is `post not found`, as if nobody held the id.
-    Checked before the action runs. Moderators get no exemption (D19)."""
+    """a_post for an action: a post the caller may not see, or one not yet published that is not theirs to see
+    (`reads_post.unpublished_refused`), is `post not found`, as if nobody held the id. Checked before the action runs.
+    Moderators get no exemption (D19)."""
     post = a_post(post_id)
     user_id = authorise_api_user(auth) if auth else None
-    if not can_view(post, user_id):
+    if not can_view(post, user_id) or reads_post.unpublished_refused(post, user_id):
         raise Exception('post not found')
     return post
 

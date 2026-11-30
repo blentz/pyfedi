@@ -11,6 +11,7 @@ from app.shared.reply import vote_for_reply, bookmark_reply, remove_bookmark_rep
     unchoose_answer
 from app.local_only import found_here, prime_reporters, without_hidden_reports, without_local_only_actors
 from app.api.alpha.utils.found import a_community, a_post, a_reply
+from app.api.alpha.utils.post import a_visible_post
 from app.visibility import can_view
 from app.utils import can_moderate_at_all, authorise_api_user, site_language_id, \
     communities_banned_from, in_sorted_list, user_access, reachable_community_ids, \
@@ -291,9 +292,9 @@ def post_reply(auth, data):
         language_id = site_language_id()
 
     input = {'body': body, 'notify_author': True, 'language_id': language_id}
-    post = a_post(post_id)   # off its own domain an onion post is as unknown as an id nobody holds (follow-up F6)
-    if not can_view(post, authorise_api_user(auth)):
-        raise Exception('post not found')
+    # off its own domain an onion post is as unknown as an id nobody holds (follow-up F6), and so is one the caller may
+    # not see or not yet read (unpublished)
+    post = a_visible_post(post_id, auth)
     if parent_id is not None:
         a_visible_reply(parent_id, auth)
 
