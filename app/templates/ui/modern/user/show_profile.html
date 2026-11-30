@@ -10,7 +10,11 @@
 {% set context_tokens = ('profile', user.id) %}
 {% set shows_bio = user.id == current_user.get_id() or user_access('administer all users', current_user.get_id(), on=user) or not (user.is_local() and user.ban_posts) %}
 {% set trusted = user.trustworthy() or current_user.is_authenticated %}
-{% set opening = 'comments' if replies_prev_url is not none else ('posts' if post_prev_url is not none or show_posts_tab or not overview_items else 'overview') %}
+{% set microblog_mode = ui_mode() == 'microblog' %}   {#- P2 task 8: a profile in Microblog mode leads with the person's notes #}
+{% set opening = 'comments' if replies_prev_url is not none else ('posts' if microblog_mode or post_prev_url is not none or show_posts_tab or not overview_items else 'overview') %}
+{% set notes_here = (posts.items | select('is_microblog_post') | list) if microblog_mode and posts else [] %}
+{% set discussions_here = (posts.items | reject('is_microblog_post') | list) if microblog_mode and posts else [] %}
+{% from 'ui/modern/_components/note.html' import note_item with context %}   {#- `note` is the viewer's note on this person here #}
 
 {% block schema_org %}
 {% if user.indexable and user.searchable and user.instance_id in hosted_instance_ids() and not user_local_only(user) -%}
@@ -110,14 +114,20 @@
     </header>
 
     <nav class="m-tabs" aria-label="{{ _('On this profile') }}">
+      {% if microblog_mode -%}
+      <a class="m-tab" href="#posts">{{ _('Posts') }}</a>
+      {% if shows_comments %}<a class="m-tab" href="#comments">{{ _('Replies') }}</a>{% endif %}
+      {% if discussions_here %}<a class="m-tab" href="#discussions">{{ _('Discussions') }}</a>{% endif %}
+      {%- else -%}
       {% if overview_items %}<a class="m-tab" href="#overview">{{ _('Overview') }}</a>{% endif %}
       <a class="m-tab" href="#posts">{{ _('Posts') }}</a>
       {% if shows_comments %}<a class="m-tab" href="#comments">{{ _('Comments') }}</a>{% endif %}
+      {%- endif %}
       {% if following %}<a class="m-tab" href="#following">{{ _('Following') }} ({{ following|length }})</a>{% endif %}
       {% if followers %}<a class="m-tab" href="#followers">{{ _('Followers') }} ({{ followers|length }})</a>{% endif %}
     </nav>
     <div class="m-panels">
-      {% if overview_items -%}
+      {% if overview_items and not microblog_mode -%}
       <section id="overview" class="m-panel{{ ' m-panel-first' if opening == 'overview' }}" aria-labelledby="overview-title">
         <h2 id="overview-title" class="m-visually-hidden">{{ _('Overview') }}</h2>
         <div class="m-feed">
@@ -131,13 +141,23 @@
       {% endif -%}
       <section id="posts" class="m-panel{{ ' m-panel-first' if opening == 'posts' }}" aria-labelledby="posts-title">
         <h2 id="posts-title" class="m-visually-hidden">{{ _('Posts') }}</h2>
-        {% if posts and posts.items -%}
+        {% if microblog_mode and notes_here -%}
+        <ol class="m-timeline" aria-label="{{ _('Posts') }}">{% for post in notes_here %}{{ note_item(post) }}{% endfor %}</ol>
+        {{ pager(post_prev_url, post_next_url) }}
+        {% elif posts and posts.items and not microblog_mode -%}
         <div class="m-feed">{% for post in posts.items %}{% include 'ui/modern/post/_post_teaser.html' %}{% endfor %}</div>
         {{ pager(post_prev_url, post_next_url) }}
         {% else -%}
         <p class="m-empty">{{ _('No posts yet.') }}</p>
         {% endif -%}
       </section>
+      {% if discussions_here -%}
+      <section id="discussions" class="m-panel" aria-labelledby="discussions-title">
+        <h2 id="discussions-title" class="m-visually-hidden">{{ _('Discussions') }}</h2>
+        <div class="m-feed">{% for post in discussions_here %}{% include 'ui/modern/post/_post_teaser.html' %}{% endfor %}</div>
+        {{ pager(post_prev_url, post_next_url) }}
+      </section>
+      {% endif -%}
       {% if shows_comments -%}
       <section id="comments" class="m-panel{{ ' m-panel-first' if opening == 'comments' }}" aria-labelledby="comments-title">
         <h2 id="comments-title" class="m-visually-hidden">{{ _('Comments by %(user_name)s', user_name=user.display_name()) }}</h2>

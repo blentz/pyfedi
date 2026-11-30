@@ -376,3 +376,67 @@ class TestMicroblogsCommunity:
     def test_a_group_community_keeps_its_cards(self, app, world):
         _response, soup = fetch(app, f"/c/{world['community'].link()}", world['member'])
         assert soup.find('div', class_='m-feed') and not soup.find('ol', class_='m-timeline')
+
+
+class TestProfiles:
+    def test_in_microblog_mode_a_profile_leads_with_notes(self, app, world):
+        note = world['note'](world['member'])
+        client, _token = signed_in(app, world['member'])
+        client.get('/timeline/local')   # Microblog mode remembered
+        soup = soup_of(client.get(f"/u/{world['member'].link()}"))
+        tabs = [a.get_text() for a in soup.find('nav', class_='m-tabs', attrs={'aria-label': 'On this profile'}).find_all('a')]
+        assert tabs[:2] == ['Posts', 'Replies'] and 'Discussions' in tabs and 'Overview' not in tabs
+        assert soup.find('section', id='posts').find('article', id=f'note-p{note.id}')
+        assert 'm-panel-first' in soup.find('section', id='posts')['class']
+        discussions = soup.find('section', id='discussions')
+        assert discussions.find('article', id=f"post_{world['post'].id}")   # the Group post, as a card
+
+    def test_in_community_mode_it_is_the_p1_profile(self, app, world):
+        world['note'](world['member'])
+        client, _token = signed_in(app, world['member'])
+        client.get('/')
+        soup = soup_of(client.get(f"/u/{world['member'].link()}"))
+        assert not soup.find('section', id='discussions') and not soup.find('ol', class_='m-timeline')
+
+
+class TestFilters:
+    """Security review, 2026-11-30: notes apply the viewer's filters as the P1 teaser does."""
+
+    def filter(self, world, hide_type):
+        from app.models import Filter
+        db.session.add(Filter(title='spoilers', user_id=world['member'].id, filter_home=True, hide_type=hide_type,
+                              keywords='finale'))
+        db.session.commit()
+
+    def test_a_keyword_that_hides_completely_leaves_the_note_out(self, app, world):
+        post = world['note'](world['friend'], title='the finale was great')
+        self.filter(world, 1)
+        for path in ('/timeline', '/timeline/federated', '/c/microblogs'):
+            _response, soup = fetch(app, path, world['member'])
+            assert not soup.find('article', id=f'note-p{post.id}'), path
+            assert not soup.find('li', class_='m-timeline-entry', string=lambda s: s is not None and not s.strip())
+
+    def test_a_keyword_that_warns_folds_it(self, app, world):
+        post = world['note'](world['friend'], title='the finale was great')
+        self.filter(world, 0)
+        _response, soup = fetch(app, '/timeline', world['member'])
+        fold = soup.find('article', id=f'note-p{post.id}').find('details', class_='m-filtered')
+        assert fold.find('summary').get_text() == 'Hidden by your filters: spoilers'
+
+    def test_settings_collapse_or_blur(self, app, world):
+        post = world['note'](world['friend'], nsfw=True)
+        world['member'].hide_nsfw = 3
+        db.session.commit()
+        _response, soup = fetch(app, '/timeline', world['member'])
+        assert soup.find('article', id=f'note-p{post.id}').find('details', class_='m-filtered')
+        world['member'].hide_nsfw = 2
+        db.session.commit()
+        _response, soup = fetch(app, '/timeline', world['member'])
+        card = soup.find('article', id=f'note-p{post.id}')
+        assert card.find('details', class_='m-blur') and not card.find('details', class_='m-filtered')
+
+    def test_ones_own_notes_are_never_filtered(self, app, world):
+        post = world['note'](world['member'], title='the finale was great')
+        self.filter(world, 1)
+        _response, soup = fetch(app, '/timeline', world['member'])
+        assert soup.find('article', id=f'note-p{post.id}')

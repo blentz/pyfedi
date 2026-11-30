@@ -303,6 +303,7 @@ def register_template_globals(app) -> None:
                                  page_language=page_language, claim_mode=claim_mode,
                                  boostable=boostable, is_microblog_post=is_microblog_post,
                                  reply_ancestors=viewer_reply_ancestors)
+    app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts
     app.after_request(vary_on_page)
     app.after_request(remember_mode)
 
