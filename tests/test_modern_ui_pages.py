@@ -398,3 +398,46 @@ class TestMenus:
         response = client.post(f"/post/{world['post'].id}/bookmark", data={'csrf_token': token}, headers=self.HX)
         form = BeautifulSoup(response.get_data(as_text=True), 'html.parser').find('form')
         assert form['action'] == f"/post/{world['post'].id}/remove_bookmark" and form.find('button').get_text() == 'Remove bookmark'
+
+
+class TestThreadFragments:
+    HX = {'HX-Request': 'true', 'X-PF-UI': 'modern'}
+
+    def test_continuing_a_thread_as_a_page_and_in_place(self, app, world):
+        from tests.factories import make_post_reply
+        reply = make_post_reply(world['post'], world['member'], body='deep')
+        reply.body_html = '<p>deep</p>'
+        db.session.commit()
+        response, soup = fetch(app, f"/post/{world['post'].id}/comment/{reply.id}")
+        assert response.status_code == 200 and is_ported(soup)
+        assert soup.find('ol', id='replies').find('li', id=f'comment_{reply.id}')
+        assert soup.find('a', string='Back to main discussion')
+        forget_login()
+        client = app.test_client()
+        forget_login()
+        fragment = BeautifulSoup(client.post(f"/post/{world['post'].id}/comment/{reply.id}/ajax/n0nce",
+                                             headers=self.HX).get_data(as_text=True), 'html.parser')
+        assert fragment.find('li', id=f'comment_{reply.id}') and not fragment.find('ol', id='replies')
+
+    def test_crossposts_as_a_page(self, app, world):
+        from tests.factories import make_community, make_post
+        other = make_post(make_community('joinery'), world['member'], 'https://test.piefed.local/post/2', title='SAME')
+        world['post'].cross_posts = [other.id]
+        db.session.commit()
+        response, soup = fetch(app, f"/post/{world['post'].id}/cross_posts")
+        assert response.status_code == 200 and soup.find('h1').get_text() == 'Crossposts'
+        assert soup.find('ul', class_='m-list').find('a', href=f'/post/{other.id}')
+        _response, fragment = fetch(app, f"/post/{world['post'].id}/cross_posts", headers=self.HX)
+        assert not fragment.find('h1') and fragment.find('ul', class_='m-list')
+
+    def test_the_preview_is_only_the_text(self, app, world):
+        from tests.test_admin_site_profile import csrf
+        forget_login()
+        client = app.test_client()
+        login(client, world['member'])
+        token = csrf(app, client)
+        forget_login()
+        response = client.post(f"/post_preview?type=comment&id={world['post'].id}&top=True",
+                               data={'csrf_token': token, 'body': '**bold**'}, headers=self.HX)
+        soup = BeautifulSoup(response.get_data(as_text=True), 'html.parser')
+        assert soup.find(class_='m-prose').find('strong').get_text() == 'bold' and not soup.find('a')

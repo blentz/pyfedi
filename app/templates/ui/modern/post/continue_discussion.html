@@ -1,0 +1,22 @@
+{#- A thread past the cutoff, as a page (post.continue_discussion; plan P1 task 8): the post, then the comment and its
+    replies, with the way back up. -#}
+{% extends 'ui/modern/base.html' %}
+{% set context_tokens = ('community', post.community.id) %}
+{% block app_content %}
+<div class="m-page">
+  <div class="m-column">
+    {% include 'ui/modern/post/_post_full.html' %}
+    <nav class="m-row" aria-label="{{ _('This thread') }}">
+      <a href="{{ post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id) }}#replies">{{ _('Back to main discussion') }}</a>
+      {% if parent_id %}<a href="{{ url_for('post.continue_discussion', post_id=post.id, comment_id=parent_id) }}#replies">{{ _('Parent comment') }}</a>{% endif %}
+    </nav>
+    <ol id="replies" class="m-comments m-thread-comments">
+      {%- for reply in replies %}
+        {%- with post_reply=reply['comment'], children=reply['replies'], has_continued=1 %}
+          {%- if reply.restricted %}{% include 'ui/modern/post/_post_reply_restricted.html' %}{% else %}{% include 'ui/modern/post/_post_reply_teaser.html' %}{% endif %}
+        {%- endwith %}
+      {%- endfor %}
+    </ol>
+  </div>
+</div>
+{% endblock %}
