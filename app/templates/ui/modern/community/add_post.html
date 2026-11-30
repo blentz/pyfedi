@@ -1,0 +1,35 @@
+{#- Write a post in a community (community.add_post; plan P1 task 10): the post types as links (`?type=`, as classic),
+    the community, and a way to post elsewhere; the form itself is ui/modern/post/post_edit.html's. -#}
+{% extends 'ui/modern/post/post_edit.html' %}
+{% from 'ui/modern/_components/layout.html' import tabs with context %}
+
+{% block title %}<h1>{{ _('Create post') }}</h1>{% endblock %}
+
+{% block post_type %}
+{%- set kinds = [(url_for('community.add_post', actor=actor, type='link'), _('Link'), post_type == POST_TYPE_LINK and 'audio_url' not in form),
+                 (url_for('community.add_post', actor=actor, type='discussion'), _('Discussion'), post_type == POST_TYPE_ARTICLE),
+                 (url_for('community.add_post', actor=actor, type='image'), _('Image'), post_type == POST_TYPE_IMAGE)] -%}
+{%- if community.instance.can_gallery() %}{% set appended = kinds.append((url_for('community.add_post', actor=actor, type='gallery'), _('Gallery'), post_type == POST_TYPE_GALLERY)) %}{% endif -%}
+{%- set appended = kinds.append((url_for('community.add_post', actor=actor, type='video'), _('Video'), post_type == POST_TYPE_VIDEO)) -%}
+{%- if media_kind_for(community) == 'audio' %}{% set appended = kinds.append((url_for('community.add_post', actor=actor, type='audio'), _('Audio'), 'audio_url' in form)) %}{% endif -%}
+{%- if community.instance.can_poll() %}{% set appended = kinds.append((url_for('community.add_post', actor=actor, type='poll'), _('Poll'), post_type == POST_TYPE_POLL)) %}{% endif -%}
+{%- if community.instance.can_event() %}{% set appended = kinds.append((url_for('community.add_post', actor=actor, type='event'), _('Event'), post_type == POST_TYPE_EVENT)) %}{% endif -%}
+{{ tabs(_('Type of post'), kinds) }}
+<div class="m-field">
+  <span class="m-label">{{ _('Community') }}</span>
+  <p><strong>{{ community.display_name() }}</strong></p>
+  <input type="hidden" name="communities" value="{{ community.id }}">
+  {% if destination_sections -%}
+  <details class="m-more-options">
+    <summary>{{ _('Post in a different community') }}</summary>
+    <ul class="m-list">
+      {%- for key, label, communities in destination_sections if communities %}
+      <li><span class="m-hint">{{ label }}</span>
+        <ul class="m-list">{% for picked in communities %}<li><a href="{{ url_for('main.add_post', community=picked.id, type=post_form_type) }}"{% if picked.id == community.id %} aria-current="page"{% endif %}>{{ picked.title }}{% if picked.is_duplicate %} <span class="m-hint">@{{ picked.ap_domain }}</span>{% endif %}</a></li>{% endfor %}</ul>
+      </li>
+      {%- endfor %}
+    </ul>
+  </details>
+  {% endif -%}
+</div>
+{% endblock %}

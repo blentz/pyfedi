@@ -3,7 +3,6 @@
     post/post_options.html's; each action that changes something is a real form (the routes answer a plain POST with
     a redirect back), and the ones that cannot be undone ask first, in a disclosure that needs no script. -#}
 {% extends 'ui/modern/_fragment.html' if request.headers.get('HX-Request') else 'ui/modern/base.html' %}
-{% set POST_TYPE_LINK, POST_TYPE_IMAGE, POST_TYPE_GALLERY = 1, 3, 7 -%}
 {% from 'ui/modern/_components/menu.html' import link, act with context %}
 {% block app_content %}
 {% if not request.headers.get('HX-Request') -%}

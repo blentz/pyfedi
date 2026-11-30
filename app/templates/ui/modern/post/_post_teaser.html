@@ -26,7 +26,6 @@
 {% set title = v.title if v.title != '(content in post body)' else '' -%}
 {% set reply_count = post.reply_count_cross_posted if post.reply_count_cross_posted else post.reply_count -%}
 {% set is_mod = (moderated_community_ids and post.community_id in moderated_community_ids) -%}
-{% set POST_TYPE_LINK, POST_TYPE_IMAGE, POST_TYPE_VIDEO, POST_TYPE_POLL, POST_TYPE_EVENT, POST_TYPE_GALLERY = 1, 3, 4, 5, 6, 7 -%}
 <article class="m-post m-post-{{ card_layout|default('card') }}{{ ' m-post-microblog' if post.is_microblog() }}{{ ' m-post-sticky' if post.sticky }}" id="post_{{ post.id }}" aria-labelledby="post_title_{{ post.id }}" lang="{{ v.code }}">
 {% if content_blocked %}
   <details class="m-filtered">

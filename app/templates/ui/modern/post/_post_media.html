@@ -1,7 +1,6 @@
 {#- A post's media on its own page, by type (plan P1 task 8): classic post/_post_full.html's sources and embeds,
     unchanged, in modern markup. Every embed is an <iframe> with a title, in a box that keeps its 16:9 shape. Included
     with the page's context; `blur_images` from post.blur_images. -#}
-{% set POST_TYPE_LINK, POST_TYPE_IMAGE, POST_TYPE_VIDEO, POST_TYPE_EVENT, POST_TYPE_GALLERY = 1, 3, 4, 6, 7 -%}
 {% set blur = ' m-blurred' if blur_images else '' -%}
 {% macro embed(src, label) -%}
 <div class="m-embed"><iframe src="{{ src }}" title="{{ label }}" loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>

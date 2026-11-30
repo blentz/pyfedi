@@ -297,6 +297,14 @@ a.m-mode:hover { color: var(--m-color-text); }
 .m-more-options > summary { cursor: pointer; min-height: var(--m-target); display: flex; align-items: center; font-weight: 600; }
 .m-more-options[open] { display: flex; flex-direction: column; gap: 0.75rem; }
 
+/* Compose (P1 task 10) */
+.m-compose .m-input { width: 100%; }
+.m-field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--m-space); }
+.m-fieldset { border: 1px solid var(--m-color-border); border-radius: var(--m-radius-small); padding: var(--m-space); margin: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.m-fieldset > legend { font-weight: 700; padding-inline: 0.25rem; }
+.m-thumb { max-height: 9rem; width: auto; }
+.m-quote { margin: 0; padding: 0.75rem 1rem; border-inline-start: 4px solid var(--m-color-border); background: var(--m-color-surface-raised); border-radius: var(--m-radius-small); }
+
 /* The reply box: the community's guidelines first (mockup Thread) */
 .m-reply-box { display: flex; flex-direction: column; gap: 0.75rem; padding: var(--m-space); background: var(--m-color-surface-raised); border: 1px solid var(--m-color-border); border-radius: var(--m-radius); }
 .m-guidelines { padding: 0.75rem 1rem; border-inline-start: 4px solid var(--m-color-accent); background: var(--m-color-surface); border-radius: var(--m-radius-small); }

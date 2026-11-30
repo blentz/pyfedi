@@ -23,7 +23,7 @@ def world(app, db_session):
     db.session.commit()
     local = make_instance('test.piefed.local', software='piefed')
     make_user(local, 'founder', local=True)
-    member = make_user(local, 'member', local=True)
+    member = make_user(local, 'member', local=True, with_keys=True)
     member.verified = True
     community = make_community('woodworking')
     db.session.commit()
@@ -498,3 +498,57 @@ class TestProfile:
         response = client.post(f"/user/{world['member'].id}/notification", data={'csrf_token': token},
                                headers={'HX-Request': 'true', 'X-PF-UI': 'modern'})
         assert BeautifulSoup(response.get_data(as_text=True), 'html.parser').find('button')['aria-pressed'] in ('true', 'false')
+
+
+class TestCompose:
+    def test_a_discussion_form(self, app, world):
+        response, soup = fetch(app, f"/community/{world['community'].link()}/submit/discussion", world['member'])
+        assert response.status_code == 200 and is_ported(soup), response.status_code
+        assert soup.find('h1').get_text() == 'Create post'
+        kinds = soup.find('nav', attrs={'aria-label': 'Type of post'})
+        assert kinds.find('a', attrs={'aria-current': 'page'}).get_text() == 'Discussion'
+        form = soup.find('form', class_='m-compose')
+        title = form.find('input', attrs={'name': 'title'})
+        assert form.find('label', attrs={'for': title['id']}) and title.has_attr('required')
+        assert form.find('input', attrs={'name': 'communities'})['value'] == str(world['community'].id)
+        assert form['enctype'] == 'multipart/form-data'
+        assert soup.find('html')['lang'] not in ('None', '')   # a member without an interface language
+
+    @pytest.mark.parametrize('kind, expected', [('link', 'link_url'), ('image', 'image_file'), ('video', 'video_url'),
+                                                ('poll', 'choice_1'), ('event', 'start_datetime')])
+    def test_each_type_has_its_fields(self, app, world, kind, expected):
+        _response, soup = fetch(app, f"/community/{world['community'].link()}/submit/{kind}", world['member'])
+        assert soup.find(attrs={'name': expected}), kind
+
+    def test_a_poll_keeps_choices_past_four_reachable(self, app, world):
+        _response, soup = fetch(app, f"/community/{world['community'].link()}/submit/poll", world['member'])
+        more = soup.find('fieldset', id='pollChoicesFieldset').find('details')
+        assert more and more.find(attrs={'name': 'choice_5'})
+
+    def test_a_failed_submit_is_summarised(self, app, world):
+        from tests.test_admin_site_profile import csrf
+        forget_login()
+        client = app.test_client()
+        login(client, world['member'])
+        token = csrf(app, client)
+        forget_login()
+        response = client.post(f"/community/{world['community'].link()}/submit/discussion",
+                               data={'csrf_token': token, 'title': '', 'communities': world['community'].id})
+        soup = BeautifulSoup(response.get_data(as_text=True), 'html.parser')
+        summary = soup.find(class_='m-error-summary')
+        assert summary and summary.find('a', href='#title')
+
+    def test_choosing_a_community(self, app, world):
+        response, soup = fetch(app, '/add_post', world['member'])
+        assert response.status_code == 200 and is_ported(soup)
+        assert soup.find('a', href=f"/add_post?community={world['community'].id}")
+
+    def test_replying_on_a_page_of_its_own(self, app, world):
+        from tests.factories import make_post_reply
+        reply = make_post_reply(world['post'], world['member'], body='answer me')
+        reply.body_html = '<p>answer me</p>'
+        db.session.commit()
+        response, soup = fetch(app, f"/post/{world['post'].id}/comment/{reply.id}/reply", world['member'])
+        assert response.status_code == 200 and is_ported(soup)
+        assert 'answer me' in soup.find('blockquote', class_='m-quote').get_text()
+        assert soup.find('textarea', attrs={'name': 'body'})

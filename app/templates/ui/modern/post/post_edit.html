@@ -1,0 +1,127 @@
+{#- Write or edit a post (post.post_edit, and community.add_post through community/add_post.html; plan P1 task 10).
+    The fields, and which post type shows which, are classic post/post_edit.html's, rendered through the modern field
+    component: labels, hints and errors tied together, and a summary of the errors at the top. Blocks for add_post:
+    `title` (the h1) and `post_type` (the type links and the community). -#}
+{% extends 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/form.html' import field, errors_summary with context %}
+{% from 'ui/modern/_components/layout.html' import side_card with context %}
+{% macro maybe(name, hint='') -%}{% if name in form %}{{ field(form[name], hint=hint) }}{% endif %}{%- endmacro %}
+
+{% block app_content %}
+<div class="m-page m-page-with-side">
+  <div class="m-column">
+    {% block title %}<h1>{{ _('Edit post') }}</h1>{% endblock %}
+    <form method="post" enctype="multipart/form-data" class="m-stack m-compose">
+      {{ errors_summary(form) }}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% block post_type %}{% endblock %}
+
+      {% if 'audio_url' in form -%}
+        {{ field(form.audio_url) }}
+        {% if not post and can_upload_media(current_user, community) %}{{ field(form.image_file, hint=_('Either provide an url OR upload a file but not both. MP3, M4A (AAC) and Ogg (Opus or Vorbis) are accepted.')) }}{% endif %}
+      {% elif post_type == POST_TYPE_LINK -%}
+        {{ maybe('link_url') }}
+        {{ maybe('image_alt_text') }}
+      {% endif -%}
+      {% if 'episode_number' in form -%}
+        <div class="m-field-row">{{ field(form.episode_number) }}{{ field(form.season) }}</div>
+        {{ field(form.explicit) }}
+      {% endif -%}
+
+      {{ field(form.title) }}
+
+      {% if post_type == POST_TYPE_EVENT -%}
+        {{ maybe('start_datetime') }}{{ maybe('end_datetime') }}{{ maybe('event_timezone') }}
+      {% endif -%}
+      {% if post_type in (POST_TYPE_IMAGE, POST_TYPE_EVENT) -%}
+        {% if post and post.image_id %}<figure class="m-figure"><img src="{{ post.image.medium_url() }}" alt="{{ post.image.alt_text or post.title }}"><figcaption class="m-hint">{{ _('Current image') }}</figcaption></figure>{% endif %}
+        {{ maybe('image_file') }}
+        {% if post_type == POST_TYPE_IMAGE %}{{ maybe('image_alt_text', _('Describe the image, to help visually impaired people.')) }}{% endif %}
+      {% elif post_type == POST_TYPE_GALLERY and 'images' in form -%}
+        {% set existing_gallery = post.gallery_pictures() if post else [] -%}
+        {% for entry in form.images.entries[:gallery_slots] -%}
+        <fieldset class="m-fieldset">
+          <legend>{{ _('Image %(num)d', num=loop.index) }}</legend>
+          {% if existing_gallery and loop.index0 < existing_gallery|length -%}
+            {% set picture = existing_gallery[loop.index0] -%}
+            <figure class="m-figure"><img src="{{ picture.medium_url() }}" alt="{{ picture.alt_text or _('Gallery image') }}" class="m-thumb"><figcaption class="m-hint">{{ picture.alt_text or _('No alt text') }}</figcaption></figure>
+            <label class="m-check"><input type="checkbox" class="m-checkbox" id="gallery_remove_{{ loop.index0 }}" name="gallery_remove_{{ loop.index0 }}" value="y"> <span>{{ _('Remove this image') }}</span></label>
+          {% endif -%}
+          {{ field(entry.image_file, accept='image/*') }}
+          {{ field(entry.alt_text, hint=_('Describe the image, to help visually impaired people.')) }}
+          {% if loop.index == 4 %}<p class="m-hint">{{ _('Mastodon will only display the first four images.') }}</p>{% endif %}
+        </fieldset>
+        {% endfor -%}
+      {% elif post_type == POST_TYPE_VIDEO -%}
+        {{ maybe('video_url') }}
+        {% if not post and 'image_file' in form and can_upload_media(current_user, community) %}{{ field(form.image_file, hint=_('Either provide an url OR upload a file but not both.')) }}{% endif %}
+      {% endif -%}
+
+      {{ field(form.body) }}
+      <div class="m-row">
+        <button type="button" class="m-button m-button-secondary" hx-post="{{ url_for('post.preview', type=preview_type if preview_type else 'post') }}" hx-target="#preview">{{ _('Preview') }}</button>
+      </div>
+      <div id="preview" class="m-preview" aria-live="polite"></div>
+
+      {{ maybe('language_id') }}
+      {% if show_visibility %}{{ maybe('visibility') }}{% endif %}
+      {% if show_visibility and 'private_microblog' in form %}{{ field(form.private_microblog, hint=_('A private post is not sent to other servers, and only people signed in here can see it. Your default is in your settings.')) }}{% endif %}
+      {% if visibility_text %}<div class="m-field"><span class="m-label">{{ _('Visibility') }}</span><p>{{ visibility_text }}</p><p class="m-hint">{{ _('The visibility of a post is fixed when it is created.') }}</p></div>{% endif %}
+
+      {% if post_type == POST_TYPE_POLL -%}
+      <fieldset class="m-fieldset" id="pollChoicesFieldset">
+        <legend>{{ _('Choices') }}</legend>
+        {% for number in range(1, 5) %}{% if 'choice_' ~ number in form %}{{ field(form['choice_' ~ number]) }}{% endif %}{% endfor %}
+        {% set more = [] %}{% for number in range(5, 16) %}{% if 'choice_' ~ number in form %}{% set appended = more.append(form['choice_' ~ number]) %}{% endif %}{% endfor %}
+        {% if more -%}
+        <details class="m-more-options"{% if more | selectattr('data') | list %} open{% endif %}>
+          <summary>{{ _('More choices') }}</summary>
+          {% for choice in more %}{{ field(choice) }}{% endfor %}
+        </details>
+        {% endif -%}
+        <p class="m-hint">{{ _('Leave a choice empty to leave it out.') }}</p>
+      </fieldset>
+      {{ maybe('mode') }}{{ maybe('finish_in') }}{{ maybe('local_only') }}
+      {% endif -%}
+
+      {% if post_type == POST_TYPE_EVENT -%}
+        {{ maybe('more_info_url') }}{{ maybe('max_attendees') }}{{ maybe('join_mode') }}{{ maybe('online') }}
+        <fieldset class="m-fieldset"><legend>{{ _('Where') }}</legend>
+          {{ maybe('online_link') }}{{ maybe('irl_address') }}{{ maybe('irl_city') }}{{ maybe('irl_country') }}
+        </fieldset>
+      {% endif -%}
+
+      {% if 'flair' in form and form.flair.choices %}{{ field(form.flair) }}{% endif %}
+      {{ maybe('tags', _('Separate each tag with a comma.')) }}
+
+      <details class="m-more-options">
+        <summary>{{ _('More options') }}</summary>
+        {{ maybe('notify_author') }}{{ maybe('sticky') }}{{ maybe('nsfw') }}{{ maybe('nsfl') }}{{ maybe('ai_generated') }}
+        {{ maybe('scheduled_for') }}{{ maybe('timezone') }}{{ maybe('repeat') }}
+        {% if 'scheduled_for' in form %}<p class="m-hint">{{ _('Scheduled posts have a templating system for titles.') }} {{ _('Tags available') }}: <code>{% raw %}{% week %}, {% day %}, {% month %}, {% year %}{% endraw %}</code></p>{% endif %}
+      </details>
+
+      {% if crosspost_connections -%}
+      <fieldset class="m-fieldset" id="crosspost_to">
+        <legend>{{ _('Also post to') }}</legend>
+        {% for connection, service in crosspost_connections -%}
+        <label class="m-check"><input type="checkbox" class="m-checkbox" name="crosspost_to" value="{{ connection.id }}"{{ ' checked' if connection.id in (form.crosspost_to.data or []) }}> <span>{{ service.variant_label(connection.variant) }}: {{ connection.remote_name }}{% if connection.state == 'reauth' %} ({{ _('needs reconnecting') }}){% endif %}</span></label>
+        {% endfor -%}
+        <p class="m-hint">{{ _('Only public posts are sent. Each account gets the posts it can show.') }} <a href="{{ url_for('user.user_connections') }}">{{ _('Connected accounts') }}</a></p>
+      </fieldset>
+      {% endif -%}
+      {{ maybe('og_image_url') }}
+      {{ field(form.submit) }}
+    </form>
+  </div>
+  <aside class="m-side" aria-label="{{ _('About this community') }}">
+    {% if community -%}
+    {% call side_card(community.title, 'about_community') %}
+      {% if community.description_html %}<div class="m-prose">{{ community.description_html|community_links|feed_links|safe }}</div>{% endif %}
+      {% set warning = community.posting_warning_override or community.posting_warning %}
+      {% if warning %}<div class="m-guidelines"><p class="m-guidelines-title">{{ _('%(name)s asks:', name=community.title) }}</p><p>{{ warning|safe }}</p></div>{% endif %}
+    {% endcall %}
+    {% endif -%}
+  </aside>
+</div>
+{% endblock %}
