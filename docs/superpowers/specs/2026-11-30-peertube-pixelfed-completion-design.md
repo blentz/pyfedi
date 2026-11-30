@@ -60,7 +60,7 @@ existing `entities.paged`: one query with an offset and a limit, never several l
 
 - **Reporting (`POST /abuses`)**: the official app's report screen. `video.id` reports the video's post, `comment.id`
   a comment, `account.id` a person, through PieFed's report (`app.shared.post.report_post`,
-  `app.shared.reply.report_reply`, and the web's profile report moved into `app.shared.user`), with their duplicate and
+  `app.shared.reply.report_reply`, and `app.shared.user.report_user`, the web's profile report), with their duplicate and
   rate checks. Answers `{abuse: {id}}` as PeerTube does. The older `POST /videos/{id}/abuse` keeps its answer.
 - **Avatar (`POST /users/me/avatar/pick`, `DELETE /users/me/avatar`)**: the profile page's upload and removal (the
   shared avatar save the Mastodon API's `update_credentials` uses, and `remove_avatar_of`). Answers `{avatars: [...]}`.
