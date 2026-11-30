@@ -10,8 +10,6 @@ such owner" from "not for you".
 from __future__ import annotations
 
 from flask import Blueprint, Response, abort, jsonify, redirect, request, url_for
-from app import db
-import app.models as models
 from app.tokens import KINDS, find, stylesheet as compiled
 from app.tokens.access import owner_visible
 from app.tokens.schema import SCHEMA_VERSION, json_schema
@@ -19,7 +17,9 @@ from app.tokens.schema import SCHEMA_VERSION, json_schema
 bp = Blueprint('tokens', __name__)
 
 LONG_CACHE = 'public, max-age=31536000, immutable'
-PRIVATE_CACHE = 'private, max-age=31536000, immutable'   # a private community's: never in a shared cache
+# Every set but a domain's: who may see a community's or profile's depends on the reader (a private community's
+# members, a local-only owner hidden from visitors), so no shared cache may keep one answer for everyone
+PRIVATE_CACHE = 'private, max-age=31536000, immutable'
 
 
 @bp.route('/tokens/<kind>/<int:owner_id>.css', methods=['GET'])
@@ -33,13 +33,12 @@ def stylesheet(kind, owner_id):
         return redirect(url_for('tokens.stylesheet', kind=kind, owner_id=owner_id, v=row.version))
     response = Response(compiled(row), mimetype='text/css')
     response.headers['X-Content-Type-Options'] = 'nosniff'
-    private = kind == 'community' and _private_community(owner_id)
-    response.headers['Cache-Control'] = PRIVATE_CACHE if private else LONG_CACHE
+    if kind == 'domain':   # the same for everyone on its own domain, and refused on every other
+        response.headers['Cache-Control'] = LONG_CACHE
+    else:
+        response.headers['Cache-Control'] = PRIVATE_CACHE
+        response.vary.add('Cookie')
     return response
-
-
-def _private_community(owner_id: int) -> bool:
-    return bool(db.session.get(models.Community, owner_id).private)
 
 
 @bp.route(f'/tokens/schema/v{SCHEMA_VERSION}.json', methods=['GET'])

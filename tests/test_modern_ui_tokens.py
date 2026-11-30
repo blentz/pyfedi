@@ -211,7 +211,7 @@ class TestCompiling:
         allowed = re.compile(r"^(@layer tokens\.context \{|  :root \{|\s+--m-[a-z0-9-]+: [#a-zA-Z0-9.',\- ]+;|\s+\}|\}|"
                              r'  @media \(prefers-color-scheme: dark\) \{|    :root:not\(\[data-scheme="light"\]\) \{|'
                              r'  :root\[data-scheme="dark"\] \{)$')
-        assert all(allowed.match(line) for line in css.splitlines()), [l for l in css.splitlines() if not allowed.match(l)]
+        assert all(allowed.match(line) for line in css.splitlines()), [bad for bad in css.splitlines() if not allowed.match(bad)]
 
     @pytest.mark.parametrize('hostile', HOSTILE)
     def test_a_hostile_font_name_is_refused(self, hostile):
@@ -291,9 +291,15 @@ def css_get(app, path, user=None):
 
 class TestTheRoute:
     def test_the_current_version_is_cached_for_good(self, app, world):
+        domain = css_get(app, '/tokens/domain/1.css?v=1')
+        assert domain.headers['Cache-Control'] == 'public, max-age=31536000, immutable'
         response = css_get(app, f"/tokens/community/{world['public'].id}.css?v=1")
         assert response.status_code == 200 and response.mimetype == 'text/css'
-        assert response.headers['Cache-Control'] == 'public, max-age=31536000, immutable'
+        # who may see a community's set depends on the reader: never one shared answer
+        assert response.headers['Cache-Control'] == 'private, max-age=31536000, immutable'
+        # a signed-in answer varies on the cookie (a signed-out one has it stripped, app.StripCookieVaryForAnonymous)
+        signed_in = css_get(app, f"/tokens/community/{world['public'].id}.css?v=1", world['member'])
+        assert signed_in.headers['Cache-Control'].startswith('private') and 'Cookie' in signed_in.headers['Vary']
         assert response.headers['X-Content-Type-Options'] == 'nosniff'
         assert response.get_data(as_text=True).startswith('@layer tokens.context {')
 
@@ -308,6 +314,7 @@ class TestTheRoute:
         assert css_get(app, path, world['outsider']).status_code == 404
         response = css_get(app, path, world['member'])
         assert response.status_code == 200 and response.headers['Cache-Control'].startswith('private')
+        assert css_get(app, f"/tokens/profile/{world['member'].id}.css?v=1").headers['Cache-Control'].startswith('private')
 
     @pytest.mark.parametrize('path', ['/tokens/community/{remote}.css?v=1', '/tokens/community/999999.css?v=1',
                                       '/tokens/domain/2.css?v=1', '/tokens/team/1.css?v=1',
