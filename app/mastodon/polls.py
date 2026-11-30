@@ -12,7 +12,7 @@ from flask import g, jsonify, request
 from app import db
 from app.constants import POST_TYPE_POLL, SRC_API
 from app.mastodon import bp
-from app.mastodon import timelines   # its readable, looked up at the call: timelines imports this module
+from app.mastodon.readable import readable
 from app.mastodon.errors import failure
 from app.models import Poll, PollChoice, PollChoiceVote, Post, utcnow
 from app.oauth_server.protect import require_oauth
@@ -89,7 +89,7 @@ def _poll_post(raw: str) -> Post | None:
         return None
     post = db.session.get(Post, int(raw))
     if post is None or post.type != POST_TYPE_POLL or \
-            not timelines.readable(post, g.oauth_user.id if g.oauth_user else None):
+            not readable(post, g.oauth_user.id if g.oauth_user else None):
         return None
     return post
 

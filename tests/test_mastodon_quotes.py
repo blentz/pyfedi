@@ -98,7 +98,7 @@ def test_a_quoted_post_the_api_would_not_let_the_viewer_read_is_not_embedded(wor
     """The web's card rules and the API's read check both gate it: here the API's refuses."""
     quoted = _remote_post(world['community'], world['author'])
     quoting = _remote_post(world['community'], world['author'], quote=quoted.ap_id)
-    import app.mastodon.timelines as timelines
-    real = timelines.readable
-    monkeypatch.setattr(timelines, 'readable', lambda row, viewer_id: row.id != quoted.id and real(row, viewer_id))
+    import app.mastodon.statuses as statuses
+    real = statuses.readable
+    monkeypatch.setattr(statuses, 'readable', lambda row, viewer_id: row.id != quoted.id and real(row, viewer_id))
     assert _status(world, quoting)['quote'] == {'state': 'unauthorized', 'quoted_status': None}
