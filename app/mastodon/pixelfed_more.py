@@ -4,7 +4,7 @@ app and Pixelfed's other clients call that maps onto PieFed (an avatar by POST, 
 an account's posts, the person's authorised apps, their two-factor state, the people who opted into the directory);
 and, in Pixelfed's (Mastodon's) error shape, what PieFed has no form of: an empty list where none is true, 404 for an
 id of something never kept or a feature switched off (as a Pixelfed with it off answers), 403 or 422 for a write it
-cannot do, and administration refused to everyone, admins too (O4).
+cannot do, and the administration app.mastodon.pixelfed_admin does not map refused to everyone, admins too.
 
 Shapes are Pixelfed's server's (v0.15.2): ApiV1Dot1Controller, ApiV2Controller, ApiV2Dot1Controller,
 LandingController, StoryApiV1Controller."""
@@ -363,6 +363,8 @@ def groups(_rest=''):
 @bp.route('/api/admin/<path:_rest>')
 @require_oauth('read')
 def administration(**kwargs):
+    """What of Pixelfed's administration is not mapped (spec §11.4): its posts screens and a post's moderation, the
+    instance graphs and an instance's recount."""
     return _refused(ADMINISTERED, 403)
 
 

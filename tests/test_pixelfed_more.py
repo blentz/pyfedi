@@ -243,7 +243,8 @@ def test_the_landing_directory_pages_by_position(world, monkeypatch):
     ('post', '/api/v1.1/auth/iar', 404), ('get', '/api/v1.1/auth/iarpfc', 404),
     ('post', '/api/v1.1/auth/invite/admin/verify', 404),
     ('get', '/api/v0/groups', 404), ('get', '/api/v0/groups/config', 404), ('post', '/api/v0/groups/create', 404),
-    ('get', '/api/admin/stats', 403), ('post', '/api/admin/users/action', 403),
+    ('get', '/api/admin/stats', 404), ('post', '/api/admin/users/action', 404),   # served to admins alone
+    ('get', '/api/admin/posts/list', 403), ('post', '/api/admin/moderate/post/1', 403),
     ('get', '/api/v1/admin/domain_blocks', 403), ('post', '/api/v1/admin/domain_blocks', 403),
     ('get', '/api/v1/admin/domain_blocks/1', 403), ('put', '/api/v1/admin/domain_blocks/1', 403),
     ('delete', '/api/v1/admin/domain_blocks/1', 403),
@@ -253,8 +254,9 @@ def test_what_is_not_offered_is_refused_in_mastodons_shape(world, method, path, 
     assert response.status_code == status and 'error' in response.get_json()
 
 
-def test_administration_is_refused_to_admins_too(world, api_baseline):
+def test_what_administration_has_no_piefed_form_is_refused_to_admins_too(world, api_baseline):
+    """The rest of Pixelfed's admin API (app.mastodon.pixelfed_admin serves what maps)."""
     admin_token, _refresh = tokens.issue_token(world['app'], api_baseline.user1, SCOPES)
-    response = _call(world, 'get', '/api/admin/config', headers={'Authorization': f'Bearer {admin_token}'})
+    response = _call(world, 'get', '/api/admin/instance/stats', headers={'Authorization': f'Bearer {admin_token}'})
     assert response.status_code == 403 and 'web pages' in response.get_json()['error']
-    assert _call(world, 'get', '/api/admin/config', headers=None).status_code == 401
+    assert _call(world, 'get', '/api/admin/instance/stats', headers=None).status_code == 401
