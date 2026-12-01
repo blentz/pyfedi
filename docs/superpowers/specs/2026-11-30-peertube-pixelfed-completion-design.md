@@ -828,3 +828,26 @@ already knows and an admin has not banned is followed or featured (an unknown or
 community's has `featured`, its pinned posts), and serving them needs new collection routes, their visibility rules
 off the onion, and an inbound reader to make them worth having; so they stay local, a remote account's are never
 fetched (its `featured_tags` and `endorsements` lists are empty), and PieFed's web profile does not show them either.
+
+## 13. API gaps (owner instruction 2026-11-30, `feat/api-gaps`): what was built, and what is left
+
+Built (spec 2026-11-07 §8.4.1 and §11.2 here): Mastodon's account disable, silence, sensitive and warnings; report
+reopen and assignment; IP, e-mail domain and e-mail address blocks (enforced at sign-up, sign-in, session and token);
+the dashboard's measures, dimensions, retention and trends (and the public trends, empty before); PeerTube's user add
+and edit, registration and report delete (the report kept as evidence), report reopen, and the server's blocked
+accounts.
+
+Left for the next step, each still answered as before (refused or empty), in the instruction's order:
+
+- PeerTube: the video blacklist (a hide state every read honours, the Mastodon streaming path included), server
+  watched words and automatic tags, blocklist subscriptions, and read-only jobs, logs and config.
+- Pixelfed admin: `posts/list`, `posts/get`, `moderate/post`, `instance/stats`, `instances/refresh-stats`, instance
+  unlisting (O23), `profiles/moderate`, `users/action` beyond delete.
+- Featured tags and endorsements federated as `featured`/`featuredTags` collections, their web pages, and followed
+  hashtags in PieFed's own home feed.
+- PeerTube `DELETE /users/me` (re-auth): kept refused.
+- Pixelfed's older invite sign-up flows and admin invites; sign-up in referral-code mode, with the proof-of-work and on
+  the onion.
+- Pixelfed collections, places, archive, and its per-user timeline, web and app settings.
+- PeerTube view counting and per-video player settings.
+- The rest of the specs' refused or empty answers.
