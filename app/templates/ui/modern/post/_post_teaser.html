@@ -46,7 +46,7 @@
   </h3>
   {%- endif %}
   <div class="m-post-marks">
-    {%- for flair in post.flair %}<a class="m-chip m-flair" href="/c/{{ post.community.link() }}?flair={{ flair.flair }}" style="color: {{ flair.text_color }}; background-color: {{ flair.background_color }}">{{ flair.flair }}</a>{% endfor -%}
+    {%- for flair in post.flair %}{% set colours = flair_look(flair) %}<a class="m-chip m-flair{{ colours.class }}" href="/c/{{ post.community.link() }}?flair={{ flair.flair }}"{% if colours.style %} style="{{ colours.style }}"{% endif %}>{{ flair.flair }}</a>{% endfor -%}
     {%- if post.nsfw %}<span class="m-chip m-chip-warn">{{ _('NSFW') }}</span>{% endif -%}
     {%- if post.nsfl %}<span class="m-chip m-chip-warn">{{ _('NSFL') }}</span>{% endif -%}
     {%- if post.ai_generated and (current_user.is_anonymous or current_user.hide_gen_ai == 2) %}<span class="m-chip">{{ _('AI generated') }}</span>{% endif -%}

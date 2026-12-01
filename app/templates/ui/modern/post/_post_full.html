@@ -47,7 +47,7 @@
     {%- if post.ai_generated %}<span class="m-chip">{{ _('AI generated') }}</span>{% endif -%}
     {%- if post.deleted %}<span class="m-chip m-chip-warn">{{ _('Deleted') }}</span>{% endif -%}
     {%- if post.has_been_reported() and staff %}<a class="m-chip m-chip-warn" href="{{ url_for('community.community_moderate', actor=post.community.link()) }}">{{ _('Reported') }}</a>{% endif -%}
-    {%- for flair in post.flair %}<a class="m-chip m-flair" href="{{ url_for('activitypub.community_profile', actor=post.community.link(), flair=flair.flair) }}" style="color: {{ flair.text_color }}; background-color: {{ flair.background_color }}">{{ flair.flair }}</a>{% endfor -%}
+    {%- for flair in post.flair %}{% set colours = flair_look(flair) %}<a class="m-chip m-flair{{ colours.class }}" href="{{ url_for('activitypub.community_profile', actor=post.community.link(), flair=flair.flair) }}"{% if colours.style %} style="{{ colours.style }}"{% endif %}>{{ flair.flair }}</a>{% endfor -%}
   </p>
   <div class="m-slot" id="m-flair-{{ post.id }}"></div>
   {%- if v.cw and sees_deleted_original %}<details class="m-cw"><summary>{{ v.cw }}</summary>{% endif %}

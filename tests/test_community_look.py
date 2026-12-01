@@ -189,3 +189,41 @@ class TestTheCommunityPage:
         with app.test_request_context('/'):
             assert _community_sort(world['community']) is None
             assert _community_sort(world['remote']) is None
+
+
+class TestFlairPalette:
+    """P5 task 5: a flair keeps its own colours only when they are colours that meet 4.5:1."""
+
+    @pytest.mark.parametrize('text, background, kept', [
+        ('#000000', '#ffffff', True), ('#000', '#fff', True), (' #111111 ', '#eeeeee', True),
+        ('#777777', '#888888', False),   # too faint
+        ('red', '#ffffff', False), ('#000000', None, False), ('#000000;background-image:url(x)', '#fff', False),
+        ('#00000g', '#ffffff', False),
+    ])
+    def test_own_colours_or_a_palette_slot(self, text, background, kept):
+        from app.models import CommunityFlair
+        from app.ui import flair_look
+        flair = CommunityFlair(id=11, flair='Help', text_color=text, background_color=background)
+        colours = flair_look(flair)
+        if kept:
+            assert colours['class'] == '' and colours['style'].startswith(f'color: {text.strip()};')
+        else:
+            assert colours == {'class': ' m-flair-4', 'style': ''}
+        assert flair_look(CommunityFlair(flair='New', text_color=None, background_color=None))['class'] == ' m-flair-1'
+
+    def test_the_chip_on_the_page(self, app, world):
+        from app.models import CommunityFlair
+        community = world['community']
+        post = make_post(community, world['mod'], 'https://test.piefed.local/post/flair1', title='Glue-up')
+        faint = CommunityFlair(community_id=community.id, flair='Faint', text_color='#777777', background_color='#888888')
+        strong = CommunityFlair(community_id=community.id, flair='Strong', text_color='#000000',
+                                background_color='#ffffff')
+        db.session.add_all([faint, strong])
+        db.session.flush()
+        post.flair.extend([faint, strong])
+        db.session.commit()
+        client, _token = signed_in(app, world['member'])
+        for url in (f'/c/{community.name}', f'/post/{post.id}'):
+            chips = {chip.get_text(): chip for chip in page(client.get(url)).find_all('a', class_='m-flair')}
+            assert f'm-flair-{faint.id % 8 + 1}' in chips['Faint']['class'] and not chips['Faint'].get('style')
+            assert chips['Strong']['style'] == 'color: #000000; background-color: #ffffff'

@@ -504,3 +504,10 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 
 /* A community's header style (P5): a narrow strip of the banner */
 .m-front-compact .m-front-banner { max-height: 5rem; }
+
+/* The flair palette (P5): a flair whose own colours are missing or too faint takes a slot of the community's
+   palette, whose contrast with text is checked when its token set is published */
+.m-flair-1 { background: var(--m-color-flair-1); } .m-flair-2 { background: var(--m-color-flair-2); }
+.m-flair-3 { background: var(--m-color-flair-3); } .m-flair-4 { background: var(--m-color-flair-4); }
+.m-flair-5 { background: var(--m-color-flair-5); } .m-flair-6 { background: var(--m-color-flair-6); }
+.m-flair-7 { background: var(--m-color-flair-7); } .m-flair-8 { background: var(--m-color-flair-8); }

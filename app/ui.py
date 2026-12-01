@@ -459,6 +459,32 @@ def my_profile_items() -> dict:
     return {'pins': pins, 'features': features}
 
 
+_FLAIR_HEX = re.compile(r'#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})')
+PALETTE_SLOTS = 8
+
+
+def _rgb(value) -> tuple | None:
+    if not isinstance(value, str) or not _FLAIR_HEX.fullmatch(value.strip()):
+        return None
+    digits = value.strip()[1:]
+    if len(digits) == 3:
+        digits = ''.join(digit * 2 for digit in digits)
+    return tuple(int(digits[index:index + 2], 16) for index in (0, 2, 4))
+
+
+def flair_look(flair) -> dict:
+    """How a flair chip is coloured (plan P5 task 5; spec §7): its own text and background colours when both are
+    colours and meet 4.5:1; otherwise a slot of the community's flair palette (`m-flair-<n>`, by the flair's id),
+    whose contrast with text every published token set has passed. A stored colour is never written into the page
+    unless it is a plain hex colour, so nothing else reaches the style attribute."""
+    from app.tokens.validate import ratio
+    text, background = _rgb(flair.text_color), _rgb(flair.background_color)
+    if text is not None and background is not None and ratio(text, background) >= 4.5:
+        return {'class': '', 'style': f'color: {flair.text_color.strip()}; background-color: '
+                                      f'{flair.background_color.strip()}'}
+    return {'class': f' m-flair-{(flair.id or 0) % PALETTE_SLOTS + 1}', 'style': ''}
+
+
 def community_look(community) -> dict:
     """What the modern community page takes from its moderators' appearance choices (plan P5 task 4): the header
     style, the banner's description and focal point, the sidebar's shown boxes in order, and the default mode. A remote
@@ -514,7 +540,8 @@ def register_template_globals(app) -> None:
                                  media_chapters=media_chapters, is_tube_community=is_tube_community,
                                  pinned_by_me=pinned_by_me, post_pinnable=post_pinnable,
                                  my_profile_items=my_profile_items, profile_view=profile_view,
-                                 may_edit_theme=may_edit_theme, community_look=community_look)
+                                 may_edit_theme=may_edit_theme, community_look=community_look,
+                                 flair_look=flair_look)
     app.jinja_env.filters['field_html'] = lambda value: _field_html(value)
     app.jinja_env.filters['timestamps'] = link_timestamps
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts
