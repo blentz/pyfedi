@@ -48,3 +48,5 @@ def styleguide():
 import app.timeline_routes  # noqa: E402,F401  (Microblog mode's pages, on this blueprint: modern UI P2)
 
 import app.tube_routes  # noqa: E402,F401  (Tube mode's pages, on this blueprint: modern UI P3)
+
+import app.profile_routes  # noqa: E402,F401  (profile customization's routes, on this blueprint: modern UI P4)

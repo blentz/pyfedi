@@ -3,6 +3,7 @@ An app reads one before anyone signs in, to size its composer and uploads. Built
 (nodeinfo's usage), so this module needs no route."""
 from flask import current_app, g
 
+from app.profiles import PINS_MAX
 from app import db, webpush
 from app.branding import own_value
 from app.federation_urls import domain_site_name
@@ -33,7 +34,7 @@ def _languages() -> list[str]:
 def _configuration() -> dict:
     size = current_app.config['MAX_CONTENT_LENGTH']
     return {
-        'accounts': {'max_featured_tags': 0, 'max_pinned_statuses': 0},
+        'accounts': {'max_featured_tags': 0, 'max_pinned_statuses': PINS_MAX},
         'statuses': {'max_characters': MAX_CHARACTERS, 'max_media_attachments': MAX_MEDIA_ATTACHMENTS,
                      'characters_reserved_per_url': 23},
         'media_attachments': {'supported_mime_types': list(IMAGE_TYPES + VIDEO_TYPES), 'image_size_limit': size,

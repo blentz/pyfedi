@@ -13,6 +13,8 @@
 {% endif -%}
 {% set staff = post.community.is_moderator() or post.community.is_owner() -%}
 {% set on_page = offer_markdown_source == 'True' -%}
+{% set pinned = current_user.is_authenticated and post.user_id == current_user.id and pinned_by_me(post) -%}
+{% set can_pin = current_user.is_authenticated and post.user_id == current_user.id and post_pinnable(post) -%}
 {% set v = shown(post) -%}
 <ul class="m-menu-list" aria-label="{{ _('Post actions') }}">
 {% if current_user.is_authenticated -%}
@@ -38,6 +40,9 @@
   {% if staff or user_access('turn comments off', current_user.get_id(), on=post) %}{{ act(url_for('post.post_lock', post_id=post.id, mode='yes' if post.comments_enabled else 'no'), _('Lock') if post.comments_enabled else _('Unlock')) }}{% endif %}
   {% if existing_bookmark %}{{ act('/post/' ~ post.id ~ '/remove_bookmark', _('Remove bookmark'), hx=true) }}{% else %}{{ act('/post/' ~ post.id ~ '/bookmark', _('Bookmark'), hx=true) }}{% endif %}
   {{ act(url_for('post.post_hide', post_id=post.id, mode='no' if hidden else 'yes'), _('Stop hiding this post from me') if hidden else _('Hide this post from me')) }}
+  {% if post.user_id == current_user.id and (pinned or can_pin) -%}   {#- P4: pin to one's profile #}
+  {% if pinned %}{{ act(url_for('ui.unpin_post', post_id=post.id), _('Unpin from my profile'), hx=true) }}{% else %}{{ act(url_for('ui.pin_post', post_id=post.id), _('Pin to my profile'), hx=true) }}{% endif %}
+  {% endif -%}
   {% if post.user_id == current_user.id and not post.mea_culpa %}{{ link(url_for('post.post_mea_culpa', post_id=post.id), _('I made a mistake with this post and have changed my mind about the topic')) }}{% endif %}
   {{ link(url_for('post.post_reminder', post_id=post.id), _('Remind me about this')) }}
   {% if post.user_id != current_user.id -%}

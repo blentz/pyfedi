@@ -218,3 +218,168 @@ class TestFeatures:
             shown = profiles.features_for(owner, None)
         assert [entry['kind'] for entry in shown] == ['heading', 'post', 'community', 'feed', 'link']   # no private community
         assert shown[1]['post'] == post and shown[4]['url'] == 'https://shop.example'
+
+
+def signed_in(app, user):
+    from flask import g
+    from tests.conftest import forget_login
+    from tests.test_admin_site_profile import csrf, login
+    forget_login()
+    client = app.test_client()
+    login(client, user)
+    g.pop('csrf_token', None)
+    return client, csrf(app, client)
+
+
+MODERN = {'HX-Request': 'true', 'X-PF-UI': 'modern'}
+AP = {'Accept': 'application/activity+json'}
+
+
+class TestPinRoutes:
+    @pytest.fixture(autouse=True)
+    def quiet(self, world):
+        from tests.test_modern_ui import configure
+        world['owner'].verified = True
+        db.session.commit()
+        configure(default_ui='modern')
+        with patch('app.profile_routes.federate_profile') as federated:
+            self.federated = federated
+            yield
+
+    def test_pin_unpin_and_the_collection(self, app, world):
+        post = a_post(world)
+        client, token = signed_in(app, world['owner'])
+        soup = client.post(f'/post/{post.id}/pin', data={'csrf_token': token}, headers=MODERN).get_data(as_text=True)
+        assert f'/post/{post.id}/unpin' in soup and 'Unpin from my profile' in soup
+        assert client.post(f'/post/{post.id}/pin', data={'csrf_token': token}, headers=MODERN).status_code == 200   # again
+        assert ProfilePin.query.count() == 1
+        collection = app.test_client().get(f"/u/{world['owner'].user_name}/featured", headers=AP).get_json()
+        assert collection['type'] == 'OrderedCollection' and collection['totalItems'] == 1
+        assert collection['orderedItems'][0]['id'] == post.ap_id
+        post.visibility = VISIBILITY_FOLLOWERS   # no longer open: no longer named
+        db.session.commit()
+        assert app.test_client().get(f"/u/{world['owner'].user_name}/featured", headers=AP).get_json()['totalItems'] == 0
+        html = app.test_client().get(f"/u/{world['owner'].user_name}/featured")
+        assert html.status_code == 302 and html.headers['Location'].endswith(f"/u/{world['owner'].user_name}")
+        soup = client.post(f'/post/{post.id}/unpin', data={'csrf_token': token}, headers=MODERN).get_data(as_text=True)
+        assert 'Pin to my profile' in soup and ProfilePin.query.count() == 0
+        assert client.post(f'/post/{post.id}/unpin', data={'csrf_token': token}, headers=MODERN).status_code == 200   # again
+        assert self.federated.call_count == 2   # once for the pin, once for the unpin
+
+    def test_refused_and_capped(self, app, world):
+        from app.profiles import PINS_MAX
+        other = make_user(None, 'notmine', local=True)
+        client, token = signed_in(app, world['owner'])
+        theirs = a_post(world, user_id=other.id)
+        assert client.post(f'/post/{theirs.id}/pin', data={'csrf_token': token}).status_code == 403
+        assert client.post('/post/99999999999/pin', data={'csrf_token': token}).status_code == 404
+        posts = [a_post(world) for _ in range(PINS_MAX + 1)]
+        for post in posts[:PINS_MAX]:
+            assert client.post(f'/post/{post.id}/pin', data={'csrf_token': token}, headers=MODERN).status_code == 200
+        assert client.post(f'/post/{posts[-1].id}/pin', data={'csrf_token': token}, headers=MODERN).status_code == 409
+        assert [pin.position for pin in ProfilePin.query.order_by(ProfilePin.position)] == list(range(PINS_MAX))
+
+    def test_a_plain_form_goes_back(self, app, world):
+        post = a_post(world)
+        client, token = signed_in(app, world['owner'])
+        response = client.post(f'/post/{post.id}/pin', data={'csrf_token': token, 'back': '1'},
+                               headers={'Referer': f'http://test.piefed.local/post/{post.id}'})
+        assert response.status_code == 302 and response.headers['Location'].endswith(f'/post/{post.id}')
+
+    def test_reorder(self, app, world):
+        first, second = a_post(world), a_post(world)
+        for position, post in enumerate((first, second)):
+            db.session.add(ProfilePin(user_id=world['owner'].id, post_id=post.id, position=position))
+        db.session.commit()
+        pins = ProfilePin.query.order_by(ProfilePin.position).all()
+        client, token = signed_in(app, world['owner'])
+        response = client.post(f'/user/pins/{pins[1].id}/up', data={'csrf_token': token})
+        assert response.status_code == 302 and response.headers['Location'].endswith('#pins')
+        assert [p.post_id for p in ProfilePin.query.order_by(ProfilePin.position)] == [second.id, first.id]
+        assert client.post(f'/user/pins/{pins[1].id}/up', data={'csrf_token': token}).status_code == 302   # cannot: a message
+        assert client.post(f'/user/pins/{pins[1].id}/sideways', data={'csrf_token': token}).status_code == 404
+        assert self.federated.call_count == 1
+
+    def test_the_menu_offers_pinning_to_the_author_alone(self, app, world):
+        post = a_post(world)
+        client, _token = signed_in(app, world['owner'])
+        html = client.get(f'/post/{post.id}/options_menu', headers=MODERN).get_data(as_text=True)
+        assert 'Pin to my profile' in html
+        db.session.add(ProfilePin(user_id=world['owner'].id, post_id=post.id))
+        db.session.commit()
+        assert 'Unpin from my profile' in client.get(f'/post/{post.id}/options_menu', headers=MODERN).get_data(as_text=True)
+        closed = a_post(world, visibility=VISIBILITY_FOLLOWERS)
+        assert 'Pin to my profile' not in client.get(f'/post/{closed.id}/options_menu', headers=MODERN).get_data(as_text=True)
+
+    def test_the_classic_fragment(self, app, world):
+        from tests.test_modern_ui import configure
+        configure(default_ui='classic')
+        post = a_post(world)
+        client, token = signed_in(app, world['owner'])
+        html = client.post(f'/post/{post.id}/pin', data={'csrf_token': token}, headers={'HX-Request': 'true'})
+        assert '<span class="pin_state">Pinned</span>' in html.get_data(as_text=True)
+
+
+class TestRemotePins:
+    def person(self, world):
+        remote = make_user(world['far'], 'farposter')
+        remote.ap_profile_id = 'https://far.example/u/farposter'
+        db.session.commit()
+        return remote
+
+    def answer(self, body, status=200):
+        class Answer:
+            status_code = status
+
+            def json(self):
+                return body
+
+            def close(self):
+                pass
+        return Answer()
+
+    def test_known_posts_of_theirs_become_pins(self, world):
+        from app.activitypub.util import refresh_person_pins
+        remote = self.person(world)
+        theirs = [make_post(world['community'], remote, f'https://far.example/p/{n}') for n in range(3)]
+        stranger = make_post(world['community'], world['owner'], 'https://test.piefed.local/p/not-theirs')
+        items = [theirs[2].ap_id, {'id': theirs[0].ap_id}, stranger.ap_id, 'https://far.example/p/unknown', 7, {'id': 8}]
+        with patch('app.activitypub.util.get_request', return_value=self.answer({'type': 'OrderedCollection', 'orderedItems': items})):
+            refresh_person_pins(remote, 'https://far.example/u/farposter/featured', db.session)
+        db.session.commit()
+        assert [pin.post_id for pin in ProfilePin.query.order_by(ProfilePin.position)] == [theirs[2].id, theirs[0].id]
+
+    @pytest.mark.parametrize('url, answer', [
+        ('https://elsewhere.example/featured', {'type': 'OrderedCollection', 'orderedItems': []}),
+        ('https://[::1/featured', None), ('https://far.example/f', 'not json'), ('https://far.example/f', {'type': 'Note'}),
+        ('https://far.example/f', {'type': 'Collection', 'items': 'x'}),
+    ])
+    def test_anything_else_changes_nothing(self, world, url, answer):
+        from app.activitypub.util import refresh_person_pins
+        remote = self.person(world)
+        kept = make_post(world['community'], remote, 'https://far.example/p/kept')
+        db.session.add(ProfilePin(user_id=remote.id, post_id=kept.id))
+        db.session.commit()
+        with patch('app.activitypub.util.get_request', return_value=self.answer(answer)):
+            refresh_person_pins(remote, url, db.session)
+        assert ProfilePin.query.filter_by(user_id=remote.id).count() == 1
+
+    def test_a_failed_or_refused_fetch_changes_nothing(self, world):
+        from app.activitypub.util import refresh_person_pins
+        remote = self.person(world)
+        with patch('app.activitypub.util.get_request', side_effect=ConnectionError('down')):
+            refresh_person_pins(remote, 'https://far.example/f', db.session)
+        with patch('app.activitypub.util.get_request', return_value=self.answer({}, status=404)):
+            refresh_person_pins(remote, 'https://far.example/f', db.session)
+        assert ProfilePin.query.count() == 0
+
+    def test_at_most_the_cap(self, world):
+        from app.activitypub.util import refresh_person_pins
+        from app.profiles import PINS_MAX
+        remote = self.person(world)
+        theirs = [make_post(world['community'], remote, f'https://far.example/q/{n}') for n in range(PINS_MAX + 2)]
+        body = {'type': 'Collection', 'items': [post.ap_id for post in theirs] + [theirs[0].ap_id]}
+        with patch('app.activitypub.util.get_request', return_value=self.answer(body)):
+            refresh_person_pins(remote, 'https://far.example/f', db.session)
+        db.session.commit()
+        assert ProfilePin.query.count() == PINS_MAX

@@ -430,6 +430,16 @@ def is_tube_community(community) -> bool:
     return _tube().is_tube_community(community)
 
 
+def pinned_by_me(post) -> bool:
+    from app.models import ProfilePin
+    return ProfilePin.query.filter_by(user_id=current_user.id, post_id=post.id).first() is not None
+
+
+def post_pinnable(post) -> bool:
+    from app.profiles import pinnable
+    return pinnable(post, current_user)
+
+
 def tube_up_next(post) -> list:
     return _tube().up_next(current_user if has_request_context() and current_user.is_authenticated else None, post)
 
@@ -457,7 +467,8 @@ def register_template_globals(app) -> None:
                                  is_tube_post=is_tube_post, is_audio_post=is_audio_post, watch_page=watch_page,
                                  start_time=start_time, video_sources=video_sources, post_captions=post_captions,
                                  viewer_caption=viewer_caption, transcript_of=transcript_of, tube_up_next=tube_up_next,
-                                 media_chapters=media_chapters, is_tube_community=is_tube_community)
+                                 media_chapters=media_chapters, is_tube_community=is_tube_community,
+                                 pinned_by_me=pinned_by_me, post_pinnable=post_pinnable)
     app.jinja_env.filters['timestamps'] = link_timestamps
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts
     app.after_request(vary_on_page)

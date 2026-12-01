@@ -733,6 +733,24 @@ def user_outbox(actor):
     return resp
 
 
+@bp.route('/u/<actor>/featured', methods=['GET'])
+def user_featured(actor):
+    """The person's pinned posts (modern UI P4, MU19): the actor's `featured`, an OrderedCollection in their order, as
+    Mastodon serves and reads one. Only posts still open to anyone are named, whatever was pinned."""
+    if not is_activitypub_request():
+        return redirect(url_for('activitypub.user_profile', actor=actor))
+    from app.profiles import pinnable, pins_of
+    user = local_actor_user(actor)
+    posts = [post for post in (db.session.get(Post, pin.post_id) for pin in pins_of(user)) if pinnable(post, user)]
+    collection = {'@context': default_context(), 'type': 'OrderedCollection', 'id': f'{user.public_url()}/featured',
+                  'totalItems': len(posts), 'orderedItems': [post_to_page(post) for post in posts]}
+    resp = jsonify(collection)
+    resp.content_type = ap_media_type()
+    resp.headers.set('Cache-Control', AP_CACHE_COLLECTION)
+    resp.headers.set('Vary', 'Accept')
+    return resp
+
+
 @bp.route('/c/<actor>', methods=['GET'])
 def community_profile(actor):
     """ Requests to this endpoint can be for a JSON representation of the community, or a HTML rendering of it.

@@ -174,3 +174,24 @@ def test_a_post_is_translated_by_the_webs_translator(world, app, monkeypatch):
     db.session.commit()
     assert _call(world, 'post', _path(world['post'], '/translate')).status_code == 403
     assert _call(world, 'post', '/api/v1/statuses/12345/translate').status_code == 404
+
+
+def test_one_pins_ones_own_open_posts_to_ones_profile(world, monkeypatch):
+    """Modern UI P4 (MU19): pinned to the profile, listed by `pinned=true`, at most five, and federated each time."""
+    from unittest.mock import patch
+    from app.models import ProfilePin
+    from app.profiles import PINS_MAX
+    mine = []
+    for number in range(PINS_MAX + 1):
+        post = make_post(world['community'], world['me'], ap_id=f'https://test.piefed.local/post/mine{number}{next(_SERIAL)}')
+        mine.append(post)
+    with patch('app.mastodon.status_extras.federate_profile') as federated:
+        for post in mine[:PINS_MAX]:
+            assert _ok(_call(world, 'post', _path(post, '/pin')))['id'] == ids.status_id(post)
+        assert _ok(_call(world, 'post', _path(mine[0], '/pin')))['id'] == ids.status_id(mine[0])   # again: unchanged
+        assert _call(world, 'post', _path(mine[PINS_MAX], '/pin')).status_code == 422   # past the cap
+        listed = _ok(_call(world, 'get', f"/api/v1/accounts/{world['me'].id}/statuses?pinned=true"))
+        assert [status['id'] for status in listed] == [ids.status_id(post) for post in mine[:PINS_MAX]]
+        _ok(_call(world, 'post', _path(mine[1], '/unpin')))
+        assert ProfilePin.query.filter_by(user_id=world['me'].id).count() == PINS_MAX - 1
+    assert federated.call_count == PINS_MAX + 1   # each pin, and the unpin

@@ -160,8 +160,10 @@ def account_statuses(account_id):
         person = reads_users.person_by_id(account_id, g.oauth_user is not None, reads_users.BY_NAME)
     except NoResultFound:
         return _not_found()
-    if _truthy('pinned'):
-        return jsonify([])   # a profile pins nothing
+    if _truthy('pinned'):   # modern UI P4: the person's pinned posts the viewer may see, in their order
+        from app.profiles import pinned_posts_for
+        rows = pinned_posts_for(person, g.oauth_user)
+        return jsonify(Page(g.oauth_user, rows).statuses(rows))
     posts = _posts(Listing(sort='', person_id=person.id, ignore_sticky=True)).filter(feed_posts_clause())
     media_only = _media_only()
     sources = [Source(_only_media(posts, media_only), Post)]

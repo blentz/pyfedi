@@ -1477,6 +1477,45 @@ def extract_domain_and_actor(url_string: str):
 REFRESH_COLLECTION_LIMIT = 50
 
 
+def refresh_person_pins(user, featured_url: str, session) -> None:
+    """A remote person's pinned posts, from their actor's `featured` collection (modern UI P4, MU19): at most PINS_MAX
+    of the posts this site already holds that are theirs, in their order. Nothing is fetched for a post we lack. The
+    collection must be on the person's own host; an answer of any other shape changes nothing, and a failure never
+    stops the refresh."""
+    from app.models import ProfilePin
+    from app.profiles import PINS_MAX
+    try:
+        if urlparse(featured_url).hostname != urlparse(user.ap_profile_id or '').hostname:
+            return
+    except ValueError:   # a netloc urlparse refuses
+        return
+    try:
+        answer = get_request(featured_url, headers={'Accept': AP_FETCH_ACCEPT})
+        if answer.status_code != 200:
+            return
+        collection = answer.json()
+        answer.close()
+    except Exception:
+        current_app.logger.info('featured of %s not read', user.id)
+        return
+    if not isinstance(collection, dict) or collection.get('type') not in ('OrderedCollection', 'Collection'):
+        return
+    items = collection.get('orderedItems', collection.get('items'))
+    if not isinstance(items, list):
+        return
+    posts = []
+    for item in items[:REFRESH_COLLECTION_LIMIT]:
+        ap_id = item if isinstance(item, str) else item.get('id') if isinstance(item, dict) else None
+        post = Post.get_by_ap_id(ap_id) if isinstance(ap_id, str) else None
+        if post is not None and post.user_id == user.id and post not in posts:
+            posts.append(post)
+        if len(posts) == PINS_MAX:
+            break
+    session.query(ProfilePin).filter_by(user_id=user.id).delete()
+    for position, post in enumerate(posts):
+        session.add(ProfilePin(user_id=user.id, post_id=post.id, position=position))
+
+
 def refresh_user_profile(user_id, activity_json=None):
     if current_app.debug:
         refresh_user_profile_task(user_id, activity_json)
@@ -1563,9 +1602,11 @@ def refresh_user_profile_task(user_id, activity_json=None):
                         # it cannot use rather than raising out of this task and
                         # leaving the actor unrefreshable.
                         user.extra_fields = [
-                            UserExtraField(label=label, text=text)
-                            for label, text in property_value_fields(
-                                activity_json['attachment'])]
+                            UserExtraField(label=label, text=text, position=position)   # in the order sent (P4)
+                            for position, (label, text) in enumerate(property_value_fields(
+                                activity_json['attachment']))]
+                    if isinstance(activity_json.get('featured'), str):   # modern UI P4: their pinned posts (MU19)
+                        refresh_person_pins(user, activity_json['featured'], session)
                     if 'type' in activity_json:
                         user.bot = is_bot_actor(activity_json)
                     if 'reposter' in activity_json:
