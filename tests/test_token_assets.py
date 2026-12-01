@@ -444,11 +444,17 @@ def test_a_previews_uploads_are_its_owners_only(app, world):
         mine = token_assets.add('community', world['community'].id, 'b.png', picture())
         theirs = token_assets.add('user', world['member'].id, 'b.png', picture())
         db.session.commit()
-    path = previewed(app, world)
+    unused = token_assets.add('community', world['community'].id, 'u.png', picture())
+    db.session.commit()
+    path = previewed(app, world, data=banner_set(mine.id))
     client = app.test_client()
     good = f'{path}/assets/{mine.id}.webp?v={mine.digest[:12]}'
     assert client.get(good).status_code == 200
+    assert client.get(f'{path}/assets/{unused.id}.webp?v={unused.digest[:12]}').status_code == 404   # not named
     for bad in (f'{path}/assets/{theirs.id}.webp?v={theirs.digest[:12]}', f'{path}/assets/{mine.id}.webp?v=old',
                 f'{path}/assets/{mine.id}.woff2?v={mine.digest[:12]}', f'{path}/assets/99999999999.webp',
                 f'/tokens/preview/nope/assets/{mine.id}.webp?v={mine.digest[:12]}'):
         assert client.get(bad).status_code == 404, bad
+    world['community'].private = True   # a visitor could not see it: nor can the preview's uploads be
+    db.session.commit()
+    assert client.get(good).status_code == 404

@@ -95,13 +95,15 @@ def _asset_response(row, cached: bool) -> Response:
 
 @bp.route('/tokens/preview/<signed>/assets/<int:asset_id>.<extension>', methods=['GET'])
 def preview_asset(signed, asset_id, extension):
-    """An upload of a preview's owner, by the preview's signature (P8): what its draft may name."""
+    """An upload the preview's draft names, by the preview's signature (P8): only those, and only for an owner a
+    visitor could see, as the preview's page itself (security review)."""
     from app.models import TokenAsset
-    from app.tokens.assets import EXTENSIONS
+    from app.tokens.assets import EXTENSIONS, referenced
     from app.tokens.preview import grant_for
     grant = grant_for(signed)
     row = db.session.get(TokenAsset, asset_id) if grant is not None and 0 < asset_id < 2 ** 31 else None
     if row is None or (row.owner_kind, row.owner_id) != (grant.owner_kind, grant.owner_id) or \
+            row.id not in referenced(grant.draft) or not owner_visible(row.owner_kind, row.owner_id) or \
             EXTENSIONS.get(row.kind) != extension or request.args.get('v') != row.digest[:12]:
         abort(404)
     return _asset_response(row, cached=False)
