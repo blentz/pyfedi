@@ -99,7 +99,8 @@ import app.shared.tasks.pages as shared_pages
 # app.activitypub.signature before show_profile is defined (import cycle: user.routes)
 import app.user.routes as user_routes
 from app.user.utils import search_for_user
-from app.utils import FETCH_MAX_BYTES, user_banned_from_community, gibberish, get_setting, community_membership, ap_datetime, ip_address, can_downvote, \
+from app.email_address import normalised_ip
+from app.utils import FETCH_MAX_BYTES, banned_ip_addresses, user_banned_from_community, gibberish, get_setting, community_membership, ap_datetime, ip_address, can_downvote, \
     can_upvote, can_create_post, awaken_dormant_instance, shorten_string, can_create_post_reply, sha256_digest, \
     community_moderators, html_to_text, add_to_modlog, instance_banned, get_redis_connection, \
     feed_membership, feed_readable_by, get_task_session, patch_db_session, \
@@ -483,8 +484,8 @@ def api_is_ip_banned():
     # `None.split(',')` was an AttributeError -- a 500 from an unauthenticated
     # POST anybody can make.
     for ip in (request.form.get('ip_addresses') or '').split(','):
-        banned_ip = IpBan.query.filter(IpBan.ip_address == ip).first()
-        result.append(banned_ip is not None)
+        # any spelling of a banned address, as the bans themselves are asked (app.utils.user_ip_banned)
+        result.append((normalised_ip(ip) or ip) in banned_ip_addresses())
         counter += 1
         if counter >= 10:
             break

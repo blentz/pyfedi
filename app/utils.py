@@ -76,7 +76,8 @@ from captcha.audio import AudioCaptcha
 from captcha.image import ImageCaptcha
 
 from app.complimentary import grant_to_new_account
-from app.models import SETTING_COLUMNS, CronJobLog, Settings, first_config, Domain, Instance, BannedInstances, User, Community, DomainBlock, IpBan, \
+from app.email_address import normalised_ip
+from app.models import SETTING_COLUMNS, CronJobLog, Settings, first_config, Domain, Instance, BannedInstances, User, Community, DomainBlock, IpBan, user_email_refused, \
     Site, Post, utcnow, Filter, CommunityMember, InstanceBlock, CommunityBan, Topic, UserBlock, Language, \
     File, ModLog, CommunityBlock, Feed, FeedMember, CommunityFlair, CommunityJoinRequest, Notification, UserNote, \
     PostReply, PostReplyBookmark, AllowedInstances, InstanceBan, Tag, Emoji, UserExtraField, ArchivedPostReply, \
@@ -4243,8 +4244,8 @@ def log_probe_refused():
 
 def user_ip_banned() -> bool:
     current_ip_address = ip_address()
-    if current_ip_address:
-        return current_ip_address in banned_ip_addresses()
+    if current_ip_address:   # both sides in one form (app.email_address.normalised_ip): any spelling of a banned one
+        return (normalised_ip(current_ip_address) or current_ip_address) in banned_ip_addresses()
 
 
 @cache.memoize(150)
@@ -4354,7 +4355,7 @@ def banned_ip_addresses() -> List[str]:
     session = get_task_session()  # noqa: F811
     try:
         ips = session.query(IpBan).all()
-        return [ip.ip_address for ip in ips]
+        return [normalised_ip(ip.ip_address) or ip.ip_address for ip in ips]
     except Exception:
         session.rollback()
         raise
@@ -5997,7 +5998,7 @@ def authorise_api_user(auth, return_type=None, id_match=None) -> User | dict | i
     if isinstance(auth, Authorised):
         user = auth.user
         if user is None or user.ap_id is not None or not user.verified or user.banned is True or user.deleted is True \
-                or user.login_disabled:
+                or user.login_disabled or user_email_refused(user):
             raise Exception('incorrect_login')
         if user.access_has_lapsed():
             raise Exception('access_lapsed')
@@ -6045,7 +6046,7 @@ def authorise_api_user(auth, return_type=None, id_match=None) -> User | dict | i
         if user is None:
             raise Exception('incorrect_login')
         if user.ap_id is not None or not user.verified or user.banned is True or user.deleted is True \
-                or user.login_disabled:
+                or user.login_disabled or user_email_refused(user):
             raise Exception('incorrect_login')
         if user.access_has_lapsed():   # M12: renewing is the web page's
             raise Exception('access_lapsed')

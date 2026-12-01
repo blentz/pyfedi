@@ -10,37 +10,34 @@
   Mastodon keeps them.
 
 An address refused by either is refused at sign-up (the web form, every API, connected-account sign-up), when an
-account changes its address, and at sign-in; the first account never is (as a ban never stops it). Managing them is
-'manage blocklists', which reaches every domain (these lists do), and nobody may block their own address."""
-import hashlib
-import ipaddress
+account changes its address, at sign-in, and for a live session or token (as a ban is: `app.models.user_email_refused`);
+the first account never is (as a ban never stops it). Each address is compared in one normal form, its domain in IDNA
+(app.email_address); at sign-up an address whose domain cannot be read is refused.
+
+Managing them is 'manage blocklists', which reaches every domain (these lists do). Nobody may block their own address,
+nor make a block that would shut out an account they may not act on (an admin, the first account, a role holder but
+for an admin acting: app/permissions.py's hierarchy). An IP ban a user ban made is lifted with 'ban users', as the
+web's unban is (`IpBan.source`)."""
 import re
 
 from flask_babel import _
+from sqlalchemy import func, or_
+
 from app import cache, db
-from app.models import CanonicalEmailBlock, EmailDomainBlock, IpBan, User
-from app.permissions import user_access
+from app.email_address import canonical_email, canonical_hash, domain_and_parents, normalised_domain, \
+    normalised_ip, split_address
+from app.models import IP_BAN_FROM_SIGN_UP_BLOCK, CanonicalEmailBlock, EmailDomainBlock, IpBan, \
+    User, any_email_blocks, email_refused, user_email_refused
+from app.permissions import holds_any_grant, may_act_on_user, user_access
 from app.utils import add_to_modlog, banned_ip_addresses
 
 PERMISSION = 'manage blocklists'
+BAN_PERMISSION = 'ban users'   # an IP ban a user ban made is lifted as the ban is (the web's unban)
 COMMENT_MAX = 150   # IpBan.notes
 _HASH = re.compile(r'^[0-9a-f]{64}$')
-_LABEL = re.compile(r'^(?!-)[a-z0-9-]{1,63}(?<!-)$')
 
-
-def normalised_domain(raw) -> str | None:
-    """One e-mail domain of two labels or more, lower case and in its ASCII (IDNA) form; None for anything else."""
-    if not isinstance(raw, str):
-        return None
-    domain = raw.strip().lower().rstrip('.')
-    try:
-        domain = domain.encode('idna').decode('ascii')
-    except UnicodeError:
-        return None
-    labels = domain.split('.')
-    if len(labels) < 2 or len(domain) > 253 or not all(_LABEL.match(label) for label in labels):
-        return None
-    return domain
+__all__ = ('canonical_email', 'canonical_hash', 'normalised_domain', 'normalised_ip', 'email_blocked',
+           'user_email_blocked')
 
 
 class BlockRefused(Exception):
@@ -51,64 +48,61 @@ def may_manage(actor: User) -> bool:
     return user_access(PERMISSION, actor.id)
 
 
-# Matching -----------------------------------------------------------------------------------------------------------
+# Matching: one normal form for both sides (app.email_address), and the model layer's rule, which the session loader
+# and the token checks ask too -------------------------------------------------------------------------------------
 
-def _split(address) -> tuple[str, str] | None:
-    if not isinstance(address, str) or address.count('@') != 1:
-        return None
-    local, domain = address.strip().lower().split('@')
-    return (local, domain.rstrip('.')) if local and domain else None
+email_blocked = email_refused
+user_email_blocked = user_email_refused
 
 
-def canonical_email(address) -> str | None:
-    """The address every spelling of `address` reaches, as Mastodon canonicalises it; None for no address."""
-    parts = _split(address)
-    if parts is None:
-        return None
-    local, domain = parts
-    return f"{local.split('+', 1)[0].replace('.', '')}@{domain}"
+def _forget_email_cache():
+    cache.delete_memoized(any_email_blocks)
 
 
-def canonical_hash(address) -> str | None:
-    canonical = canonical_email(address)
-    return hashlib.sha256(canonical.encode()).hexdigest() if canonical else None
+# Who a block would shut out ---------------------------------------------------------------------------------------
+
+def _protected(actor: User, person: User) -> bool:
+    """Whether `actor` may not shut `person` out (the hierarchy of app/permissions.py): the first account, an admin,
+    anyone the actor may not act on (RB6), and, but for an admin acting, anyone holding a role."""
+    return person.id == 1 or person.is_admin() or not may_act_on_user(actor, person, PERMISSION) or \
+        (holds_any_grant(person.id) and not actor.is_admin())
 
 
-def _domain_and_parents(domain: str) -> list[str]:
-    labels = domain.split('.')
-    return ['.'.join(labels[index:]) for index in range(len(labels))]
+def _refuse_if_protected(actor: User, people) -> None:
+    for person in people:
+        if _protected(actor, person):
+            raise BlockRefused(_('It would shut out %(name)s, whom you may not act on', name=person.user_name))
 
 
-def email_blocked(address) -> bool:
-    """Whether an admin refuses `address`, by its domain (or a domain above it) or by the address itself."""
-    parts = _split(address)
-    if parts is None:
-        return False
-    if EmailDomainBlock.query.filter(EmailDomainBlock.domain.in_(_domain_and_parents(parts[1]))).first() is not None:
-        return True
-    return CanonicalEmailBlock.query.filter_by(canonical_email_hash=canonical_hash(address)).first() is not None
+def _local_accounts():
+    return User.query.filter(User.ap_id.is_(None), User.deleted.is_(False))
 
 
-def user_email_blocked(user: User) -> bool:
-    """Whether `user` may not sign in because of their address; never the first account."""
-    return not user.is_ban_exempt() and email_blocked(user.email)
+def _accounts_at(domain: str):
+    """The local accounts whose address is at `domain` or under it, in its normal form (a non-ASCII address is read
+    in Python, after IDNA)."""
+    candidates = _local_accounts().filter(or_(func.lower(User.email).like(f'%{domain}'),
+                                              User.email.op('~')('[^[:ascii:]]')))
+    for person in candidates.yield_per(500):
+        parts = split_address(person.email)
+        if parts is not None and domain in domain_and_parents(parts[1]):
+            yield person
+
+
+def _accounts_with_digest(digest: str):
+    for person in _local_accounts().filter(User.email.isnot(None)).yield_per(500):
+        if canonical_hash(person.email) == digest:
+            yield person
+
+
+def _accounts_from(ip: str):
+    candidates = _local_accounts().filter(or_(User.ip_address == ip, User.ip_address.like('%:%')))
+    for person in candidates.yield_per(500):
+        if normalised_ip(person.ip_address) == ip:
+            yield person
 
 
 # IP blocks ----------------------------------------------------------------------------------------------------------
-
-def normalised_ip(raw) -> str | None:
-    """One address, from `192.0.2.7`, `192.0.2.7/32` or the IPv6 forms; None for anything else (a wider range: an
-    IP ban matches one address)."""
-    if not isinstance(raw, str) or not raw.strip():
-        return None
-    try:
-        network = ipaddress.ip_network(raw.strip(), strict=False)
-    except ValueError:
-        return None
-    if network.num_addresses != 1:
-        return None
-    return str(network.network_address)
-
 
 def _forget_ip_cache():
     cache.delete_memoized(banned_ip_addresses)
@@ -120,9 +114,11 @@ def add_ip_block(actor: User, raw_ip, comment: str = '', own_ip: str | None = No
         raise BlockRefused(_('Give one address: PieFed blocks single addresses'))
     if own_ip is not None and normalised_ip(own_ip) == ip:
         raise BlockRefused(_('That is the address you are using'))
-    if IpBan.query.filter_by(ip_address=ip).first() is not None:
+    if any(normalised_ip(row.ip_address) == ip for row in IpBan.query.filter(
+            or_(IpBan.ip_address == ip, IpBan.ip_address.like('%:%')))):
         raise BlockRefused(_('That address is blocked already'))
-    block = IpBan(ip_address=ip, notes=(comment or '').strip()[:COMMENT_MAX])
+    _refuse_if_protected(actor, _accounts_from(ip))
+    block = IpBan(ip_address=ip, notes=(comment or '').strip()[:COMMENT_MAX], source=IP_BAN_FROM_SIGN_UP_BLOCK)
     db.session.add(block)
     db.session.commit()
     _forget_ip_cache()
@@ -130,13 +126,22 @@ def add_ip_block(actor: User, raw_ip, comment: str = '', own_ip: str | None = No
     return block
 
 
+def _may_change(actor: User, block: IpBan) -> None:
+    """A block the blocklists made is theirs to change; an IP ban a user ban made needs the ban permission, everywhere,
+    as the web's unban does (every row before the column was a ban's)."""
+    if block.source != IP_BAN_FROM_SIGN_UP_BLOCK and not user_access(BAN_PERMISSION, actor.id):
+        raise BlockRefused(_('A ban made this block: lifting it needs the permission to ban users'))
+
+
 def update_ip_block(actor: User, block: IpBan, comment: str) -> IpBan:
+    _may_change(actor, block)
     block.notes = (comment or '').strip()[:COMMENT_MAX]
     db.session.commit()
     return block
 
 
 def remove_ip_block(actor: User, block: IpBan) -> None:
+    _may_change(actor, block)
     ip = block.ip_address
     db.session.delete(block)
     db.session.commit()
@@ -150,14 +155,16 @@ def add_email_domain_block(actor: User, raw_domain) -> EmailDomainBlock:
     domain = normalised_domain(raw_domain)
     if domain is None:
         raise BlockRefused(_('Give one domain'))
-    own = _split(actor.email or '')
-    if own is not None and domain in _domain_and_parents(own[1]):
+    own = split_address(actor.email or '')
+    if own is not None and domain in domain_and_parents(own[1]):
         raise BlockRefused(_('Your own address is at that domain'))
     if EmailDomainBlock.query.filter_by(domain=domain).first() is not None:
         raise BlockRefused(_('That domain is blocked already'))
+    _refuse_if_protected(actor, _accounts_at(domain))
     block = EmailDomainBlock(domain=domain)
     db.session.add(block)
     db.session.commit()
+    _forget_email_cache()
     add_to_modlog('add_email_domain_block', actor=actor, link_text=domain)
     return block
 
@@ -166,6 +173,7 @@ def remove_email_domain_block(actor: User, block: EmailDomainBlock) -> None:
     domain = block.domain
     db.session.delete(block)
     db.session.commit()
+    _forget_email_cache()
     add_to_modlog('remove_email_domain_block', actor=actor, link_text=domain)
 
 
@@ -182,9 +190,11 @@ def add_email_block(actor: User, email=None, digest=None) -> CanonicalEmailBlock
         raise BlockRefused(_('That is your own address'))
     if CanonicalEmailBlock.query.filter_by(canonical_email_hash=digest).first() is not None:
         raise BlockRefused(_('That address is blocked already'))
+    _refuse_if_protected(actor, _accounts_with_digest(digest))
     block = CanonicalEmailBlock(canonical_email_hash=digest)
     db.session.add(block)
     db.session.commit()
+    _forget_email_cache()
     add_to_modlog('add_email_block', actor=actor, link_text=digest[:12])
     return block
 
@@ -193,10 +203,10 @@ def remove_email_block(actor: User, block: CanonicalEmailBlock) -> None:
     digest = block.canonical_email_hash
     db.session.delete(block)
     db.session.commit()
+    _forget_email_cache()
     add_to_modlog('remove_email_block', actor=actor, link_text=digest[:12])
 
 
 def email_blocks_matching(address) -> list[CanonicalEmailBlock]:
     digest = canonical_hash(address)
     return CanonicalEmailBlock.query.filter_by(canonical_email_hash=digest).all() if digest else []
-

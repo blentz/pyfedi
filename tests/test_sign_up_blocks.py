@@ -61,7 +61,9 @@ def test_an_address_is_canonical_in_every_spelling():
     assert sign_up_blocks.canonical_hash('janedoe@mail.example.test') == digest
     for nothing in (None, '', 'no-at-sign', 'a@b@c', '@example.test', 'someone@'):
         assert sign_up_blocks.canonical_email(nothing) is None and sign_up_blocks.canonical_hash(nothing) is None
-        assert sign_up_blocks.email_blocked(nothing) is False
+        # an address that cannot be read is refused at sign-up, as one whose domain cannot (the security review)
+        assert sign_up_blocks.email_blocked(nothing) is bool(nothing)
+    assert sign_up_blocks.canonical_email('+tag@example.test') is None
 
 
 def test_a_domain_block_reaches_the_domains_under_it(world):

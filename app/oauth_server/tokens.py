@@ -13,7 +13,7 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
 from app import db
-from app.models import PEERTUBE_LOCAL_CLIENT_PREFIX, OAuthApp, OAuthCode, OAuthToken, User, UserRegistration, utcnow
+from app.models import PEERTUBE_LOCAL_CLIENT_PREFIX, OAuthApp, OAuthCode, OAuthToken, User, UserRegistration, user_email_refused, utcnow
 from app.oauth_scopes import GPODDER_SCOPE
 from app.storefront import current_storefront
 
@@ -40,7 +40,7 @@ def usable_user(user: User | None) -> bool:
     (`registration_pending_since`), and an application not yet approved (waiting for its address check, -1, or for
     an admin, 0). However a token was made, it acts for nobody who could not log in on the web."""
     return user is not None and user.ap_id is None and user.verified and not user.banned and not user.deleted \
-        and not user.login_disabled \
+        and not user.login_disabled and not user_email_refused(user) \
         and user.registration_pending_since is None and not user.access_has_lapsed() \
         and db.session.query(UserRegistration.id).filter(UserRegistration.user_id == user.id,
                                                          UserRegistration.status <= 0).first() is None

@@ -54,6 +54,7 @@ import app as app_pkg
 # The module, not the name: app.storefront reads SiteDomain from this module (import cycle: storefront)
 import app.storefront as storefront
 import app.local_only as local_only
+import app.email_address as email_address
 from app.clock import utcnow  # noqa: F401  (re-exported: callers import it from here)
 from app.onion import is_onion_request, stamp_activity
 from app.onion_store import onion_store_needed, onion_store_optional, read_other_store, request_redis
@@ -6364,11 +6365,17 @@ class ModLog(db.Model):
         else:
             return self.link
 
+IP_BAN_FROM_BAN = 'ban'                      # a user ban, or a banned account's new address: the ban's to lift
+IP_BAN_FROM_SIGN_UP_BLOCK = 'sign_up_block'  # the sign-up blocks page or Mastodon's ip_blocks: the blocklists'
+
+
 class IpBan(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     ip_address = db.Column(db.String(50), index=True)
     notes = db.Column(db.String(150))
     created_at = db.Column(db.DateTime, default=utcnow)
+    # who made it, and so who may lift it (app.shared.sign_up_blocks.remove_ip_block)
+    source = db.Column(db.String(16), nullable=False, default=IP_BAN_FROM_BAN, server_default=IP_BAN_FROM_BAN)
 
 
 class EmailDomainBlock(db.Model):
@@ -6386,6 +6393,36 @@ class CanonicalEmailBlock(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     canonical_email_hash = db.Column(db.String(64), nullable=False, unique=True)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
+@cache.memoize(timeout=30)
+def any_email_blocks() -> bool:
+    """Whether an admin blocks any e-mail domain or address: a site with none asks nothing more of a sign-in."""
+    return db.session.query(EmailDomainBlock.id).first() is not None or \
+        db.session.query(CanonicalEmailBlock.id).first() is not None
+
+
+def email_refused(address, unreadable_refused: bool = True) -> bool:
+    """Whether an admin refuses `address`, by its domain (or a domain above it) or by the address itself, each in one
+    normal form (app.email_address). An address whose domain cannot be read is refused when `unreadable_refused`
+    (sign-up, an address change), and not otherwise (an existing account's sign-in)."""
+    parts = email_address.split_address(address)
+    if parts is None:
+        return bool(unreadable_refused and isinstance(address, str) and address.strip())
+    if not any_email_blocks():
+        return False
+    domains = email_address.domain_and_parents(parts[1])
+    if db.session.query(EmailDomainBlock.id).filter(EmailDomainBlock.domain.in_(domains)).first() is not None:
+        return True
+    digest = email_address.canonical_hash(address)
+    return digest is not None and \
+        db.session.query(CanonicalEmailBlock.id).filter_by(canonical_email_hash=digest).first() is not None
+
+
+def user_email_refused(user) -> bool:
+    """Whether `user` (local) may not sign in, or act through a session or a token, because an admin refuses their
+    address; never the first account, as no ban stops it."""
+    return user.id != 1 and user.ap_id is None and email_refused(user.email, unreadable_refused=False)
 
 
 class Site(db.Model):
@@ -6476,8 +6513,9 @@ class Site(db.Model):
 @login.user_loader
 def load_user(id):
     user = db.session.get(User, int(id))
-    # A disabled login (app.shared.account_state) ends every web session it has, however it was signed in
-    return None if user is not None and user.login_disabled else user
+    # A disabled login (app.shared.account_state) or a blocked address (app.shared.sign_up_blocks) ends every web
+    # session it has, however it was signed in
+    return None if user is not None and (user.login_disabled or user_email_refused(user)) else user
 
 
 class SiteDomain(db.Model):

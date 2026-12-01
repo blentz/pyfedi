@@ -3443,8 +3443,11 @@ def admin_sign_up_block_delete(kind, block_id):
                      'domain': (EmailDomainBlock, sign_up_blocks.remove_email_domain_block),
                      'email': (CanonicalEmailBlock, sign_up_blocks.remove_email_block)}[kind]
     row = db.session.get(model, block_id) or abort(404)
-    remove(current_user, row)
-    flash(_('Unblocked.'))
+    try:
+        remove(current_user, row)
+        flash(_('Unblocked.'))
+    except sign_up_blocks.BlockRefused as why:   # an IP ban a user ban made
+        flash(str(why), 'error')
     return redirect(url_for('admin.admin_sign_up_blocks'))
 
 

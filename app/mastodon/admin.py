@@ -753,7 +753,10 @@ def admin_ip_block_update(block_id):
             (fields.get('ip') and sign_up_blocks.normalised_ip(fields['ip']) != row.ip_address):
         return _refused('Validation failed: only the comment of an IP block changes')
     if 'comment' in fields:
-        sign_up_blocks.update_ip_block(g.oauth_user, row, str(fields.get('comment') or ''))
+        try:
+            sign_up_blocks.update_ip_block(g.oauth_user, row, str(fields.get('comment') or ''))
+        except sign_up_blocks.BlockRefused:   # a ban made it: the ban permission's to change
+            return _forbidden()
     return jsonify(ip_block(row))
 
 
@@ -766,6 +769,9 @@ def admin_block_delete(kind, block_id):
     row = db.session.get(BLOCK_MODELS[kind], block_id)
     if row is None:
         return _not_found()
-    {'ip_blocks': sign_up_blocks.remove_ip_block, 'email_domain_blocks': sign_up_blocks.remove_email_domain_block,
-     'canonical_email_blocks': sign_up_blocks.remove_email_block}[kind](g.oauth_user, row)
+    try:
+        {'ip_blocks': sign_up_blocks.remove_ip_block, 'email_domain_blocks': sign_up_blocks.remove_email_domain_block,
+         'canonical_email_blocks': sign_up_blocks.remove_email_block}[kind](g.oauth_user, row)
+    except sign_up_blocks.BlockRefused:   # an IP ban a user ban made: the ban permission's to lift
+        return _forbidden()
     return jsonify({})
