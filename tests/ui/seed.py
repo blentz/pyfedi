@@ -12,8 +12,9 @@ from sqlalchemy_searchable import sql_expressions
 from app import create_app, db
 from app.activitypub.util import find_microblogging_community
 from app.clock import utcnow
-from app.constants import NOTIF_COMMUNITY, NOTIF_POST
-from app.models import Community, Notification, PostBoost, UserFollower, first_config
+from app.constants import (COMMUNITY_KIND_PODCAST, COMMUNITY_KIND_VIDEO_CHANNEL, NOTIF_COMMUNITY, NOTIF_POST, POST_TYPE_LINK,
+                           POST_TYPE_VIDEO)
+from app.models import Community, CommunityMember, MediaCaption, Notification, PostBoost, UserFollower, first_config
 from tests.factories import make_community, make_instance, make_post, make_post_reply, make_site, make_user
 
 FIXED = datetime(2026, 11, 30, 9, 12)   # dates pages show as dates
@@ -85,6 +86,35 @@ def seed() -> None:
     notes[0].reply_count = notes[1].reply_count = 1
     db.session.add(PostBoost(user_id=ben.id, post_id=post.id, created_at=utcnow() - AGE))
     ana.timeline_seen_at = utcnow()
+    # Tube mode (plan P3): Ana's video channel with a ready upload (chapters and English captions), and a podcast show
+    # with an episode. Local addresses only: the checks reach nothing outside the test network.
+    channel = make_community('carpentry', host='test.piefed.local', kind=COMMUNITY_KIND_VIDEO_CHANNEL)
+    channel.ap_id, channel.title = None, 'Carpentry'
+    channel.description = 'Slow, careful videos of hand-tool work.'
+    show = make_community('joineryhour', host='test.piefed.local', kind=COMMUNITY_KIND_PODCAST)
+    show.ap_id, show.title = None, 'The Joinery Hour'
+    db.session.flush()
+    for each in (channel, show):
+        db.session.add(CommunityMember(user_id=ana.id, community_id=each.id, is_moderator=True, is_owner=True))
+    video = make_post(channel, ana, None, title='Cutting dovetails by hand: the whole process, slowly')
+    video.type, video.url = POST_TYPE_VIDEO, 'https://test.piefed.local/static/media/posts/ui/ck/dovetails.mp4'
+    video.body = 'No jigs, no router. The pencil trick is at 2:14.'
+    video.body_html = '<p>No jigs, no router. The pencil trick is at 2:14.</p>'
+    video.extensions = {'media': {'status': 'ready', 'duration_s': 760, 'mime': 'video/mp4', 'width': 1280,
+                                  'height': 720, 'bytes': 1000},
+                        'chapters': [{'start_s': 0, 'title': 'Tools you need'}, {'start_s': 134, 'title': 'Marking out'},
+                                     {'start_s': 320, 'title': 'Sawing the tails'}]}
+    video.posted_at = video.created_at = utcnow() - AGE
+    episode = make_post(show, ana, None, title='Episode 18: drawbore pins')
+    episode.type, episode.url = POST_TYPE_LINK, 'https://test.piefed.local/static/media/posts/ui/ck/ep18.mp3'
+    episode.body_html = '<p>Why a drawbore joint holds without glue.</p>'
+    episode.extensions = {'media_type': 'audio', 'podcast': {'season': 2, 'episode_number': 18},
+                          'media': {'duration_s': 2470}}
+    episode.posted_at = episode.created_at = utcnow() - AGE
+    db.session.flush()
+    db.session.add(MediaCaption(post_id=video.id, language='en', label='English', user_id=ana.id,
+                                vtt='WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nToday: dovetails, by hand.\n\n'
+                                    '00:02:14.000 --> 00:02:18.000\nA pencil line shows up on end grain.\n'))
     # Every community's ages: shown as "3 days ago", the same on every run
     for each in Community.query.all():
         each.last_active = each.created_at = utcnow() - AGE

@@ -7,7 +7,9 @@ for (const entry of [...MODERN, ...SIGNED_IN, ...SHELL]) {
     await visit(page, context, entry);
     await expect(page).toHaveScreenshot(`${entry.name}.png`, {
       fullPage: true,
-      mask: [page.locator('img[src*="/static/media/"]'), page.locator('time'), page.locator('#timeSpent')],
+      // a player's own controls and its loading state are the browser's, and differ run to run
+      mask: [page.locator('img[src*="/static/media/"]'), page.locator('time'), page.locator('#timeSpent'),
+             page.locator('video'), page.locator('audio')],
     });
   });
 }

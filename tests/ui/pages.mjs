@@ -15,6 +15,12 @@ export const MODERN = [
   { name: 'timeline-federated', path: '/timeline/federated' },
   { name: 'conversation', path: '/post/2' },
   { name: 'microblogs', path: '/c/microblogs' },
+  { name: 'tube', path: '/tube' },
+  { name: 'tube-recent', path: '/tube/recent' },
+  { name: 'watch', path: '/post/5' },
+  { name: 'watch-episode', path: '/post/6' },
+  { name: 'channel', path: '/c/carpentry' },
+  { name: 'show', path: '/c/joineryhour' },
 ];
 // Pages not ported yet, in the compatibility shell (MU20).
 export const SHELL = [
@@ -32,6 +38,8 @@ export const SIGNED_IN = [
   { name: 'timeline', path: '/timeline', signedIn: true },
   { name: 'write', path: '/timeline/write', signedIn: true },
   { name: 'profile-microblog', path: '/u/ana', signedIn: true, mode: 'microblog' },
+  { name: 'tube-subscriptions', path: '/tube/subscriptions', signedIn: true },
+  { name: 'captions', path: '/post/5/captions', signedIn: true },
 ];
 export const PASSWORD = 'ui-checks-only-not-a-secret';   // tests/ui/seed.py's
 export const SESSION = 'test-results/.auth/ana.json';   // auth.setup.mjs writes it
