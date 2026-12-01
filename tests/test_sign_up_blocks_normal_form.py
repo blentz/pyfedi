@@ -172,3 +172,28 @@ def test_the_migration_backfills_and_removes_the_stored_forms(world):
     assert blocker.email_normal_domain == 'xn--bcher-kva.example.test'
     assert blocker.email_canonical_hash == canonical_hash('backfill@xn--bcher-kva.example.test')
     assert IpBan.query.filter_by(ip_address='2001:DB8::40').one().ip == '2001:db8::40'
+
+
+def test_a_domain_idna2003_cannot_read_is_refused_at_sign_up(world):
+    """U+2061 is ignored by UTS-46 and prohibited by IDNA2003: the two read the domain differently."""
+    assert stored_domain('a@a⁡b.example.test') == 'ab.example.test'
+    assert sign_up_domain('a@a⁡b.example.test') is None
+
+
+def test_a_banned_account_at_a_blocked_address_makes_the_row_the_bans(world):
+    """The web sign-in's arm (app.auth.util.handle_banned_user): a banned account's address is recorded or taken
+    over; an account refused only for its address records nothing."""
+    from flask import g
+    from app.auth.util import handle_banned_user
+    from app.models import Site
+    row = sign_up_blocks.add_ip_block(world.blocker, '192.0.2.80')
+    banned = _person('nfbannedweb', 'bw@plain.example.test')
+    banned.banned = True
+    plain = _person('nfplainweb', 'pw@plain.example.test')
+    db.session.commit()
+    with world.flask.test_request_context():
+        g.site = db.session.get(Site, 1)
+        handle_banned_user(plain, '192.0.2.81')
+        assert IpBan.query.count() == 1
+        handle_banned_user(banned, '192.0.2.80')
+    assert db.session.get(IpBan, row.id).source == IP_BAN_FROM_BAN and IpBan.query.count() == 1
