@@ -7,9 +7,11 @@
 {% set context_tokens = ('community', community.id) %}
 {% set card_layout = 'card' %}
 {% set microblog = community.kind == 'microblogs' %}   {#- P2 task 9: the microblogs community and its server views are timelines #}
-{% set channel = not microblog and is_tube_community(community) %}   {#- P3 task 7: a video channel or a show, in Tube #}
+{% set look = community_look(community) %}   {#- P5 task 4: the moderators' header, banner, sidebar and default mode #}
+{% set as_notes = microblog or look.mode == 'microblog' %}
+{% set channel = not as_notes and (is_tube_community(community) or look.mode == 'tube') %}   {#- P3 task 7: a video channel or a show, in Tube #}
 {% set show = channel and community.kind == 'podcast' %}
-{% set claimed = claim_mode('tube') if channel else '' %}
+{% set claimed = claim_mode('tube') if channel else claim_mode('microblog') if as_notes and not microblog else '' %}
 {% from 'ui/modern/_components/tube.html' import tube_item with context %}
 {% from 'ui/modern/_components/note.html' import note_item with context %}
 {% set member_state = community_membership(current_user, community) if current_user.is_authenticated else none %}
@@ -21,9 +23,9 @@
 {% block app_content %}
 <div class="m-page m-page-with-side">
   <div class="m-column">
-    <header class="m-front{{ ' m-front-dead' if is_dead }}">
-      {% if community.header_image() and not low_bandwidth -%}
-      <img class="m-front-banner" src="{{ community.header_image() }}" alt="">
+    <header class="m-front m-front-{{ look.header }}{{ ' m-front-dead' if is_dead }}">
+      {% if community.header_image() and not low_bandwidth and look.header != 'plain' -%}
+      <img class="m-front-banner" src="{{ community.header_image() }}" alt="{{ '' if look.banner_decorative else look.banner_alt }}" style="object-position: {{ look.banner_focus[0] }}% {{ look.banner_focus[1] }}%">
       {% endif -%}
       <nav class="m-breadcrumbs" aria-label="{{ _('Breadcrumbs') }}">
         <ol>
@@ -116,8 +118,8 @@
       <p class="m-live-bar"><span id="live_status" class="m-chip" role="status">{{ _('Live') }}</span>
         <button type="button" id="live_pill" class="m-button m-live-pill" hidden></button></p>
       {% endif -%}
-      {% if microblog and (sticky_posts or (posts and posts.items)) -%}
-      {% if not view_actor and current_user.is_authenticated and may_post %}<p><a class="m-button" href="{{ url_for('ui.timeline_write') }}">{{ _('Write a post') }}</a></p>{% endif %}
+      {% if as_notes and (sticky_posts or (posts and posts.items)) -%}
+      {% if microblog and not view_actor and current_user.is_authenticated and may_post %}<p><a class="m-button" href="{{ url_for('ui.timeline_write') }}">{{ _('Write a post') }}</a></p>{% endif %}
       <ol class="m-timeline" aria-label="{{ _('Posts') }}">
         {%- for post in sticky_posts or [] %}{{ note_item(post) }}{% endfor -%}
         {%- for post in posts.items %}{{ note_item(post) }}{% endfor -%}
@@ -172,10 +174,13 @@
         {%- if is_member %}<a href="{{ url_for('community.community_membership_manage', community_id=community.id) }}" rel="nofollow">{{ _('Membership') }}</a>{% endif -%}
         {%- if is_moderator or is_owner or is_admin %}<a href="/community/{{ community.link() }}/moderate">{{ _('Moderate') }}</a>{% endif -%}
         {%- if current_user.is_authenticated and can_moderate(community, current_user) %}<a href="{{ url_for('community.community_edit', community_id=community.id) }}">{{ _('Settings') }}</a>{% endif -%}
+        {%- if may_edit_theme('community', community.id) %}<a href="{{ url_for('ui.community_appearance', community_id=community.id) }}" id="appearance-link">{{ _('Appearance') }}</a>{% endif -%}
         {%- if community.can_invite() %}<a href="/community/{{ community.link() }}/invite" rel="nofollow">{{ _('Invite others') }}</a>{% endif -%}
       </p>
     </section>
     {% endif -%}
+    {%- set box = {} %}
+    {%- set captured %}
     {% call side_card(community.title, 'about_community') %}
       {% if community.local_only %}<p class="m-notice">{{ _('This community does not federate with other instances.') }}</p>{% endif %}
       {% if community.private %}<p class="m-notice">{{ _('This community is private and only visible to members.') }}</p>{% endif %}
@@ -210,27 +215,37 @@
         {% if rss_feed %}<p><a href="{{ rss_feed }}" rel="nofollow">{{ _('RSS feed') }}</a></p>{% endif %}
       {% endif -%}
     {% endcall %}
+    {%- endset %}{% set appended = box.update({'about_community': captured}) %}
+    {%- set captured %}
     {% if upcoming_events and can_see -%}
     {% call side_card(_('Upcoming events'), 'upcoming_events') %}
       <ul class="m-list">{% for event in upcoming_events %}<li><a href="/post/{{ event[2] }}">{{ event[1] }}</a> <time class="m-hint" datetime="{{ event[0].strftime('%Y-%m-%dT%H:%M:%SZ') }}">{{ event[0].strftime('%Y-%m-%d %H:%M UTC') }}</time></li>{% endfor %}</ul>
     {% endcall %}
     {% endif -%}
+    {%- endset %}{% set appended = box.update({'upcoming_events': captured}) %}
+    {%- set captured %}
     {% if related_communities -%}
     {% call side_card(_('Related communities'), 'related_communities') %}
       <ul class="m-list">{% for related in related_communities %}<li>{{ community_link(related) }}</li>{% endfor %}</ul>
       <p><a href="/communities">{{ _('More communities') }}</a></p>
     {% endcall %}
     {% endif -%}
+    {%- endset %}{% set appended = box.update({'related_communities': captured}) %}
+    {%- set captured %}
     {% if community_feeds -%}
     {% call side_card(_('Feeds'), 'community_feeds') %}
       <ul class="m-list">{% for feed in community_feeds %}<li><a href="/f/{{ feed.link() }}">{{ feed.title }}</a></li>{% endfor %}</ul>
     {% endcall %}
     {% endif -%}
+    {%- endset %}{% set appended = box.update({'community_feeds': captured}) %}
+    {%- set captured %}
     {% if microblog_servers -%}
     {% call side_card(_('Servers'), 'microblog_servers') %}
       <ul class="m-list">{% for host, count in microblog_servers %}<li><a href="/c/{{ microblogs_name }}@{{ host }}">{{ host }}</a> <span class="m-hint">{{ count }}</span></li>{% endfor %}</ul>
     {% endcall %}
     {% endif -%}
+    {%- endset %}{% set appended = box.update({'microblog_servers': captured}) %}
+    {% for name in look.boxes %}{{ box[name] }}{% endfor %}
   </aside>
 </div>
 {% endblock %}

@@ -1,0 +1,100 @@
+"""A local community's appearance beyond its token set (modern UI spec §7, MU8; plan P5 task 4): the header style,
+the banner's description and focal point, the order of the community page's sidebar boxes, and the page's default
+sort, layout and mode.
+
+`Community.appearance` is JSON a moderator wrote through `with_look`, which checks every value; it is read through
+`look_of`, which trusts nothing in it (a value no longer allowed reads as the default). Default sort and mode are
+columns; the layout is the existing `default_layout`, which the classic page reads too.
+"""
+from __future__ import annotations
+
+import app.sidebar as sidebar
+
+HEADER_STYLES = ('banner', 'plain', 'compact')
+# The modern community page's sidebar boxes a community may order and hide. The actions box (search, membership,
+# moderation links) always leads: hiding it would hide the way back here.
+SIDEBAR_BOXES = ('about_community', 'upcoming_events', 'related_communities', 'community_feeds', 'microblog_servers')
+SORTS = ('hot', 'new', 'active', 'old', 'top_12h', 'top', 'top_1w', 'top_1m', 'top_1y', 'top_all')
+LAYOUTS = ('', 'masonry', 'masonry_wide')
+MODES = ('community', 'microblog', 'tube')
+ALT_MAX = 500
+DEFAULT_LOOK = {'header': 'banner', 'banner_alt': '', 'banner_decorative': False, 'banner_focus': [50, 50],
+                'sidebar': ''}
+
+
+def _focus(value) -> list[int] | None:
+    if isinstance(value, (list, tuple)) and len(value) == 2 and \
+            all(isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= 100 for n in value):
+        return [value[0], value[1]]
+    return None
+
+
+def look_of(community) -> dict:
+    """The community's appearance, every value checked again: anything unexpected reads as its default."""
+    stored = community.appearance if isinstance(community.appearance, dict) else {}
+    look = dict(DEFAULT_LOOK)
+    if stored.get('header') in HEADER_STYLES:
+        look['header'] = stored['header']
+    if isinstance(stored.get('banner_alt'), str):
+        look['banner_alt'] = stored['banner_alt'][:ALT_MAX]
+    look['banner_decorative'] = stored.get('banner_decorative') is True
+    look['banner_focus'] = _focus(stored.get('banner_focus')) or list(DEFAULT_LOOK['banner_focus'])
+    if isinstance(stored.get('sidebar'), str):
+        look['sidebar'] = stored['sidebar'][:400]
+    return look
+
+
+def with_look(community, **changes) -> dict:
+    """The community's appearance with `changes`, each checked; ValueError names the first that is not allowed."""
+    look = look_of(community)
+    for key, value in changes.items():
+        if key == 'header' and value not in HEADER_STYLES:
+            raise ValueError('header')
+        if key == 'banner_alt' and (not isinstance(value, str) or len(value) > ALT_MAX):
+            raise ValueError('banner_alt')
+        if key == 'banner_decorative' and not isinstance(value, bool):
+            raise ValueError('banner_decorative')
+        if key == 'banner_focus':
+            value = _focus(value)
+            if value is None:
+                raise ValueError('banner_focus')
+        if key == 'sidebar' and (not isinstance(value, str) or len(value) > 400):
+            raise ValueError('sidebar')
+        if key not in DEFAULT_LOOK:
+            raise ValueError(key)
+        look[key] = value
+    return look
+
+
+def sidebar_of(community) -> sidebar.Layout:
+    """Every orderable box once, in the community's order, with whether it is shown; a box it never named is shown
+    after the others, in its default place."""
+    boxes = {}
+    for item in look_of(community)['sidebar'].split(','):
+        name = item.strip().removeprefix(sidebar.HIDDEN)
+        if name in SIDEBAR_BOXES and name not in boxes:
+            boxes[name] = not item.strip().startswith(sidebar.HIDDEN)
+    for name in SIDEBAR_BOXES:
+        boxes.setdefault(name, True)
+    return list(boxes.items())
+
+
+def sidebar_changed(community, op: str, name: str) -> str | None:
+    """The stored order after button `op` ('up', 'down', 'toggle') on box `name`; None for a box or button that is
+    not one."""
+    if name not in SIDEBAR_BOXES:
+        return None
+    boxes = sidebar.changed(sidebar_of(community), op, name)
+    return sidebar.stored(boxes) if boxes is not None else None
+
+
+def shown_boxes(community) -> list[str]:
+    return [name for name, shown in sidebar_of(community) if shown]
+
+
+def default_sort(community) -> str | None:
+    return community.default_sort if community.default_sort in SORTS else None
+
+
+def default_mode(community) -> str | None:
+    return community.default_mode if community.default_mode in MODES else None

@@ -108,6 +108,14 @@ def _forget_sidebar_new_communities(user_id):
     cache.delete_memoized(sidebar_new_communities, user_id)
 
 
+
+def _community_sort(community) -> str | None:
+    """The sort a local community's moderators chose for its modern page when the URL names none (modern UI P5 task 4,
+    MU8); the classic page keeps the viewer's own default."""
+    from app.community_look import default_sort
+    from app.ui import is_modern, page_is_modern   # cycle: app.ui imports app.utils, which imports this package
+    return default_sort(community) if community.is_local() and is_modern() and page_is_modern() else None
+
 @bp.route('/add_local', methods=['GET', 'POST'])
 @login_required
 @validation_required
@@ -488,7 +496,8 @@ def show_community(community: Community, from_instance=None, merged=None):
             current_feed_title = current_feed.title
 
     page = request.args.get('page', 1, type=int)
-    sort = request.args.get('sort', '' if current_user.is_anonymous else current_user.default_sort)
+    sort = request.args.get('sort', _community_sort(community) or
+                            ('' if current_user.is_anonymous else current_user.default_sort))
     if sort == 'scaled':
         sort = ''
     content_type = request.args.get('content_type', 'posts')

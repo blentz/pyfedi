@@ -501,3 +501,6 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 /* The plain-form token editor (P5): a colour per role and scheme */
 .m-colour-table td { text-align: start; }
 .m-colour-input { inline-size: 3rem; block-size: var(--m-target); padding: 0.125rem; border: var(--m-border, 1px) solid var(--m-color-control-border); border-radius: 0.5rem; background: var(--m-color-surface-raised); }
+
+/* A community's header style (P5): a narrow strip of the banner */
+.m-front-compact .m-front-banner { max-height: 5rem; }

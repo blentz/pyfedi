@@ -120,3 +120,77 @@ def own_theme():
 @login_required
 def domain_theme():
     return _editor('domain', storefront.current_storefront().instance_id, _('This site\'s theme'), '/admin/')
+
+
+# --- a community's appearance beyond its token set (plan P5 task 4; spec §7, MU8)
+
+def _editable_community(community_id: int) -> Community:
+    community = db.session.get(Community, community_id) if 0 < community_id < 2 ** 31 else None
+    if community is None or not may_edit('community', community.id, current_user):
+        abort(404)
+    return community
+
+
+def _int(raw, low: int, high: int):
+    try:
+        number = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return number if low <= number <= high else None
+
+
+@bp.route('/community/<int:community_id>/appearance', methods=['GET', 'POST'])
+@login_required
+def community_appearance(community_id: int):
+    from app.community_look import (ALT_MAX, HEADER_STYLES, LAYOUTS, MODES, SORTS, look_of, sidebar_of,
+                                    with_look)
+    community = _editable_community(community_id)
+    errors = {}
+    look = look_of(community)
+    if request.method == 'POST':
+        form = request.form
+        alt = (form.get('banner_alt') or '').strip()
+        decorative = bool(form.get('banner_decorative'))
+        focus = [_int(form.get('banner_focus_x'), 0, 100), _int(form.get('banner_focus_y'), 0, 100)]
+        if form.get('header') not in HEADER_STYLES:
+            errors['header'] = _('Choose a header style.')
+        if len(alt) > ALT_MAX:
+            errors['banner_alt'] = _('At most %(num)d characters.', num=ALT_MAX)
+        elif community.image_id and not alt and not decorative:
+            errors['banner_alt'] = _('Describe the banner, or say it is only decoration.')
+        if None in focus:
+            errors['banner_focus'] = _('Each is a whole number from 0 to 100.')
+        for key, allowed in (('default_sort', SORTS), ('default_layout', LAYOUTS), ('default_mode', MODES)):
+            if (form.get(key) or '') not in ('', *allowed):
+                errors[key] = _('Choose one of the options.')
+        if not errors:
+            community.appearance = with_look(community, header=form['header'], banner_alt=alt,
+                                             banner_decorative=decorative, banner_focus=focus)
+            community.default_sort = form.get('default_sort') or None
+            community.default_layout = form.get('default_layout') or ''
+            community.default_mode = form.get('default_mode') or None
+            db.session.commit()
+            flash(_('The community\'s appearance was saved.'))
+            return redirect(request.path)
+        look = dict(look, header=form.get('header'), banner_alt=alt, banner_decorative=decorative,
+                    banner_focus=[form.get('banner_focus_x', ''), form.get('banner_focus_y', '')])
+    values = {'default_sort': request.form.get('default_sort', community.default_sort or ''),
+              'default_layout': request.form.get('default_layout', community.default_layout or ''),
+              'default_mode': request.form.get('default_mode', community.default_mode or '')}
+    return render_template('ui/modern/community/appearance.html', title=_('Appearance of %(name)s',
+                                                                          name=community.display_name()),
+                           community=community, look=look, values=values, errors=errors,
+                           boxes=sidebar_of(community)), 200 if not errors else 400
+
+
+@bp.route('/community/<int:community_id>/appearance/sidebar', methods=['POST'])
+@login_required
+def community_sidebar(community_id: int):
+    from app.community_look import sidebar_changed, with_look
+    community = _editable_community(community_id)
+    order = sidebar_changed(community, request.form.get('op', ''), request.form.get('box', ''))
+    if order is None:
+        abort(400)
+    community.appearance = with_look(community, sidebar=order)
+    db.session.commit()
+    return redirect(url_for('ui.community_appearance', community_id=community.id) + '#sidebar')

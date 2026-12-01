@@ -459,6 +459,16 @@ def my_profile_items() -> dict:
     return {'pins': pins, 'features': features}
 
 
+def community_look(community) -> dict:
+    """What the modern community page takes from its moderators' appearance choices (plan P5 task 4): the header
+    style, the banner's description and focal point, the sidebar's shown boxes in order, and the default mode. A remote
+    community has none (MU9)."""
+    from app.community_look import DEFAULT_LOOK, SIDEBAR_BOXES, default_mode, look_of, shown_boxes
+    if not community.is_local():
+        return dict(DEFAULT_LOOK, boxes=list(SIDEBAR_BOXES), mode=None)
+    return dict(look_of(community), boxes=shown_boxes(community), mode=default_mode(community))
+
+
 def may_edit_theme(kind: str, owner_id) -> bool:
     """Whether the viewer may edit owner (`kind`, `owner_id`)'s token set: links to the editor show only then (the
     editor asks again)."""
@@ -504,7 +514,7 @@ def register_template_globals(app) -> None:
                                  media_chapters=media_chapters, is_tube_community=is_tube_community,
                                  pinned_by_me=pinned_by_me, post_pinnable=post_pinnable,
                                  my_profile_items=my_profile_items, profile_view=profile_view,
-                                 may_edit_theme=may_edit_theme)
+                                 may_edit_theme=may_edit_theme, community_look=community_look)
     app.jinja_env.filters['field_html'] = lambda value: _field_html(value)
     app.jinja_env.filters['timestamps'] = link_timestamps
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts

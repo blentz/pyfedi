@@ -61,7 +61,8 @@
     {%- if blur %}<details class="m-blur"><summary>{{ _('Show sensitive content') }}</summary>{% endif %}
     <div class="m-note-body m-prose">
       {%- if not reply and not post.is_microblog() and post.title %}<p class="m-note-title"><a href="{{ href }}">{{ v.title }}</a></p>{% endif -%}
-      {{ (v.body_html if not compact else first_paragraph(v.body_html)) | community_links | feed_links | person_links | safe }}
+      {#- a link post has no body: a community listed as a timeline (P5 default mode) shows those too -#}
+      {{ ((v.body_html if not compact else first_paragraph(v.body_html)) or '') | community_links | feed_links | person_links | safe }}
     </div>
     {%- if not compact %}
       {%- if not reply %}{% set blur_images = post.blur_images(current_user) %}{% include 'ui/modern/post/_post_media.html' %}{% endif -%}
