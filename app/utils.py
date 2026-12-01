@@ -6756,9 +6756,8 @@ def get_deduped_post_ids(result_id: str, community_ids: List[int], sort: str, ha
         post_id_where.append('c.private is false ')
 
     # Local-only posts are for logged-in readers only (spec §3.4), and only on their own domain (follow-up F6); an
-    # RSS view passes its token's answer instead
-    if (hidden := hidden_here_sql('p', Post, show_local_only)) != 'false':
-        post_id_where.append(f'NOT {hidden} ')
+    # RSS view passes its token's answer instead. Never empty: a post hidden from the whole site is hidden everywhere
+    post_id_where.append(f"NOT {hidden_here_sql('p', Post, show_local_only)} ")
 
     # filter out nsfw and nsfl if desired
     if current_user.is_anonymous:

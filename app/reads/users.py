@@ -185,9 +185,9 @@ def listable_counts(people, viewer_id: int | None) -> dict[int, tuple]:
         open_or_joined = Community.private == False
         if member_of:
             open_or_joined = or_(open_or_joined, Community.id.in_(member_of))
-        clauses = [model.user_id == User.id, *published, open_or_joined, visible_to_clause(model, viewer_id)]
-        if not hides_nothing(hidden := hidden_here_clause(model, signed_in)):
-            clauses.append(not_(hidden))
+        # a post or comment's clause is never empty: one hidden from the whole site is hidden everywhere
+        clauses = [model.user_id == User.id, *published, open_or_joined, visible_to_clause(model, viewer_id),
+                   not_(hidden_here_clause(model, signed_in))]
         return select(func.count(model.id)).join(Community, Community.id == model.community_id).where(
             *clauses).scalar_subquery()
 
