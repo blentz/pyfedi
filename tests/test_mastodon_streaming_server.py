@@ -22,7 +22,8 @@ class Stand:
 
     def __init__(self):
         self.viewers = {'good': Viewer(1, 7, 'read', HOST), 'twin': Viewer(3, 7, 'read', HOST),
-                        'other': Viewer(2, 8, 'read', HOST)}
+                        'other': Viewer(2, 8, 'read', HOST), 'third': Viewer(4, 9, 'read', HOST),
+                        'fourth': Viewer(5, 10, 'read', HOST)}
         self.revoked = set()
         self.asked = []
 
@@ -30,7 +31,7 @@ class Stand:
         if host != HOST:
             raise Denied('Misdirected Request', 421)
         if token is None:
-            return Viewer(None, None, '', host)
+            raise Denied('Missing access token', 401)
         if token not in self.viewers:
             raise Denied('Invalid access token', 401)
         return self.viewers[token]
@@ -308,7 +309,7 @@ def test_connections_are_capped_per_person_and_in_all():
         assert refused['status'] == 429 and json.loads((await twin.sent())['body']) == \
             {'error': 'Too many connections for this account'}
         second, _b = await _open_socket(app, b'access_token=other')
-        third = Peer(app, _scope('websocket', '/api/v1/streaming', b''))
+        third = Peer(app, _scope('websocket', '/api/v1/streaming', b'access_token=third'))
         await third.inbox.put({'type': 'websocket.connect'})
         assert (await third.sent())['status'] == 503
         for peer in (first, second):
@@ -349,7 +350,6 @@ def test_the_sweep_closes_connections_whose_token_went_and_leaves_nobodys():
         app = _app(stand, settings=Settings(sweep_every=2))
         hub = app.state.hub
         mine, _a = await _open_socket(app, b'access_token=good&stream=public')
-        nobodys, _b = await _open_socket(app, b'stream=public')
         _theirs, _c = await _open_socket(app, b'access_token=other&stream=public')
         stand.revoked.add(1)
         await hub.tick()
@@ -357,13 +357,7 @@ def test_the_sweep_closes_connections_whose_token_went_and_leaves_nobodys():
         assert mine.outbox.empty()   # the first beat checks no token
         await hub.tick()
         assert (await mine.sent())['code'] == 1008
-        await _settle()
-        assert nobodys.outbox.empty()
-        await hub.tick()
-        await hub.tick()   # a sweep with no token held asks nothing
-        await nobodys.inbox.put({'type': 'websocket.disconnect', 'code': 1000})
         await mine.finished()
-        await nobodys.finished()
     run(scenario())
 
 
@@ -427,7 +421,7 @@ def test_server_sent_events_carry_updates_and_heartbeats():
     async def scenario():
         app = _app()
         hub = app.state.hub
-        peer, start = await _open_events(app, 'public', b'only_media=true')
+        peer, start = await _open_events(app, 'public', b'access_token=good&only_media=true')
         assert start['status'] == 200 and (b'content-type', b'text/event-stream; charset=utf-8') in start['headers']
         assert (await peer.sent())['body'] == b':)\n\n'
         await hub.dispatch({'event': 'status', 'kind': 'post', 'id': 9})
@@ -545,18 +539,82 @@ def test_past_the_backlog_an_event_is_dropped_and_counted(caplog):
 
 def test_settings_come_from_the_config():
     config = {'STREAMING_MAX_PER_USER': 1, 'STREAMING_MAX_CONNECTIONS': 2, 'STREAMING_QUEUE': 3,
-              'STREAMING_BACKLOG': 4, 'STREAMING_IDLE_SECONDS': 5, 'STREAMING_THREADS': 6}
+              'STREAMING_BACKLOG': 4, 'STREAMING_IDLE_SECONDS': 5, 'STREAMING_THREADS': 6,
+              'STREAMING_MAX_PER_IP': 7, 'TRUSTED_CLIENT_IP_HEADER': 'CF-Connecting-IP'}
     assert Settings.from_config(config) == Settings(max_per_user=1, max_connections=2, queue=3, backlog=4,
-                                                    idle_seconds=5, threads=6)
+                                                    idle_seconds=5, threads=6, max_per_ip=7,
+                                                    trusted_ip_header='CF-Connecting-IP')
 
 
-def test_a_sweep_with_no_token_held_asks_nothing():
+def test_a_sweep_with_no_connection_asks_nothing():
     async def scenario():
         stand = Stand()
         app = _app(stand, settings=Settings(sweep_every=1))
-        peer, _a = await _open_socket(app, b'stream=public')
         stand.still_usable = None   # asking would fail
         await app.state.hub.tick()
-        await peer.inbox.put({'type': 'websocket.disconnect', 'code': 1000})
-        await peer.finished()
+    run(scenario())
+
+
+def _from(address_header: bytes, value: bytes):
+    return [(address_header, value)]
+
+
+async def _try(app, token: bytes, headers=(), client=('127.0.0.1', 1)):
+    scope = _scope('websocket', '/api/v1/streaming', b'access_token=' + token + b'&stream=public', headers=headers)
+    scope['client'] = client
+    peer = Peer(app, scope)
+    await peer.inbox.put({'type': 'websocket.connect'})
+    return peer, await peer.sent()
+
+
+def test_one_address_cannot_take_the_capacity_others_need():
+    """Security: connections from one client address are capped (STREAMING_MAX_PER_IP), so one client cannot fill
+    the process's total and leave every other account a 503. The address is the last X-Forwarded-For entry, the one
+    the proxy appended, as the web app's ProxyFix(x_for=1) and rate limiter read it: a forged first entry is not a
+    new address."""
+    async def scenario():
+        app = _app(settings=Settings(max_per_ip=2, max_connections=3))
+        a1, first = await _try(app, b'good', _from(b'x-forwarded-for', b'198.51.100.1, 203.0.113.5'))
+        a2, second = await _try(app, b'other', _from(b'x-forwarded-for', b'198.51.100.2, 203.0.113.5'))
+        a3, refused = await _try(app, b'third', _from(b'x-forwarded-for', b'198.51.100.3,203.0.113.5'))
+        assert first['type'] == second['type'] == 'websocket.accept'
+        assert refused['status'] == 429 and json.loads((await a3.sent())['body']) == \
+            {'error': 'Too many connections from this address'}
+        b1, elsewhere = await _try(app, b'third', _from(b'x-forwarded-for', b'203.0.113.77'))
+        assert elsewhere['type'] == 'websocket.accept'
+        for peer in (a1, a2, b1):
+            await peer.inbox.put({'type': 'websocket.disconnect', 'code': 1000})
+            await peer.finished()
+        assert app.state.hub.by_ip == {}
+    run(scenario())
+
+
+def test_without_a_forwarded_header_the_peer_is_the_address_and_a_cdn_header_can_be_trusted():
+    async def scenario():
+        app = _app(settings=Settings(max_per_ip=1))
+        p1, accepted = await _try(app, b'good', client=('192.0.2.1', 5))
+        _p2, refused = await _try(app, b'other', client=('192.0.2.1', 6))
+        assert accepted['type'] == 'websocket.accept' and refused['status'] == 429
+        cdn = _app(settings=Settings(max_per_ip=1, trusted_ip_header='cf-connecting-ip'))
+        c1, one = await _try(cdn, b'good', _from(b'cf-connecting-ip', b'198.51.100.8'))
+        c2, two = await _try(cdn, b'other', [(b'cf-connecting-ip', b'198.51.100.9'),
+                                              (b'x-forwarded-for', b'198.51.100.8')])
+        assert one['type'] == two['type'] == 'websocket.accept'
+        _c3, over = await _try(cdn, b'third', _from(b'cf-connecting-ip', b'198.51.100.8'), client=None)
+        assert over['status'] == 429
+        for peer in (p1, c1, c2):
+            await peer.inbox.put({'type': 'websocket.disconnect', 'code': 1000})
+            await peer.finished()
+    run(scenario())
+
+
+def test_server_sent_events_are_capped_per_address_too():
+    async def scenario():
+        app = _app(settings=Settings(max_per_ip=1))
+        first, _start = await _open_events(app, 'user')
+        await first.sent()
+        _second, refused = await _open_events(app, 'public', b'access_token=other')
+        assert refused['status'] == 429
+        await first.inbox.put({'type': 'http.disconnect'})
+        await first.finished()
     run(scenario())

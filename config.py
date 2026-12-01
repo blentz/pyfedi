@@ -258,6 +258,7 @@ class Config(object):
     STREAMING_URL = os.environ.get('STREAMING_URL') or ''
     STREAMING_THREADS = int(os.environ.get('STREAMING_THREADS') or 4)
     STREAMING_MAX_PER_USER = int(os.environ.get('STREAMING_MAX_PER_USER') or 8)
+    STREAMING_MAX_PER_IP = int(os.environ.get('STREAMING_MAX_PER_IP') or 16)
     STREAMING_MAX_CONNECTIONS = int(os.environ.get('STREAMING_MAX_CONNECTIONS') or 2000)
     STREAMING_QUEUE = int(os.environ.get('STREAMING_QUEUE') or 100)
     STREAMING_BACKLOG = int(os.environ.get('STREAMING_BACKLOG') or 1000)

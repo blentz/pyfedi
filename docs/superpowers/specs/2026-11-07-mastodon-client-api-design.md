@@ -420,13 +420,18 @@ The access token is taken, as Mastodon takes it, from `Authorization: Bearer`, t
 `Sec-WebSocket-Protocol` (echoed back as the accepted subprotocol). Tokens are found on the connection's domain only
 (the Host header's storefront, as every API call; an unregistered host is refused, 421 as the web refuses it).
 
-| Stream | Token | Scope (`read` covers each) |
-|---|---|---|
-| public, hashtag | optional, as their REST reads; required (a person's) on a private instance | `read:statuses` when a token is given |
-| user | a person's | `read:statuses`; its notifications also need `read:notifications` |
-| user:notification | a person's | `read:notifications` |
-| list | a person's | `read:lists`, as `/api/v1/timelines/list/:id` |
-| direct | a person's | `read:statuses`, as `/api/v1/conversations` |
+Every stream needs a person's token, public ones included, as Mastodon's streaming server asks (a token for every
+channel); nobody and an app's own token are refused at the handshake. Beyond Mastodon's rule this is what lets the
+process share out its capacity per person and per address (§9.6): an anonymous client could otherwise hold
+connections no cap names.
+
+| Stream | Scope (`read` covers each) |
+|---|---|
+| public, hashtag | `read:statuses`, as their REST reads |
+| user | `read:statuses`; its notifications also need `read:notifications` |
+| user:notification | `read:notifications` |
+| list | `read:lists`, as `/api/v1/timelines/list/:id` |
+| direct | `read:statuses`, as `/api/v1/conversations` |
 
 Refusals are Mastodon's: 401 `{"error": ...}` for a missing, invalid or insufficient token (a WebSocket handshake is
 refused with that HTTP answer), 400 for a missing `tag` or `list`, 404 for an unknown stream; over an open WebSocket a
@@ -436,8 +441,13 @@ refused `subscribe` answers `{"error": ..., "status": N}` and the connection sta
 
 Every queue is bounded and every wait has an end:
 
-- **Per user:** at most `STREAMING_MAX_PER_USER` connections (default 8), and `STREAMING_MAX_CONNECTIONS` in all
-  (default 2000); over either, 429 (503 over the total) and no connection.
+- **Per address, per person, in all:** at most `STREAMING_MAX_PER_IP` connections from one client address (default
+  16), `STREAMING_MAX_PER_USER` for one person (default 8), and `STREAMING_MAX_CONNECTIONS` in all (default 2000);
+  over the first two 429, over the total 503, and no connection. The address is the web app's (`app.get_ip_address`):
+  `TRUSTED_CLIENT_IP_HEADER` when set, else the last `X-Forwarded-For` entry, the one the proxy appended (never the
+  first, which a client writes), else the peer. So one client cannot fill the total and leave every account a 503,
+  whatever accounts it holds; and with a person's token required for every stream there are no anonymous
+  connections to cap separately or to give a lifetime (S2).
 - **Per connection:** an outbound queue of `STREAMING_QUEUE` messages (default 100). A consumer that falls that far
   behind is dropped (WebSocket close 1013, SSE stream ended); the app reconnects and catches up over REST, as Mastodon's
   apps do.
@@ -469,12 +479,22 @@ consumers and event order without real time or a real Redis.
 ### 9.8 Owner decisions (made conservatively, 2026-11-30)
 
 - **S1.** A separate process, not gunicorn (§9.1).
-- **S2.** Public streams are open to whoever may read their REST timelines: anyone on a public instance, a person's
-  token on a private one. Mastodon 4.2+ asks a token for every stream; PieFed's REST reads do not, and the stream
-  follows them.
+- **S2.** Every stream needs a person's token, public ones included, as Mastodon's streaming server asks. First
+  built open to nobody on a public instance (as the public REST reads are); a review found that one client could
+  then fill the process with anonymous streams, capped only by the total, and leave every account a 503
+  (§9.10). A token per stream, the per-address cap and the per-person cap close that.
 - **S3.** Scopes are the REST read's (§9.5): `list` needs `read:lists` where Mastodon asks only `read:statuses`.
 - **S4.** `delete` only to connections that were sent the status (§9.4).
 - **S5.** Not on onion domains.
 - **S6.** A slow consumer is dropped and an event past the backlog is dropped, never queued without bound.
 - **S7.** Not sent: `filters_changed`, `announcement*`, `notifications_merged`, `encrypted_message` (PieFed has no
   counterpart that changes live), and `status.update` for a chat message (chats are edited only on the web).
+
+### 9.10 Bugs found and fixed
+
+- Security (review, 2026-11-30): anonymous public streams were capped only by `STREAMING_MAX_CONNECTIONS`, so one
+  client could open them until the total was full and every signed-in person was refused 503. Every stream now
+  needs a person's token (S2, Mastodon's rule), and connections are capped per client address
+  (`STREAMING_MAX_PER_IP`, the address resolved as the web app's rate limiter resolves it) as well as per person.
+- The tag timeline ignored `local` and `remote` (`/api/v1/timelines/tag/:tag?local=true` listed every server's
+  posts); it now narrows as the public timeline does, which `hashtag:local` needs.

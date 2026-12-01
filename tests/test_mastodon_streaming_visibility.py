@@ -290,7 +290,7 @@ def test_a_token_no_longer_usable_closes_the_connection(world, why):
     db.session.commit()
     assert world['renderer'].render({'event': 'status', 'kind': 'post', 'id': post.id},
                                     [(world['viewer'], (Subscription('public'),))]) == [CLOSE]
-    assert world['renderer'].still_usable([world['viewer'], Viewer(None, None, '', HOST)]) == [False, True]
+    assert world['renderer'].still_usable([world['viewer']]) == [False]
     with pytest.raises(Denied):
         world['renderer'].admit(world['viewer'], Subscription('public'))
 
@@ -310,11 +310,11 @@ def test_one_viewer_with_two_connections_is_asked_once(world, monkeypatch):
 
 def test_authentication(world, app, monkeypatch):
     renderer = world['renderer']
-    assert renderer.authenticate(HOST, None) == Viewer(None, None, '', HOST)
-    for raw in ('nonsense',):
+    for raw in ('nonsense', ''):
         with pytest.raises(Denied) as refused:
             renderer.authenticate(HOST, raw)
-        assert (refused.value.status, refused.value.message) == (401, 'Invalid access token')
+        assert (refused.value.status, refused.value.message) == \
+            (401, 'Invalid access token' if raw else 'Missing access token')
     with pytest.raises(Denied) as refused:
         renderer.authenticate('unknown.example', world['token'])
     assert refused.value.status == 421
@@ -333,23 +333,27 @@ def test_an_onion_domain_is_not_served(world, monkeypatch):
     assert refused.value.status == 404
 
 
-@pytest.mark.parametrize('stream, scope, who, private, refusal', [
-    ('user', None, 'nobody', False, 'Missing access token'),
-    ('user', 'read', 'app', False, 'This method requires an authenticated user'),
-    ('public', None, 'nobody', True, 'Missing access token'),
-    ('public', 'read', 'app', True, 'Invalid access token'),
-    ('public', 'write', 'me', False, 'Access token does not have the required scopes'),
-    ('user:notification', 'read:statuses', 'me', False, 'Access token does not have the required scopes'),
-    ('list', 'read:statuses', 'me', False, 'Access token does not have the required scopes'),
-    ('list', 'read', 'me', False, 'Not authorized to stream this list'),
-])
-def test_what_a_stream_asks(world, stream, scope, who, private, refusal, monkeypatch):
+def test_every_stream_needs_a_persons_token(world):
+    """Security (and Mastodon's rule): no stream, public ones included, is open to nobody or to an app's own token,
+    so nobody can hold connections the process's capacity is shared out by (per person, per address)."""
     renderer = world['renderer']
-    if private:
-        monkeypatch.setattr(render, 'login_required_here', lambda: True)
-    raw = None if who == 'nobody' else tokens.issue_token(world['app'], world['me'] if who == 'me' else None,
-                                                        scope)[0]
-    viewer = renderer.authenticate(HOST, raw)
+    for raw, refusal in ((None, 'Missing access token'),
+                         (tokens.issue_token(world['app'], None, 'read')[0],
+                          'This method requires an authenticated user')):
+        with pytest.raises(Denied) as refused:
+            renderer.authenticate(HOST, raw)
+        assert (refused.value.status, refused.value.message) == (401, refusal)
+
+
+@pytest.mark.parametrize('stream, scope, refusal', [
+    ('public', 'write', 'Access token does not have the required scopes'),
+    ('user:notification', 'read:statuses', 'Access token does not have the required scopes'),
+    ('list', 'read:statuses', 'Access token does not have the required scopes'),
+    ('list', 'read', 'Not authorized to stream this list'),
+])
+def test_what_a_stream_asks(world, stream, scope, refusal):
+    renderer = world['renderer']
+    viewer = renderer.authenticate(HOST, tokens.issue_token(world['app'], world['me'], scope)[0])
     subscription = Subscription(stream, '999999' if stream == 'list' else None)
     with pytest.raises(Denied) as refused:
         renderer.admit(viewer, subscription)
@@ -359,6 +363,5 @@ def test_what_a_stream_asks(world, stream, scope, who, private, refusal, monkeyp
 def test_what_a_stream_admits(world):
     renderer, viewer = world['renderer'], world['viewer']
     for subscription in (Subscription('user'), Subscription('direct'), Subscription('hashtag', 'x'),
-                         Subscription('list', str(world['community'].id))):
+                         Subscription('public'), Subscription('list', str(world['community'].id))):
         renderer.admit(viewer, subscription)
-    renderer.admit(renderer.authenticate(HOST, None), Subscription('public'))

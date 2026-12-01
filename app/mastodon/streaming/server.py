@@ -43,17 +43,21 @@ class Settings:
     max_subscriptions: int = 32
     remembered: int = 1000          # the statuses a connection remembers sending, for their delete
     threads: int = 4
+    max_per_ip: int = 16            # connections from one client address, whoever they sign in as
+    trusted_ip_header: str = ''     # TRUSTED_CLIENT_IP_HEADER: a CDN's single-address header, else X-Forwarded-For
 
     @classmethod
     def from_config(cls, config) -> 'Settings':
         return cls(max_per_user=config['STREAMING_MAX_PER_USER'], max_connections=config['STREAMING_MAX_CONNECTIONS'],
                    queue=config['STREAMING_QUEUE'], backlog=config['STREAMING_BACKLOG'],
-                   idle_seconds=config['STREAMING_IDLE_SECONDS'], threads=config['STREAMING_THREADS'])
+                   idle_seconds=config['STREAMING_IDLE_SECONDS'], threads=config['STREAMING_THREADS'],
+                   max_per_ip=config['STREAMING_MAX_PER_IP'],
+                   trusted_ip_header=config.get('TRUSTED_CLIENT_IP_HEADER') or '')
 
 
 class Connection:
-    def __init__(self, viewer, websocket: bool, settings: Settings, now: float):
-        self.viewer, self.websocket, self.settings = viewer, websocket, settings
+    def __init__(self, viewer, websocket: bool, settings: Settings, now: float, address: str = ''):
+        self.viewer, self.websocket, self.settings, self.address = viewer, websocket, settings, address
         self.queue = asyncio.Queue(settings.queue)
         self.subscriptions = {}            # Subscription -> None, in the order made
         self.sent = OrderedDict()          # status id -> the stream labels it was sent on
@@ -93,8 +97,7 @@ def _wanted(connection: Connection, event: dict) -> bool:
     if kind in TIMELINE_EVENTS:
         return bool(names - {'user:notification', 'direct'})
     if kind == 'notification':
-        return connection.viewer.user_id is not None and connection.viewer.user_id == event.get('user_id') and \
-            bool(names & {'user', 'user:notification'})
+        return connection.viewer.user_id == event.get('user_id') and bool(names & {'user', 'user:notification'})
     if kind == 'chat':
         return 'direct' in names
     return False
@@ -112,29 +115,32 @@ class Hub:
         self.renderer, self.blocking, self.settings, self.clock = renderer, blocking, settings, clock
         self.connections: set[Connection] = set()
         self.by_user: dict[int, set] = {}
+        self.by_ip: dict[str, set] = {}
         self.events = asyncio.Queue(settings.backlog)
         self.ticks = 0
         self.dropped = 0
 
     def admit(self, connection: Connection) -> tuple[str, int] | None:
         """Hold `connection`, or say why not (Mastodon's refusal and status)."""
+        if len(self.by_ip.get(connection.address, ())) >= self.settings.max_per_ip:
+            return 'Too many connections from this address', 429
         if len(self.connections) >= self.settings.max_connections:
             return 'Too many connections', 503
         user_id = connection.viewer.user_id
-        if user_id is not None and len(self.by_user.get(user_id, ())) >= self.settings.max_per_user:
+        if len(self.by_user.get(user_id, ())) >= self.settings.max_per_user:
             return 'Too many connections for this account', 429
         self.connections.add(connection)
-        if user_id is not None:
-            self.by_user.setdefault(user_id, set()).add(connection)
+        self.by_ip.setdefault(connection.address, set()).add(connection)
+        self.by_user.setdefault(user_id, set()).add(connection)
         return None
 
     def remove(self, connection: Connection) -> None:
         self.connections.discard(connection)
-        user_id = connection.viewer.user_id
-        if user_id in self.by_user:
-            self.by_user[user_id].discard(connection)
-            if not self.by_user[user_id]:
-                del self.by_user[user_id]
+        """Forget an admitted connection (once: its handler's `finally`)."""
+        for index, key in ((self.by_ip, connection.address), (self.by_user, connection.viewer.user_id)):
+            index[key].discard(connection)
+            if not index[key]:
+                del index[key]
 
     def receive(self, raw) -> None:
         """One message off the feed, queued to be checked; malformed or past the backlog, dropped."""
@@ -200,7 +206,7 @@ class Hub:
                 connection.close(CLOSE_IDLE)
         if self.ticks % self.settings.sweep_every:
             return
-        held = [item for item in self.connections if item.closed is None and item.viewer.token_id is not None]
+        held = [item for item in self.connections if item.closed is None]
         if held:
             usable = await self.blocking(self.renderer.still_usable, [item.viewer for item in held])
             for connection, still in zip(held, usable):
@@ -238,6 +244,16 @@ def _token_of(headers, query, protocols: list[str] | None = None) -> str | None:
     if query.get('access_token'):
         return query['access_token']
     return protocols[0] if protocols else None
+
+
+def client_address(headers, client, trusted_header: str) -> str:
+    """The client's address, as the web app resolves it (app.get_ip_address, ProxyFix(x_for=1)): the trusted header
+    when one is configured, else X-Forwarded-For; of a list, the LAST entry, the one the proxy nearest us appended (a
+    client writes only the first); else the peer's own address."""
+    value = headers.get(trusted_header or 'x-forwarded-for', '')
+    if value:
+        return value.rsplit(',', 1)[-1].strip()
+    return client[0] if client else ''
 
 
 def _error(message: str, status: int) -> JSONResponse:
@@ -291,7 +307,8 @@ def build_app(renderer, settings: Settings, feed, blocking, enabled: bool = True
                                   wanted)
         except (Refused, Denied) as refused:
             return _error(refused.message, refused.status)
-        connection = Connection(viewer, False, settings, clock())
+        connection = Connection(viewer, False, settings, clock(),
+                                client_address(request.headers, request.scope.get('client'), settings.trusted_ip_header))
         connection.subscriptions[wanted] = None
         if (refusal := hub.admit(connection)) is not None:
             return _error(*refusal)
@@ -319,7 +336,9 @@ def build_app(renderer, settings: Settings, feed, blocking, enabled: bool = True
         except (Refused, Denied) as refused:
             await websocket.send_denial_response(_error(refused.message, refused.status))
             return
-        connection = Connection(viewer, True, settings, clock())
+        connection = Connection(viewer, True, settings, clock(),
+                                client_address(websocket.headers, websocket.scope.get('client'),
+                                               settings.trusted_ip_header))
         if wanted is not None:
             connection.subscriptions[wanted] = None
         if (refusal := hub.admit(connection)) is not None:

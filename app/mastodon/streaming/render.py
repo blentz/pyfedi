@@ -26,17 +26,16 @@ from app.oauth_scopes import covers
 from app.oauth_server import tokens
 from app.request_hooks import load_site_globals
 from app.storefront import domain_base_url, domain_for_host, domain_storefront
-from app.utils import login_required_here
 
 CLOSE = None   # a target's outcome when its token no longer acts for anyone
 
 
 @dataclass(frozen=True)
 class Viewer:
-    """Who a connection is, as its token said when it opened: the token (None: nobody), its person, its scopes and
-    the domain it came in on."""
-    token_id: int | None
-    user_id: int | None
+    """Who a connection is, as its token said when it opened: the token, its person (every stream needs one), its
+    scopes and the domain it came in on."""
+    token_id: int
+    user_id: int
     scope: str
     domain: str
 
@@ -81,18 +80,14 @@ class Renderer:
 
     @contextmanager
     def _as(self, viewer: Viewer):
-        """`viewer`'s context, their token and person on g as require_oauth sets them; None when the token is no
+        """`viewer`'s context, their token and person on g as require_oauth sets them; False when the token is no
         longer usable."""
         with self._on(viewer.domain):
-            if viewer.token_id is None:
-                yield True
-                return
             token = _token(viewer)
             if token is None:
                 yield False
                 return
-            g.oauth_token = token
-            g.oauth_user = db.session.get(User, token.user_id) if token.user_id else None
+            g.oauth_token, g.oauth_user = token, db.session.get(User, token.user_id)
             yield True
 
     # ------------------------------------------------------------------------------------------- opening a stream
@@ -101,10 +96,12 @@ class Renderer:
         """Who a connection to `host` with `raw_token` is; Denied as Mastodon refuses."""
         with self._on(host) as domain:
             if not raw_token:
-                return Viewer(None, None, '', domain.domain)
+                raise Denied('Missing access token', 401)   # every stream is a person's, as Mastodon's (S2)
             token = tokens.token_for(raw_token)
             if token is None or not tokens.usable_token(token):
                 raise Denied('Invalid access token', 401)
+            if token.user_id is None:
+                raise Denied('This method requires an authenticated user', 401)
             return Viewer(token.id, token.user_id, token.scope, domain.domain)
 
     def admit(self, viewer: Viewer, subscription: Subscription) -> None:
@@ -113,14 +110,7 @@ class Renderer:
         with self._as(viewer) as usable:
             if not usable:
                 raise Denied('Invalid access token', 401)
-            if kind.person and viewer.user_id is None:
-                raise Denied('Missing access token' if viewer.token_id is None else
-                             'This method requires an authenticated user', 401)
-            if viewer.token_id is None and login_required_here():
-                raise Denied('Missing access token', 401)
-            if viewer.token_id is not None and viewer.user_id is None and login_required_here():
-                raise Denied('Invalid access token', 401)   # on a private instance, a person's only (spec §5)
-            if viewer.token_id is not None and not covers(viewer.scope, kind.scope):
+            if not covers(viewer.scope, kind.scope):
                 raise Denied('Access token does not have the required scopes', 401)
             if kind.param == 'list' and joined(viewer.user_id, int(subscription.param)) is None:
                 raise Denied('Not authorized to stream this list', 401)
@@ -194,7 +184,7 @@ class Renderer:
 
     def _notification(self, event: dict, viewer: Viewer, subscriptions) -> list:
         streams = [item for item in subscriptions if item.name in ('user', 'user:notification')]
-        if not streams or viewer.user_id is None or event.get('user_id') != viewer.user_id or \
+        if not streams or event.get('user_id') != viewer.user_id or \
                 not covers(viewer.scope, 'read:notifications'):
             return []
         notification = db.session.get(Notification, event.get('id') or 0)
@@ -206,7 +196,7 @@ class Renderer:
 
     def _chat(self, event: dict, viewer: Viewer, subscriptions) -> list:
         streams = [item for item in subscriptions if item.name == 'direct']
-        message = find_chat(event.get('id')) if streams and viewer.user_id is not None else None
+        message = find_chat(event.get('id')) if streams else None
         if not isinstance(message, ChatMessage) or not readable_chat(message, viewer.user_id):
             return []
         conversation = listed_conversations(viewer.user_id).filter(Conversation.id == message.conversation_id).first()
