@@ -220,6 +220,8 @@ UNSCOPED_ON_PURPOSE = {
     'lemmy/moderation.py': {'administer all users': 1},   # Lemmy's count of those message reports, as alpha's list
     'lemmy/v4/moderation.py': {'administer all users': 1},   # Lemmy 1.0's list of those message reports, as v3's count
     'lemmy/v4/images.py': {'administer all users': 1},   # the admin media page's deletion, an instance-wide permission
+    # deleting a report, which only an instance-wide holder sees afterwards (security review 2026-12-01)
+    'shared/report.py': {'administer all users': 1},
 }
 
 
