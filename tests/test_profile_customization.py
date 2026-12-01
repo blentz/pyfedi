@@ -903,3 +903,18 @@ class TestRemoteFieldsOnIngest:
         with patch.object(ap_util, 'queue_link_check') as queued:
             changed = ap_util.received_fields(person, [('Site', 'https://their.example')])
         assert changed is True and not queued.called   # received_fields only answers; the ingest queues
+
+
+def test_only_the_first_four_fields_are_fetched(world):
+    """Automated review of P8: a remote server sending many fields asks for at most FIELDS_MAX fetches."""
+    person = TestRemotePeoplesLinks().remote(world)
+    for number in range(10):
+        person.extra_fields.append(UserExtraField(label=f'f{number}', text=f'https://s{number}.example',
+                                                  position=number))
+    db.session.commit()
+    with patch.object(people, 'check_link', return_value=True) as check:
+        people.verify_links(send_async=False, user_id=person.id)
+    assert check.call_count == profiles.FIELDS_MAX
+    db.session.expire_all()
+    marks = [field.verified_at is not None for field in person.extra_fields.all()]
+    assert marks == [True] * profiles.FIELDS_MAX + [False] * (10 - profiles.FIELDS_MAX)

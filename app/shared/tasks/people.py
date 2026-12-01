@@ -118,7 +118,7 @@ def check_link(url: str, targets: set[str]) -> bool:
 def verify_links(send_async, user_id):
     """Check each of a person's field links, setting or clearing when it was verified: a local person's, and since
     P8 a remote person's, against the addresses `profile_urls` gives."""
-    from app.profiles import field_link, shows_its_address
+    from app.profiles import FIELDS_MAX, field_link, shows_its_address
     with current_app.app_context():
         session = get_task_session()
         try:
@@ -131,10 +131,12 @@ def verify_links(send_async, user_id):
                     return
                 results = []
                 checking = [(field.id, field.text) for field in user.extra_fields]   # the text as it was checked
-                for field_id, text in checking:   # each on its own: one field's trouble never stops the others
+                for number, (field_id, text) in enumerate(checking):   # each alone: one's trouble never stops others
                     try:
                         link = field_link(text)
-                        verified = link is not None and shows_its_address(link) and check_link(link[0], targets)
+                        # the first FIELDS_MAX only: a server sending a hundred fields asks for no more fetches (P8)
+                        verified = number < FIELDS_MAX and link is not None and shows_its_address(link) and \
+                            check_link(link[0], targets)
                     except Exception:
                         verified = False
                     results.append((field_id, text, verified))
