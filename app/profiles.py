@@ -10,9 +10,9 @@ import re
 from markupsafe import Markup, escape
 
 from app import db
-from app.constants import POST_STATUS_PUBLISHED
+from app.constants import POST_STATUS_PUBLISHED, VISIBILITY_PUBLIC
 from app.models import Community, Feed, Post, ProfileFeature, ProfilePin
-from app.visibility import can_view, is_open
+from app.visibility import can_view, post_withheld_from_peers
 
 PINS_MAX = 5         # Q7: Mastodon's
 FIELDS_MAX = 4       # Q7: Mastodon's
@@ -94,11 +94,13 @@ def field_html(value: str | None) -> Markup:
 # --- pins
 
 def pinnable(post, user) -> bool:
-    """Whether `user` may pin `post`: their own, published, not deleted, and open to anyone (public or unlisted, not
-    local-only, not in a private community), so the federated collection names nothing its readers cannot fetch."""
+    """Whether `user` may pin `post`: their own, not deleted, and what their outbox would list (user_outbox_rows):
+    public (an unlisted post must not be republished to Public, which the featured collection's objects are addressed
+    to), published, served to other servers at all (not local-only, nor in a local-only or private community), and not
+    in a banned community (security review)."""
     return (post is not None and post.user_id == user.id and not post.deleted and
-            post.status >= POST_STATUS_PUBLISHED and is_open(post) and not post.local_only and
-            not post.community.private)
+            post.visibility == VISIBILITY_PUBLIC and post_withheld_from_peers(post) is None and
+            not post.community.banned)
 
 
 def pins_of(user) -> list[ProfilePin]:
@@ -192,5 +194,7 @@ def federate_profile(user) -> None:
     """Send the person's profile out again (an `Update` of the Person, app/shared/tasks/people.py): after an edit of
     what the actor document carries. A remote or not-yet-federating account sends nothing; the task checks."""
     from app.shared.tasks import task_selector   # the tasks import app.models and app.utils, as this module's callers do
+    from app.shared.tasks.people import queue_link_check
     if user.is_local():
         task_selector('update_person', user_id=user.id)
+        queue_link_check(user)   # its links may have changed: checked again, at most once a minute
