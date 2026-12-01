@@ -64,6 +64,26 @@ def test_a_savepoint_waits_for_the_outer_commit(heard, people):
     assert heard() == [{'event': 'edit', 'kind': 'post', 'id': post.id}]
 
 
+def test_a_savepoints_rollback_keeps_the_outer_transactions_events(heard, people):
+    post = people['post']
+    post.edited_at = post.posted_at
+    db.session.flush()
+    savepoint = db.session.begin_nested()
+    db.session.delete(Notification.query.first() or _a_notification(people))   # not a status: tells nothing
+    db.session.flush()
+    savepoint.rollback()
+    db.session.commit()
+    assert heard() == [{'event': 'edit', 'kind': 'post', 'id': post.id}]
+
+
+def _a_notification(people):
+    row = Notification(user_id=people['author'].id, author_id=people['reader'].id, notif_type=NOTIF_REPORT,
+                       title='x', url='/x')
+    db.session.add(row)
+    db.session.flush()
+    return row
+
+
 def test_an_edit_a_deletion_and_a_removal_are_told(heard, people):
     post, reply = people['post'], make_post_reply(people['post'], people['reader'])
     heard()
