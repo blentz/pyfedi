@@ -1,6 +1,6 @@
 # Modern UI: modes, design tokens and customization
 
-Status: DRAFT. Owner rulings MU1-MU21 given 2026-11-29, MU22-MU28 on 2026-11-30 (§2). Open questions in §13. P0 (foundations), P1 (the shell and Community mode), P2 (Microblog mode), P3 (Tube mode), P4 (profile customization), P5 (community theming) and P6 (customizer support) are built on `feat/modern-ui`; see each plan's "As built" section.
+Status: DRAFT. Owner rulings MU1-MU21 given 2026-11-29, MU22-MU28 on 2026-11-30 (§2). Open questions in §13. P0 (foundations), P1 (the shell and Community mode), P2 (Microblog mode), P3 (Tube mode), P4 (profile customization), P5 (community theming), P6 (customizer support) and P7 (merged views and remote themes) are built on `feat/modern-ui`; see each plan's "As built" section.
 
 Date: 2026-11-29. Builds on custom themes (`2026-11-18-custom-themes-design.md`), theme code
 (`2026-11-18-theme-code-import-export-design.md`), RBAC (`2026-11-03-rbac-design.md`), the microblog views
