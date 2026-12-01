@@ -177,13 +177,6 @@ def report():
     return jsonify({'msg': 'Successfully sent report', 'code': 200})
 
 
-@bp.route('/api/pixelfed/v1/app/settings')
-@require_oauth('read')
-def app_settings():
-    """The app's own stored settings: none kept here, Pixelfed's answer for none."""
-    return jsonify([])
-
-
 @bp.route('/api/v1.1/nag/state')
 @require_oauth('read')
 def push_nag_state():

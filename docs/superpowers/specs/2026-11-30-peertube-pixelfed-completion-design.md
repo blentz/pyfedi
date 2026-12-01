@@ -1015,3 +1015,29 @@ refuses while `pending_application` holds (`VerifyRefused`): PeerTube answers 40
 box unticked and says why, the bulk bar skips the account (`tests/test_peertube_admin_more.py`,
 `tests/test_admin_user_administration.py`, `tests/test_admin_bulk.py`). A sign-up's own address check, a payment and
 the approval itself still set an account up through their own paths, as before.
+
+### 14.10 Pixelfed's archive, app and web settings; collections and places (`app/mastodon/pixelfed_own.py`)
+
+Pixelfed v0.15.2's `ApiV1Dot1Controller` and `UserAppSettingsController`, mapped where PieFed has the same:
+
+| Pixelfed | Here |
+|---|---|
+| `POST archive/add/{id}` | the author's own delete (`app.shared.post.delete_post`, the web's Delete), which PieFed keeps restorable; `[200]`, and `[200]` for one archived already. A comment, anyone else's post, one hidden here or from the whole site: 404 |
+| `POST archive/remove/{id}` | the author's restore (`restore_post`, the web's Restore); `[200]`, and `[200]` for one not archived. A post its moderators removed is not the author's to restore (D421): 404 |
+| `GET archive/list` | the person's own posts they deleted themselves, newest first, ten a page by `cursor` in Laravel's cursor page; read through `app.mastodon.readable.archived_readable` (hidden here, unpublished and private-community refusals hold as for any post) |
+| `GET app/settings` | Pixelfed's shape (`id`, `username`, `updated_at` null, `common`): its defaults, but `media.always_show_cw`, which is the NSFW filter's Show (`user.hide_nsfw` 0). It answered `[]` before, which is not Pixelfed's shape for none stored |
+| `POST app/settings` | StoreUserAppSettings' rules (Laravel's 422); `always_show_cw` true sets the filter to Show, refused where the law hides NSFW (as the filters page); false turns a Show into Blur, the filter's own "behind a warning", and leaves Hide as it is. Any other setting must stay at Pixelfed's default (422 otherwise): the app's own screens, which PieFed keeps none of |
+| `GET web/settings` | `{"enable_reblogs": false}`: the home timeline shows no boosts, as the timeline settings already say |
+| `POST web/settings` | `enable_reblogs` false taken (`[200]`); anything else 422 |
+
+The archive's routes take a status id, as every other Mastodon path does; the route gate (`app.hidden_routes`) knows
+the argument as one each view answers itself.
+
+Still refused, with the reason: collections (named, ordered sets of posts: PieFed has no such list; its feeds hold
+communities, its bookmarks have no names), places and the location search (no post carries a place).
+
+Decisions (conservative): archiving is a delete that federates (other servers drop their copy, and a restore sends it
+again), where Pixelfed's archive only hides it at home: the more private reading, and PieFed's only restorable hiding;
+the archive lists every post the person deleted themselves, by any app or the web, as the web's own restore offers
+each; no setting PieFed does not keep is stored for an app to read back, so a change to one is refused rather than
+taken and lost.

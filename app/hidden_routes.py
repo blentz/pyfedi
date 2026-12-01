@@ -152,7 +152,8 @@ NON_OBJECT_ARGUMENTS = {
     'connection_id': ('/user/settings/connections/',), 'crosspost_id': ('/user/settings/crossposts/',),
     # Mastodon's API (plan W1.2): a status id is a snowflake naming a post or comment, a list id a joined community;
     # their routes answer a hidden one as one nobody holds themselves (app.mastodon.readable, _joined)
-    'status_id': ('/api/v1/statuses/', '/api/admin/moderate/post/'), 'list_id': ('/api/v1/timelines/list/', '/api/v1/lists/', '/api/v1/watched-words/server/lists/'),
+    'status_id': ('/api/v1/statuses/', '/api/admin/moderate/post/', '/api/v1.1/archive/', '/api/pixelfed/v1/archive/'),
+    'list_id': ('/api/v1/timelines/list/', '/api/v1/lists/', '/api/v1/watched-words/server/lists/'),
     'media_id': ('/api/v1/media/',),   # the viewer's own upload: anyone else's is answered as one nobody holds
     # a poll is its post's (answered as nobody's when the viewer may not read it: app.mastodon.polls); a filter's
     # keywords are the viewer's own (anyone else's as nobody's: app.mastodon.filters); the site's announcement and a

@@ -290,20 +290,6 @@ def update_timeline_settings():
     return jsonify(TIMELINE_DEFAULTS)
 
 
-@bp.route('/api/pixelfed/v1/web/settings')
-@require_oauth('read')
-def web_settings():
-    """The web client's own settings: none kept here, Pixelfed's answer for none."""
-    return jsonify([])
-
-
-@bp.route('/api/pixelfed/v1/web/settings', methods=['POST'])
-@bp.route('/api/pixelfed/v1/app/settings', methods=['POST'])
-@require_oauth('write')
-def store_client_settings():
-    return _refused("A client's own settings are not kept here")
-
-
 # the directory
 
 def _directory_entry(person: User) -> dict:
@@ -348,23 +334,19 @@ def server_directory_listing():
 
 @bp.route('/api/v1.1/compose/search/location')
 @bp.route('/api/pixelfed/v1/compose/search/location')
-@bp.route('/api/v1.1/archive/list')
-@bp.route('/api/pixelfed/v1/archive/list')
 @bp.route('/api/v1.1/collections/accounts/<int:account_id>')
 @bp.route('/api/pixelfed/v1/collections/accounts/<int:account_id>')
 @require_oauth('read')
 def none_kept(account_id=None):
-    """No places, archive or collections are kept here: an empty list."""
+    """No places or collections are kept here (spec §14.10): an empty list."""
     return jsonify([])
 
 
 @bp.route('/api/v1.1/collections/add', methods=['POST'])
 @bp.route('/api/pixelfed/v1/collections/add', methods=['POST'])
-@bp.route('/api/v1.1/archive/add/<int:post_id>', methods=['POST'])
-@bp.route('/api/pixelfed/v1/archive/add/<int:post_id>', methods=['POST'])
 @require_oauth('write')
-def nothing_to_keep(post_id=None):
-    return _refused('Collections and the archive are not kept here')
+def nothing_to_keep():
+    return _refused('Collections are not kept here')
 
 
 @bp.route('/api/v1.1/collections/<any(items, view):_kind>/<int:collection_id>')
@@ -382,8 +364,6 @@ def never_kept(**kwargs):
 @bp.route('/api/pixelfed/v1/collections/delete/<int:collection_id>', methods=['DELETE'])
 @bp.route('/api/v1.1/collections/remove', methods=['POST'])
 @bp.route('/api/pixelfed/v1/collections/remove', methods=['POST'])
-@bp.route('/api/v1.1/archive/remove/<int:post_id>', methods=['POST'])
-@bp.route('/api/pixelfed/v1/archive/remove/<int:post_id>', methods=['POST'])
 @require_oauth('write')
 def never_kept_write(**kwargs):
     return _not_found()
