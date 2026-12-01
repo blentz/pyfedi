@@ -69,7 +69,7 @@ class TestModes:
             assert ui.current_mode() == mode
 
     @pytest.mark.parametrize('cookie, mode', [('microblog', 'microblog'), ('community', 'community'),
-                                              ('tube', 'community'), ('<x>', 'community'), (None, 'community')])
+                                              ('tube', 'tube'), ('video', 'community'), ('<x>', 'community'), (None, 'community')])
     def test_elsewhere_it_is_a_members_last_mode(self, app, world, cookie, mode):
         from flask_login import login_user
         headers = {'Cookie': f'{ui.MODE_COOKIE}={cookie}'} if cookie else {}

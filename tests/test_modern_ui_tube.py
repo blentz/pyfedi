@@ -406,3 +406,25 @@ class TestCaptionSecurity:
         assert client.post(f'/post/{post.id}/chapters', data={'csrf_token': token, 'chapters': '0:00 a'}).status_code in (302, 403)
         db.session.refresh(post)
         assert 'chapters' not in (post.extensions or {})
+
+
+class TestChannels:
+    def test_a_video_channel_is_a_grid_in_tube_mode(self, app, world):
+        post = world['item'](world['channel'], url=f'https://{HOST}/v.mp4', media={'status': 'ready', 'duration_s': 61})
+        _response, soup = fetch(app, '/c/carpentry')
+        assert soup.find('ol', class_='m-tube-grid').find('article', id=f'tube-{post.id}')
+        assert soup.find('nav', class_='m-modes').find(attrs={'aria-current': 'page'}).get_text(strip=True) == 'Tube'
+
+    def test_a_show_lists_episodes_with_players(self, app, world):
+        post = world['item'](world['show'], type=POST_TYPE_LINK, url='https://cast.example/ep.mp3',
+                             extensions={'podcast': {'season': 1, 'episode_number': 3}, 'media': {'duration_s': 2470}})
+        _response, soup = fetch(app, '/c/joineryhour')
+        episode = soup.find('ol', class_='m-episodes').find('li')
+        assert episode.find('a')['href'] == f'/post/{post.id}' and 'Episode 3' in episode.get_text()
+        assert '41:10' in episode.get_text()
+        audio = episode.find('audio')
+        assert audio['src'] == 'https://cast.example/ep.mp3' and audio['preload'] == 'none' and audio['aria-label'].startswith('Play: ')
+
+    def test_a_group_keeps_its_cards(self, app, world):
+        _response, soup = fetch(app, f"/c/{world['community'].link()}")
+        assert soup.find('div', class_='m-feed') and not soup.find('ol', class_='m-tube-grid')
