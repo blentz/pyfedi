@@ -129,13 +129,31 @@ def seed() -> None:
     db.session.add(MediaCaption(post_id=video.id, language='en', label='English', user_id=ana.id,
                                 vtt='WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nToday: dovetails, by hand.\n\n'
                                     '00:02:14.000 --> 00:02:18.000\nA pencil line shows up on end grain.\n'))
+    # Community theming (plan P5): Ana's channel has a published theme in two versions (a moss accent, Fraunces
+    # headings), a draft, a compact header and a reordered sidebar
+    from app.tokens import sets as token_sets
+    import json as _json
+    from app.tokens import DEFAULT_PATH
+    with open(DEFAULT_PATH, encoding='utf-8') as handle:
+        themed = _json.load(handle)
+    themed.pop('$description', None)
+    assert token_sets.publish('community', channel.id, ana, data={'shape': themed['shape']}) == []
+    moss = {'colorSpace': 'srgb', 'components': [0.239216, 0.403922, 0.215686], 'hex': '#3d6737'}
+    themed['color']['accent']['light']['$value'] = moss
+    themed['color']['link']['light']['$value'] = moss
+    themed['type']['heading']['$value'] = 'fraunces'
+    assert token_sets.publish('community', channel.id, ana, data=themed) == []
+    assert token_sets.save_draft('community', channel.id, {'density': {'$type': 'number', '$value': 1.1}}) == []
+    channel.appearance = {'header': 'compact', 'banner_alt': '', 'banner_decorative': True,
+                          'banner_focus': [50, 30], 'sidebar': 'related_communities,about_community'}
+    channel.default_sort = 'new'
     # Every community's ages: shown as "3 days ago", the same on every run
     for each in Community.query.all():
         each.last_active = each.created_at = utcnow() - AGE
     config = first_config()
     config.default_ui, config.offer_modern_ui, config.private_instance = 'modern', True, False
     db.session.commit()
-    print(f'seeded: community {community.id}, post {post.id}, user {ana.user_name}')
+    print(f'seeded: community {community.id}, post {post.id}, user {ana.user_name}, channel {channel.id}')
 
 
 if __name__ == '__main__':

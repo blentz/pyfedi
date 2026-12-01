@@ -40,6 +40,9 @@ export const SIGNED_IN = [
   { name: 'profile-microblog', path: '/u/ana', signedIn: true, mode: 'microblog' },
   { name: 'tube-subscriptions', path: '/tube/subscriptions', signedIn: true },
   { name: 'captions', path: '/post/5/captions', signedIn: true },
+  { name: 'community-appearance', path: '/community/3/appearance', signedIn: true },
+  { name: 'community-theme', path: '/community/3/appearance/theme', signedIn: true },
+  { name: 'own-theme', path: '/user/appearance/theme', signedIn: true },
 ];
 export const PASSWORD = 'ui-checks-only-not-a-secret';   // tests/ui/seed.py's
 export const SESSION = 'test-results/.auth/ana.json';   // auth.setup.mjs writes it
