@@ -33,7 +33,7 @@ from app.reads.replies import WHOLE_THREAD, CommentListing, comment_listing, rep
 from app.reads.viewer import Restrictions
 from app.shared import featured
 from app.shared import user as shared_user
-from app.storefront import hosted_instance_ids
+from app.storefront import current_storefront, hosted_instance_ids, on_domain
 from app.visibility import can_view
 
 _PG_INT_MAX = 2 ** 31 - 1
@@ -87,25 +87,49 @@ def _media_only() -> bool:
     return _truthy('only_media') or request.args.get('_pe') == '1'
 
 
-def _only_media(query, media_only: bool | None = None):
-    wanted = _truthy('only_media') if media_only is None else media_only
+def _only_media(query, wanted: bool):
     return query.filter(Post.type.in_(_MEDIA)) if wanted else query
+
+
+def _local_communities(posts):
+    """`posts` in this domain's own communities: the public timeline's `local` (Listing type Local)."""
+    return posts.filter(Community.ap_id.is_(None), on_domain(current_storefront(), Community))
+
+
+def _placed(posts, local: bool, remote: bool):
+    """`local` this domain's communities, `remote` posts from other servers, as the public timeline narrows them."""
+    if local:
+        posts = _local_communities(posts)
+    if remote:
+        posts = posts.filter(Post.instance_id.not_in(hosted_instance_ids()))
+    return posts
+
+
+# Each timeline's statuses, as one query per table: the REST route pages them, the streaming server
+# (app.mastodon.streaming.render) narrows them to the one row it was told of, so a stream sends exactly what the
+# timeline lists. Each reads g.oauth_user, as the route sets it.
+
+def public_sources(local: bool, remote: bool, only_media: bool) -> list[Source]:
+    posts = _posts(Listing(type='Local' if local else 'All', sort='', ignore_sticky=True))
+    posts = _placed(posts, False, remote)
+    return _without_muted([Source(_only_media(posts, only_media), Post)])
+
+
+def tag_sources(tag: str, local: bool, remote: bool, only_media: bool) -> list[Source]:
+    posts = _placed(_posts(Listing(sort='', ignore_sticky=True, tag=tag.lower().lstrip('#'))), local, remote)
+    return _without_muted([Source(_only_media(posts, only_media), Post)])
 
 
 @bp.route('/api/v1/timelines/public')
 @require_oauth('read:statuses', optional=True)
 def public_timeline():
-    posts = _posts(Listing(type='Local' if _truthy('local') else 'All', sort='', ignore_sticky=True))
-    if _truthy('remote'):
-        posts = posts.filter(Post.instance_id.not_in(hosted_instance_ids()))
-    return _respond(_without_muted([Source(_only_media(posts), Post)]))
+    return _respond(public_sources(_truthy('local'), _truthy('remote'), _truthy('only_media')))
 
 
 @bp.route('/api/v1/timelines/tag/<tag>')
 @require_oauth('read:statuses', optional=True)
 def tag_timeline(tag):
-    posts = _posts(Listing(sort='', ignore_sticky=True, tag=tag.lower().lstrip('#')))
-    return _respond(_without_muted([Source(_only_media(posts), Post)]))
+    return _respond(tag_sources(tag, _truthy('local'), _truthy('remote'), _truthy('only_media')))
 
 
 @bp.route('/api/v1/timelines/link')
@@ -127,9 +151,7 @@ def _followed_ids(user_id: int) -> tuple[int, ...]:
     return tuple({row[0] for row in rows} | {user_id})
 
 
-@bp.route('/api/v1/timelines/home')
-@require_oauth('read:statuses')
-def home_timeline():
+def home_sources() -> list[Source]:
     people = _followed_ids(g.oauth_user.id)
     posts = _posts(Listing(sort='', person_ids=people, ignore_sticky=True)).filter(feed_posts_clause())
     comments = _comments(CommentListing(person_ids=people)).filter(feed_replies_clause())
@@ -140,10 +162,17 @@ def home_timeline():
         tagged = _posts(Listing(sort='', tag_ids=tag_ids, ignore_sticky=True)).filter(
             not_(and_(Post.user_id.in_(people), feed_posts_clause())))
         sources.append(Source(tagged, Post))
-    return _respond(_without_muted(sources))
+    return _without_muted(sources)
 
 
-def _joined(user_id: int, community_id: int) -> Community | None:
+@bp.route('/api/v1/timelines/home')
+@require_oauth('read:statuses')
+def home_timeline():
+    return _respond(home_sources())
+
+
+def joined(user_id: int, community_id: int) -> Community | None:
+    """The community `community_id` when the person is a member (not banned) and it is not hidden here: their list."""
     if community_id > _PG_INT_MAX:
         return None
     community = db.session.query(Community).join(CommunityMember, CommunityMember.community_id == Community.id).filter(
@@ -151,12 +180,18 @@ def _joined(user_id: int, community_id: int) -> Community | None:
     return community if community is not None and not hidden_here(community, True) else None
 
 
+def list_sources(list_id: int) -> list[Source] | None:
+    """The list's statuses, or None when it is not one of the viewer's lists."""
+    if joined(g.oauth_user.id, list_id) is None:
+        return None
+    return _without_muted([Source(_posts(Listing(sort='', community_id=list_id, ignore_sticky=True)), Post)])
+
+
 @bp.route('/api/v1/timelines/list/<int:list_id>')
 @require_oauth('read:lists')
 def list_timeline(list_id):
-    if _joined(g.oauth_user.id, list_id) is None:
-        return _not_found()
-    return _respond(_without_muted([Source(_posts(Listing(sort='', community_id=list_id, ignore_sticky=True)), Post)]))
+    sources = list_sources(list_id)
+    return _not_found() if sources is None else _respond(sources)
 
 
 @bp.route('/api/v1/accounts/<int:account_id>/statuses')

@@ -152,6 +152,27 @@ def test_a_tag_timeline_is_the_posts_carrying_it(world):
     assert _ids(_get(world, '/api/v1/timelines/tag/nothing')) == []
 
 
+def test_a_tag_timeline_takes_local_and_remote_as_the_public_one_does(world):
+    """Mastodon's tag timeline takes `local` and `remote` (apps' "this server only" switch on a hashtag, and the
+    hashtag:local stream asks the same): they narrow it as they narrow the public timeline. Both were ignored."""
+    elsewhere = make_instance('tlremote.example')
+    visitor = make_user(elsewhere, 'tlvisitor')
+    abroad = make_community('tlabroad', host='tlremote.example')
+    abroad.ap_id, abroad.instance_id, abroad.show_all = 'tlabroad@tlremote.example', elsewhere.id, True
+    db.session.commit()
+    home_post = _post(world, minutes=1)
+    away_post = _post(world, author=visitor, minutes=2, community=abroad, instance_id=elsewhere.id)
+    for post in (home_post, away_post):
+        post.tags.append(Tag(name=f'tlwhere{post.id}', display_as='x'))
+    shared = Tag(name='tlwhere', display_as='tlwhere')
+    home_post.tags.append(shared)
+    away_post.tags.append(shared)
+    db.session.commit()
+    assert _ids(_get(world, '/api/v1/timelines/tag/tlwhere')) == _sid(away_post, home_post)
+    assert _ids(_get(world, '/api/v1/timelines/tag/tlwhere', local='true')) == _sid(home_post)
+    assert _ids(_get(world, '/api/v1/timelines/tag/tlwhere', remote='true')) == _sid(away_post)
+
+
 def test_home_is_the_people_followed_and_oneself_posts_and_comments(world):
     """M2: people only; a community joined is a list."""
     theirs = _post(world, author=world['friend'], minutes=1)
