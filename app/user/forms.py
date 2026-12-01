@@ -2,7 +2,7 @@ from flask_login import current_user
 from flask_wtf import FlaskForm
 from wtforms import StringField, SubmitField, PasswordField, BooleanField, EmailField, TextAreaField, FileField, \
     RadioField, DateField, SelectField, IntegerField, SelectMultipleField, HiddenField
-from wtforms.validators import ValidationError, DataRequired, Email, EqualTo, Length, Optional, Regexp
+from wtforms.validators import ValidationError, DataRequired, Email, EqualTo, Length, NumberRange, Optional, Regexp
 from flask_babel import _, lazy_gettext as _l
 
 from app.utils import MultiCheckboxField, get_timezones
@@ -15,24 +15,34 @@ class ProfileForm(FlaskForm):
     password = PasswordField(_l('Set new password'), validators=[Optional(), Length(min=8, max=129)],
                              render_kw={'autocomplete': 'new-password', 'title': _l('Minimum length 8, maximum 128')})
     about = TextAreaField(_l('Bio'), validators=[Optional(), Length(min=3, max=1000)], render_kw={'rows': 5, 'class': 'autoresize'})
-    extra_label_1 = StringField(_l('Extra field 1 - label'), validators=[Optional(), Length(max=50)],
+    extra_label_1 = StringField(_l('Extra field 1 - label'), validators=[Optional(), Length(max=255)],
                                 render_kw={"placeholder": _l('e.g. Pronouns')})
-    extra_text_1 = StringField(_l('Extra field 1 - text'), validators=[Optional(), Length(max=256)],
+    extra_text_1 = StringField(_l('Extra field 1 - text'), validators=[Optional(), Length(max=1024)],
                                render_kw={"placeholder": _l("he/him, she/her, they/them, etc")})
-    extra_label_2 = StringField(_l('Extra field 2 - label'), validators=[Optional(), Length(max=50)],
+    extra_label_2 = StringField(_l('Extra field 2 - label'), validators=[Optional(), Length(max=255)],
                                 render_kw={"placeholder": _l('What I care about')})
-    extra_text_2 = StringField(_l('Extra field 2 - text'), validators=[Optional(), Length(max=256)],
+    extra_text_2 = StringField(_l('Extra field 2 - text'), validators=[Optional(), Length(max=1024)],
                                render_kw={"placeholder": _l('Cats, Peace, Family')})
-    extra_label_3 = StringField(_l('Extra field 3 - label'), validators=[Optional(), Length(max=50)],
+    extra_label_3 = StringField(_l('Extra field 3 - label'), validators=[Optional(), Length(max=255)],
                                 render_kw={"placeholder": _l('People who influence me')})
-    extra_text_3 = StringField(_l('Extra field 3 - text'), validators=[Optional(), Length(max=256)])
-    extra_label_4 = StringField(_l('Extra field 4 - label'), validators=[Optional(), Length(max=50)],
+    extra_text_3 = StringField(_l('Extra field 3 - text'), validators=[Optional(), Length(max=1024)])
+    extra_label_4 = StringField(_l('Extra field 4 - label'), validators=[Optional(), Length(max=255)],
                                 render_kw={"placeholder": _l("Things I've changed my mind about")})
-    extra_text_4 = StringField(_l('Extra field 4 - text'), validators=[Optional(), Length(max=256)])
+    extra_text_4 = StringField(_l('Extra field 4 - text'), validators=[Optional(), Length(max=1024)])
     matrixuserid = StringField(_l('Matrix User ID'), validators=[Optional(), Length(max=255)],
                                render_kw={'autocomplete': 'off'})
     profile_file = FileField(_l('Avatar image'), render_kw={'accept': 'image/*'})
     banner_file = FileField(_l('Top banner image'), render_kw={'accept': 'image/*'})
+    # modern UI P4: the profile's look; the modern edit page sends these, and the route applies them only then
+    profile_layout = RadioField(_l('Show my posts as'), default='feed', choices=select_choices(
+        [('feed', _l('A feed')), ('grid', _l('A grid, pictures first')), ('media', _l('A wall of pictures and videos'))]))
+    avatar_shape = RadioField(_l('Profile picture shape'), default='circle', choices=select_choices(
+        [('circle', _l('Circle')), ('rounded', _l('Rounded square')), ('square', _l('Square'))]))
+    avatar_focus_x = IntegerField(_l('Across (0 to 100)'), default=50, validators=[Optional(), NumberRange(0, 100)])
+    avatar_focus_y = IntegerField(_l('Down (0 to 100)'), default=50, validators=[Optional(), NumberRange(0, 100)])
+    banner_focus_x = IntegerField(_l('Across (0 to 100)'), default=50, validators=[Optional(), NumberRange(0, 100)])
+    banner_focus_y = IntegerField(_l('Down (0 to 100)'), default=50, validators=[Optional(), NumberRange(0, 100)])
+    banner_alt = StringField(_l('Describe your banner'), validators=[Optional(), Length(max=500)])
     bot = BooleanField(_l('This profile is a bot'))
     reposter = BooleanField(_l('This profile is a reposter'))
     timezone = SelectField(_l('Timezone'), validators=[DataRequired()], render_kw={'id': 'timezone', 'class': 'form-control tom-select'})
@@ -151,6 +161,10 @@ class SettingsForm(FlaskForm):
     font = SelectField(_l('Font'), choices=select_choices(fonts), validators=[Optional()], coerce=str,
                        render_kw={'class': 'form-select'})
     keyboard_shortcuts = BooleanField(_l('Single-key keyboard shortcuts'))
+    # modern UI P4: everyone's profile in one layout, whatever each owner chose; sent by the modern settings page only
+    profiles_layout = SelectField(_l("Show people's profiles as"), validators=[Optional()], choices=select_choices(
+        [('', _l('Each person\'s choice')), ('feed', _l('A feed')), ('grid', _l('A grid, pictures first')),
+         ('media', _l('A wall of pictures and videos'))]), default='')
     allow_community_themes = BooleanField(_l('Allow community themes'))
     show_instance_details = BooleanField(_l('Enable FediVerse instance details'))
     code_styles = ['autumn', 'borland', 'bw', 'colorful', 'default', 'emacs', 'friendly', 'fruity', 'manni', 'monokai',

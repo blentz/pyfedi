@@ -15,7 +15,7 @@ from sqlalchemy import desc, or_, text, asc
 
 from app import db, cache, celery
 from app.connections.bluesky_hosted import profile_changed as bluesky_profile_changed
-from app.profiles import federate_profile
+from app.profiles import federate_profile, style_of, with_style
 from app.payments.core import end_subscriptions_of
 from app.branding import current_branding
 from app.activitypub.signature import default_context, send_post_request
@@ -474,18 +474,17 @@ def edit_profile(actor):
         current_user.matrix_user_id = form.matrixuserid.data
         current_user.extra_fields = []
         current_user.timezone = form.timezone.data
-        if form.extra_label_1.data.strip() != '' and form.extra_text_1.data.strip() != '':
-            current_user.extra_fields.append(
-                UserExtraField(label=form.extra_label_1.data.strip(), text=form.extra_text_1.data.strip()))
-        if form.extra_label_2.data.strip() != '' and form.extra_text_2.data.strip() != '':
-            current_user.extra_fields.append(
-                UserExtraField(label=form.extra_label_2.data.strip(), text=form.extra_text_2.data.strip()))
-        if form.extra_label_3.data.strip() != '' and form.extra_text_3.data.strip() != '':
-            current_user.extra_fields.append(
-                UserExtraField(label=form.extra_label_3.data.strip(), text=form.extra_text_3.data.strip()))
-        if form.extra_label_4.data.strip() != '' and form.extra_text_4.data.strip() != '':
-            current_user.extra_fields.append(
-                UserExtraField(label=form.extra_label_4.data.strip(), text=form.extra_text_4.data.strip()))
+        for number in range(1, 5):   # in the form's order, which is the profile's (modern UI P4)
+            label, text = getattr(form, f'extra_label_{number}').data.strip(), getattr(form, f'extra_text_{number}').data.strip()
+            if label and text:
+                current_user.extra_fields.append(UserExtraField(label=label, text=text, position=number))
+        if 'profile_layout' in request.form:   # the modern edit page's look; the classic page sends none of it (P4)
+            with_style(current_user, layout=form.profile_layout.data, avatar_shape=form.avatar_shape.data,
+                       avatar_focus=[form.avatar_focus_x.data if form.avatar_focus_x.data is not None else 50,
+                                     form.avatar_focus_y.data if form.avatar_focus_y.data is not None else 50],
+                       banner_focus=[form.banner_focus_x.data if form.banner_focus_x.data is not None else 50,
+                                     form.banner_focus_y.data if form.banner_focus_y.data is not None else 50],
+                       banner_alt=form.banner_alt.data or '')
         current_user.bot = form.bot.data
         current_user.reposter = form.reposter.data
         db.session.commit()
@@ -532,6 +531,11 @@ def edit_profile(actor):
             getattr(form, f"extra_text_{i}").data = extra_field.text
             i += 1
         form.matrixuserid.data = current_user.matrix_user_id
+        style = style_of(current_user)
+        form.profile_layout.data, form.avatar_shape.data = style['layout'], style['avatar_shape']
+        (form.avatar_focus_x.data, form.avatar_focus_y.data), (form.banner_focus_x.data, form.banner_focus_y.data) = \
+            style['avatar_focus'], style['banner_focus']
+        form.banner_alt.data = style['banner_alt']
         form.bot.data = current_user.bot
         form.reposter.data = current_user.reposter
         form.password.data = ''
@@ -779,6 +783,8 @@ def user_settings():
         current_user.accept_private_messages = form.accept_private_messages.data
         current_user.font = form.font.data
         current_user.keyboard_shortcuts = form.keyboard_shortcuts.data
+        if 'profiles_layout' in request.form and form.profiles_layout.data in ('', 'feed', 'grid', 'media'):
+            current_user.profiles_layout = form.profiles_layout.data   # the modern settings page's (P4)
         current_user.code_style = form.code_style.data
         current_user.additional_css = form.additional_css.data
         current_user.page_length = form.page_length.data
@@ -906,6 +912,7 @@ def user_settings():
         form.accept_private_messages.data = current_user.accept_private_messages
         form.font.data = current_user.font
         form.keyboard_shortcuts.data = current_user.keyboard_shortcuts
+        form.profiles_layout.data = current_user.profiles_layout
         form.code_style.data = current_user.code_style or 'fruity'
         form.additional_css.data = current_user.additional_css
         form.show_subscribed_communities.data = current_user.show_subscribed_communities

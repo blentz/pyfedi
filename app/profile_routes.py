@@ -72,3 +72,90 @@ def move_pin(pin_id: int, direction: str):
     else:
         flash(_('That pin cannot move that way.'))
     return redirect(url_for('user.edit_profile', actor=current_user.link()) + '#pins')
+
+
+# --- the featured section (task 7)
+
+import re   # noqa: E402
+
+from flask import request   # noqa: E402
+
+from app.local_names import named_by_actor   # noqa: E402
+from app.models import Community, Feed, ProfileFeature   # noqa: E402
+from app.profiles import (FEATURE_KINDS, FEATURES_MAX, TITLE_MAX, features_of, field_link, shown_to)   # noqa: E402
+
+_POST_ADDRESS = re.compile(r'(?:^|/post/)(\d{1,10})(?:[/?#].*)?$')
+
+
+def _edit_page():
+    return redirect(url_for('user.edit_profile', actor=current_user.link()) + '#featured')
+
+
+def _feature_target(kind: str, value: str):
+    """What a feature names, from what the person typed: (target_id, url), or None if it names nothing they may
+    feature (a post they may not see, an unknown community or feed, a link that is no http(s) link)."""
+    value = (value or '').strip()[:1024]
+    if kind == 'heading':
+        return None, None
+    if kind == 'link':
+        return (None, value) if field_link(value) is not None and '://' in value else None
+    if kind == 'post':
+        match = _POST_ADDRESS.search(value)
+        post = db.session.get(Post, int(match.group(1))) if match and int(match.group(1)) <= _PG_INT_MAX else None
+        return (post.id, None) if shown_to(post, current_user) else None
+    name = value.lstrip('!~').lower()
+    if not name or len(name) > 255:
+        return None
+    model = Community if kind == 'community' else Feed
+    row = model.query.filter(named_by_actor(model, name)).first()
+    return (row.id, None) if row is not None else None
+
+
+@bp.route('/user/features', methods=['POST'])
+@login_required
+def add_feature():
+    kind = request.form.get('kind', '')
+    title = (request.form.get('title') or '').strip()[:TITLE_MAX]
+    if kind not in FEATURE_KINDS:
+        abort(400)
+    if len(features_of(current_user)) >= FEATURES_MAX:
+        flash(_('Your featured section holds %(num)d items at most.', num=FEATURES_MAX), 'error')
+        return _edit_page()
+    if kind in ('heading', 'link') and not title:
+        flash(_('A heading or a link needs a title.'), 'error')
+        return _edit_page()
+    target = _feature_target(kind, request.form.get('value', ''))
+    if target is None:
+        flash(_('That names nothing you can feature.'), 'error')
+        return _edit_page()
+    position = max((item.position for item in features_of(current_user)), default=-1) + 1
+    db.session.add(ProfileFeature(user_id=current_user.id, kind=kind, target_id=target[0], url=target[1],
+                                  title=title or None, position=position))
+    db.session.commit()
+    return _edit_page()
+
+
+def _own_feature(feature_id: int) -> ProfileFeature:
+    feature = db.session.get(ProfileFeature, feature_id) if 0 < feature_id <= _PG_INT_MAX else None
+    if feature is None or feature.user_id != current_user.id:
+        abort(404)
+    return feature
+
+
+@bp.route('/user/features/<int:feature_id>/delete', methods=['POST'])
+@login_required
+def delete_feature(feature_id: int):
+    db.session.delete(_own_feature(feature_id))
+    db.session.commit()
+    return _edit_page()
+
+
+@bp.route('/user/features/<int:feature_id>/<direction>', methods=['POST'])
+@login_required
+def move_feature(feature_id: int, direction: str):
+    if direction not in ('up', 'down'):
+        abort(404)
+    _own_feature(feature_id)
+    if move(features_of(current_user), feature_id, -1 if direction == 'up' else 1):
+        db.session.commit()
+    return _edit_page()

@@ -78,6 +78,9 @@ class TestFields:
         ('https://anaruiz.example/', ('https://anaruiz.example/', 'anaruiz.example')),
         ('Valencia', None), ('', None), (None, None), ('javascript:alert(1)', None),
         ('[x](javascript:alert(1))', None), ('https://a.example/ b', None), ('[a](https://a.example) trailing', None),
+        ('https://bank.example@evil.example/', None), ('[bank.example](https://bank.example@evil.example)', None),
+        ('https://u:p@evil.example', None), ('https://b\u0430nk.example', None), ('https://bank.example\u200e/', None),
+        ('[x](https:///nohost)', None), ('https://[::1/x', None),
     ])
     def test_a_link_is_a_markdown_link_or_a_bare_url(self, value, link):
         assert profiles.field_link(value) == link
@@ -515,6 +518,7 @@ class TestVerifiedLinksShowTheirAddress:
         ('https://owner.example/', True), ('[owner.example](https://owner.example)', True),
         ('[OWNER.example/me/](https://owner.example/me)', True), ('[https://owner.example](https://owner.example)', True),
         ('[bank.example](https://owner.example)', False), ('[my site](https://owner.example)', False),
+        ('[owner.example](https://owner.example:8443)', False), ('[owner.example:8443](https://owner.example:8443)', True),
     ])
     def test_shows_its_address(self, value, shown):
         assert profiles.shows_its_address(profiles.field_link(value)) is shown
@@ -528,3 +532,139 @@ class TestVerifiedLinksShowTheirAddress:
         assert not checked.called
         db.session.expire_all()
         assert owner.extra_fields.first().verified_at is None
+
+
+class TestEditingAndShowing:
+    @pytest.fixture(autouse=True)
+    def modern(self, world):
+        from tests.test_modern_ui import configure
+        owner = world['owner']
+        owner.verified, owner.email = True, 'owner@example.com'
+        db.session.commit()
+        configure(default_ui='modern')
+        with patch('app.profiles.federate_profile'), patch('app.user.routes.federate_profile'):
+            yield
+
+    def profile_form(self, owner, **overrides):
+        data = {'email': owner.email, 'password': '', 'title': 'Owner', 'about': 'my bio', 'timezone': 'Europe/London',
+                'extra_label_1': 'Town', 'extra_text_1': 'Valencia', 'extra_label_2': '', 'extra_text_2': '',
+                'extra_label_3': 'Site', 'extra_text_3': 'https://owner.example', 'extra_label_4': '', 'extra_text_4': '',
+                'matrixuserid': '', 'profile_layout': 'grid', 'avatar_shape': 'rounded', 'avatar_focus_x': '20',
+                'avatar_focus_y': '80', 'banner_focus_x': '50', 'banner_focus_y': '10', 'banner_alt': 'A workbench'}
+        data.update(overrides)
+        return data
+
+    def test_the_edit_page_saves_fields_in_order_and_the_look(self, app, world):
+        owner = world['owner']
+        client, token = signed_in(app, owner)
+        page = client.get(f'/u/{owner.user_name}/profile').get_data(as_text=True)
+        assert 'id="look"' in page and 'id="pins"' in page and 'id="featured"' in page
+        response = client.post(f'/u/{owner.user_name}/profile', data=dict(self.profile_form(owner), csrf_token=token))
+        assert response.status_code == 302
+        db.session.expire_all()
+        assert [(f.label, f.position) for f in owner.extra_fields] == [('Town', 1), ('Site', 3)]
+        assert profiles.style_of(owner) == {'layout': 'grid', 'avatar_shape': 'rounded', 'avatar_focus': [20, 80],
+                                            'banner_focus': [50, 10], 'banner_alt': 'A workbench'}
+        page = client.get(f'/u/{owner.user_name}/profile').get_data(as_text=True)
+        assert 'value="A workbench"' in page
+
+    def test_the_classic_page_leaves_the_look_alone(self, app, world):
+        owner = world['owner']
+        profiles.with_style(owner, layout='media')
+        db.session.commit()
+        client, token = signed_in(app, owner)
+        form = {k: v for k, v in self.profile_form(owner).items() if not k.startswith(('profile_layout', 'avatar_', 'banner_'))}
+        assert client.post(f'/u/{owner.user_name}/profile', data=dict(form, csrf_token=token)).status_code == 302
+        db.session.expire_all()
+        assert profiles.style_of(owner)['layout'] == 'media'
+
+    def test_a_long_field_is_now_allowed_and_a_bad_focus_is_refused(self, app, world):
+        owner = world['owner']
+        client, token = signed_in(app, owner)
+        response = client.post(f'/u/{owner.user_name}/profile',
+                               data=dict(self.profile_form(owner, extra_text_1='x' * 1000), csrf_token=token))
+        assert response.status_code == 302
+        response = client.post(f'/u/{owner.user_name}/profile',
+                               data=dict(self.profile_form(owner, avatar_focus_x='101'), csrf_token=token))
+        assert response.status_code == 200 and profiles.style_of(owner)['avatar_focus'] != [101, 80]
+
+    def test_the_viewers_layout_override_in_settings(self, app, world):
+        owner = world['owner']
+        client, _token = signed_in(app, owner)
+        page = client.get('/user/settings').get_data(as_text=True)
+        assert 'name="profiles_layout"' in page
+
+    def test_featured_items_are_added_moved_and_removed(self, app, world):
+        owner = world['owner']
+        post = a_post(world, title='A bench')
+        client, token = signed_in(app, owner)
+        for data in ({'kind': 'heading', 'title': 'Best of'}, {'kind': 'post', 'value': f'https://test.piefed.local/post/{post.id}'},
+                     {'kind': 'community', 'value': f"!{world['community'].name}"},
+                     {'kind': 'link', 'value': 'https://shop.example', 'title': 'Shop'}):
+            assert client.post('/user/features', data=dict(data, csrf_token=token)).status_code == 302
+        items = profiles.features_of(owner)
+        assert [i.kind for i in items] == ['heading', 'post', 'community', 'link'] and items[1].target_id == post.id
+        assert client.post(f'/user/features/{items[3].id}/up', data={'csrf_token': token}).status_code == 302
+        assert [i.kind for i in profiles.features_of(owner)] == ['heading', 'post', 'link', 'community']
+        assert client.post(f'/user/features/{items[0].id}/delete', data={'csrf_token': token}).status_code == 302
+        assert len(profiles.features_of(owner)) == 3
+
+    @pytest.mark.parametrize('data', [{'kind': 'post', 'value': '99999999'}, {'kind': 'post', 'value': 'nonsense'},
+                                      {'kind': 'community', 'value': 'nowhere'}, {'kind': 'feed', 'value': 'nofeed'},
+                                      {'kind': 'link', 'value': 'javascript:alert(1)', 'title': 'x'},
+                                      {'kind': 'link', 'value': 'https://a.example'}, {'kind': 'heading'},
+                                      {'kind': 'community', 'value': 'x' * 300}])
+    def test_what_names_nothing_is_refused_with_a_message(self, app, world, data):
+        client, token = signed_in(app, world['owner'])
+        assert client.post('/user/features', data=dict(data, csrf_token=token)).status_code == 302
+        assert profiles.features_of(world['owner']) == []
+
+    def test_a_bad_kind_someone_elses_item_and_the_cap(self, app, world, monkeypatch):
+        owner = world['owner']
+        other = make_user(None, 'featureother', local=True)
+        theirs = ProfileFeature(user_id=other.id, kind='heading', title='Theirs')
+        db.session.add(theirs)
+        db.session.commit()
+        client, token = signed_in(app, owner)
+        assert client.post('/user/features', data={'csrf_token': token, 'kind': 'script'}).status_code == 400
+        assert client.post(f'/user/features/{theirs.id}/delete', data={'csrf_token': token}).status_code == 404
+        assert client.post(f'/user/features/{theirs.id}/up', data={'csrf_token': token}).status_code == 404
+        assert client.post('/user/features/99999999999/up', data={'csrf_token': token}).status_code == 404
+        mine = ProfileFeature(user_id=owner.id, kind='heading', title='Mine')
+        db.session.add(mine)
+        db.session.commit()
+        assert client.post(f'/user/features/{mine.id}/sideways', data={'csrf_token': token}).status_code == 404
+        monkeypatch.setattr('app.profile_routes.FEATURES_MAX', 1)
+        client.post('/user/features', data={'csrf_token': token, 'kind': 'heading', 'title': 'Two'})
+        assert len(profiles.features_of(owner)) == 1
+
+    def test_the_profile_shows_it_all(self, app, world):
+        from app.models import File
+        from datetime import datetime
+        owner = world['owner']
+        owner.about_html = '<p>bio</p>'
+        owner.profile_community_posts = True   # their posts in communities on their profile (profile privacy)
+        owner.cover = File(source_url='https://cdn.example/banner.jpg')
+        owner.created = datetime(2020, 1, 1)
+        profiles.with_style(owner, avatar_shape='square', banner_focus=[10, 90], banner_alt='A workbench', layout='media')
+        owner.extra_fields.append(UserExtraField(label='Site', text='https://owner.example', verified_at=datetime(2026, 1, 1)))
+        owner.extra_fields.append(UserExtraField(label='Shop', text='[shop.example](https://shop.example)'))
+        post = a_post(world, title='Pinned one')
+        db.session.add(ProfilePin(user_id=owner.id, post_id=post.id))
+        db.session.add(ProfileFeature(user_id=owner.id, kind='heading', title='Best of', position=0))
+        db.session.add(ProfileFeature(user_id=owner.id, kind='link', url='https://shop.example', title='Shop', position=1))
+        db.session.commit()
+        from bs4 import BeautifulSoup
+        client, _token = signed_in(app, make_user(None, 'looker', local=True))
+        soup = BeautifulSoup(client.get(f'/u/{owner.user_name}').get_data(as_text=True), 'html.parser')
+        banner = soup.find('img', class_='m-front-banner')
+        assert banner['alt'] == 'A workbench' and banner['style'] == 'object-position: 10% 90%'
+        assert 'm-shape-square' in soup.find('span', class_='m-profile-avatar')['class']
+        fields = soup.find('dl', class_='m-fields')
+        assert fields.find('a', href='https://owner.example')['rel'] == ['me', 'nofollow', 'noopener', 'noreferrer']
+        assert fields.find(class_='m-mark-verified').get_text() == 'Checked by this site'
+        assert len(fields.find_all(class_='m-mark-verified')) == 1
+        featured = soup.find('section', class_='m-featured')
+        assert featured.find('h3').get_text() == 'Best of' and featured.find('a', href='https://shop.example')
+        assert soup.find('section', class_='m-pinned').find('article', id=f'post_{post.id}')
+        assert soup.find('p', class_='m-empty', string='No pictures or videos on this page.')   # the media wall

@@ -14,7 +14,9 @@
 {% set opening = 'comments' if replies_prev_url is not none else ('posts' if microblog_mode or post_prev_url is not none or show_posts_tab or not overview_items else 'overview') %}
 {% set notes_here = (posts.items | select('is_microblog_post') | list) if microblog_mode and posts else [] %}
 {% set discussions_here = (posts.items | reject('is_microblog_post') | list) if microblog_mode and posts else [] %}
-{% from 'ui/modern/_components/note.html' import note_item with context %}   {#- `note` is the viewer's note on this person here #}
+{% from 'ui/modern/_components/note.html' import note_item with context %}
+{% from 'ui/modern/_components/tube.html' import tube_item with context %}
+{% set custom = profile_view(user) %}   {#- P4: the owner's style, the viewer's layout, the pins and featured items they may see #}   {#- `note` is the viewer's note on this person here #}
 
 {% block schema_org %}
 {% if user.indexable and user.searchable and user.instance_id in hosted_instance_ids() and not user_local_only(user) -%}
@@ -26,9 +28,9 @@
 <div class="m-page m-page-with-side">
   <div class="m-column">
     <header class="m-front m-profile-head">
-      {% if user.cover_image() and not low_bandwidth -%}<img class="m-front-banner" src="{{ user.cover_image() }}" alt="">{% endif -%}
+      {% if user.cover_image() and not low_bandwidth -%}<img class="m-front-banner" src="{{ user.cover_image() }}" alt="{{ custom.style.banner_alt }}" style="object-position: {{ custom.style.banner_focus[0] }}% {{ custom.style.banner_focus[1] }}%">{% endif -%}
       <div class="m-front-id">
-        {{ avatar(user) }}
+        <span class="m-profile-avatar m-shape-{{ custom.style.avatar_shape }}" style="--m-focus: {{ custom.style.avatar_focus[0] }}% {{ custom.style.avatar_focus[1] }}%">{{ avatar(user) }}</span>
         <div class="m-front-name">
           <h1>{{ user.display_name() }}</h1>
           <p class="m-hint">{{ '@' ~ user.user_name ~ ('' if user.is_local() else '@' ~ user.ap_domain) }}</p>
@@ -83,7 +85,7 @@
       {% if shows_bio and user.extra_fields and trusted -%}
       <dl class="m-fields">
         {% for field in user.extra_fields -%}
-        <div><dt>{{ field.label }}</dt><dd>{% if field.text.startswith('http') %}<a href="{{ field.text }}" rel="nofollow noindex ugc{{ ' me' if field.label.lower() == 'mastodon' }}">{{ field.text }}</a>{% else %}{{ field.text }}{% endif %}</dd></div>
+        <div><dt>{{ field.label }}</dt><dd>{{ field.text | field_html }}{% if field.verified_at and user.is_local() %} <span class="m-mark m-mark-verified">{{ _('Checked by this site') }}</span>{% endif %}</dd></div>
         {% endfor -%}
       </dl>
       {% endif -%}
@@ -112,6 +114,27 @@
       </details>
       {% endif -%}
     </header>
+    {% if custom.features and shows_bio and trusted -%}   {#- owner-written, as the bio: the same gate #}
+    <section class="m-card m-featured" aria-labelledby="featured-title">
+      <h2 class="m-section-title" id="featured-title">{{ _("%(name)s's favourites", name=user.display_name()) }}</h2>
+      <ul class="m-featured-list">
+        {%- for item in custom.features %}
+        {%- if item.kind == 'heading' %}<li class="m-featured-heading"><h3>{{ item.title }}</h3></li>
+        {%- elif item.kind == 'post' %}<li><a href="{{ item.post.slug or '/post/' ~ item.post.id }}"><span class="m-mark">{{ _('Post') }}</span> {{ item.title or shown(item.post).title or _('Untitled') }}</a></li>
+        {%- elif item.kind == 'community' %}<li><span class="m-mark">{{ _('Community') }}</span> {{ community_link(item.community) }}{% if item.title %} <span class="m-hint">{{ item.title }}</span>{% endif %}</li>
+        {%- elif item.kind == 'feed' %}<li><a href="/f/{{ item.feed.link() }}"><span class="m-mark">{{ _('Feed') }}</span> {{ item.title or item.feed.title }}</a></li>
+        {%- else %}<li><a href="{{ item.url }}" rel="nofollow noopener ugc"><span class="m-mark">{{ _('Link') }}</span> {{ item.title }}</a></li>
+        {%- endif %}
+        {%- endfor %}
+      </ul>
+    </section>
+    {%- endif %}
+    {% if custom.pins -%}
+    <section class="m-pinned" aria-labelledby="pinned-title">
+      <h2 class="m-section-title" id="pinned-title">{{ _('Pinned') }}</h2>
+      <div class="m-feed">{% for post in custom.pins %}{% include 'ui/modern/post/_post_teaser.html' %}{% endfor %}</div>
+    </section>
+    {%- endif %}
 
     <nav class="m-tabs" aria-label="{{ _('On this profile') }}">
       {% if microblog_mode -%}
@@ -144,8 +167,13 @@
         {% if microblog_mode and notes_here -%}
         <ol class="m-timeline" aria-label="{{ _('Posts') }}">{% for post in notes_here %}{{ note_item(post) }}{% endfor %}</ol>
         {{ pager(post_prev_url, post_next_url) }}
+        {% elif posts and posts.items and not microblog_mode and custom.layout == 'media' -%}
+        {%- set pictures = posts.items | selectattr('image_id') | list %}
+        {% if pictures %}<ol class="m-tube-grid m-media-wall" aria-label="{{ _('Pictures and videos') }}">{% for post in pictures %}{{ tube_item(post) }}{% endfor %}</ol>
+        {% else %}<p class="m-empty">{{ _('No pictures or videos on this page.') }}</p>{% endif %}
+        {{ pager(post_prev_url, post_next_url) }}
         {% elif posts and posts.items and not microblog_mode -%}
-        <div class="m-feed">{% for post in posts.items %}{% include 'ui/modern/post/_post_teaser.html' %}{% endfor %}</div>
+        <div class="m-feed{{ ' m-feed-tiles' if custom.layout == 'grid' }}">{% for post in posts.items %}{% include 'ui/modern/post/_post_teaser.html' %}{% endfor %}</div>
         {{ pager(post_prev_url, post_next_url) }}
         {% else -%}
         <p class="m-empty">{{ _('No posts yet.') }}</p>

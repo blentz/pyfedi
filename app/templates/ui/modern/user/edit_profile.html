@@ -1,6 +1,7 @@
 {#- Edit your profile (user.edit_profile; plan P1 task 13): classic user/edit_profile.html's fields through the modern
     field component, the profile fields in a disclosure, and the two irreversible actions each behind its own
-    disclosure, as classic has them behind accordions. -#}
+    disclosure, as classic has them behind accordions. P4 adds the profile's look (layout, picture shape, focal points,
+    banner description), its pinned posts and its featured section, each change a plain form. -#}
 {% extends 'ui/modern/base.html' %}
 {% from 'ui/modern/_components/form.html' import field, errors_summary with context %}
 {% macro maybe(name, hint='') -%}{% if name in form %}{{ field(form[name], hint=hint) }}{% endif %}{%- endmacro %}
@@ -36,8 +37,70 @@
         {% if user.cover_id %}<figure class="m-figure"><img src="{{ user.cover_image() }}" alt="{{ _('Your current banner') }}" class="m-thumb"></figure>{% endif %}
         {{ maybe('banner_file', _('Provide a wide image - letterbox orientation.')) }}
       </section>
+      <section class="m-fieldset" id="look" aria-labelledby="look-heading">
+        <h2 id="look-heading" class="m-section-title">{{ _('How your profile looks') }}</h2>
+        <fieldset class="m-fieldset m-radios"><legend>{{ form.profile_layout.label.text }}</legend>
+          {%- for choice in form.profile_layout %}<label class="m-check">{{ choice(class='m-checkbox') }} <span>{{ choice.label.text }}</span></label>{% endfor -%}
+        </fieldset>
+        <fieldset class="m-fieldset m-radios"><legend>{{ form.avatar_shape.label.text }}</legend>
+          {%- for choice in form.avatar_shape %}<label class="m-check">{{ choice(class='m-checkbox') }} <span>{{ choice.label.text }}</span></label>{% endfor -%}
+        </fieldset>
+        <fieldset class="m-fieldset"><legend>{{ _('Where the profile picture is centred') }}</legend>
+          <p class="m-hint">{{ _('In percent, from the left and from the top. 50 and 50 is the middle.') }}</p>
+          <div class="m-field-row">{{ field(form.avatar_focus_x) }}{{ field(form.avatar_focus_y) }}</div>
+        </fieldset>
+        <fieldset class="m-fieldset"><legend>{{ _('Where the banner is centred') }}</legend>
+          <div class="m-field-row">{{ field(form.banner_focus_x) }}{{ field(form.banner_focus_y) }}</div>
+        </fieldset>
+        {{ field(form.banner_alt, hint=_('For people who cannot see it. Leave it empty if the banner is only decoration.')) }}
+      </section>
       {{ field(form.submit) }}
     </form>
+    {% set mine = my_profile_items() -%}
+    <section class="m-card m-stack" id="pins" aria-labelledby="pins-heading">
+      <h2 id="pins-heading" class="m-section-title">{{ _('Pinned posts') }}</h2>
+      <p class="m-hint">{{ _('Pin up to five of your public posts from each post\'s More menu. They lead your profile, in this order, here and on other servers.') }}</p>
+      {% if mine.pins -%}
+      <ol class="m-list m-ordered">
+        {%- for pin, post in mine.pins %}
+        <li class="m-row"><a href="{{ (post.slug or '/post/' ~ post.id) if post else '#' }}">{{ (post.title if post else '') or _('Untitled') }}</a>
+          {%- if not loop.first %}<form method="post" action="{{ url_for('ui.move_pin', pin_id=pin.id, direction='up') }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-link-button">{{ _('Move up') }}<span class="m-visually-hidden">: {{ post.title if post else '' }}</span></button></form>{% endif -%}
+          {%- if not loop.last %}<form method="post" action="{{ url_for('ui.move_pin', pin_id=pin.id, direction='down') }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-link-button">{{ _('Move down') }}<span class="m-visually-hidden">: {{ post.title if post else '' }}</span></button></form>{% endif -%}
+          {%- if post %}<form method="post" action="{{ url_for('ui.unpin_post', post_id=post.id) }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="1"><button type="submit" class="m-link-button">{{ _('Unpin') }}<span class="m-visually-hidden">: {{ post.title }}</span></button></form>{% endif %}
+        </li>
+        {%- endfor %}
+      </ol>
+      {%- else %}<p>{{ _('Nothing pinned yet.') }}</p>{% endif %}
+    </section>
+    <section class="m-card m-stack" id="featured" aria-labelledby="featured-heading">
+      <h2 id="featured-heading" class="m-section-title">{{ _('Featured') }}</h2>
+      <p class="m-hint">{{ _('A shelf of your favourite posts, communities, feeds and links, with headings, up to twelve. It shows on your profile here only.') }}</p>
+      {% if mine.features -%}
+      <ol class="m-list m-ordered">
+        {%- for item, target in mine.features %}
+        {%- set name = item.title or (target.title if target and target.title is defined else (target.name if target else '')) or item.url or _('Gone') %}
+        <li class="m-row"><span><span class="m-mark">{{ {'heading': _('Heading'), 'post': _('Post'), 'community': _('Community'), 'feed': _('Feed'), 'link': _('Link')}[item.kind] }}</span> {{ name }}</span>
+          {%- if not loop.first %}<form method="post" action="{{ url_for('ui.move_feature', feature_id=item.id, direction='up') }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-link-button">{{ _('Move up') }}<span class="m-visually-hidden">: {{ name }}</span></button></form>{% endif -%}
+          {%- if not loop.last %}<form method="post" action="{{ url_for('ui.move_feature', feature_id=item.id, direction='down') }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-link-button">{{ _('Move down') }}<span class="m-visually-hidden">: {{ name }}</span></button></form>{% endif -%}
+          <form method="post" action="{{ url_for('ui.delete_feature', feature_id=item.id) }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-link-button">{{ _('Remove') }}<span class="m-visually-hidden">: {{ name }}</span></button></form>
+        </li>
+        {%- endfor %}
+      </ol>
+      {%- endif %}
+      <form method="post" action="{{ url_for('ui.add_feature') }}" class="m-stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="m-field"><label class="m-label" for="feature-kind">{{ _('Add') }}</label>
+          <select class="m-input" id="feature-kind" name="kind">
+            <option value="heading">{{ _('A heading') }}</option><option value="post">{{ _('A post (its address)') }}</option>
+            <option value="community">{{ _('A community (its name)') }}</option><option value="feed">{{ _('A feed (its name)') }}</option>
+            <option value="link">{{ _('A link (its address)') }}</option></select></div>
+        <div class="m-field-row">
+          <div class="m-field"><label class="m-label" for="feature-value">{{ _('Address or name') }}</label><input class="m-input" id="feature-value" name="value" maxlength="1024" aria-describedby="feature-value-hint"><p class="m-hint" id="feature-value-hint">{{ _('Not needed for a heading.') }}</p></div>
+          <div class="m-field"><label class="m-label" for="feature-title">{{ _('Title') }}</label><input class="m-input" id="feature-title" name="title" maxlength="255" aria-describedby="feature-title-hint"><p class="m-hint" id="feature-title-hint">{{ _('Needed for a heading or a link.') }}</p></div>
+        </div>
+        <div class="m-row"><button type="submit" class="m-button m-button-secondary">{{ _('Add to featured') }}</button></div>
+      </form>
+    </section>
     {% if user.avatar_id or user.cover_id -%}
     <div class="m-row">
       {% if user.avatar_id %}<form method="post" action="{{ url_for('user.remove_avatar') }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="1"><button type="submit" class="m-button m-button-secondary">{{ _('Remove profile picture') }}</button></form>{% endif %}

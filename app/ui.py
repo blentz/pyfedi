@@ -279,6 +279,11 @@ def viewer_font_scale() -> float | None:
     return round(value * 100, 2)
 
 
+def _field_html(value):
+    from app.profiles import field_html
+    return field_html(value)
+
+
 def page_language() -> str:
     """Every page's <html lang>: the member's interface language, else the request's locale, else English. A member who
     never chose one used to get lang="None", which screen readers take as a language code."""
@@ -440,6 +445,26 @@ def post_pinnable(post) -> bool:
     return pinnable(post, current_user)
 
 
+def my_profile_items() -> dict:
+    """The signed-in person's pins (with their posts) and featured items, for their edit page."""
+    from app.models import Community, Feed, Post
+    from app.profiles import features_of, pins_of
+    pins = [(pin, utils.db.session.get(Post, pin.post_id)) for pin in pins_of(current_user)]
+    features = []
+    for item in features_of(current_user):
+        target = {'post': Post, 'community': Community, 'feed': Feed}.get(item.kind)
+        features.append((item, utils.db.session.get(target, item.target_id) if target and item.target_id else None))
+    return {'pins': pins, 'features': features}
+
+
+def profile_view(owner) -> dict:
+    """What the profile page shows of its owner's customization, for the viewer: style, layout, pins, featured."""
+    from app.profiles import features_for, layout_for, pinned_posts_for, style_of
+    viewer = current_user if has_request_context() and current_user.is_authenticated else None
+    return {'style': style_of(owner), 'layout': layout_for(owner, viewer),
+            'pins': pinned_posts_for(owner, viewer), 'features': features_for(owner, viewer)}
+
+
 def tube_up_next(post) -> list:
     return _tube().up_next(current_user if has_request_context() and current_user.is_authenticated else None, post)
 
@@ -468,7 +493,9 @@ def register_template_globals(app) -> None:
                                  start_time=start_time, video_sources=video_sources, post_captions=post_captions,
                                  viewer_caption=viewer_caption, transcript_of=transcript_of, tube_up_next=tube_up_next,
                                  media_chapters=media_chapters, is_tube_community=is_tube_community,
-                                 pinned_by_me=pinned_by_me, post_pinnable=post_pinnable)
+                                 pinned_by_me=pinned_by_me, post_pinnable=post_pinnable,
+                                 my_profile_items=my_profile_items, profile_view=profile_view)
+    app.jinja_env.filters['field_html'] = lambda value: _field_html(value)
     app.jinja_env.filters['timestamps'] = link_timestamps
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts
     app.after_request(vary_on_page)
