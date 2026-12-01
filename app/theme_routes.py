@@ -83,6 +83,18 @@ def _beneath(kind: str):
     return tokens
 
 
+EDITORS = frozenset({'ui.community_theme', 'ui.profile_theme', 'ui.own_theme', 'ui.domain_theme'})
+
+
+@bp.before_request
+def _small_bodies():
+    """The editors' posts are at most an upload's size, refused before the body is read: login_required reads the
+    form for its CSRF check before the view runs (review)."""
+    from app.tokens.assets import IMAGE_BYTES
+    if request.endpoint in EDITORS:
+        request.max_content_length = IMAGE_BYTES + 64 * 1024
+
+
 def _editor(kind: str, owner_id: int, heading: str, back: str):
     if not may_edit(kind, owner_id, current_user):
         abort(404)

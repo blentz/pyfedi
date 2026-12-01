@@ -27,6 +27,8 @@ _INT_MAX = 2 ** 31 - 1
 def _owner(kind: str, owner_id: int) -> tuple[str, int]:
     if kind not in KINDS or not 0 < owner_id <= _INT_MAX or not sets.may_edit(kind, owner_id, g.oauth_user):
         abort(404)
+    if g.oauth_user.access_has_lapsed():   # a lapsed member reads and writes no theme, nor mints a preview (review)
+        abort(403)
     return kind, owner_id
 
 
@@ -170,7 +172,7 @@ def api_preview(kind, owner_id):
         return _failed(['no customizer is set on this site'])
     if row is None or row.draft is None:
         return _failed(['there is no draft to preview'])
-    return jsonify({'url': preview_url(row), 'expires_at': _time(utcnow() + timedelta(seconds=LIFETIME))})
+    return jsonify({'url': preview_url(row, g.oauth_user), 'expires_at': _time(utcnow() + timedelta(seconds=LIFETIME))})
 
 
 @bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>/assets', methods=['GET'])
@@ -193,6 +195,7 @@ def api_upload_asset(kind, owner_id):
     """One file, as the multipart field `file`: a WOFF2 font or a PNG, JPEG or WebP image (P8)."""
     from app.tokens.assets import IMAGE_BYTES, AssetError, add
     kind, owner_id = _owner(kind, owner_id)
+    request.max_content_length = IMAGE_BYTES + 64 * 1024   # refused before it is spooled (review)
     upload = request.files.get('file')
     if upload is None:
         return _failed(['send the file as the multipart field "file"'])

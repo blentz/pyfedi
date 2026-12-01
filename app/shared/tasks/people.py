@@ -63,6 +63,8 @@ RECHECK_AFTER = timedelta(days=7)
 RECHECK_DAILY = 500   # local people a day, and as many remote people (P8)
 QUEUE_GAP_SECONDS = 60
 REMOTE_GAP_SECONDS = 24 * 60 * 60   # a remote person's links, checked at most once a day whatever their server sends
+REMOTE_PER_INSTANCE_DAILY = 200   # people of one remote server checked a day on arrival (review: a server can make many)
+REMOTE_PORTS = (None, 80, 443)    # a remote person's links are fetched on the web's own ports only (review)
 
 
 def _normal(url: str) -> str | None:
@@ -73,7 +75,7 @@ def _normal(url: str) -> str | None:
         return None
     if parts.scheme.lower() not in ('http', 'https') or not parts.hostname:
         return None
-    path = parts.path.rstrip('/')
+    path = parts.path.rstrip('/').lower()   # profile paths name people in any case; actor ids are stored lower case
     return f'{parts.scheme.lower()}://{parts.hostname.lower()}{f":{parts.port}" if parts.port else ""}{path}'
 
 
@@ -81,7 +83,11 @@ def profile_urls(user) -> set[str]:
     """Every address of the person's profile a page may link back to: their actor id, and /u/<name> and /@<name> on
     each of this site's domains; for a remote person (P8), their actor id and the profile page their server names."""
     if not user.is_local():
-        return {normal for normal in (_normal(url) for url in (user.ap_profile_id, user.ap_public_url)) if normal}
+        # their actor id, the profile page their server names, and /@name on their server, which Mastodon's rel="me"
+        # links name (their server's own paths: nothing names another person's)
+        host = urlsplit(user.ap_profile_id or '').netloc
+        urls = (user.ap_profile_id, user.ap_public_url, f'https://{host}/@{user.user_name}' if host else None)
+        return {normal for normal in (_normal(url) for url in urls) if normal}
     hosts = {row[0] for row in Instance.query.with_entities(Instance.domain).filter(
         Instance.id.in_(sorted(hosted_instance_ids())))}
     urls = {user.public_url()} | {f'https://{host}/{prefix}{user.user_name}' for host in hosts for prefix in ('u/', '@')}
@@ -136,6 +142,7 @@ def verify_links(send_async, user_id):
                         link = field_link(text)
                         # the first FIELDS_MAX only: a server sending a hundred fields asks for no more fetches (P8)
                         verified = number < FIELDS_MAX and link is not None and shows_its_address(link) and \
+                            (user.is_local() or urlsplit(link[0]).port in REMOTE_PORTS) and \
                             check_link(link[0], targets)
                     except Exception:
                         verified = False
@@ -174,6 +181,15 @@ def queue_person_update(user) -> bool:
     return True
 
 
+def _remote_budget(redis_client, user) -> bool:
+    """Whether one more of this remote server's people may be checked on arrival today."""
+    key = f'profile-links-instance:{user.instance_id}:{utcnow().date().isoformat()}'
+    count = redis_client.incr(key)
+    if count == 1:
+        redis_client.expire(key, 2 * 24 * 60 * 60)
+    return count <= REMOTE_PER_INSTANCE_DAILY
+
+
 def queue_link_check(user) -> bool:
     """Queue a check of the person's links, at most once a minute for a local person and once a day for a remote one
     (a Redis key): editing fields ten times, or a remote server sending the actor ten times, starts one check.
@@ -181,8 +197,12 @@ def queue_link_check(user) -> bool:
     from app import redis_client
     from app.shared.tasks import task_selector
     gap = QUEUE_GAP_SECONDS if user.is_local() else REMOTE_GAP_SECONDS
+    if not user.is_local() and redis_client is None:
+        return False   # without Redis to count, a remote person's links wait for the daily recheck
     if redis_client is not None and not redis_client.set(f'profile-links:{user.id}', 1, nx=True, ex=gap):
         return False
+    if not user.is_local() and not _remote_budget(redis_client, user):
+        return False   # their server's day's budget is spent: the daily recheck comes to them
     task_selector('verify_links', user_id=user.id)
     return True
 

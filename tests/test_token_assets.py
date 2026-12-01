@@ -52,6 +52,9 @@ def picture(fmt='PNG', size=(40, 20), mode='RGB') -> bytes:
 
 @pytest.fixture
 def world(app, db_session):
+    import app as app_package
+    for key in app_package.redis_client.scan_iter('token-asset-uploads:*'):   # the attempts counter, per test
+        app_package.redis_client.delete(key)
     made = test_token_sets.world.__wrapped__(app, db_session)
     yield made
     for row in db.session.query(TokenAsset).all():   # their stored files, which live in the working tree
@@ -96,11 +99,12 @@ class TestChecking:
         monkeypatch.setattr(token_assets, '_FONT_CHILD', "import sys; sys.stdout.buffer.write(b'not a font')")
         with pytest.raises(token_assets.AssetError, match='could not be read'):
             token_assets.font_bytes(woff2())
-        monkeypatch.setattr(token_assets, '_FONT_CHILD',
-                            'import resource; print(resource.getrlimit(resource.RLIMIT_AS)[0], end=\'\')')
-        child = subprocess.run([__import__('sys').executable, '-I', '-c', token_assets._FONT_CHILD], input=b'',
-                               capture_output=True, preexec_fn=token_assets._limits)
-        assert int(child.stdout) == token_assets.FONT_LIMITS['memory']
+        monkeypatch.setattr(token_assets, '_FONT_CHILD', 'import resource\nresource.setrlimit(resource.RLIMIT_AS, '
+                            '(MEMORY, MEMORY))\nprint(resource.getrlimit(resource.RLIMIT_AS)[0], SECONDS, end=\'\')')
+        child = subprocess.run([__import__('sys').executable, '-I', '-c', token_assets._child_code()], input=b'',
+                               capture_output=True)
+        assert child.stdout.decode() == f"{token_assets.FONT_LIMITS['memory']} {token_assets.FONT_LIMITS['seconds']}"
+
 
     def test_an_image_is_re_encoded_as_webp_and_shrunk(self):
         stored, width, height = token_assets.image_bytes(picture('JPEG', (3000, 1000)))
@@ -458,3 +462,64 @@ def test_a_previews_uploads_are_its_owners_only(app, world):
     world['community'].private = True   # a visitor could not see it: nor can the preview's uploads be
     db.session.commit()
     assert client.get(good).status_code == 404
+
+
+
+class TestTheP8Review:
+    def test_attempts_are_counted_refused_ones_too(self, app, world, monkeypatch):
+        monkeypatch.setattr(token_assets, 'UPLOADS_PER_WINDOW', (2, 600))
+        with app.test_request_context('/'):
+            with pytest.raises(token_assets.AssetError, match='could not be read'):
+                token_assets.add('user', world['member'].id, 'x.png', b'nope')
+            token_assets.add('user', world['member'].id, 'b.png', picture())
+            with pytest.raises(token_assets.AssetError, match='a lot of uploads'):
+                token_assets.add('user', world['member'].id, 'c.png', picture())
+
+    def test_without_redis_no_uploads(self, app, world, monkeypatch):
+        import app as app_package
+        monkeypatch.setattr(app_package, 'redis_client', None)
+        with app.test_request_context('/'), pytest.raises(token_assets.AssetError, match='not possible'):
+            token_assets.add('user', world['member'].id, 'b.png', picture())
+
+    def test_a_picture_claiming_too_many_pixels_is_refused_before_decoding(self, monkeypatch):
+        monkeypatch.setattr(token_assets, 'PIXELS_MAX', 100)
+        with pytest.raises(token_assets.AssetError, match='too large'):
+            token_assets.image_bytes(picture('PNG', (20, 20)))
+
+    def test_a_removal_rolled_back_keeps_its_file(self, app, world):
+        with app.test_request_context('/'):
+            row = token_assets.add('user', world['member'].id, 'b.png', picture())
+            db.session.commit()
+            path = row.path
+            token_assets.remove(row)
+            assert os.path.isfile(f'app{path}')   # not yet: the removal is not committed
+            db.session.rollback()
+            assert os.path.isfile(f'app{path}')
+            row = db.session.get(TokenAsset, row.id)
+            token_assets.remove(row)
+            db.session.commit()
+            assert not os.path.isfile(f'app{path}')
+
+    def test_an_oversized_upload_is_refused_before_it_is_read(self, app, world):
+        client, token = signed_in(app, world['member'])
+        big = b'x' * (token_assets.IMAGE_BYTES + 200 * 1024)
+        sent = client.post('/user/appearance/theme', data={'csrf_token': token, 'action': 'upload',
+                                                           'file': (io.BytesIO(big), 'big.png')},
+                           content_type='multipart/form-data')
+        assert sent.status_code == 413
+        from tests.test_customizer import api
+        refused = api(app, 'post', f"/sets/user/{world['member'].id}/assets", world['member'],
+                      data={'file': (io.BytesIO(big), 'big.png')}, content_type='multipart/form-data')
+        assert refused.status_code == 413
+
+    def test_a_banner_whose_upload_went_is_no_banner(self, app, world):
+        from app.tokens import context_banner
+        with app.test_request_context('/'):
+            image = token_assets.add('community', world['community'].id, 'b.png', picture())
+            store('community', world['community'].id, banner_set(image.id))
+            db.session.commit()
+            from unittest.mock import patch
+            real = db.session.get
+            gone = lambda model, ident, *a, **k: None if model is TokenAsset else real(model, ident, *a, **k)  # noqa: E731
+            with patch.object(db.session, 'get', side_effect=gone):   # removed between reading the set and now
+                assert context_banner(('community', world['community'].id)) is None

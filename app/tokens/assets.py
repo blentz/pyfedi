@@ -31,6 +31,8 @@ IMAGE_BYTES = 2 * 1024 * 1024
 OWNER_BYTES = 4 * 1024 * 1024
 ASSETS_MAX = 8
 IMAGE_EDGE = 2400
+PIXELS_MAX = 25_000_000
+UPLOADS_PER_WINDOW = (10, 600)   # attempts per owner, per ten minutes, refused ones included (review)
 NAME_MAX = 100
 EXTENSIONS = {'font': 'woff2', 'image': 'webp'}
 MIME = {'font': 'font/woff2', 'image': 'image/webp'}
@@ -52,6 +54,9 @@ FONT_LIMITS = {'memory': 512 * 1024 * 1024, 'seconds': 5, 'timeout': 15}
 # so a small file could ask for a great deal of memory). Exit 0 with the font on stdout, 3 for one with no names or
 # characters, anything else for one that could not be read.
 _FONT_CHILD = """
+import resource
+resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
+resource.setrlimit(resource.RLIMIT_CPU, (SECONDS, SECONDS))
 import io, sys
 from fontTools.ttLib import TTFont
 font = TTFont(io.BytesIO(sys.stdin.buffer.read()), recalcTimestamp=False)
@@ -64,10 +69,11 @@ sys.stdout.buffer.write(out.getvalue())
 """
 
 
-def _limits() -> None:   # in the child, before it runs
-    import resource
-    resource.setrlimit(resource.RLIMIT_AS, (FONT_LIMITS['memory'], FONT_LIMITS['memory']))
-    resource.setrlimit(resource.RLIMIT_CPU, (FONT_LIMITS['seconds'], FONT_LIMITS['seconds']))
+def _child_code() -> str:
+    """The child's code with its limits, which it sets on itself before importing fontTools: no preexec_fn, which
+    is unsafe in a threaded web worker (review)."""
+    return _FONT_CHILD.replace('MEMORY', str(int(FONT_LIMITS['memory']))).replace(
+        'SECONDS', str(int(FONT_LIMITS['seconds'])))
 
 
 def font_bytes(data: bytes) -> bytes:
@@ -83,8 +89,8 @@ def font_bytes(data: bytes) -> bytes:
     if declared > SFNT_MAX:
         raise AssetError('That font is too large once unpacked.')
     try:
-        child = subprocess.run([sys.executable, '-I', '-c', _FONT_CHILD], input=data, capture_output=True,
-                               timeout=FONT_LIMITS['timeout'], preexec_fn=_limits, check=False)
+        child = subprocess.run([sys.executable, '-I', '-c', _child_code()], input=data, capture_output=True,
+                               timeout=FONT_LIMITS['timeout'], check=False)
     except subprocess.TimeoutExpired as slow:
         raise AssetError('That font could not be read.') from slow
     if child.returncode == 3:
@@ -100,8 +106,12 @@ def image_bytes(data: bytes) -> tuple[bytes, int, int]:
         with Image.open(io.BytesIO(data)) as probe:
             if probe.format not in ('PNG', 'JPEG', 'WEBP'):
                 raise AssetError('An image must be a PNG, JPEG or WebP file.')
+            if probe.width * probe.height > PIXELS_MAX:   # before any decoding (review: a 2 MB PNG may claim 50 MP)
+                raise AssetError('That picture is too large: at most 25 million pixels.')
             probe.verify()
         with Image.open(io.BytesIO(data)) as image:
+            if image.format == 'JPEG':
+                image.draft('RGB', (IMAGE_EDGE, IMAGE_EDGE))   # decoded at a reduced scale where JPEG allows
             image.load()
             image = image.convert('RGBA' if image.mode in ('RGBA', 'LA', 'P') else 'RGB')
             image.thumbnail((IMAGE_EDGE, IMAGE_EDGE))
@@ -117,6 +127,21 @@ def image_bytes(data: bytes) -> tuple[bytes, int, int]:
 def assets_of(kind: str, owner_id: int) -> list:
     return db.session.query(models.TokenAsset).filter_by(owner_kind=kind, owner_id=owner_id) \
         .order_by(models.TokenAsset.id).all()
+
+
+def _count_attempt(kind: str, owner_id: int) -> None:
+    """At most UPLOADS_PER_WINDOW upload attempts per owner: each costs a parse in a child process or a decode.
+    Without Redis to count them, uploads are refused."""
+    from app import redis_client
+    if redis_client is None:
+        raise AssetError('Uploads are not possible on this site just now.')
+    limit, window = UPLOADS_PER_WINDOW
+    key = f'token-asset-uploads:{kind}:{owner_id}'
+    count = redis_client.incr(key)
+    if count == 1:
+        redis_client.expire(key, window)
+    if count > limit:
+        raise AssetError('That is a lot of uploads at once. Try again in a few minutes.')
 
 
 def asset_kinds(kind: str, owner_id: int) -> dict[int, str]:
@@ -152,7 +177,8 @@ def read(asset) -> bytes:
 
 def add(kind: str, owner_id: int, upload_name: str, data: bytes):
     """Check, re-encode and store `data` as one of the owner's assets; its row (the caller commits). AssetError says
-    why one is refused."""
+    why one is refused. Attempts are counted before any parsing, and the owner's caps are counted under a lock."""
+    _count_attempt(kind, owner_id)
     if data.startswith(b'wOF2'):
         if len(data) > FONT_BYTES:
             raise AssetError(f'A font is at most {FONT_BYTES // 1024} KB.')
@@ -162,7 +188,9 @@ def add(kind: str, owner_id: int, upload_name: str, data: bytes):
             raise AssetError(f'An image is at most {IMAGE_BYTES // (1024 * 1024)} MB.')
         asset_kind = 'image'
         stored, width, height = image_bytes(data)
-    existing = assets_of(kind, owner_id)
+    from sqlalchemy import text
+    db.session.execute(text('SELECT pg_advisory_xact_lock(hashtext(:key))'), {'key': f'token-asset:{kind}:{owner_id}'})
+    existing = assets_of(kind, owner_id)   # counted once this owner's other uploads have finished (review)
     if len(existing) >= ASSETS_MAX:
         raise AssetError(f'A theme holds at most {ASSETS_MAX} uploads.')
     if sum(asset.size for asset in existing) + len(stored) > OWNER_BYTES:
@@ -204,17 +232,40 @@ def remove(asset) -> None:
     """Remove `asset` and its stored file (the caller commits). AssetError when the published set uses it."""
     if used_by_published(asset):
         raise AssetError('The published theme uses this upload. Publish one that does not first.')
-    path = asset.path
+    _unlink_after_commit(asset.path)
     db.session.delete(asset)
-    _unlink(path)
 
 
 def remove_owner(kind: str, owner_id: int) -> None:
     """Every asset of an owner that is being removed, files and all."""
     for asset in assets_of(kind, owner_id):
-        path = asset.path
+        _unlink_after_commit(asset.path)
         db.session.delete(asset)
+
+
+_PENDING = 'token_asset_unlink'
+
+
+def _unlink_after_commit(path: str) -> None:
+    """Unlink a stored file once the removal of its row is committed, never before: a rolled-back removal keeps a
+    file its row still names (review)."""
+    session = db.session()
+    pending = session.info.setdefault(_PENDING, [])
+    if not pending:
+        from sqlalchemy import event
+        if not event.contains(session, 'after_commit', _committed):
+            event.listen(session, 'after_commit', _committed)
+            event.listen(session, 'after_rollback', _rolled_back)
+    pending.append(path)
+
+
+def _committed(session) -> None:
+    for path in session.info.pop(_PENDING, []):
         _unlink(path)
+
+
+def _rolled_back(session) -> None:
+    session.info.pop(_PENDING, None)
 
 
 def _unlink(path: str) -> None:

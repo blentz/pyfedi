@@ -60,12 +60,13 @@ def _stamp(row) -> str:
     return row.draft_updated_at.isoformat() if row.draft_updated_at is not None else ''
 
 
-def sign(row) -> str:
-    """A preview link's signature for `row`'s current draft on this domain."""
+def sign(row, signer=None) -> str:
+    """A preview link's signature for `row`'s current draft on this domain, made for `signer` (who may edit it)."""
     import secrets
     # 'n': a nonce, so a use is remembered by what was signed, never by how the link happens to be spelt
     return _serializer().dumps({'s': row.id, 'k': row.owner_kind, 'o': row.owner_id, 'd': _stamp(row),
-                                'h': storefront.current_storefront().instance_id, 'n': secrets.token_hex(16)})
+                                'h': storefront.current_storefront().instance_id, 'n': secrets.token_hex(16),
+                                'u': signer.id if signer is not None else None})
 
 
 def grant_for(signed: str, same_draft: bool = True):
@@ -91,11 +92,21 @@ def _grant(signed: str, same_draft: bool = True):
     if row is None or row.draft is None or (row.owner_kind, row.owner_id) != (claims.get('k'), claims.get('o')) or \
             (same_draft and _stamp(row) != claims.get('d')):
         return None, None
+    if not same_draft and _stamp(row) != claims.get('d') and not _signer_may_edit(claims.get('u'), row):
+        return None, None   # a newer draft only while the person who asked for the link may still edit it (review)
     return row, claims['n']
 
 
-def preview_url(row) -> str:
-    return url_for('tokens.preview', signed=sign(row), _external=True)
+def _signer_may_edit(user_id, row) -> bool:
+    from app.tokens.sets import may_edit
+    signer = db.session.get(models.User, user_id) if isinstance(user_id, int) and not isinstance(user_id, bool) \
+        else None
+    return signer is not None and not signer.access_has_lapsed() and \
+        may_edit(row.owner_kind, row.owner_id, signer)
+
+
+def preview_url(row, signer=None) -> str:
+    return url_for('tokens.preview', signed=sign(row, signer), _external=True)
 
 
 def _layer(kind: str) -> str:

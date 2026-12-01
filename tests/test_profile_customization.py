@@ -918,3 +918,37 @@ def test_only_the_first_four_fields_are_fetched(world):
     db.session.expire_all()
     marks = [field.verified_at is not None for field in person.extra_fields.all()]
     assert marks == [True] * profiles.FIELDS_MAX + [False] * (10 - profiles.FIELDS_MAX)
+
+
+class TestRemoteLinksAfterTheReview:
+    """The P8 review: remote people's links on arrival are budgeted per server, on the web's ports, and reach /@name."""
+
+    def test_a_servers_daily_budget(self, world, monkeypatch):
+        import app as app_package
+        monkeypatch.setattr(people, 'REMOTE_PER_INSTANCE_DAILY', 1)
+        first, second = make_user(world['far'], 'budgetone'), make_user(world['far'], 'budgettwo')
+        for key in app_package.redis_client.scan_iter('profile-links*'):
+            app_package.redis_client.delete(key)
+        with patch('app.shared.tasks.task_selector'):
+            assert people.queue_link_check(first) is True
+            assert people.queue_link_check(second) is False
+
+    def test_no_redis_no_check_on_arrival(self, world, monkeypatch):
+        import app as app_package
+        monkeypatch.setattr(app_package, 'redis_client', None)
+        assert people.queue_link_check(make_user(world['far'], 'noredis')) is False
+
+    def test_other_ports_are_not_fetched_for_remote_people(self, world):
+        person = TestRemotePeoplesLinks().remote(world)
+        person.extra_fields.append(UserExtraField(label='a', text='https://their.example:8080/x', position=0))
+        db.session.commit()
+        with patch.object(people, 'check_link', return_value=True) as check:
+            people.verify_links(send_async=False, user_id=person.id)
+        assert not check.called
+
+    def test_their_at_name_page_counts(self, world):
+        person = TestRemotePeoplesLinks().remote(world)
+        assert 'https://far.example/@farauthor' in people.profile_urls(person)
+        assert people._normal('https://Far.example/@FarAuthor') == 'https://far.example/@farauthor'
+        person.ap_profile_id = person.ap_public_url = None
+        assert people.profile_urls(person) == set()

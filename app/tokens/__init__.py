@@ -202,6 +202,8 @@ def context_banner(context) -> dict | None:
     if tokens is None or tokens.banner is None:
         return None
     asset = db.session.get(models.TokenAsset, tokens.banner['asset'])
+    if asset is None:   # removed since the set was read
+        return None
     banner = tokens.banner
     url = asset_url(asset, grant[1] if grant is not None else None)   # a draft's, under the preview's signature
     return {'url': url, 'alt': '' if banner['decorative'] else banner['alt'], 'focus': banner['focus']}

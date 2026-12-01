@@ -467,3 +467,27 @@ def test_the_schema_publishes_the_contrast_rules():
     contrast = json_schema()['x-contrast']
     assert contrast['schemes'] == ['light', 'dark'] and 'floored to two decimals' in contrast['algorithm']
     assert [(pair['foreground'], pair['background'], pair['minimum']) for pair in contrast['pairs']] == list(PAIRS)
+
+
+class TestTheP8Review:
+    def test_a_lapsed_member_reads_and_writes_no_theme(self, app, world, monkeypatch):
+        """The token layer refuses a lapsed member already (401); the API checks again itself (403)."""
+        from app.models import User
+        monkeypatch.setattr(User, 'access_has_lapsed', lambda self: True)
+        assert api(app, 'get', f"/sets/user/{world['member'].id}", world['member']).status_code in (401, 403)
+        monkeypatch.setattr('app.oauth_server.protect.tokens.usable_token', lambda token: True)
+        assert api(app, 'get', f"/sets/user/{world['member'].id}", world['member']).status_code == 403
+        assert api(app, 'post', f"/sets/user/{world['member'].id}/preview", world['member']).status_code == 403
+
+    def test_a_newer_draft_only_while_the_signer_may_edit(self, app, world):
+        path = previewed(app, world)
+        api(app, 'put', f"/sets/community/{world['community'].id}/draft", world['mod'], json={})
+        client = app.test_client()
+        assert client.get(path + '/draft.css').status_code == 200
+        from app.models import CommunityMember
+        CommunityMember.query.filter_by(user_id=world['mod'].id).update({'is_moderator': False})
+        db.session.commit()
+        assert client.get(path + '/draft.css').status_code == 404   # no longer theirs to edit
+        with app.test_request_context('/'):
+            from app.tokens.preview import _signer_may_edit
+            assert not _signer_may_edit(None, None) and not _signer_may_edit(True, None)
