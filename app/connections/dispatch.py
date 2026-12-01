@@ -30,6 +30,7 @@ from sqlalchemy import update
 import app as app_pkg
 from app import celery, db
 from app.clock import utcnow
+from app.mastodon.streaming import publish as streaming_publish
 from app.connections import (SERVICES, AuthFailed, Pending, Progress, QuotaWait, Sent, ServiceError, Transient,
                              Unconfirmed)
 from app.connections import bluesky_hosted
@@ -112,6 +113,7 @@ def post_published(post: Post, template: Post | None = None) -> None:
             row.state, row.variant, row.next_attempt_at = 'queued', row.connection.variant, utcnow()
             queued.append(row)
     db.session.commit()
+    streaming_publish.post_published(post)   # Mastodon's streams: committed above
     for row in queued:
         run(row.id)
 
