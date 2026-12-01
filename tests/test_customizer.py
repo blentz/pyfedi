@@ -162,3 +162,164 @@ class TestTheAPI:
         assert api(app, 'post', path + '/publish', mod, data=b'nope').status_code == 422
         assert api(app, 'post', path + '/rollback', mod, data=b'nope').status_code == 422
         assert api(app, 'put', path + '/draft', mod).get_json() == {'failures': ['the set must be a JSON object']}
+
+
+# --- the preview (task 3)
+
+def previewed(app, world, kind='community', owner=None, data=None):
+    """A draft for the owner, a customizer set, and the API's preview link (path only)."""
+    from urllib.parse import urlsplit
+    from tests.test_modern_ui import configure
+    configure(default_ui='classic')   # a preview is modern whatever the domain's default
+    set_setting('customizer_url', 'https://customizer.example')
+    owner = owner or world['community'].id
+    data = data if data is not None else {'density': {'$type': 'number', '$value': 1.1}}
+    assert api(app, 'put', f'/sets/{kind}/{owner}/draft', world['mod'], json=data).status_code == 200
+    answer = api(app, 'post', f'/sets/{kind}/{owner}/preview', world['mod']).get_json()
+    assert answer['expires_at'].endswith('Z')
+    return urlsplit(answer['url']).path
+
+
+class TestThePreview:
+    def test_the_owners_page_with_the_draft_for_nobody(self, app, world):
+        path = previewed(app, world)
+        client = app.test_client()
+        client.set_cookie('session', 'whatever-a-visitor-had')
+        client.set_cookie('ui', 'classic')
+        response = client.get(path)
+        assert response.status_code == 200
+        headers = response.headers
+        assert headers['Content-Security-Policy'].startswith('frame-ancestors https://customizer.example; script-src')
+        assert 'X-Frame-Options' not in headers and 'Set-Cookie' not in headers
+        assert headers['Referrer-Policy'] == 'no-referrer' and headers['X-Robots-Tag'] == 'noindex'
+        assert headers['Cache-Control'] == 'no-store'
+        soup = page(response)
+        assert soup.find('html')['class'] == ['m-ui']   # modern, whatever the cookie said
+        layer = soup.find('link', id='m-token-preview')
+        assert layer['href'] == path + '/draft.css'
+        bridge = soup.find('script', id='m-token-bridge')
+        assert bridge['data-origin'] == 'https://customizer.example' and bridge['data-axe'].endswith('axe.min.js')
+        assert soup.find('body')['data-token-role'] == 'surface text'
+        assert world['community'].title in soup.get_text()
+        css = client.get(path + '/draft.css')
+        assert css.mimetype == 'text/css' and '1.1' in css.get_data(as_text=True)
+        assert css.headers['Cache-Control'] == 'no-store'
+
+    def test_no_customizer_no_draft_no_preview(self, app, world):
+        cid = world['community'].id
+        assert api(app, 'post', f'/sets/community/{cid}/preview', world['mod']).get_json() == {
+            'failures': ['no customizer is set on this site']}
+        set_setting('customizer_url', 'https://customizer.example')
+        assert api(app, 'post', f'/sets/community/{cid}/preview', world['mod']).get_json() == {
+            'failures': ['there is no draft to preview']}
+
+    def test_a_signature_that_no_longer_holds_is_not_found(self, app, world):
+        path = previewed(app, world)
+        client = app.test_client()
+        assert client.get(path + 'x').status_code == 404
+        assert client.get('/tokens/preview/' + 'a' * 1100).status_code == 404
+        # a newer draft retires the link
+        api(app, 'put', f"/sets/community/{world['community'].id}/draft", world['mod'], json={})
+        assert client.get(path).status_code == 404 and client.get(path + '/draft.css').status_code == 404
+        path = previewed(app, world)
+        set_setting('customizer_url', '')
+        assert client.get(path).status_code == 404
+        set_setting('customizer_url', 'https://customizer.example')
+        with patch('app.tokens.preview.LIFETIME', -1):
+            assert client.get(path).status_code == 404
+
+    def test_claims_are_checked_whole(self, app, world):
+        from app.tokens.preview import _serializer, grant_for
+        path = previewed(app, world)
+        with app.test_request_context('/'):
+            row = test_token_sets.sets.row_of('community', world['community'].id)
+            stamp = row.draft_updated_at.isoformat()
+            for claims in ('a string', {'s': row.id, 'k': 'community', 'o': row.owner_id, 'd': stamp, 'h': 999},
+                           {'s': 'x', 'k': 'community', 'o': row.owner_id, 'd': stamp, 'h': 1},
+                           {'s': row.id, 'k': 'profile', 'o': row.owner_id, 'd': stamp, 'h': 1}):
+                assert grant_for(_serializer().dumps(claims)) is None
+            assert grant_for(None) is None
+            assert grant_for(path.rsplit('/', 1)[1]) is row
+
+    def test_a_post_of_the_community_and_nothing_else(self, app, world):
+        from tests.factories import make_post
+        post = make_post(world['community'], world['mod'], 'https://test.piefed.local/post/prev1', title='Glue-up')
+        elsewhere = make_post(world['remote'], world['mod'], 'https://remote.example/post/prev2', title='Away')
+        db.session.commit()
+        path = previewed(app, world)
+        client = app.test_client()
+        shown = client.get(f'{path}?post={post.id}')
+        assert shown.status_code == 200 and 'Glue-up' in shown.get_data(as_text=True)
+        for other in (str(elsewhere.id), 'x', '99999999999', '999999'):
+            assert client.get(f'{path}?post={other}').status_code == 404
+
+    def test_a_page_nobody_may_see_previews_as_nothing(self, app, world):
+        path = previewed(app, world)
+        world['community'].private = True
+        db.session.commit()
+        response = app.test_client().get(path)
+        assert response.status_code == 404
+
+    def test_a_profile_and_a_persons_own_and_the_domains(self, app, world):
+        mod = world['mod']
+        client = app.test_client()
+        soup = page(client.get(previewed(app, world, 'profile', mod.id)))
+        assert soup.find('link', id='m-token-preview') and mod.user_name in soup.get_text()
+        own = page(client.get(previewed(app, world, 'user', mod.id)))
+        links = [link['href'] for link in own.find_all('link', rel='stylesheet') if '/tokens/' in link['href']]
+        assert links[-1].endswith('/draft.css')   # the person's own layer, over the page
+        admin = db.session.get(type(mod), 1)
+        world['mod'] = admin
+        domain = page(client.get(previewed(app, world, 'domain', 1)))
+        links = [link['href'] for link in domain.find_all('link', rel='stylesheet') if '/tokens/' in link['href']]
+        assert links == [links[0]] and links[0].endswith('/draft.css')
+
+    def test_the_owner_gone_previews_nothing(self, app, world):
+        from app.tokens.preview import _target
+        from app.models import TokenSet
+        with app.test_request_context('/'):
+            assert _target(TokenSet(owner_kind='community', owner_id=987654)) is None
+            assert _target(TokenSet(owner_kind='profile', owner_id=987654)) is None
+
+    def test_a_draft_no_longer_valid_compiles_empty(self, app, world):
+        path = previewed(app, world)
+        row = test_token_sets.sets.row_of('community', world['community'].id)
+        row.draft = {'colour': 1}
+        db.session.commit()
+        assert app.test_client().get(path + '/draft.css').get_data(as_text=True) == '@layer tokens.context {}\n'
+
+    def test_live_patches_compile_by_signature_alone(self, app, world):
+        path = previewed(app, world)
+        client = app.test_client()
+        answer = client.post(path + '/compile', json={'shape': {'radius': {'$type': 'dimension',
+                                                                          '$value': {'value': 4, 'unit': 'px'}}}})
+        assert answer.status_code == 200 and answer.mimetype == 'text/css' and '4px' in answer.get_data(as_text=True)
+        assert answer.headers['Cache-Control'] == 'no-store'
+        refused = client.post(path + '/compile', json={'colour': 1})
+        assert refused.status_code == 422 and refused.get_json() == {'failures': ['colour: unknown group']}
+        assert client.post(path + '/compile', data=b'{').status_code == 422
+        assert client.post('/tokens/preview/nope/compile', json={}).status_code == 404
+
+    def test_the_bridge_is_on_previews_only(self, app, world):
+        from app.tokens.preview import bridge
+        from tests.test_modern_ui import configure
+        configure(default_ui='modern')
+        assert page(app.test_client().get(f"/c/{world['community'].name}")).find(id='m-token-bridge') is None
+        with app.app_context():
+            assert bridge() is None
+
+    def test_the_wsgi_wrapper_leaves_other_paths_alone(self, app):
+        from app.tokens.preview import DropPreviewCookies
+        seen = []
+
+        def inner(environ, start_response):
+            seen.append(environ.get('HTTP_COOKIE'))
+            start_response('200 OK', [('Set-Cookie', 'a=b'), ('X-Kept', '1')])
+            return [b'']
+        headers = []
+        wrapped = DropPreviewCookies(inner)
+        wrapped({'PATH_INFO': '/c/x', 'HTTP_COOKIE': 'session=1'}, lambda status, h, exc=None: headers.append(h))
+        wrapped({'PATH_INFO': '/tokens/preview/abc', 'HTTP_COOKIE': 'session=1'},
+                lambda status, h, exc=None: headers.append(h))
+        assert seen == ['session=1', None]
+        assert headers == [[('Set-Cookie', 'a=b'), ('X-Kept', '1')], [('X-Kept', '1')]]

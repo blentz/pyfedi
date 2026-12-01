@@ -1,0 +1,186 @@
+"""The customizer's preview (modern UI spec §8, plan P6 task 3): a real page rendered with a draft token set applied,
+for the customizer to frame.
+
+- **Signed** for one owner's one draft on one domain, and short-lived (LIFETIME): the set's id, the owner, the draft's
+  timestamp and the domain's instance are in the signature; a newer draft, another domain or an expired link is a
+  plain 404, as is a site with no customizer set.
+- **As nobody:** `DropPreviewCookies` removes the request's cookies before the app sees them, so no session is read,
+  and the response carries no Set-Cookie. The page is rendered by a nested request for the owner's page, which
+  inherits nothing of the visitor.
+- **Framed only by the customizer:** `frame-ancestors <its origin>`, no X-Frame-Options; `Referrer-Policy:
+  no-referrer`, `X-Robots-Tag: noindex`, `Cache-Control: no-store`.
+- The draft is compiled by the same generator as a published set, into the owner's layer, at `.../draft.css`; the
+  bridge (static/js/token_preview.js) sends live patches to `.../compile`, which answers CSS for a set checked for
+  types and bounds, so the preview matches what publishing produces.
+"""
+from __future__ import annotations
+
+from flask import abort, current_app, g, has_request_context, jsonify, request, url_for
+from itsdangerous import BadSignature, URLSafeTimedSerializer
+from werkzeug.test import EnvironBuilder
+
+from app import db
+import app.models as models
+import app.storefront as storefront
+from app.tokens import CONTEXT_KINDS
+from app.tokens.compile import compile_css
+from app.tokens.customizer import customizer_origin
+from app.tokens.validate import parse
+
+PREFIX = '/tokens/preview/'
+LIFETIME = 15 * 60
+ENVIRON = 'pyfedi.token_preview'   # the grant, in a preview's nested request
+_SALT = 'modern-ui-token-preview'
+_INT_MAX = 2 ** 31 - 1
+
+
+class DropPreviewCookies:
+    """WSGI middleware: a preview request comes in with no cookies, so nothing of the visitor (their session, their
+    UI or mode choices) is read; its response sets none."""
+
+    def __init__(self, app):
+        self.app = app
+
+    def __call__(self, environ, start_response):
+        if not environ.get('PATH_INFO', '').startswith(PREFIX):
+            return self.app(environ, start_response)
+        environ.pop('HTTP_COOKIE', None)
+
+        def without_cookies(status, headers, exc_info=None):
+            return start_response(status, [(name, value) for name, value in headers if name.lower() != 'set-cookie'],
+                                  exc_info)
+        return self.app(environ, without_cookies)
+
+
+def _serializer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(current_app.config['SECRET_KEY'], salt=_SALT)
+
+
+def _stamp(row) -> str:
+    return row.draft_updated_at.isoformat() if row.draft_updated_at is not None else ''
+
+
+def sign(row) -> str:
+    """A preview link's signature for `row`'s current draft on this domain."""
+    return _serializer().dumps({'s': row.id, 'k': row.owner_kind, 'o': row.owner_id, 'd': _stamp(row),
+                                'h': storefront.current_storefront().instance_id})
+
+
+def grant_for(signed: str):
+    """The TokenSet a signature names, if it still names its current draft on this domain and a customizer is set;
+    None for anything else."""
+    if customizer_origin() is None or not isinstance(signed, str) or len(signed) > 1024:
+        return None
+    try:
+        claims = _serializer().loads(signed, max_age=LIFETIME)
+    except BadSignature:   # expired signatures are a kind of bad one
+        return None
+    if not isinstance(claims, dict) or claims.get('h') != storefront.current_storefront().instance_id:
+        return None
+    row = db.session.get(models.TokenSet, claims.get('s')) if isinstance(claims.get('s'), int) else None
+    if row is None or row.draft is None or (row.owner_kind, row.owner_id) != (claims.get('k'), claims.get('o')) or \
+            _stamp(row) != claims.get('d'):
+        return None
+    return row
+
+
+def preview_url(row) -> str:
+    return url_for('tokens.preview', signed=sign(row), _external=True)
+
+
+def _layer(kind: str) -> str:
+    return 'context' if kind in CONTEXT_KINDS else kind
+
+
+def _target(row) -> str | None:
+    """The owner's page: a community's (or one of its posts, `?post=<id>`), a profile, or the home page."""
+    if row.owner_kind == 'community':
+        community = db.session.get(models.Community, row.owner_id)
+        if community is None:
+            return None
+        post_id = request.args.get('post', '')
+        if post_id:
+            post = db.session.get(models.Post, int(post_id)) if post_id.isdigit() and int(post_id) <= _INT_MAX \
+                else None
+            return f'/post/{post.id}' if post is not None and post.community_id == community.id else None
+        return f'/c/{community.link()}'
+    if row.owner_kind == 'profile':
+        person = db.session.get(models.User, row.owner_id)
+        return f'/u/{person.link()}' if person is not None else None
+    return '/'
+
+
+def stylesheet_for(context, domain: list[str]) -> list[str] | None:
+    """In a preview's nested request, the token stylesheets with the draft in its owner's layer (token_stylesheets
+    asks first); None outside a preview. `domain` is the domain's published layer, kept unless it is the one shown.
+    Nobody is signed in here, so there is no viewer's own layer but a previewed one."""
+    grant = request.environ.get(ENVIRON) if has_request_context() else None
+    if grant is None:
+        return None
+    row, signed = grant
+    draft = url_for('tokens.preview_css', signed=signed) + '#m-token-preview'
+    hrefs = [draft] if row.owner_kind == 'domain' else list(domain)
+    if row.owner_kind in CONTEXT_KINDS and isinstance(context, (tuple, list)) and \
+            tuple(context) == (row.owner_kind, row.owner_id):
+        hrefs.append(draft)
+    if row.owner_kind == 'user':
+        hrefs.append(draft)
+    return hrefs
+
+
+def render(signed: str):
+    row = grant_for(signed)
+    if row is None:
+        abort(404)
+    path = _target(row)
+    if path is None:
+        abort(404)
+    builder = EnvironBuilder(path=path, base_url=request.host_url, headers={'Accept': 'text/html'})
+    environ = builder.get_environ()
+    environ.update({'REMOTE_ADDR': request.remote_addr or '', ENVIRON: (row, signed), 'pyfedi.ui': 'modern'})
+    app = current_app._get_current_object()
+    with app.request_context(environ):
+        inner = app.full_dispatch_request()
+    if inner.status_code != 200 or not inner.mimetype.startswith('text/html'):
+        abort(404)   # a page that would not show to nobody (a private community) previews as nothing
+    origin = customizer_origin()
+    nonce = g.get('nonce') or ''
+    inner.headers.pop('Set-Cookie', None)
+    inner.headers.pop('X-Frame-Options', None)
+    inner.headers['Content-Security-Policy'] = (f"frame-ancestors {origin}; script-src 'self' 'nonce-{nonce}' "
+                                                "'strict-dynamic'; object-src 'none'; base-uri 'none'")
+    inner.headers['Referrer-Policy'] = 'no-referrer'
+    inner.headers['X-Robots-Tag'] = 'noindex'
+    inner.headers['Cache-Control'] = 'no-store'
+    return inner
+
+
+def draft_css(signed: str) -> str:
+    row = grant_for(signed)
+    if row is None:
+        abort(404)
+    tokens, _failures = parse(row.draft, contrast=False)
+    return compile_css(tokens, _layer(row.owner_kind)) if tokens is not None else \
+        f'@layer tokens.{_layer(row.owner_kind)} {{}}\n'
+
+
+def compiled(signed: str):
+    """CSS for a set the bridge sends (a live patch), checked for types and bounds; 422 with the failures."""
+    from app.tokens.api import _body
+    row = grant_for(signed)
+    if row is None:
+        abort(404)
+    data, refused = _body()
+    if refused is not None:
+        return refused
+    tokens, failures = parse(data, contrast=False)
+    if tokens is None:
+        return jsonify({'failures': failures}), 422
+    return compile_css(tokens, _layer(row.owner_kind))
+
+
+def bridge() -> dict | None:
+    """For the page template: on a preview, the customizer's origin the bridge talks to; None elsewhere."""
+    if not has_request_context() or ENVIRON not in request.environ:
+        return None
+    return {'origin': customizer_origin()}

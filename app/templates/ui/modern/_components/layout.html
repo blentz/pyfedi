@@ -10,7 +10,7 @@
                                    periods), whose summary names the current one
 -#}
 {% macro side_card(title, id='') -%}
-<section class="m-card m-side-card"{% if id %} id="{{ id }}"{% endif %} aria-labelledby="{{ id or ('side-' ~ title|lower|replace(' ', '-')) }}-title">
+<section class="m-card m-side-card" data-token-role="surface-raised border text"{% if id %} id="{{ id }}"{% endif %} aria-labelledby="{{ id or ('side-' ~ title|lower|replace(' ', '-')) }}-title">
   <h2 class="m-side-title" id="{{ id or ('side-' ~ title|lower|replace(' ', '-')) }}-title">{{ title }}</h2>
   {{ caller() }}
 </section>

@@ -380,7 +380,8 @@ def register_request_hooks(app):
                 if current_app.config['HTTP_PROTOCOL'] == 'https':
                     response.headers['Strict-Transport-Security'] = 'max-age=63072000; includeSubDomains; preload'
                 response.headers['X-Content-Type-Options'] = 'nosniff'
-                if '/embed' not in request.path:
+                # a customizer's preview is framed by the customizer alone: its own frame-ancestors says so (P6)
+                if '/embed' not in request.path and not request.path.startswith('/tokens/preview/'):
                     response.headers['X-Frame-Options'] = 'DENY'
 
         # API responses must never be cached by proxies

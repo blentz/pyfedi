@@ -284,6 +284,8 @@ def create_app(config_class=Config):
     app.session_interface = StorefrontSessionInterface()
     app.after_request(secure_set_cookies)
     app.wsgi_app = StripCookieVaryForAnonymous(ProxyFix(app.wsgi_app, x_for=1))
+    from app.tokens.preview import DropPreviewCookies   # a customizer's preview reads no cookie and sets none (P6)
+    app.wsgi_app = DropPreviewCookies(app.wsgi_app)
 
     app.config["API_TITLE"] = "PieFed 1.8 Alpha API"
     app.config["API_VERSION"] = "alpha 1.8"

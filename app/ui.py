@@ -495,6 +495,11 @@ def community_look(community) -> dict:
     return dict(look_of(community), boxes=shown_boxes(community), mode=default_mode(community))
 
 
+def _token_preview_bridge() -> dict | None:
+    from app.tokens.preview import bridge
+    return bridge()
+
+
 def _customize_link(kind: str, owner_id) -> str | None:
     from app.tokens.customizer import customize_link
     return customize_link(kind, owner_id)
@@ -546,7 +551,8 @@ def register_template_globals(app) -> None:
                                  pinned_by_me=pinned_by_me, post_pinnable=post_pinnable,
                                  my_profile_items=my_profile_items, profile_view=profile_view,
                                  may_edit_theme=may_edit_theme, community_look=community_look,
-                                 flair_look=flair_look, customize_link=_customize_link)
+                                 flair_look=flair_look, customize_link=_customize_link,
+                                 token_preview_bridge=_token_preview_bridge)
     app.jinja_env.filters['field_html'] = lambda value: _field_html(value)
     app.jinja_env.filters['timestamps'] = link_timestamps
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts

@@ -155,6 +155,23 @@ def api_rollback(kind, owner_id):
     return jsonify(describe(kind, owner_id))
 
 
+@bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>/preview', methods=['POST'])
+@require_oauth('tokens:write')
+def api_preview(kind, owner_id):
+    """A signed link to the owner's page with its current draft applied, for the customizer to frame (P6 task 3)."""
+    from datetime import timedelta
+    from app.clock import utcnow
+    from app.tokens.customizer import customizer_origin
+    from app.tokens.preview import LIFETIME, preview_url
+    kind, owner_id = _owner(kind, owner_id)
+    row = sets.row_of(kind, owner_id)
+    if customizer_origin() is None:
+        return _failed(['no customizer is set on this site'])
+    if row is None or row.draft is None:
+        return _failed(['there is no draft to preview'])
+    return jsonify({'url': preview_url(row), 'expires_at': _time(utcnow() + timedelta(seconds=LIFETIME))})
+
+
 @bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>', methods=['DELETE'])
 @require_oauth('tokens:write')
 def api_remove(kind, owner_id):

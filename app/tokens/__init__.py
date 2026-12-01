@@ -157,7 +157,11 @@ def token_stylesheets(context=None) -> list[str]:
     """The URLs of the token stylesheets this page links after the defaults, in precedence order. `context` is the
     page's (kind, owner id): a community's or a profile's, or None. Whether the owner may be seen at all is the
     `app.tokens.access`'s to decide, so a link here never shows what the stylesheet would refuse."""
+    from app.tokens.preview import stylesheet_for   # it imports this package
     hrefs = [_href(row) for row in [find('domain', storefront.current_storefront().instance_id)] if _shown(row)]
+    previewed = stylesheet_for(context, hrefs)   # a customizer's preview: the draft in its owner's layer (P6)
+    if previewed is not None:
+        return previewed
     if isinstance(context, (tuple, list)) and len(context) == 2 and context[0] in CONTEXT_KINDS:
         kind, owner_id = context
         if isinstance(owner_id, int) and not isinstance(owner_id, bool) and context_allowed(kind, owner_id):

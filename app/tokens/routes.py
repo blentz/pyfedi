@@ -57,6 +57,34 @@ def classic(name):
     return response
 
 
+@bp.route('/tokens/preview/<signed>', methods=['GET'])
+def preview(signed):
+    """The customizer's preview of a draft (P6; app.tokens.preview)."""
+    from app.tokens.preview import render
+    return render(signed)
+
+
+@bp.route('/tokens/preview/<signed>/draft.css', methods=['GET'])
+def preview_css(signed):
+    from app.tokens.preview import draft_css
+    response = Response(draft_css(signed), mimetype='text/css')
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@bp.route('/tokens/preview/<signed>/compile', methods=['POST'])
+def preview_compile(signed):
+    """A live patch from the bridge, compiled (P6). The signature is the authority: no cookie is read here."""
+    from app.tokens.preview import compiled
+    answer = compiled(signed)
+    if isinstance(answer, str):
+        answer = Response(answer, mimetype='text/css')
+        answer.headers['X-Content-Type-Options'] = 'nosniff'
+        answer.headers['Cache-Control'] = 'no-store'
+    return answer
+
+
 @bp.route(f'/tokens/schema/v{SCHEMA_VERSION}.json', methods=['GET'])
 def schema():
     response = jsonify(json_schema())

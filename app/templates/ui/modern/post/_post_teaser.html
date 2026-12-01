@@ -27,7 +27,7 @@
 {% set title = v.title if v.title != '(content in post body)' else '' -%}
 {% set reply_count = post.reply_count_cross_posted if post.reply_count_cross_posted else post.reply_count -%}
 {% set is_mod = (moderated_community_ids and post.community_id in moderated_community_ids) -%}
-<article class="m-post m-post-{{ card_layout|default('card') }}{{ ' m-post-microblog' if post.is_microblog() }}{{ ' m-post-sticky' if post.sticky }}" id="post_{{ post.id }}" aria-labelledby="post_title_{{ post.id }}" lang="{{ v.code }}">
+<article data-token-role="surface-raised border text" class="m-post m-post-{{ card_layout|default('card') }}{{ ' m-post-microblog' if post.is_microblog() }}{{ ' m-post-sticky' if post.sticky }}" id="post_{{ post.id }}" aria-labelledby="post_title_{{ post.id }}" lang="{{ v.code }}">
 {% if content_blocked %}
   <details class="m-filtered">
     <summary><span id="post_title_{{ post.id }}">{{ _('Hidden by your filters: %(why)s', why=content_blocked if content_blocked is string else _('content settings')) }}</span></summary>

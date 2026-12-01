@@ -511,3 +511,7 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 .m-flair-3 { background: var(--m-color-flair-3); } .m-flair-4 { background: var(--m-color-flair-4); }
 .m-flair-5 { background: var(--m-color-flair-5); } .m-flair-6 { background: var(--m-color-flair-6); }
 .m-flair-7 { background: var(--m-color-flair-7); } .m-flair-8 { background: var(--m-color-flair-8); }
+
+/* The customizer's preview (P6): the bridge outlines the element under the pointer and the one selected */
+.m-token-hover { outline: 2px dashed var(--m-color-focus); outline-offset: 2px; cursor: crosshair; }
+.m-token-selected { outline: 3px solid var(--m-color-focus); outline-offset: 2px; }
