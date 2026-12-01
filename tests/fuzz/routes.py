@@ -507,18 +507,14 @@ ERROR_SHAPES = {'mastodon': _mastodon_shape, 'lemmy': _mastodon_shape, 'oauth': 
                 'peertube': _peertube_shape, 'alpha': _alpha_shape}
 
 
-def check(family: str, data: bytes) -> tuple[str, float]:
-    """The property every route holds, for the request `data` asks for: what was asked and how long the request
-    took in milliseconds, which the target holds to REQUEST_BUDGET_MS (tests/fuzz/targets/routes.py)."""
-    app = current_app._get_current_object()
-    world = prepare()
-    if not _STATE.get('clean'):   # the last input's restore is this one's: only the first, or after a failed one
-        restore()
-    _STATE['clean'] = False
-    request = decode(app, family, data, world)
+_WARM_RULES: set[str] = set()   # the rules this process has asked once: warm (see `check`)
+
+
+def _send(app, world, request, label: str):
+    """`request` made once against the world, then the world restored: the response and the request's own time in
+    milliseconds (the restore is the harness's work, not the request's)."""
     client = app.test_client()
     _sign_in(app, client, world, request.identity, request)
-    label = f'{request.method} {request.path} as {request.identity} ({rule_key(request.rule)})'
     started = time.monotonic()
     csrf_setting = app.config.get('WTF_CSRF_ENABLED')
     app.config['WTF_CSRF_ENABLED'] = True   # production's forms: the suite's config turns their CSRF field off
@@ -529,10 +525,31 @@ def check(family: str, data: bytes) -> tuple[str, float]:
     except Exception as error:   # TESTING propagates a view's exception: the 500 a visitor would have got
         raise AssertionError(f'{label}: raised {error!r}\n{_where(error)}') from error
     finally:
+        elapsed_ms = (time.monotonic() - started) * 1000
         app.config['WTF_CSRF_ENABLED'] = csrf_setting
         restore()
         _STATE['clean'] = True
-    elapsed_ms = (time.monotonic() - started) * 1000
+    return response, elapsed_ms
+
+
+def check(family: str, data: bytes) -> tuple[str, float]:
+    """The property every route holds, for the request `data` asks for: what was asked and how long the request
+    took in milliseconds, which the target holds to REQUEST_BUDGET_MS (tests/fuzz/targets/routes.py)."""
+    app = current_app._get_current_object()
+    world = prepare()
+    if not _STATE.get('clean'):   # the last input's restore is this one's: only the first, or after a failed one
+        restore()
+    _STATE['clean'] = False
+    request = decode(app, family, data, world)
+    label = f'{request.method} {request.path} as {request.identity} ({rule_key(request.rule)})'
+    if rule_key(request.rule) not in _WARM_RULES:
+        # a route's first request in a process compiles its templates and queries and fills its caches: ten times
+        # its warm time, which a loaded full run stretched past the budget. It is the warm-up, asked untimed against
+        # the same restored world, so the timed request below answers as it would have (an exception still raises)
+        _WARM_RULES.add(rule_key(request.rule))
+        _send(app, world, request, label)
+        request = decode(app, family, data, world)   # afresh: an uploaded file's stream is read once
+    response, elapsed_ms = _send(app, world, request, label)
     status = response.status_code
     assert not (status >= 500 and status not in UPSTREAM_STATUSES), f'{label}: answered {status}'
     is_api = request.rule.rule.startswith(API_PREFIXES) and not request.rule.rule.startswith(WEB_PAGES)

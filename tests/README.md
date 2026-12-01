@@ -451,6 +451,10 @@ instrumentation or starts libFuzzer.
   replay, and a regression still fails on any machine. `needs_app` cases run
   inside the suite's `app` fixture, which skips without `TEST_DATABASE_URL`, so
   those need `./run_tests.sh`.
+- **The route targets' budget** (`tests/fuzz/routes.py`, `REQUEST_BUDGET_MS`) times one warm request alone: a
+  route's first request in a process is asked once untimed (it compiles templates and queries and fills caches,
+  about ten times its warm time), and the snapshot restore after each input is not counted
+  (`tests/test_fuzz_routes_timing.py`). Both had put a 30 ms PeerTube read at 5.1 s in a loaded full run.
 
 ### Running a campaign
 
