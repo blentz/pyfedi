@@ -2529,6 +2529,10 @@ class User(UserMixin, db.Model):
     # while `login_disabled`, and every post they make or send marked sensitive while `sensitized`
     login_disabled = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
     sensitized = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
+    # `email` in the one normal form (app.email_address), kept by `_email_normal_forms` on every change (column `email_domain`), which every
+    # check of an address against a block reads (app.models.user_email_refused, app.shared.sign_up_blocks)
+    email_normal_domain = db.Column('email_domain', db.String(255), index=True)   # (email_domain() is the raw one)
+    email_canonical_hash = db.Column(db.String(64), index=True)
 
     avatar = db.relationship('File', lazy='joined', foreign_keys=[avatar_id], single_parent=True, cascade="all, delete-orphan")
     cover = db.relationship('File', lazy='joined', foreign_keys=[cover_id], single_parent=True, cascade="all, delete-orphan")
@@ -6376,6 +6380,18 @@ class IpBan(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow)
     # who made it, and so who may lift it (app.shared.sign_up_blocks.remove_ip_block)
     source = db.Column(db.String(16), nullable=False, default=IP_BAN_FROM_BAN, server_default=IP_BAN_FROM_BAN)
+    ip = db.Column(db.String(50), index=True)   # `ip_address` in the one normal form, kept by `_ip_normal_form`
+
+
+@event.listens_for(User.email, 'set')
+def _email_normal_forms(target, value, oldvalue, initiator):
+    target.email_normal_domain = email_address.stored_domain(value)
+    target.email_canonical_hash = email_address.canonical_hash(value)
+
+
+@event.listens_for(IpBan.ip_address, 'set')
+def _ip_normal_form(target, value, oldvalue, initiator):
+    target.ip = email_address.normalised_ip(value) or value
 
 
 class EmailDomainBlock(db.Model):
@@ -6402,27 +6418,34 @@ def any_email_blocks() -> bool:
         db.session.query(CanonicalEmailBlock.id).first() is not None
 
 
-def email_refused(address, unreadable_refused: bool = True) -> bool:
-    """Whether an admin refuses `address`, by its domain (or a domain above it) or by the address itself, each in one
-    normal form (app.email_address). An address whose domain cannot be read is refused when `unreadable_refused`
-    (sign-up, an address change), and not otherwise (an existing account's sign-in)."""
-    parts = email_address.split_address(address)
-    if parts is None:
-        return bool(unreadable_refused and isinstance(address, str) and address.strip())
-    if not any_email_blocks():
+def _blocked(domain: str | None, digest: str | None) -> bool:
+    if domain is None or not any_email_blocks():
         return False
-    domains = email_address.domain_and_parents(parts[1])
+    domains = email_address.domain_and_parents(domain)
     if db.session.query(EmailDomainBlock.id).filter(EmailDomainBlock.domain.in_(domains)).first() is not None:
         return True
-    digest = email_address.canonical_hash(address)
     return digest is not None and \
         db.session.query(CanonicalEmailBlock.id).filter_by(canonical_email_hash=digest).first() is not None
 
 
+def email_refused(address) -> bool:
+    """Whether `address` may not be taken at sign-up or as a new address: one that does not parse or reads differently
+    under IDNA2003 (app.email_address.sign_up_domain), or one an admin blocks by its domain, a domain above it, or the
+    address itself. None or '' is no address, which the forms refuse on their own."""
+    if not isinstance(address, str) or not address.strip():
+        return False
+    domain = email_address.sign_up_domain(address)
+    return domain is None or _blocked(domain, email_address.canonical_hash(address))
+
+
 def user_email_refused(user) -> bool:
-    """Whether `user` (local) may not sign in, or act through a session or a token, because an admin refuses their
-    address; never the first account, as no ban stops it."""
-    return user.id != 1 and user.ap_id is None and email_refused(user.email, unreadable_refused=False)
+    """Whether `user` (local) may not sign in, or act through a session or a token, because an admin blocks their
+    address, read from its stored normal form (an address that does not parse leniently, never let through); never the
+    first account, as no ban stops it."""
+    if user.id == 1 or user.ap_id is not None or not user.email:
+        return False
+    domain = user.email_normal_domain or email_address.stored_domain(user.email)
+    return _blocked(domain, user.email_canonical_hash or email_address.canonical_hash(user.email))
 
 
 class Site(db.Model):

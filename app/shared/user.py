@@ -11,11 +11,11 @@ from app.atproto import identity as atproto_identity
 from app.constants import *
 from app.local_only import REMOTE_CONTACT_REFUSAL, found_here, hidden_here, refuses_remote_contact
 from app.onion import has_real_ip
-from app.models import UserBlock, NotificationSubscription, User, IpBan, UserFollower, Notification, BotChallenge, \
+from app.models import UserBlock, NotificationSubscription, User, UserFollower, Notification, BotChallenge, \
     Conversation, UserMute, utcnow, Instance, Report
 from app.shared.tasks import task_selector
 from app.user.utils import purge_user_then_delete, purge_remote_user_then_delete
-from app.utils import authorise_api_user, blocked_users, render_template, add_to_modlog, gibberish, user_access, \
+from app.utils import authorise_api_user, record_ip_ban, blocked_users, render_template, add_to_modlog, gibberish, user_access, \
     recipients_for
 from app.permissions import holds_any_grant, may_ban
 import app.activitypub.signature as ap_signature   # the modules: app.activitypub.util reaches this one (cycle)
@@ -213,10 +213,7 @@ def ban_user(input, src, auth=None, quiet=False):
 
     # IP address ban
     if ban_ip_address and has_real_ip(to_ban):
-        existing_ip_ban = IpBan.query.filter(IpBan.ip_address == to_ban.ip_address).first()
-        if not existing_ip_ban:
-            db.session.add(IpBan(ip_address=to_ban.ip_address, notes=reason))
-            db.session.commit()
+        record_ip_ban(to_ban.ip_address, reason)   # a blocklist's row for it becomes the ban's
 
     task_selector('ban_from_site', user_id=to_ban.id, mod_id=user.id, expiry=None, reason=reason, remove_data=purge_content)
 

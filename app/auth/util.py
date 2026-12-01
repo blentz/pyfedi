@@ -28,7 +28,7 @@ from app.local_names import local_named
 from app.storefront import (DomainInfo, paid_registration, current_storefront, default_domain, domain_base_url, domain_for_host, home_storefront,
                             instance_id_of, signup_open_to)
 from app.permission_cache import permissions_changed
-from app.models import IpBan, Notification, Site, User, UserRegistration, UserTrustedDevice, utcnow, Role, \
+from app.models import Notification, Site, User, UserRegistration, UserTrustedDevice, utcnow, Role, \
     dummy_password_hash, verify_password_hash
 from app.onion import apply_audit, is_onion_request, stamp_activity
 from app.log_scrub import log_ldap_sync_failure
@@ -42,7 +42,7 @@ from app.payments.discounts import discounted, find_discount_code, usable as dis
 from app.payments.gifts import GiftUnavailable, checking_codes, find_gift_code, sold_on, start_gift
 from app.payments.registration import registration_checkout, registration_offer, registration_tiers
 from app.shared.sign_up_blocks import email_blocked, user_email_blocked
-from app.utils import RESERVED_USER_NAMES, USER_NAME_CHARSET_RE, banned_ip_addresses, blocked_referrers, captcha_enabled, \
+from app.utils import RESERVED_USER_NAMES, record_ip_ban, USER_NAME_CHARSET_RE, blocked_referrers, captcha_enabled, \
     finalize_user_setup, get_request, get_setting, gibberish, \
     ip_address, is_safe_redirect_target, markdown_to_html, render_template, safe_redirect_target, user_cookie_banned, \
     user_ip_banned, log_login_failure, recipients_for, actor_contains_blocked_words, get_site_as_dict, user_name_is_taken, \
@@ -907,11 +907,8 @@ def handle_banned_user(user, ip):
     flash(_("You have been banned."), "error")
     response = make_response(redirect(url_for("auth.login")))
 
-    if user.banned and not user_ip_banned() and not is_onion_request() and not is_onion_account(user):
-        new_ip_ban = IpBan(ip_address=ip, notes=f"{user.user_name} used new IP address")
-        db.session.add(new_ip_ban)
-        db.session.commit()
-        cache.delete_memoized(banned_ip_addresses)
+    if user.banned and not is_onion_request() and not is_onion_account(user):   # or a blocklist's row made the ban's
+        record_ip_ban(ip, f"{user.user_name} used new IP address")
 
     response.set_cookie("sesion", "17489047567495", expires=datetime(year=2099, month=12, day=30))
     return response

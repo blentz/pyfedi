@@ -77,7 +77,7 @@ from captcha.image import ImageCaptcha
 
 from app.complimentary import grant_to_new_account
 from app.email_address import normalised_ip
-from app.models import SETTING_COLUMNS, CronJobLog, Settings, first_config, Domain, Instance, BannedInstances, User, Community, DomainBlock, IpBan, user_email_refused, \
+from app.models import SETTING_COLUMNS, CronJobLog, Settings, first_config, Domain, Instance, BannedInstances, User, Community, DomainBlock, IpBan, IP_BAN_FROM_BAN, user_email_refused, \
     Site, Post, utcnow, Filter, CommunityMember, InstanceBlock, CommunityBan, Topic, UserBlock, Language, \
     File, ModLog, CommunityBlock, Feed, FeedMember, CommunityFlair, CommunityJoinRequest, Notification, UserNote, \
     PostReply, PostReplyBookmark, AllowedInstances, InstanceBan, Tag, Emoji, UserExtraField, ArchivedPostReply, \
@@ -4240,6 +4240,20 @@ def log_probe_refused():
     """One WARNING line for a probe path the site answered with a 4xx: `scan: probe refused ip=<ip>`, for fail2ban."""
     if not is_onion_request():
         current_app.logger.warning('scan: probe refused ip=%s', loggable_client())
+
+
+def record_ip_ban(raw_ip: str, notes: str) -> None:
+    """A ban's IP ban of `raw_ip`: a new row, or the row already there for that address (in any spelling) made the
+    ban's, so the blocklists may no longer lift it (app.shared.sign_up_blocks). Every ban that bans an address comes
+    through here."""
+    ip = normalised_ip(raw_ip) or raw_ip
+    existing = IpBan.query.filter(IpBan.ip == ip).first()
+    if existing is None:
+        db.session.add(IpBan(ip_address=ip, notes=(notes or '')[:150], source=IP_BAN_FROM_BAN))
+    else:
+        existing.source = IP_BAN_FROM_BAN
+    db.session.commit()
+    cache.delete_memoized(banned_ip_addresses)
 
 
 def user_ip_banned() -> bool:

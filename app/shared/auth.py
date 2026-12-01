@@ -5,12 +5,12 @@ from app import db, cache, limiter
 import app.auth.util as auth_util   # a module import: app.auth.util reaches alpha's API, which reaches this module
 from app.ldap_utils import sync_user_to_ldap
 from app.storefront import paid_registration
-from app.models import IpBan, utcnow, dummy_password_hash, verify_password_hash
+from app.models import utcnow, dummy_password_hash, verify_password_hash
 from app.onion import apply_audit, is_onion_request, stamp_activity
 from app.onion_account import audit_country, audit_ip, is_onion_account
 from app.onion_guard import onion_login_gate, onion_login_succeeded, onion_wait_message
 from app.shared.sign_up_blocks import user_email_blocked
-from app.utils import ip_address, user_ip_banned, user_cookie_banned, banned_ip_addresses, log_login_failure
+from app.utils import ip_address, record_ip_ban, user_ip_banned, user_cookie_banned, log_login_failure
 
 
 # The codes an account's second factor is tried with, by any API's password login and Lemmy's two-factor settings: one
@@ -92,12 +92,9 @@ def log_in_with_password(username: str, password: str, totp_code: str | None = N
 
     if not user.is_ban_exempt() and (user.banned or user_ip_banned() or user_cookie_banned()):
         # Detect if a banned user tried to log in from a new IP address
-        if user.banned and not user_ip_banned() and not is_onion_request() and not is_onion_account(user):
-            # If so, ban their new IP address as well
-            new_ip_ban = IpBan(ip_address=ip_address(), notes=user.user_name + ' used new IP address')
-            db.session.add(new_ip_ban)
-            db.session.commit()
-            cache.delete_memoized(banned_ip_addresses)
+        if user.banned and not is_onion_request() and not is_onion_account(user):
+            # If so, ban their new IP address as well, or make a blocklist's row for it the ban's
+            record_ip_ban(ip_address(), user.user_name + ' used new IP address')
 
         raise Exception('incorrect_login')
 

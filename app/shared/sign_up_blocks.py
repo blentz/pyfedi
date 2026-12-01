@@ -79,24 +79,19 @@ def _local_accounts():
 
 
 def _accounts_at(domain: str):
-    """The local accounts whose address is at `domain` or under it, in its normal form (a non-ASCII address is read
-    in Python, after IDNA)."""
-    candidates = _local_accounts().filter(or_(func.lower(User.email).like(f'%{domain}'),
-                                              User.email.op('~')('[^[:ascii:]]')))
-    for person in candidates.yield_per(500):
-        parts = split_address(person.email)
-        if parts is not None and domain in domain_and_parents(parts[1]):
-            yield person
+    """The local accounts whose kept domain (`User.email_normal_domain`, the matcher's own normal form) is `domain` or under
+    it: exactly those `user_email_refused` would stop. `domain` is normalised, so holds no LIKE wildcard."""
+    return _local_accounts().filter(or_(User.email_normal_domain == domain, User.email_normal_domain.like(f'%.{domain}')))
 
 
 def _accounts_with_digest(digest: str):
-    for person in _local_accounts().filter(User.email.isnot(None)).yield_per(500):
-        if canonical_hash(person.email) == digest:
-            yield person
+    return _local_accounts().filter(User.email_canonical_hash == digest)
 
 
 def _accounts_from(ip: str):
-    candidates = _local_accounts().filter(or_(User.ip_address == ip, User.ip_address.like('%:%')))
+    """The accounts last seen at `ip`, in any spelling of it (an account's address is kept as it came)."""
+    candidates = User.query.filter(User.deleted.is_(False),
+                                   or_(User.ip_address == ip, User.ip_address.like('%:%')))
     for person in candidates.yield_per(500):
         if normalised_ip(person.ip_address) == ip:
             yield person
@@ -114,10 +109,9 @@ def add_ip_block(actor: User, raw_ip, comment: str = '', own_ip: str | None = No
         raise BlockRefused(_('Give one address: PieFed blocks single addresses'))
     if own_ip is not None and normalised_ip(own_ip) == ip:
         raise BlockRefused(_('That is the address you are using'))
-    if any(normalised_ip(row.ip_address) == ip for row in IpBan.query.filter(
-            or_(IpBan.ip_address == ip, IpBan.ip_address.like('%:%')))):
+    if IpBan.query.filter_by(ip=ip).first() is not None:
         raise BlockRefused(_('That address is blocked already'))
-    _refuse_if_protected(actor, _accounts_from(ip))
+    _refuse_if_protected(actor, (person for person in _accounts_from(ip) if person.is_local()))
     block = IpBan(ip_address=ip, notes=(comment or '').strip()[:COMMENT_MAX], source=IP_BAN_FROM_SIGN_UP_BLOCK)
     db.session.add(block)
     db.session.commit()
@@ -127,9 +121,12 @@ def add_ip_block(actor: User, raw_ip, comment: str = '', own_ip: str | None = No
 
 
 def _may_change(actor: User, block: IpBan) -> None:
-    """A block the blocklists made is theirs to change; an IP ban a user ban made needs the ban permission, everywhere,
-    as the web's unban does (every row before the column was a ban's)."""
-    if block.source != IP_BAN_FROM_SIGN_UP_BLOCK and not user_access(BAN_PERMISSION, actor.id):
+    """A block the blocklists made is theirs to change; an IP ban a user ban made, or one whose address a banned account
+    was seen at, needs the ban permission, everywhere, as the web's unban does (every row before the column was a
+    ban's)."""
+    bans = block.source != IP_BAN_FROM_SIGN_UP_BLOCK or \
+        any(person.banned for person in _accounts_from(block.ip or normalised_ip(block.ip_address) or ''))
+    if bans and not user_access(BAN_PERMISSION, actor.id):
         raise BlockRefused(_('A ban made this block: lifting it needs the permission to ban users'))
 
 
