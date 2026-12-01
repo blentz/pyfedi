@@ -159,6 +159,30 @@ services:
       retries: 3
       start_period: 20s
 
+  streaming:
+    # Mastodon's streaming API (spec 2026-11-07-mastodon-client-api-design §9): apps' live updates. Off until
+    # STREAMING_URL is set; the reverse proxy sends /api/v1/streaming here (Caddyfile).
+    build:
+      context: .
+      target: runtime
+    container_name: piefed_streaming
+    restart: unless-stopped
+    depends_on:
+      - db
+      - redis
+    env_file:
+      - ./.env.docker
+    entrypoint: ./entrypoint_streaming.sh
+    ports:
+      - "8050:4000"   # host:container
+    networks:
+      - pf_network
+    healthcheck:
+      test: [ "CMD", "pgrep", "-f", "uvicorn" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
   adminer:
     image: docker.io/library/adminer

@@ -227,14 +227,15 @@ def test_run_as_a_script_exits_one_when_the_schema_never_matches(monkeypatch):
     assert exit_.value.code == 1
 
 
-@pytest.mark.parametrize('script', ['entrypoint_celery.sh', 'entrypoint_async.sh'])
+@pytest.mark.parametrize('script', ['entrypoint_celery.sh', 'entrypoint_async.sh', 'entrypoint_streaming.sh'])
 def test_the_waiting_entrypoints_run_the_guard_before_they_start(script):
     text_ = (ROOT / script).read_text()
     guard = text_.index('python wait_for_schema.py')
-    start = text_.index('exec celery' if script == 'entrypoint_celery.sh' else 'uvicorn fastapi_server')
+    start = text_.index({'entrypoint_celery.sh': 'exec celery', 'entrypoint_async.sh': 'uvicorn fastapi_server',
+                         'entrypoint_streaming.sh': 'exec uvicorn --factory'}[script])
     assert guard < start
     line = text_[guard:text_.index('\n', guard)]
-    assert line == ('python wait_for_schema.py' if script == 'entrypoint_async.sh' else 'python wait_for_schema.py || exit 1')
+    assert line == ('python wait_for_schema.py || exit 1' if script == 'entrypoint_celery.sh' else 'python wait_for_schema.py')
 
 
 def test_the_web_entrypoint_does_not_wait():
