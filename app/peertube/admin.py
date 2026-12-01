@@ -55,6 +55,12 @@ def _may(permission: str, writing: bool) -> bool:
     return permission in admin_permissions(g.oauth_token.scope, g.oauth_user, writing)
 
 
+def _may_instance_wide(permission: str, writing: bool) -> bool:
+    """`_may`, and the permission held instance-wide: for what belongs to the whole instance (the server's watched
+    words, the federation log), which a grant scoped to some domains never reaches, as on the web."""
+    return _may(permission, writing) and user_access(permission, g.oauth_user.id)
+
+
 def _forbidden():
     return problem(403, 'forbidden', 'You do not have the right to do this')
 
@@ -570,7 +576,7 @@ def _words_refused(why: watched_words.WordsRefused):
 @bp.route('/api/v1/watched-words/server/lists')
 @signed_in('admin:read')
 def admin_watched_lists():
-    if not _may(watched_words.PERMISSION, False):
+    if not _may_instance_wide(watched_words.PERMISSION, False):
         return _forbidden()
     rows = watched_words.lists().all()
     return jsonify({'total': len(rows), 'data': [watched_list(row) for row in rows]})
@@ -579,7 +585,7 @@ def admin_watched_lists():
 @bp.route('/api/v1/watched-words/server/lists', methods=['POST'])
 @signed_in('admin:write')
 def admin_watched_list_create():
-    if not _may(watched_words.PERMISSION, True):
+    if not _may_instance_wide(watched_words.PERMISSION, True):
         return _forbidden()
     fields = _fields()
     try:
@@ -592,7 +598,7 @@ def admin_watched_list_create():
 @bp.route('/api/v1/watched-words/server/lists/<int:list_id>', methods=['PUT'])
 @signed_in('admin:write')
 def admin_watched_list_update(list_id):
-    if not _may(watched_words.PERMISSION, True):
+    if not _may_instance_wide(watched_words.PERMISSION, True):
         return _forbidden()
     row = watched_words.find_list(list_id)
     if row is None:
@@ -608,7 +614,7 @@ def admin_watched_list_update(list_id):
 @bp.route('/api/v1/watched-words/server/lists/<int:list_id>', methods=['DELETE'])
 @signed_in('admin:write')
 def admin_watched_list_delete(list_id):
-    if not _may(watched_words.PERMISSION, True):
+    if not _may_instance_wide(watched_words.PERMISSION, True):
         return _forbidden()
     row = watched_words.find_list(list_id)
     if row is None:
@@ -620,7 +626,7 @@ def admin_watched_list_delete(list_id):
 @bp.route('/api/v1/automatic-tags/server/available')
 @signed_in('admin:read')
 def admin_available_tags():
-    if not _may(watched_words.PERMISSION, False):
+    if not _may_instance_wide(watched_words.PERMISSION, False):
         return _forbidden()
     return jsonify({'available': watched_words.available_tags()})
 
@@ -629,7 +635,7 @@ def admin_available_tags():
 @signed_in('admin:read')
 def admin_video_tag_policies():
     """No tag blocks a video here: tags only mark content for review."""
-    if not _may(watched_words.PERMISSION, False):
+    if not _may_instance_wide(watched_words.PERMISSION, False):
         return _forbidden()
     return jsonify({'autoBlock': []})
 
@@ -637,7 +643,7 @@ def admin_video_tag_policies():
 @bp.route('/api/v1/automatic-tags/policies/server/videos', methods=['PUT'])
 @signed_in('admin:write')
 def admin_video_tag_policies_update():
-    if not _may(watched_words.PERMISSION, True):
+    if not _may_instance_wide(watched_words.PERMISSION, True):
         return _forbidden()
     return problem(403, 'forbidden', 'Automatic tags only mark content for review here; a video is hidden by a '
                                      'moderator (the blacklist)')
@@ -787,7 +793,7 @@ def job(row: ActivityPubLog) -> dict:
 def admin_jobs(_kind):
     """The Activities page's outgoing activities, newest first, by PeerTube's state: done ones are completed or
     failed; none is ever waiting, active or delayed here, as the page keeps only what was sent."""
-    if not _may('change instance settings', False):
+    if not _may_instance_wide('change instance settings', False):   # the whole instance's federation log
         return _forbidden()
     result = JOB_STATES[_kind]
     rows = ActivityPubLog.query.filter(ActivityPubLog.direction == 'out')
@@ -804,7 +810,7 @@ def admin_jobs(_kind):
 def admin_logs():
     """The Activities page's entries between `startDate` (by default a day ago) and `endDate`, oldest first, at most
     500, as PeerTube's log lines: a failure at level error, the rest info. `level=error` keeps the failures."""
-    if not _may('change instance settings', False):
+    if not _may_instance_wide('change instance settings', False):   # the whole instance's federation log
         return _forbidden()
     start = _moment('startDate', utcnow() - timedelta(days=1))
     end = _moment('endDate', None)
@@ -847,9 +853,10 @@ def admin_audit_logs():
 def admin_custom_config():
     """The settings PeerTube's admin edits, read-only, as this domain's site profile and registration hold them;
     they are changed on the web's admin pages (writing stays refused)."""
-    if not _may('change instance settings', False):
-        return _forbidden()
     domain = current_storefront()
+    if not (_may('change instance settings', False) and
+            user_access('change instance settings', g.oauth_user.id, on=domain)):   # this domain's settings
+        return _forbidden()
     signup = signup_config()
     return jsonify({
         'instance': {'name': domain_site_name(domain, g.site) or domain.domain,

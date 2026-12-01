@@ -14,13 +14,15 @@ from sqlalchemy import inspect
 from app import db
 from app.constants import POST_TYPE_VIDEO
 from app.models import ActivityPubLog, BannedInstances, DefederationSubscription, ModLog, Role, RolePermission, \
-    WatchedWordList, utcnow
+    SiteDomain, WatchedWordList, utcnow
 from app.oauth_server import admin_scopes, tokens
 from app.shared import admin as shared_admin
 from app.shared import watched_words
 from app.shared.media import with_media
 from app.utils import set_setting
-from tests.factories import grant_role, make_admin, make_community, make_post, make_post_reply, make_user
+from app.storefront import clear_domain_cache
+from tests.factories import grant_role, limit_role, make_admin, make_community, make_post, make_post_reply, \
+    make_user
 from tests.schema_history import load_revision
 from tests.test_per_domain_html_routes import Visitor
 from tests.two_domains import FIRST
@@ -364,3 +366,47 @@ def test_the_migration_adds_and_drops_the_table(world):
             assert 'watched_word_list' in inspect(connection).get_table_names()
         connection.commit()
     assert WatchedWordList.query.count() == 0
+
+
+# A grant scoped to one domain reaches none of these instance-wide lists (security review, 2026-12-01) --------------
+
+SCOPED_REFUSED = [
+    ('get', '/api/v1/watched-words/server/lists'), ('post', '/api/v1/watched-words/server/lists'),
+    ('put', '/api/v1/watched-words/server/lists/{list_id}'), ('delete', '/api/v1/watched-words/server/lists/{list_id}'),
+    ('get', '/api/v1/automatic-tags/server/available'), ('get', '/api/v1/automatic-tags/policies/server/videos'),
+    ('put', '/api/v1/automatic-tags/policies/server/videos'), ('get', '/api/v1/jobs/completed'),
+    ('get', '/api/v1/jobs/failed'), ('get', '/api/v1/server/logs'), ('get', '/api/v1/config/custom'),
+    ('get', '/api/v1/server/blocklist/subscriptions'), ('post', '/api/v1/server/blocklist/subscriptions'),
+    ('delete', '/api/v1/server/blocklist/subscriptions/{subscription_id}')]
+
+
+@pytest.fixture
+def scoped(world):
+    elsewhere = SiteDomain(domain='x.scoped.example.test', scheme='https', federates=True)
+    db.session.add(elsewhere)
+    db.session.commit()
+    clear_domain_cache()
+    role = limit_role(_role('XOnly', 'manage blocklists', 'remove and restore content', 'change instance settings',
+                            'view modlog'), elsewhere)
+    set_setting(admin_scopes.SETTING, role.id)
+    holder = make_user(None, 'prscoped', local=True)
+    holder.site_domain_id = elsewhere.id
+    db.session.commit()
+    grant_role(holder, role)
+    listed = watched_words.create_list(world.staffer, 'Kept', ['a'])
+    subscription = DefederationSubscription(domain='lists.example.test')
+    db.session.add(subscription)
+    db.session.add(ActivityPubLog(direction='out', activity_id='https://test.piefed.local/a/1', activity_type='Like',
+                                  result='success', created_at=utcnow()))
+    db.session.commit()
+    return SimpleNamespace(headers=world.headers(holder), list_id=listed.id, subscription_id=subscription.id)
+
+
+@pytest.mark.parametrize('method, path', SCOPED_REFUSED)
+def test_a_domain_scoped_admin_is_refused_the_instance_wide_lists(world, scoped, method, path):
+    path = path.format(list_id=scoped.list_id, subscription_id=scoped.subscription_id)
+    with patch('app.shared.admin.download_defeds'):
+        response = _call(world, method, path, headers=scoped.headers,
+                         json={'listName': 'New', 'words': ['b'], 'url': 'other.example.test', 'autoBlock': []})
+    assert response.status_code == 403, (method, path, response.get_data(as_text=True))
+    assert WatchedWordList.query.count() == 1 and DefederationSubscription.query.count() == 1
