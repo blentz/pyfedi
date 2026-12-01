@@ -9,13 +9,15 @@ from sqlalchemy import desc, select
 
 from app import db
 from app.mastodon.timelines import readable
-from app.models import Post, read_posts, utcnow
+from app.models import Post, media_of, read_posts, utcnow
 from app.peertube import bp, entities
 from app.peertube.auth import problem, signed_in
 from app.peertube.entities import find_video, not_found
 from app.shared.post import mark_post_read
+from app.shared.views import count_view
 
 REMARK_AFTER = timedelta(minutes=10)   # the app reports every few seconds while it plays: one mark is enough
+MAX_SECONDS = 2 ** 31 - 1   # a player time PeerTube's integer takes
 MAX_HISTORY = 1000
 
 
@@ -27,15 +29,23 @@ def _read_at(user_id: int, post_id: int):
 @bp.route('/api/v1/videos/<video_id>/views', methods=['POST'])
 @signed_in(optional=True)
 def view(video_id):
-    """PieFed counts no views; a signed-in viewer's watching marks the post read."""
+    """A signed-in viewer's watching marks the post read, and counts a view once in a window when they have watched
+    long enough (app.shared.views). `currentTime` is PeerTube's; a report without one counts nothing, as before."""
     post = find_video(video_id)
     if post is None:
         return not_found()
+    body = request.get_json(silent=True)
+    seconds = body.get('currentTime') if isinstance(body, dict) and 'currentTime' in body else None
+    if seconds is not None and (type(seconds) is not int or not 0 <= seconds <= MAX_SECONDS):
+        return problem(400, 'invalid_request', 'currentTime is a whole number of seconds')
     user = g.oauth_user
     if user is not None:
         marked = _read_at(user.id, post.id)
         if marked is None or marked < utcnow() - REMARK_AFTER:
             mark_post_read([post.id], True, user.id)
+    if seconds is not None:
+        duration = (media_of(post) or {}).get('duration_s')
+        count_view(post, user, seconds, duration if type(duration) is int else None)
     return '', 204
 
 

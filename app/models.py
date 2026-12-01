@@ -3407,6 +3407,7 @@ class Post(db.Model):
     up_votes = db.Column(db.Integer, default=0)
     down_votes = db.Column(db.Integer, default=0)
     ranking = db.Column(db.Float, default=0.0, server_default='0', index=True, nullable=False)  # used for 'hot' ranking
+    view_count = db.Column(db.Integer, nullable=False, default=0, server_default='0')   # app.shared.views
     ranking_scaled = db.Column(db.Float, default=0.0, server_default='0', index=True, nullable=False)  # used for 'scaled' ranking
     edited_at = db.Column(db.DateTime)
     reports = db.Column(db.Integer, default=0)  # how many times this post has been reported. Set to -1 to ignore reports

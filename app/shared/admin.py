@@ -21,6 +21,7 @@ from app.local_only import found_here, reporter_hidden_here, without_hidden_repo
 from app.visibility import visible_to_clause
 from app.models import AllowedInstances, BannedInstances, DefederationSubscription, Instance, Post, PostReply, Report, User, UserRegistration
 from app.permissions import domains_for, may_act_on_user, user_access
+from app.shared.registration import pending_application
 from app.storefront import canonicalise_text, default_domain, domain_by_id, federating_base, instance_id_of
 from app.utils import add_to_modlog, download_defeds, finalize_user_setup, markdown_to_html
 
@@ -338,10 +339,20 @@ def silence_instance(actor: User, instance: Instance, silenced: bool) -> None:
                       link=f'admin/instance/{instance.id}/edit', link_text=instance.domain)
 
 
+APPLICATION_WAITING = 'Its registration application is still waiting for a decision'
+
+
+class VerifyRefused(Exception):
+    pass
+
+
 def set_verified(person: User, verified: bool) -> None:
     """The user edit page's "Email address is verified", uncommitted: an account checked for the first time is set up
-    as a confirmed sign-up is (`finalize_user_setup`)."""
+    as a confirmed sign-up is (`finalize_user_setup`). Never while its registration application waits: setting it up
+    would skip the queue (VerifyRefused). Every admin path checks an address through here."""
     if verified and not person.verified:
+        if pending_application(person):
+            raise VerifyRefused(APPLICATION_WAITING)
         finalize_user_setup(person)
     person.verified = verified
 

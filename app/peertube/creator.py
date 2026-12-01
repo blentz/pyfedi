@@ -6,7 +6,7 @@ from datetime import timedelta
 from urllib.parse import urlsplit
 
 from flask import g, jsonify, redirect, request
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from werkzeug.exceptions import BadRequest
 
 from app import cache, db
@@ -181,8 +181,8 @@ def _video_comments(local: bool) -> int:
 @cache.cached(timeout=3600, key_prefix=storefront_cache_key)
 def server_stats():
     """The domain's own accounts as nodeinfo counts them, its videos and their comments as a signed-out reader is
-    listed them, and channels as the communities made here. Views, downloads, file sizes, playlists and PeerTube's
-    instance follows are not counted here: 0."""
+    listed them, their views here (app.shared.views), and channels as the communities made here. Downloads, file
+    sizes, playlists and PeerTube's instance follows are not counted here: 0."""
     instance_id = current_storefront().instance_id
     channels = Community.query.filter(Community.instance_id.in_(hosted_instance_ids()), Community.banned == False) \
         .count()
@@ -192,7 +192,9 @@ def server_stats():
         'totalWeeklyActiveUsers': active_week(federated=True, instance_id=instance_id),
         'totalMonthlyActiveUsers': active_month(federated=True, instance_id=instance_id),
         'totalModerators': None, 'totalAdmins': None,
-        'totalLocalVideos': _video_posts(True).order_by(None).count(), 'totalLocalVideoViews': 0,
+        'totalLocalVideos': _video_posts(True).order_by(None).count(),
+        'totalLocalVideoViews': _video_posts(True).order_by(None).with_entities(
+            func.coalesce(func.sum(Post.view_count), 0)).scalar(),
         'totalLocalVideoDownloads': 0, 'totalLocalVideoComments': _video_comments(True),
         'totalLocalVideoFilesSize': 0, 'totalVideos': _video_posts(False).order_by(None).count(),
         'totalVideoComments': _video_comments(False), 'totalLocalVideoChannels': channels,

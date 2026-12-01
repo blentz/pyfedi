@@ -845,9 +845,10 @@ Left for the next step, each still answered as before (refused or empty), in the
 - ~~PeerTube `DELETE /users/me` (re-auth)~~: built, §14.7.
 - ~~Pixelfed's older invite sign-up flows and admin invites; sign-up in referral-code mode, with the proof-of-work and
   on the onion~~: mapped where they align, §14.8; the rest recorded there.
-- Pixelfed collections, places, archive, and its per-user timeline, web and app settings.
-- PeerTube view counting and per-video player settings.
-- The rest of the specs' refused or empty answers.
+- ~~Pixelfed collections, places, archive, and its per-user timeline, web and app settings~~: mapped where they align,
+  §14.10; collections and places stay refused there.
+- ~~PeerTube view counting and per-video player settings~~: built, §14.11.
+- ~~The rest of the specs' refused or empty answers~~: read again, §14.12; three mapped, the rest recorded there.
 
 ## 14. API gaps, the next step (owner instruction 2026-12-01, `feat/api-gaps`)
 
@@ -1003,3 +1004,105 @@ sign-up here checks the address unless the admin turned that off; the older link
 code sign-up covers the same app and mails no link a person could forward; sign-up on the onion and with the
 proof-of-work stays the web form's own step (§12.3); the in-app code sign-up stays off in referral-code mode, as the
 app sends no code with it.
+
+### 14.9 Bug: an applicant's address checked by an admin skipped the registration queue
+
+PeerTube's user edit (`PUT /api/v1/users/{id}`, `emailVerified: true`) set an account up (`finalize_user_setup`, which
+also marks its registration notifications read) while its registration application still waited, so the applicant
+dropped out of the admins' view of the queue unreviewed. The web's edit page and its bulk "Mark verified" did the same;
+only Pixelfed's `users/action verify_email` refused it. It predates this branch's later steps (PeerTube's user edit
+came with §13). The check now lives in the one write every admin path takes, `app.shared.admin.set_verified`, which
+refuses while `pending_application` holds (`VerifyRefused`): PeerTube answers 409 `conflict`, the edit page keeps the
+box unticked and says why, the bulk bar skips the account (`tests/test_peertube_admin_more.py`,
+`tests/test_admin_user_administration.py`, `tests/test_admin_bulk.py`). A sign-up's own address check, a payment and
+the approval itself still set an account up through their own paths, as before.
+
+### 14.10 Pixelfed's archive, app and web settings; collections and places (`app/mastodon/pixelfed_own.py`)
+
+Pixelfed v0.15.2's `ApiV1Dot1Controller` and `UserAppSettingsController`, mapped where PieFed has the same:
+
+| Pixelfed | Here |
+|---|---|
+| `POST archive/add/{id}` | the author's own delete (`app.shared.post.delete_post`, the web's Delete), which PieFed keeps restorable; `[200]`, and `[200]` for one archived already. A comment, anyone else's post, one hidden here or from the whole site: 404 |
+| `POST archive/remove/{id}` | the author's restore (`restore_post`, the web's Restore); `[200]`, and `[200]` for one not archived. A post its moderators removed is not the author's to restore (D421): 404 |
+| `GET archive/list` | the person's own posts they deleted themselves, newest first, ten a page by `cursor` in Laravel's cursor page; read through `app.mastodon.readable.archived_readable` (hidden here, unpublished and private-community refusals hold as for any post) |
+| `GET app/settings` | Pixelfed's shape (`id`, `username`, `updated_at` null, `common`): its defaults, but `media.always_show_cw`, which is the NSFW filter's Show (`user.hide_nsfw` 0). It answered `[]` before, which is not Pixelfed's shape for none stored |
+| `POST app/settings` | StoreUserAppSettings' rules (Laravel's 422); `always_show_cw` true sets the filter to Show, refused where the law hides NSFW (as the filters page); false turns a Show into Blur, the filter's own "behind a warning", and leaves Hide as it is. Any other setting must stay at Pixelfed's default (422 otherwise): the app's own screens, which PieFed keeps none of |
+| `GET web/settings` | `{"enable_reblogs": false}`: the home timeline shows no boosts, as the timeline settings already say |
+| `POST web/settings` | `enable_reblogs` false taken (`[200]`); anything else 422 |
+
+The archive's routes take a status id, as every other Mastodon path does; the route gate (`app.hidden_routes`) knows
+the argument as one each view answers itself.
+
+Still refused, with the reason: collections (named, ordered sets of posts: PieFed has no such list; its feeds hold
+communities, its bookmarks have no names), places and the location search (no post carries a place).
+
+Decisions (conservative): archiving is a delete that federates (other servers drop their copy, and a restore sends it
+again), where Pixelfed's archive only hides it at home: the more private reading, and PieFed's only restorable hiding;
+the archive lists every post the person deleted themselves, by any app or the web, as the web's own restore offers
+each; no setting PieFed does not keep is stored for an app to read back, so a change to one is refused rather than
+taken and lost.
+
+### 14.11 PeerTube's views and player settings (`app/shared/views.py`, `app/peertube/player.py`)
+
+- **Counting.** `POST videos/{id}/views` (`currentTime`, PeerTube's `UserViewingVideo`) counts a view
+  (`post.view_count`, migration a3f9c1e7d2b4) as PeerTube does with its defaults: once the viewer has watched ten
+  seconds (`count_view_after`), or the whole of a shorter video, and then once an hour (`view_expiration`) however often
+  the app reports. A `currentTime` that is not a whole number of seconds is 400; a report without one is taken and
+  counts nothing, as before. A signed-in viewer's watching still marks the post read.
+- **Inflation.** Only a signed-in viewer is counted: nobody signed out writes anything, so no address, rotated or not,
+  inflates a count. The author's own viewing is not counted. The window is one Redis key per viewer and video
+  (`SET NX EX`), and the count one `UPDATE ... SET view_count = view_count + 1`, so two viewers at once are both
+  counted and one viewer's reports are one view.
+- **Privacy.** The window's key is a keyed digest (HMAC-SHA-256 under the app's secret key) of the video and the viewer,
+  gone when the window ends; nothing names who watched what, and the answer is the same 204 whether a view counted.
+  Only the count is stored, and shown as the video's `views`.
+- **Shown.** A video's `views`, the `-views` sort (most viewed, then newest), the server's `totalLocalVideoViews`. A
+  video's statistics (`stats/overall` and the series) stay zeros and empty: no viewer, time watched, country or day is
+  kept, by design, and the count alone is not PeerTube's unique viewers.
+- **Player settings.** PieFed's player has one look, so a video's theme is its channel's (`channel-default`) and a
+  channel's the instance's (`instance-default`), as `GET` already answered. `PUT` takes that value from the video's
+  owner or the channel's moderators (403 for anyone else, 404 for none) and answers PeerTube's settings; any other
+  theme PeerTube names is 400, not taken and dropped.
+
+Decisions (conservative): views are counted for signed-in viewers alone (PeerTube also counts signed-out viewers, by
+address or `sessionId`, which an inflating client controls); a view is this server's (other servers' counts are not
+taken, and none are sent); the web's post page counts none (the instruction named PeerTube's API).
+
+### 14.12 The remaining refused and empty answers
+
+Each API's refused and empty answers were read again against what PieFed now has (this branch built warnings, report
+reopening, trends and followed hashtags). Mapped:
+
+| API | Endpoint | Before | Now |
+|---|---|---|---|
+| Lemmy 1.0 (`/api/v4`) | `post/warn`, `comment/warn` | `not_supported` | the admins' account warning (`app.shared.account_state.warn`, as Mastodon's admin `action` `none` with a text): told to the author and kept on their warnings page, by who administers the author's account (`may_administer`); a community's moderator who is not that gets `not_an_admin`; a remote author, oneself or the first account `not_supported`; a post or comment the person may not read `not_found`. `PostResponse`, `CommentResponse` |
+| Lemmy 1.0 | `community/report/resolve` with `resolved: false` | `not_supported` | the queue's Reopen (`app.shared.report.reopen_report`, logged); one open already is answered as it is |
+| Pixelfed | `discover/posts/hashtags` (both paths) | `[]` | the week's trending hashtags (`app.reads.trends.tags`, Mastodon's `/api/v1/trends/tags`), twenty, as `TrendingHashtagService` shapes them (`id`, `total` uses, `name` `#Tag`, `hashtag`, `url`) |
+
+Left refused or empty, each with its reason (beyond the tables of §3.4, §4, Mastodon spec §8.3 and Lemmy v4 §7, whose
+reasons still hold):
+
+- Lemmy: a site ban with `expires_at` (the web's site ban has no end; `banned_until` is a remote instance's), invites,
+  taglines, pending follows, `remove_children`, a report to the admins alone, a resolve's `conclusion`: unchanged, no
+  PieFed form. v3 and v4's post and comment report resolve with `resolved: false` were already served (alpha's).
+- Pixelfed: `discover/accounts/popular` (PieFed ranks no accounts by followers; its people page lists those who opted
+  in, newest first, served as the landing directory), collections and places (§14.10).
+- Mastodon: lists as communities (M2), a status pinned to a profile, suggestions, notification requests, collections,
+  annual reports, filter statuses, quote revoke and policy, announcement reactions: unchanged, no PieFed form (spec
+  2026-11-07 §8.3).
+- PeerTube: playlists, captions, live, imports, studio, ownership changes, runners, plugins, instance follows,
+  redundancy, password-protected videos, embed privacy, account imports and exports (the web's export is a download
+  of its own), client logs, the contact form, `reset-password` (the web's emailed link resets it), and PeerTube's RSS
+  feeds (`/feeds/videos.xml` and the like: PieFed's community and person feeds are its own URLs, and mapping PeerTube's
+  query of channel and account ids onto them is a feature of its own, not a refusal to lift here).
+
+Decisions (conservative): a Lemmy warning is given only by who may warn on the web (the admins of the author's
+account), not by every community moderator, as PieFed's warnings are the admins'; it carries the moderator's words
+alone, not a link to the post (`account_warning` names no post); Pixelfed's trending hashtags are open to a reader
+signed out, as Mastodon's public trends are here (Pixelfed asks a sign-in).
+
+Found, not changed (for the owner): alpha's post and comment report resolve (which Lemmy v3 and v4 call) sets the
+report's status directly, so it writes no modlog entry, and reopening an ignored report there does not lift the
+ignore it put on the suspect, as the queue's `reopen_report` does. Routing them through `app.shared.report` would
+change alpha's own API, which upstream owns.

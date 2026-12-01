@@ -155,9 +155,7 @@ def test_two_factor_needs_the_security_scope(world):
                                   '/api/v1.1/accounts/emails-from-pixelfed',
                                   '/api/pixelfed/v1/accounts/emails-from-pixelfed',
                                   '/api/v1.1/compose/search/location', '/api/pixelfed/v1/compose/search/location',
-                                  '/api/v1.1/archive/list', '/api/pixelfed/v1/archive/list',
-                                  '/api/v1.1/collections/accounts/1', '/api/pixelfed/v1/collections/accounts/1',
-                                  '/api/pixelfed/v1/web/settings'])
+                                  '/api/v1.1/collections/accounts/1', '/api/pixelfed/v1/collections/accounts/1'])
 def test_what_is_not_kept_is_an_empty_list(world, path):
     assert _call(world, 'get', path).get_json() == []
 
@@ -229,14 +227,11 @@ def test_the_landing_directory_pages_by_position(world, monkeypatch):
 # refusals
 
 @pytest.mark.parametrize('method, path, status', [
-    ('post', '/api/pixelfed/v1/web/settings', 422),
-    ('post', '/api/pixelfed/v1/app/settings', 422), ('post', '/api/v1.1/collections/add', 422),
-    ('post', '/api/pixelfed/v1/collections/add', 422), ('post', '/api/v1.1/archive/add/1', 422),
-    ('post', '/api/pixelfed/v1/archive/add/1', 422),
+    ('post', '/api/v1.1/collections/add', 422), ('post', '/api/pixelfed/v1/collections/add', 422),
     ('get', '/api/v1.1/collections/items/1', 404), ('get', '/api/pixelfed/v1/stories/viewers?id=99999999', 404), ('get', '/api/pixelfed/v1/collections/view/1', 404),
     ('get', '/api/v1.1/places/posts/1/somewhere', 404), ('get', '/api/pixelfed/v1/places/posts/1/somewhere', 404),
     ('post', '/api/v1.1/collections/update/1', 404), ('delete', '/api/pixelfed/v1/collections/delete/1', 404),
-    ('post', '/api/v1.1/collections/remove', 404), ('post', '/api/pixelfed/v1/archive/remove/1', 404),
+    ('post', '/api/v1.1/collections/remove', 404),
     ('get', '/api/v1.1/directory/listing', 404), ('get', '/api/pixelfed/v1/directory/listing', 404),
     ('post', '/api/auth/app-code-verify', 404), ('post', '/api/auth/onboarding', 404),
     ('post', '/api/v1.1/auth/iar', 404), ('get', '/api/v1.1/auth/iarer', 404),

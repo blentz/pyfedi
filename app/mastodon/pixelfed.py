@@ -18,9 +18,10 @@ from app.mastodon.timelines import readable
 from app.models import File, Post, User, UserFollower
 from app.shared import signup_code
 from app.oauth_server.protect import require_oauth
-from app.reads import users as reads_users
+from app.reads import trends, users as reads_users
 from app.reads.posts import KEYSET_PAGES, Listing, post_listing
 from app.reads.viewer import Restrictions
+from app.storefront import current_storefront, domain_base_url
 from app.shared import post as shared_post, reply as shared_reply, user as shared_user
 from app.client_identity import PIXELFED_VERSION
 from app.utils import Authorised, max_album_images
@@ -95,14 +96,28 @@ def network_trending_posts():
     return _trending('TopDay')
 
 
-@bp.route('/api/v1.1/discover/posts/hashtags')
 @bp.route('/api/v1.1/discover/accounts/popular')
 @bp.route('/api/v1.2/discover/accounts/popular')   # the app's release (2.0.1) reads this one
 @bp.route('/api/v1.1/collections/self')
 @require_oauth('read', optional=True)
 def nothing_listed():
-    """No trends are computed (as W1's /api/v1/trends), and PieFed has no collections: an empty list."""
+    """No accounts are ranked by followers here, and PieFed has no collections: an empty list."""
     return jsonify([])
+
+
+TRENDING_TAGS = 20   # Pixelfed's trending.hashtags.limit
+
+
+@bp.route('/api/v1.1/discover/posts/hashtags')
+@require_oauth('read', optional=True)
+def trending_hashtags():
+    """DiscoverController::trendingHashtags: the week's hashtags the most authors used, among what the reader may read
+    (app.reads.trends, Mastodon's /api/v1/trends/tags), each with its uses that week (spec §14.12)."""
+    found = trends.tags(g.oauth_user, 0, TRENDING_TAGS)
+    base = domain_base_url(current_storefront())
+    return jsonify([{'id': tag.id, 'total': sum(int(day['uses']) for day in history),
+                     'name': '#' + (tag.display_as or tag.name), 'hashtag': tag.display_as or tag.name,
+                     'url': f'{base}/tag/{tag.name}'} for tag, history in found])
 
 
 @bp.route('/api/v1.1/accounts/username/<username>')
@@ -175,13 +190,6 @@ def report():
         db.session.rollback()
         return jsonify({'error': str(error)}), 400
     return jsonify({'msg': 'Successfully sent report', 'code': 200})
-
-
-@bp.route('/api/pixelfed/v1/app/settings')
-@require_oauth('read')
-def app_settings():
-    """The app's own stored settings: none kept here, Pixelfed's answer for none."""
-    return jsonify([])
 
 
 @bp.route('/api/v1.1/nag/state')

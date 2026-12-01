@@ -393,7 +393,7 @@ def test_marking_several_verified(admin, monkeypatch):
     done.verified = True
     db.session.commit()
     finalized = []
-    monkeypatch.setattr('app.admin.bulk_routes.finalize_user_setup', lambda user: finalized.append(user.id))
+    monkeypatch.setattr('app.shared.admin.finalize_user_setup', lambda user: finalized.append(user.id))
 
     html = _post(client, '/admin/users/bulk', [u.id for u in pending] + [done.id], 'verify').get_data(as_text=True)
     assert "Mark 3 accounts&#39; email addresses verified?" in html and 'btn btn-primary">Mark 3 verified' in html
@@ -405,6 +405,21 @@ def test_marking_several_verified(admin, monkeypatch):
     assert sorted(finalized) == sorted(user.id for user in pending)
     assert _flashes(client) == ['2 accounts marked verified. 1 was skipped: it was no longer waiting, or is not '
                                 'yours to act on.']
+
+
+def test_marking_verified_skips_an_application_still_waiting(admin, monkeypatch):
+    """The bulk bar would set up an applicant whose application waits and skip the registration queue (§14.9)."""
+    from tests.factories import make_user_registration
+    client, local = admin
+    applicant = make_user(local, 'applicant', local=True)
+    applicant.verified = False
+    db.session.commit()
+    make_user_registration(applicant, status=0)
+    finalized = []
+    monkeypatch.setattr('app.shared.admin.finalize_user_setup', lambda user: finalized.append(user.id))
+    _post(client, '/admin/users/bulk', [applicant.id], 'verify', True)
+    db.session.expire_all()
+    assert db.session.get(User, applicant.id).verified is False and finalized == []
 
 
 # ---------------------------------------------------------------------------------------------------------------------

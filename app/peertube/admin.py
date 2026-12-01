@@ -35,7 +35,6 @@ from app.peertube.signup import signup_config
 from app.peertube.creator import owner_comment
 from app.peertube.me import me
 from app.peertube.videos import UNLIMITED
-from app.utils import finalize_user_setup
 from app.permissions import ban_refusal, domain_clause, domains_for, may_act_on_user, unban_refusal, user_access
 from app.shared import admin as shared_admin
 from app.shared import site_hidden, watched_words
@@ -173,9 +172,10 @@ def admin_user_update(user_id):
     if any(fields.get(name) not in (None, UNLIMITED, str(UNLIMITED)) for name in ('videoQuota', 'videoQuotaDaily')):
         return problem(400, 'invalid_request', 'PieFed keeps no video quota per account')
     if isinstance(fields.get('emailVerified'), bool) and fields['emailVerified'] != bool(person.verified):
-        if fields['emailVerified']:
-            finalize_user_setup(person)
-        person.verified = fields['emailVerified']
+        try:
+            shared_admin.set_verified(person, fields['emailVerified'])
+        except shared_admin.VerifyRefused as why:
+            return problem(409, 'conflict', str(why))
         db.session.commit()
     return '', 204
 

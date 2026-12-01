@@ -100,6 +100,19 @@ def test_editing_marks_the_address_checked(world):
     assert _call(world, 'put', path, json={}).status_code == 204
 
 
+
+def test_editing_does_not_check_the_address_of_an_application_still_waiting(world):
+    """Checking the address of an account whose application waits would set it up as approved (finalize_user_setup
+    marks its registration notifications read) and skip the queue: refused, as Pixelfed's verify_email and the edit
+    page refuse it. It predates this branch's later steps (§14.9)."""
+    world.member.verified = False
+    db.session.commit()
+    make_user_registration(world.member, status=0)
+    response = _call(world, 'put', f'/api/v1/users/{world.member.id}', json={'emailVerified': True})
+    assert response.status_code == 409
+    assert 'still waiting' in response.get_json()['detail']
+    assert _fresh(User, world.member.id).verified is False
+
 @pytest.mark.parametrize('body, status', [({'email': 'new@example.test'}, 400), ({'role': 0}, 403),
                                           ({'videoQuotaDaily': 5}, 400)])
 def test_editing_what_the_edit_page_does_not_change_is_refused(world, body, status):

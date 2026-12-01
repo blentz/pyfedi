@@ -18,11 +18,11 @@ from app.api.alpha.utils.misc import get_modlog
 from app.api.alpha.utils.post import get_post_like_list, post_post_feature, post_post_lock, post_post_remove, \
     post_post_report, put_post_report_resolve
 from app.api.alpha.utils.private_message import put_private_message_report_resolve
-from app.api.alpha.utils.reply import get_reply_like_list, post_reply_remove, post_reply_report, \
+from app.api.alpha.utils.reply import get_reply, get_reply_like_list, post_reply_remove, post_reply_report, \
     put_reply_report_resolve
 from app.constants import REPORT_STATE_RESOLVED, REPORT_TYPE_COMMUNITY
 from app.api.alpha.views import post_report_view as alpha_post_report_view, private_message_view, \
-    reply_report_view as alpha_reply_report_view, reply_view, user_view
+    post_view, reply_report_view as alpha_reply_report_view, reply_view, user_view
 from app.lemmy import arguments
 from app.lemmy import moderation as v3
 from app.lemmy import shapes as v3_shapes
@@ -30,7 +30,10 @@ from app.lemmy.v4 import bp, paging, shapes
 from app.lemmy.v4.communities import community_report_view
 from app.lemmy.v4.answers import answer
 from app.local_only import prime_reporters, without_hidden_reports
-from app.models import ChatMessage, PostReply, Report
+from app.mastodon.readable import readable
+from app.models import ChatMessage, Post, PostReply, Report
+from app.shared import account_state
+import app.shared.admin as shared_admin
 from app.permissions import domains_for
 from app.utils import authorise_api_user, user_access
 
@@ -218,12 +221,38 @@ def resolve_private_message_report():
     return answer({'private_message_report_view': private_message_report_view(alpha['private_message_report_view'])})
 
 
+def _warned(model, field: str):
+    """The signed-in person and the post or comment `field` names, readable to them, with the warning's words; or the
+    refusal. A warning is PieFed's account warning (app.shared.account_state.warn): told to the author, kept on their
+    warnings page, given by who administers the author's account as the users page lets them (spec
+    2026-11-30-peertube-pixelfed-completion §14.12). A community's moderator who is not that has none to give."""
+    user = authorise_api_user(arguments.auth(), return_type='model')
+    fields = arguments.fields()
+    target_id, reason = fields.get(field), fields.get('reason')
+    if type(target_id) is not int or not isinstance(reason, str) or not reason.strip():
+        raise Exception('invalid_request')
+    row = db.session.get(model, target_id)
+    if not readable(row, user.id):
+        raise Exception('not_found')
+    if not shared_admin.may_administer(user, row.author):
+        raise Exception('not_an_admin')
+    try:
+        account_state.warn(user, row.author, 'none', reason)
+    except account_state.StateRefused:   # oneself, the first account, or a remote author, whom no warning reaches
+        raise Exception('not_supported') from None
+    return user, row
+
+
 @bp.route('/post/warn', methods=['POST'])
+def warn_post():
+    user, post = _warned(Post, 'post_id')
+    return answer({'post_view': shapes.post_view(post_view(post=post, variant=2, user_id=user.id))})
+
+
 @bp.route('/comment/warn', methods=['POST'])
-def moderation_not_supported():
-    """PieFed has no moderator warnings (spec §7)."""
-    authorise_api_user(arguments.auth())
-    raise Exception('not_supported')
+def warn_comment():
+    _user, reply = _warned(PostReply, 'comment_id')
+    return answer({'comment_view': shapes.comment_view(get_reply(arguments.auth(), {'id': reply.id})['comment_view'])})
 
 
 def _votes(listed, schema, key: str, target: str):

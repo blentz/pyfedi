@@ -28,7 +28,7 @@ SORTS = {
     '-publishedAt': (desc(Post.posted_at),),
     '-createdAt': (desc(Post.posted_at),),
     'publishedAt': (Post.posted_at,),
-    '-views': (desc(Post.posted_at),),   # PieFed counts no views
+    '-views': (desc(Post.view_count), desc(Post.posted_at)),   # app.shared.views
 }
 
 
