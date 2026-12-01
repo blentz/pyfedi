@@ -1,17 +1,19 @@
 """A person's followed hashtags, featured hashtags and featured accounts (ruling R7, 2026-11-30): Mastodon's followed
 tags, featured tags and endorsements (account pins), kept on this server. A followed tag's posts join the person's
-Mastodon home timeline; the featured ones are shown on their profile to Mastodon's apps. None of them federates
-(spec 2026-11-30-peertube-pixelfed-completion §12.5).
+Mastodon home timeline (and their web home, when they ask for it); the featured ones are shown on their profile, and
+federate both ways as the actor's `featuredTags` and `endorsements` (app.activitypub.featured_collections; spec
+2026-11-30-peertube-pixelfed-completion §12.5, §14.6).
 
 Only a hashtag PieFed already knows (one some post has carried), and not one an admin banned, is followed or featured:
 none is made up from a name. An account is featured only while the person follows it, as Mastodon requires and as its
 unfollow drops it; an endorsement whose follow has gone is not shown."""
-from sqlalchemy import func
+from sqlalchemy import and_, func
 
 from app import db
 from app.constants import POST_STATUS_REVIEWING, VISIBILITY_PUBLIC
+from app.local_only import without_hidden_here
 from app.microblog_feed import microblog_community_ids
-from app.models import Community, Endorsement, FeaturedTag, FollowedTag, Post, Tag, User, UserFollower, post_tag
+from app.models import Community, Endorsement, FeaturedTag, FollowedTag, Post, Tag, User, UserBlock, UserFollower, post_tag
 
 MAX_FOLLOWED_TAGS = 500     # the home timeline's tag source stays one bounded IN list
 MAX_FEATURED_TAGS = 10      # Mastodon's
@@ -115,7 +117,11 @@ def unendorse(user_id: int, target_id: int) -> None:
 
 
 def endorsed_ids(user_id: int):
-    """The accounts `user_id` features and still follows, as a subquery of ids."""
+    """The accounts `user_id` features and still follows, as a subquery of ids. A remote person's are what their own
+    server's collection says (app.activitypub.featured_collections): it, not this one, holds whom they follow."""
+    owner = db.session.get(User, user_id)
+    if owner is not None and not owner.is_local():
+        return db.session.query(Endorsement.target_id).filter(Endorsement.user_id == user_id)
     followed = db.session.query(UserFollower.remote_user_id).filter(
         UserFollower.local_user_id == user_id, UserFollower.is_inward.is_(False), UserFollower.is_accepted.is_(True))
     return db.session.query(Endorsement.target_id).filter(Endorsement.user_id == user_id,
@@ -124,3 +130,12 @@ def endorsed_ids(user_id: int):
 
 def endorsed(user_id: int, target_id: int) -> bool:
     return endorsed_ids(user_id).filter(Endorsement.target_id == target_id).first() is not None
+
+
+def endorsed_people(user: User, limit: int = MAX_ENDORSEMENTS) -> list[User]:
+    """The accounts `user` features, as their web profile shows them to this request's reader: none banned, deleted,
+    blocked by `user` or hidden here, in the order they were featured."""
+    blocked = db.session.query(UserBlock.blocked_id).filter(UserBlock.blocker_id == user.id)
+    query = User.query.join(Endorsement, and_(Endorsement.target_id == User.id, Endorsement.user_id == user.id)).filter(
+        User.id.in_(endorsed_ids(user.id)), User.banned.is_(False), User.deleted.is_(False), User.id.not_in(blocked))
+    return without_hidden_here(query, User).order_by(Endorsement.id).limit(limit).all()

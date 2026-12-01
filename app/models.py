@@ -2570,6 +2570,7 @@ class User(UserMixin, db.Model):
     modlog_actor = db.relationship('ModLog', lazy='dynamic', foreign_keys="ModLog.user_id", back_populates='author', cascade="all, delete-orphan")
 
     hide_read_posts = db.Column(db.Boolean, default=False)
+    home_followed_tags = db.Column(db.Boolean, default=False, server_default=db.text('false'), nullable=False)   # R7: followed hashtags in the web home
     # db relationship tracked by the "read_posts" table
     # this is the User side, so its referencing the Post side
     # read_by is the corresponding Post object variable

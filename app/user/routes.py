@@ -37,7 +37,7 @@ from app.visibility import OPEN_VISIBILITIES, visible_to_clause
 from app.log_scrub import log_ldap_sync_failure
 from app.onion import has_real_ip, is_onion_request
 from app.onion_store import onion_store_needed, request_redis
-from app.models import Post, Community, CommunityMember, User, PostReply, Notification, utcnow, File, Site, \
+from app.models import Post, Community, CommunityMember, Tag, User, PostReply, Notification, utcnow, File, Site, \
     Instance, Report, UserBlock, CommunityJoinRequest, CommunityBlock, Filter, Domain, DomainBlock, \
     InstanceBlock, NotificationSubscription, PostBookmark, PostReplyBookmark, read_posts, Topic, UserNote, \
     UserExtraField, Feed, FeedMember, user_file, UserFollower, BotChallenge, votes_cast_today, \
@@ -48,6 +48,7 @@ from app.shared.upload import is_refused_upload, process_file_delete, process_up
 # The module, not the names: app.shared.user reaches this file through a blueprint
 # package before they are defined (import cycle: app.shared.user)
 import app.shared.user as shared_user
+from app.shared import featured
 import app.profile_privacy as profile_privacy
 import app.reads.users as reads_users
 from app.user import bp
@@ -218,6 +219,11 @@ def show_profile(user):
 
     bot_challenge = BotChallenge.query.filter(BotChallenge.user_id == user.id).first()
 
+    # R7: what the person features, and whether the reader features them
+    featured_tags = [db.session.get(Tag, row.tag_id) for row in featured.featured_tags_of(user.id)]
+    endorsed_people = featured.endorsed_people(user)
+    reader_endorses = current_user.is_authenticated and featured.endorsed(current_user.id, user.id)
+
     # pagination urls
     post_next_url = url_for('activitypub.user_profile', actor=user.link(),
                             post_page=posts.next_num) if posts.has_next else None
@@ -323,6 +329,8 @@ def show_profile(user):
                            profile_post_count=profile_post_count, profile_comment_count=profile_comment_count,
                            shows_comments=shows_comments,
                            bot_challenge=bot_challenge, vote_quota_used=vote_quota_used,
+                           featured_tags=featured_tags, endorsed_people=endorsed_people,
+                           reader_endorses=reader_endorses,
                            ap_alternate=ap_alternate))
     # C1 item 1: the profile advertises its ActivityPub id as the post page does (D1086). `add`, not `set`: the
     # preload Link render_template wrote must survive.
@@ -763,6 +771,7 @@ def user_settings():
         current_user.searchable = form.searchable.data
         set_indexable(current_user, form.indexable.data)
         current_user.hide_read_posts = form.hide_read_posts.data
+        current_user.home_followed_tags = form.home_followed_tags.data
         current_user.default_sort = form.default_sort.data
         current_user.default_comment_sort = form.default_comment_sort.data
         current_user.default_filter = form.default_filter.data
@@ -879,6 +888,7 @@ def user_settings():
         form.searchable.data = current_user.searchable
         form.indexable.data = current_user.indexable
         form.hide_read_posts.data = current_user.hide_read_posts
+        form.home_followed_tags.data = current_user.home_followed_tags
         form.default_sort.data = current_user.default_sort
         form.default_comment_sort.data = current_user.default_comment_sort
         form.default_filter.data = current_user.default_filter
@@ -2952,6 +2962,26 @@ def user_follow_request_accept(user_id):
 def user_follow_request_reject(user_id):
     shared_user.answer_follow_request(current_user, user_id, False)
     return _('Done')
+
+
+@bp.route('/user/<int:user_id>/<any(endorse, unendorse):action>', methods=['POST'])
+@login_required
+def user_endorse(user_id, action):
+    """R7 on the web: feature an account one follows on one's profile, or stop (app.shared.featured, as Mastodon's
+    endorse). An account nobody holds, banned, deleted or hidden here is 404."""
+    target = db.session.get(User, user_id)
+    if target is None or target.banned or target.deleted or hidden_here(target):
+        abort(404)
+    if action == 'unendorse':
+        featured.unendorse(current_user.id, target.id)
+    else:
+        try:
+            featured.endorse(current_user, target)
+        except Exception as refusal:
+            flash({'not_following': _('Follow them first: you may feature only an account you follow.'),
+                   'cannot_endorse_self': _('You cannot feature yourself.')}.get(
+                str(refusal), _('You already feature as many accounts as you may.')), 'warning')
+    return redirect(f'/u/{target.link()}')
 
 
 @bp.route('/user/follower/<int:user_id>/remove', methods=['POST'])

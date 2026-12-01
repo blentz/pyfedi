@@ -64,6 +64,14 @@
                      <h2>{{ _('Tag management') }}</h2>
                 </div>
                 <div class="card-body">
+                    {% if not tag.banned %}
+                        <div class="row mb-2">
+                            <div class="col-8">
+                                <a class="w-100 btn btn-primary send_post mb-2" href="#" rel="nofollow" data-url="{{ url_for('tag.tag_follow_or_feature', tag=tag.name, action='unfollow' if following_tag else 'follow') }}">{{ _('Unfollow') if following_tag else _('Follow') }}</a>
+                                <a class="w-100 btn btn-outline-primary send_post" href="#" rel="nofollow" data-url="{{ url_for('tag.tag_follow_or_feature', tag=tag.name, action='unfeature' if featuring_tag else 'feature') }}">{{ _('Remove from my profile') if featuring_tag else _('Feature on my profile') }}</a>
+                            </div>
+                        </div>
+                    {% endif %}
                     <div class="row">
                         {% if user_access('manage blocklists', current_user.id) %}
                             {% if tag.banned %}

@@ -174,8 +174,8 @@ def featured_tag_suggestions():
 @bp.route('/api/v1/accounts/<int:account_id>/featured_tags')
 @require_oauth('read:accounts', optional=True)
 def account_featured_tags(account_id):
-    """An account's featured hashtags (R7): a remote one's are not fetched (none federate), so only a person here
-    has any."""
+    """An account's featured hashtags (R7): a remote one's are those its actor's featuredTags named when its profile
+    was last refreshed (app.activitypub.featured_collections)."""
     person = _person(account_id)
     if person is None:
         return _not_found()

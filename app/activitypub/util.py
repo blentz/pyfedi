@@ -73,6 +73,7 @@ import app.discovery.credits as discovery_credits   # the module: app.discovery.
 import app.activitypub.serializers.microblog as microblog_serializer   # the module: it imports this one
 import app.activitypub.serializers.peertube as peertube_serializer   # likewise
 import app.activitypub.serializers.podcast as podcast_serializer   # likewise
+import app.activitypub.featured_collections as featured_collections   # likewise
 import urllib.parse
 from app.permissions import shown_as_admin_ids
 from app.utils import recipients_for
@@ -1615,6 +1616,7 @@ def refresh_user_profile_task(user_id, activity_json=None):
                                 cover_changed = True
 
                     session.commit()
+                    featured_collections.read_remote_collections(user, activity_json)   # R7, bounded, never raises
                     if is_castopod_podcast(activity_json, user.instance):
                         ensure_podcast_community(user, activity_json)  # D24: a podcast known from before G1/D24
                     if user.avatar_id and avatar_changed and get_setting('cache_remote_images_locally', True):

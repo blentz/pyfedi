@@ -354,14 +354,17 @@ def _snapshot_world(app, world):
     db.session.commit()
 
 
-ALICE_ACTOR = (b'{"@context":["https://www.w3.org/ns/activitystreams","https://w3id.org/security/v1"],"acceptPrivateMessages":3'
-    b',"attributionDomains":["test.piefed.local"],"discoverable":true,"endpoints":{"sharedInbox":"https://test.piefe'
-    b'd.local/inbox"},"followers":"https://test.piefed.local/u/alice/followers","following":"https://test.piefed.loc'
-    b'al/u/alice/following","id":"https://test.piefed.local/u/alice","inbox":"https://test.piefed.local/u/alice/inbo'
-    b'x","indexable":true,"liked":"https://test.piefed.local/u/alice/liked","manuallyApprovesFollowers":false,"name"'
-    b':"Alice","outbox":"https://test.piefed.local/u/alice/outbox","preferredUsername":"alice","publicKey":{"id":"ht'
-    b'tps://test.piefed.local/u/alice#main-key","owner":"https://test.piefed.local/u/alice","publicKeyPem":"ALICE-PU'
-    b'BLIC-KEY"},"published":"2026-01-02T03:04:05+00:00","reposter":false,"type":"Person"}\n')   # reposter: v1.8.10
+ALICE_ACTOR = (b'{"@context":["https://www.w3.org/ns/activitystreams","https://w3id.org/security/v1",{"Hashtag":"as:Hashtag","e'
+    b'ndorsements":{"@id":"toot:endorsements","@type":"@id"},"featuredTags":{"@id":"toot:featuredTags","@type":"@id"'
+    b'},"toot":"http://joinmastodon.org/ns#"}],"acceptPrivateMessages":3,"attributionDomains":["test.piefed.local"],'
+    b'"discoverable":true,"endorsements":"https://test.piefed.local/u/alice/endorsements","endpoints":{"sharedInbox"'
+    b':"https://test.piefed.local/inbox"},"featuredTags":"https://test.piefed.local/u/alice/featured_tags","follower'
+    b's":"https://test.piefed.local/u/alice/followers","following":"https://test.piefed.local/u/alice/following","id'
+    b'":"https://test.piefed.local/u/alice","inbox":"https://test.piefed.local/u/alice/inbox","indexable":true,"like'
+    b'd":"https://test.piefed.local/u/alice/liked","manuallyApprovesFollowers":false,"name":"Alice","outbox":"https:'
+    b'//test.piefed.local/u/alice/outbox","preferredUsername":"alice","publicKey":{"id":"https://test.piefed.local/u'
+    b'/alice#main-key","owner":"https://test.piefed.local/u/alice","publicKeyPem":"ALICE-PUBLIC-KEY"},"published":"2'
+    b'026-01-02T03:04:05+00:00","reposter":false,"type":"Person"}\n')   # reposter: v1.8.10; featuredTags, endorsements: R7
 ALICE_WEBFINGER = (b'{"aliases":["https://test.piefed.local/u/alice"],"links":[{"href":"https://test.piefed.local/u/alice","rel":"h'
     b'ttp://webfinger.net/rel/profile-page","type":"text/html"},{"href":"https://test.piefed.local/u/alice","propert'
     b'ies":{"https://www.w3.org/ns/activitystreams#type":"Person"},"rel":"self","type":"application/activity+json"},'

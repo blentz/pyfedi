@@ -124,6 +124,7 @@ NON_OBJECT_ARGUMENTS = {
     'mode': None, 'sort': None, 'type': None, 'state': None, 'view_filter': None, 'filter': None, 'year': None,
     'vote_direction': None, 'federate': None, 'emoji': None, 'collection': None, 'feed_type': None, 'result': None,
     'offer_markdown_source': None, 'whatever': None,
+    'action': ('/tag/', '/user/'),   # R7's web actions: follow, feature or endorse (the tag or the account is gated)
     'software': ('/statistics/',),   # v1.8.10's statistics page: a fediverse software name, not a row
     # secrets and one-time values: a token, a nonce, a signature
     'token': None, 'nonce': None, 'sig': None, 'key': None, 'uuid': None,

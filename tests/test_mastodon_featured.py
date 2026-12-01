@@ -1,6 +1,6 @@
 """Ruling R7 (2026-11-30): followed hashtags (their posts join the Mastodon home timeline), featured hashtags and
 featured accounts (endorsements), kept on this server in their own tables (app.shared.featured), served through
-Mastodon's endpoints. None federates."""
+Mastodon's endpoints. Their federation, web pages and the web home's setting: tests/test_featured_federation.py."""
 import uuid
 from types import SimpleNamespace
 

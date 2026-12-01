@@ -26,7 +26,7 @@ SECTIONS = {
     'privacy': {'searchable', 'indexable', 'show_subscribed_communities', 'profile_community_posts',
                 'profile_comments', 'profile_followers', 'manually_approves_followers', 'accept_private_messages',
                 'federate_votes', 'microblog_feed', 'microblog_privacy'},
-    'feed': {'read_languages', 'hide_read_posts', 'default_sort', 'default_comment_sort', 'default_filter',
+    'feed': {'read_languages', 'hide_read_posts', 'home_followed_tags', 'default_sort', 'default_comment_sort', 'default_filter',
              'page_length', 'feed_auto_follow', 'feed_auto_leave'},
     'appearance': {'interface_language', 'theme', 'compaction', 'font', 'allow_community_themes',
                    'show_instance_details', 'markdown_editor', 'low_bandwidth_mode', 'keyboard_shortcuts',

@@ -824,10 +824,7 @@ already knows and an admin has not banned is followed or featured (an unknown or
   web's, is unchanged). Lists leave out what followers lists leave out: banned, deleted, blocked by the owner, hidden
   here.
 
-**Federation**: not federated. A user's actor here carries no `featured` or `featuredTags` collection (only a
-community's has `featured`, its pinned posts), and serving them needs new collection routes, their visibility rules
-off the onion, and an inbound reader to make them worth having; so they stay local, a remote account's are never
-fetched (its `featured_tags` and `endorsements` lists are empty), and PieFed's web profile does not show them either.
+**Federation**: built in §14.6 (it was left local here).
 
 ## 13. API gaps (owner instruction 2026-11-30, `feat/api-gaps`): what was built, and what is left
 
@@ -843,8 +840,8 @@ Left for the next step, each still answered as before (refused or empty), in the
   jobs, logs and config~~: built, §14.
 - ~~Pixelfed admin: `posts/list`, `posts/get`, `moderate/post`, `instance/stats`, `instances/refresh-stats`, instance
   unlisting (O23), `profiles/moderate`, `users/action` beyond delete~~: built, §14.5.
-- Featured tags and endorsements federated as `featured`/`featuredTags` collections, their web pages, and followed
-  hashtags in PieFed's own home feed.
+- ~~Featured tags and endorsements federated as `featured`/`featuredTags` collections, their web pages, and followed
+  hashtags in PieFed's own home feed~~: built, §14.6.
 - PeerTube `DELETE /users/me` (re-auth): kept refused.
 - Pixelfed's older invite sign-up flows and admin invites; sign-up in referral-code mode, with the proof-of-work and on
   the onion.
@@ -938,3 +935,34 @@ A security review of this step found that a post's moderation asked its permissi
 whose role held any one write permission reached it; each action now needs its permission in the token's role too,
 `mark-spammer` also the users page's with the author among the profiles in reach, and the post is found through
 `content_posts` (`tests/test_pixelfed_admin_posts.py`, the mapped-role and domain-scoped refusals).
+
+### 14.6 Featured hashtags and accounts federated; their web pages; followed hashtags at home (R7 completed)
+
+- **Outbound.** A local person's actor names `featuredTags` (`/u/<name>/featured_tags`, Mastodon's Hashtag objects:
+  `name` `#Tag`, `href` this site's tag page) and `endorsements` (`/u/<name>/endorsements`, actor ids), each an
+  OrderedCollection served whole (at most 10 and 100), with their terms in the actor's context (`toot:featuredTags`,
+  `toot:endorsements`). Refused as the other actor collections (`local_actor_user`: 404 unknown, banned or local-only,
+  410 deleted; a browser is redirected to the profile). A banned hashtag is left out, and so is an account banned,
+  deleted, local-only or hidden from a logged-out reader (`federating_clause`, `without_hidden_here`).
+- **Inbound** (`app.activitypub.featured_collections.read_remote_collections`, called when a remote profile is
+  refreshed): each collection URL, and the one `first` page it may name, only on the actor's own origin (scheme, host
+  and port); each fetch `fetch_object_capped`'s (size cap, deadline, no redirects); no `next` page; at most as many
+  items read as are kept (10 and 100). Nothing named is fetched or made: a hashtag is kept only when PieFed knows it and
+  has not banned it, an account only when it is held already (`find_actor_by_url`). A collection the actor no longer
+  names clears what was kept; one unreadable, or off the origin, keeps it; a failure is logged and the rest of the
+  refresh goes on. A remote person's featured accounts are their server's word (no follow is asked of them here);
+  Mastodon's `GET /accounts/:id/featured_tags` and `/endorsements` now answer a remote account's.
+- **Web.** The profile shows a "Featured" card (hashtags, linking their pages; accounts, as followers lists leave them:
+  none banned, deleted, blocked by the owner or hidden here). A hashtag's page offers Follow / Unfollow and Feature on
+  my profile / Remove (`POST /tag/<name>/follow|unfollow|feature|unfeature`, a known unbanned tag, else 404); a
+  followed account's profile offers Feature on my profile / Remove (`POST /user/<id>/endorse|unendorse`; the refusals
+  flashed).
+- **Home feed.** A setting, "Show posts with the hashtags I follow in my home feed" (`user.home_followed_tags`,
+  migration e7c3a9d1f5b8, off for everyone), adds the posts carrying a followed, unbanned hashtag to the web home's
+  Subscribed tab and its RSS feed (`FOLLOWED_TAG_SQL`, visible to the reader; the RSS twin public only), with every
+  filter the tab has. Alpha's and Lemmy's Subscribed are unchanged.
+
+Decisions (conservative): a remote featured hashtag PieFed does not know is dropped, not made (tags are made only from
+posts); a remote endorsement of an account not held is dropped, not fetched; the endorsements collection's name is
+`endorsements` (`toot:endorsements`), as the instruction named it; no Update of the actor is sent when a person
+changes what they feature: other servers see it on their next refresh of the actor.

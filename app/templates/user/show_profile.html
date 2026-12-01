@@ -114,6 +114,7 @@
                     <a class="btn btn-primary send_post" href="#" data-url="{{ url_for('user.user_follow', actor=user.link()) }}" rel="nofollow">{% if user.ap_manually_approves_followers %}{{ _('Request to follow') }}{% else %}{{ _('Follow') }}{% endif %}</a>
                 {% else -%}
                     <a class="btn btn-primary send_post" href="#" data-url="{{ url_for('user.user_unfollow', actor=user.link()) }}" rel="nofollow">{{ _('Unfollow') }}</a>
+                    <a class="btn btn-outline-primary send_post" href="#" data-url="{{ url_for('user.user_endorse', user_id=user.id, action='unendorse' if reader_endorses else 'endorse') }}" rel="nofollow">{{ _('Remove from my profile') if reader_endorses else _('Feature on my profile') }}</a>
                 {% endif -%}
 
                 <div class="dropdown display-inline">
@@ -456,6 +457,31 @@
                             {% endif %}
                         {% endif %}
                     </div>
+                </div>
+            </div>
+        {% endif %}
+        {% if featured_tags or endorsed_people %}
+            <div class="card mb-3" id="featured_card">
+                <div class="card-header">
+                     <h2>{{ _('Featured') }}</h2>
+                </div>
+                <div class="card-body">
+                    {% if featured_tags %}
+                        <h4>{{ _('Hashtags') }}</h4>
+                        <ul class="list-group list-group-flush">
+                            {% for tag in featured_tags %}
+                                <li class="list-group-item"><a href="{{ url_for('tag.show_tag', tag=tag.name) }}">#{{ tag.display_as or tag.name }}</a></li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                    {% if endorsed_people %}
+                        <h4>{{ _('Accounts') }}</h4>
+                        <ul class="list-group list-group-flush">
+                            {% for person in endorsed_people %}
+                                <li class="list-group-item">{{ render_username(person) }}</li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
                 </div>
             </div>
         {% endif %}

@@ -6619,6 +6619,18 @@ FOLLOWED_BOOSTER_SQL = _FOLLOWED_BOOSTER + visible_to_sql('p') + ')'
 FOLLOWED_AUTHOR_PUBLIC_SQL = _FOLLOWED_AUTHOR + listable_sql('p') + ')'
 FOLLOWED_BOOSTER_PUBLIC_SQL = _FOLLOWED_BOOSTER + listable_sql('p') + ')'
 
+# A followed hashtag (ruling R7), for a person who asked for them in their home feed (User.home_followed_tags): the
+# posts carrying a tag they follow that is not banned, in any community, as Mastodon's home timeline lists them.
+# Exempt from MICROBLOG_GATE as the follow sources are (a microblog carrying the tag is what was asked for). Binds
+# :local_user_id; the session twin :visibility_viewer_id too, as FOLLOWED_AUTHOR_SQL.
+_FOLLOWED_TAG = """(EXISTS (SELECT 1 FROM post_tag ptf
+                              INNER JOIN followed_tag ft ON ft.tag_id = ptf.tag_id
+                              INNER JOIN tag tf ON tf.id = ft.tag_id
+                              WHERE ptf.post_id = p.id AND ft.user_id = :local_user_id AND tf.banned is false)
+                              AND """
+FOLLOWED_TAG_SQL = _FOLLOWED_TAG + visible_to_sql('p') + ')'
+FOLLOWED_TAG_PUBLIC_SQL = _FOLLOWED_TAG + listable_sql('p') + ')'
+
 # Applied to the COMMUNITY source only, never to the whole query and never to the
 # two disjuncts above. A microblog reaches an aggregate feed because you follow its
 # author or its booster, never merely because you subscribed to a community that
@@ -6657,10 +6669,11 @@ def get_deduped_post_ids(result_id: str, community_ids: List[int], sort: str, ha
     `include_galleries` (the Media tab) adds GALLERY_SQL's image posts; `include_microblogs` (the sidebar's live feed
     box) adds MICROBLOG_SQL's microblogs."""
     joined_servers = include_following and current_user.is_authenticated and joined_server_views(current_user.id)
+    followed_tags = include_following and current_user.is_authenticated and current_user.home_followed_tags
     if not community_sql and (community_ids is None or len(community_ids) == 0):
-        if not joined_servers:
+        if not joined_servers and not followed_tags:
             return []
-        community_ids = [0]     # no community matches id 0: the joined server views are the only source
+        community_ids = [0]     # no community matches id 0: the joined server views and followed tags are the sources
     # result_id is client-controlled (every web caller reads it from ?result_id= and
     # echoes it back into its pagination links), while the cached value is a list of
     # post ids filtered for ONE viewer's authorisation that nothing downstream
@@ -6706,6 +6719,13 @@ def get_deduped_post_ids(result_id: str, community_ids: List[int], sort: str, ha
         params['local_user_id'] = current_user.id
     if joined_servers:
         sources.append(JOINED_SERVER_SQL)
+        params['local_user_id'] = current_user.id
+    if followed_tags:
+        if public_only:
+            sources.append(FOLLOWED_TAG_PUBLIC_SQL)
+        else:
+            sources.append(FOLLOWED_TAG_SQL)
+            params['visibility_viewer_id'] = current_user.id
         params['local_user_id'] = current_user.id
     if include_galleries:
         # low quality is left out as the Media tab's community_sql leaves it out (app/main/routes.py home_feed_source)

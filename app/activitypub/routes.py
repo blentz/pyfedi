@@ -25,6 +25,8 @@ from app.onion import KEEP, apply_audit, audit_field, is_onion_request
 from app.project_links import project_links
 from app.onion_store import onion_store_optional
 from app.activitypub.actor import find_actor_by_url
+from app.activitypub import featured_collections
+from app.activitypub.featured_collections import FEATURED_CONTEXT_TERMS
 from app.activitypub.entitlement import PRIVATE_HEADERS, actor_document, addressees_of, audience_entitles, signed_requester_actor, \
     without_blind_addressing
 from app.activitypub.signature import POST_REQUIRED, HttpSignature, publish_async_posts, signed_at, VerificationError, VerificationFormatError, default_context, LDSignature, \
@@ -596,6 +598,10 @@ def user_profile(actor):
                           "followers": user.followers_url(),
                           "following": f"{user.public_url()}/following",
                           "liked": f"{user.public_url()}/liked",
+                          "featuredTags": featured_collections.collection_url(
+                              user, featured_collections.TAGS_COLLECTION),
+                          "endorsements": featured_collections.collection_url(
+                              user, featured_collections.ENDORSEMENTS_COLLECTION),
                           "discoverable": user.searchable,
                           "indexable": user.indexable,
                           "acceptPrivateMessages": user.accept_private_messages,
@@ -612,6 +618,8 @@ def user_profile(actor):
                           "published": ap_datetime(user.created),
                           "attributionDomains": [domain_authority(home)]
                           }
+            # R7: what the person features, as Mastodon names it (app.activitypub.featured_collections)
+            actor_data['@context'].append(FEATURED_CONTEXT_TERMS)
             if user.also_known_as:
                 # Account migration: Mastodon moves an account only to one that names it here (a back-reference)
                 actor_data['alsoKnownAs'] = list(user.also_known_as)
@@ -2963,6 +2971,38 @@ def user_liked(actor):
         return redirect(url_for('activitypub.user_profile', actor=actor))
     user = local_actor_user(actor)
     return count_only_collection(f"{user.public_url()}/liked", user_liked_count(user))
+
+
+@bp.route('/u/<actor>/featured_tags', methods=['GET'])
+def user_featured_tags(actor):
+    """R7: the hashtags a local person features, as Mastodon's featuredTags collection."""
+    actor = actor.strip()
+    if not is_activitypub_request():   # D177, as user_outbox above
+        return redirect(url_for('activitypub.user_profile', actor=actor))
+    user = local_actor_user(actor)
+    return whole_collection(featured_collections.collection_url(user, featured_collections.TAGS_COLLECTION),
+                            featured_collections.featured_tag_items(user))
+
+
+@bp.route('/u/<actor>/endorsements', methods=['GET'])
+def user_endorsements(actor):
+    """R7: the accounts a local person features, by actor id, as Mastodon's endorsements collection."""
+    actor = actor.strip()
+    if not is_activitypub_request():   # D177, as user_outbox above
+        return redirect(url_for('activitypub.user_profile', actor=actor))
+    user = local_actor_user(actor)
+    return whole_collection(featured_collections.collection_url(user, featured_collections.ENDORSEMENTS_COLLECTION),
+                            featured_collections.endorsement_items(user))
+
+
+def whole_collection(collection_id: str, items: list):
+    """An OrderedCollection served whole, unpaged: for a short, bounded list."""
+    resp = jsonify({"@context": default_context() + [FEATURED_CONTEXT_TERMS], "type": "OrderedCollection",
+                    "id": collection_id, "totalItems": len(items), "orderedItems": items})
+    resp.content_type = ap_media_type()
+    resp.headers.set('Cache-Control', AP_CACHE_COLLECTION)
+    resp.headers.set('Vary', 'Accept')
+    return resp
 
 
 def comment_ap_refusal(reply: PostReply):

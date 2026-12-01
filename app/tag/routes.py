@@ -15,7 +15,7 @@ from app.constants import POST_STATUS_REVIEWING
 # app.activitypub before get_all_child_feed_ids is defined (import cycle: feed.routes)
 import app.feed.routes as feed_routes
 from app.inoculation import inoculation
-from app.models import Post, Community, Tag, post_tag, Topic, FeedItem, Feed
+from app.models import Post, Community, Tag, post_tag, Topic, FeedItem, Feed, FeaturedTag, FollowedTag
 from app.federation_urls import domain_site_name
 from app.storefront import boosted_order_by, current_storefront, storefront_link, storefront_url
 from app.tag import bp
@@ -33,6 +33,7 @@ from app.rss_extras import RSSFeed
 
 
 from app.permissions import user_access
+from app.shared import featured
 
 # The front page's sorts (app/templates/_home_nav.html); each top_* sort keeps the posts of its window only
 TOP_WINDOWS = {'top_1h': timedelta(hours=1), 'top_6h': timedelta(hours=6), 'top_12h': timedelta(hours=12),
@@ -178,6 +179,10 @@ def show_tag(tag):
                                content_filters=content_filters, category=category, category_id=category_id,
                                moderated_community_ids=moderating_communities_ids(current_user.get_id()),
                                rss_feed=f"{storefront_url()}/tag/{tag.name}/feed",
+                               following_tag=current_user.is_authenticated and db.session.get(
+                                   FollowedTag, (current_user.id, tag.id)) is not None,
+                               featuring_tag=current_user.is_authenticated and FeaturedTag.query.filter_by(
+                                   user_id=current_user.id, tag_id=tag.id).first() is not None,
                                rss_feed_name=f"#{tag.display_as} on {current_branding().name}",
                                inoculation=inoculation[randint(0, len(inoculation) - 1)] if g.site.show_inoculation_block else None,
                                )
@@ -296,6 +301,22 @@ def tags_blocked_list():
 
     return render_template('tag/tags_blocked.html', title='Tags blocked on this instance', tags=tags,
                            next_url=next_url, prev_url=prev_url, search=search)
+
+
+@bp.route('/tag/<tag>/<any(follow, unfollow, feature, unfeature):action>', methods=['POST'])
+@login_required
+def tag_follow_or_feature(tag, action):
+    """R7 on the web: follow a hashtag (its posts join the home feed of a person who asked for them) or feature it on
+    one's profile, and undo either (app.shared.featured, as Mastodon's tag endpoints). Only a hashtag PieFed knows
+    and has not banned."""
+    tag = Tag.query.filter(Tag.name == tag.lower(), Tag.banned.is_(False)).first() or abort(404)
+    act = {'follow': featured.follow_tag, 'unfollow': featured.unfollow_tag, 'feature': featured.feature_tag,
+           'unfeature': featured.unfeature_tag}[action]
+    try:
+        act(current_user.id, tag)
+    except Exception:   # too_many, the only refusal
+        flash(_('You already follow or feature as many hashtags as you may.'), 'warning')
+    return redirect(url_for('tag.show_tag', tag=tag.name))
 
 
 @bp.route('/tag/<tag>/ban', methods=['POST'])
