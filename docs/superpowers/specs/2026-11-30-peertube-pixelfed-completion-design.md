@@ -625,6 +625,11 @@ Pixelfed does.
   `authorise_api_user` compares that with the stamp (read as UTC, which `utcnow` writes): every token issued before
   the change ends, none after it does (O15 exactly). A token from before `iat_us` is still compared in whole seconds.
   OAuth tokens compared their stored `created_at` already. The test now logs in again after the reset.
+- Test isolation: a two-factor secret waiting for its first code is kept in Redis by user id, and a sign-up code by
+  address; the suite resets ids from test to test but not Redis, so a later test's account of the same id found a
+  secret an earlier test had left (`test_turning_two_factor_on_needs_a_secret_waiting` failed after the PeerTube
+  two-factor tests). `tests/conftest.py`'s `db_session` now clears those keys with the vote and honeypot ones;
+  `test_a_secret_left_waiting_by_an_earlier_test_is_gone` reproduces it in order.
 - `/admin/instances` listed a local-only domain's instance row on every other domain, to admins, linking an edit page
   the hidden routes' gate answers 404; F6 (spec 2026-11-20-multitenant-domain-config MT4) keeps it invisible off its
   own domain, to admins too, as Pixelfed's admin instances list does. It now filters with `hidden_instance_ids`

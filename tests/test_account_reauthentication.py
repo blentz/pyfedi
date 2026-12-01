@@ -13,7 +13,6 @@ from app import db, limiter
 from app.models import OAuthToken, User, UserTotpSecret
 from app.oauth_server import tokens
 import app.shared.account as shared_account
-from app.onion_store import request_redis
 from tests.factories import make_user
 
 PASSWORD = 'the current password'
@@ -265,10 +264,19 @@ def test_peertubes_confirmation_keeps_the_limiters_429(world, monkeypatch):
     assert response.status_code == 429
 
 
+def test_a_secret_left_waiting_by_an_earlier_test_is_gone(app, world):
+    """Ids are reused from test to test but Redis is not reset, so a secret one test left waiting was found by the
+    next test's account of the same id (tests/conftest.py's db_session clears it now): set one, as a test would leave
+    it, and the next test asserts it is gone."""
+    person, _totp = _person('reauthleaves', False)
+    with app.test_request_context():
+        shared_account.totp_begin(person, PASSWORD)
+        assert shared_account.totp_pending(person) is not None
+
+
 def test_turning_two_factor_on_needs_a_secret_waiting(app, world):
     person, _totp = _person('reauthnopending', False)
     with app.test_request_context():
-        request_redis().delete(shared_account._pending_key(person))   # ids are reused between tests; Redis is not reset
         with pytest.raises(Exception, match='missing_totp_secret'):
             shared_account.totp_enable(person, '123456')
 

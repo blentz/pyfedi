@@ -457,7 +457,10 @@ def db_session(app, request):
     from app import redis_client
     if redis_client is not None:
         stale = []
-        for pattern in ('votes_cast_*', 'honeypot:*', 'ban:*', 'gpodder_login_fail:*'):   # gpodder's per address
+        # and a two-factor secret waiting for its first code, kept by user id (app.shared.account), which a later test's
+        # account of the same id found and confirmed against; and a sign-up's code, kept by address (R5)
+        for pattern in ('votes_cast_*', 'honeypot:*', 'ban:*', 'gpodder_login_fail:*',   # gpodder's per address
+                        'lemmy-totp-pending:*', 'signup-code:*', 'signup-sends:*'):
             stale.extend(redis_client.keys(pattern))
         if stale:
             redis_client.delete(*stale)
