@@ -221,16 +221,17 @@ Built the conservative way; each can be revisited.
 - **O5. Account deletion, password change, two-factor setup** (revised 2026-11-30, §11): PeerTube's password change
   and two-factor through the instance's local client alone; the rest stays refused. As first written, all were refused; the web asks for the
   password.
-- **O6. Pixelfed's in-app sign-up** is refused: its flow verifies a code mailed by Pixelfed's own mailer, which PieFed
-  does not send.
+- **O6. Pixelfed's in-app sign-up** (revised by ruling R5, §12.3): served, with a code PieFed mails itself. As first
+  written it was refused: its flow verifies a code mailed by Pixelfed's own mailer.
 - **O7. `GET /api/v1/accounts`** stays Mastodon's; PeerTube's account list, an admin listing, is not served there.
 - **O8. The video file token** is an empty string: files need none here.
 - **O9. `blockedByServer`** is the site's public instance ban for a host and false for an account (see §3.2).
 - **O10. Community creation through every API** now follows the web's create page: refused to a non-admin on a site
   that keeps creation to its admins, and to an account less than a day old (unless exempt from account limits). This
   closes a gap that predates this branch (§9.2); apps that made communities for brand-new accounts now get a 400.
-- **O11. Pixelfed's in-app sign-up, groups and the server-directory listing** answer 404, as a Pixelfed with each
-  switched off does; Pixelfed's apps read that as "not offered".
+- **O11. Pixelfed's groups and the server-directory listing**, its older link sign-up (`/api/v1.1/auth/iar`, `iarc`,
+  `iarpfc`, `iarer`) and admin invites answer 404, as a Pixelfed with each switched off does; Pixelfed's apps read
+  that as "not offered". Its code sign-up answers 404 where the web takes no sign-ups (§12.3).
 
 ## 8. Gates
 
@@ -535,11 +536,10 @@ deletion; PieFed's rule (the first account only) is kept, as on the web.
   honours).
 - **Pixelfed timeline, web and app settings**: per-user settings rows for Pixelfed's own options.
 - **PeerTube player settings, video stats**: per-video player options; view counting (W2.1 counts none).
-- **Notification settings (PeerTube `PUT users/me/notification-settings`)**: PieFed's per-user switches (email
+- **Notification settings (PeerTube `PUT users/me/notification-settings`)** (mapped by ruling R6, §12.4): PieFed's per-user switches (email
   notifications, unread digests, per-community and per-post subscriptions) do not map onto PeerTube's per-event
   web/email matrix one to one; a mapping needs the owner's choice of which PeerTube events map to which switches.
-- **Pixelfed in-app sign-up (O6)**: Pixelfed's flow verifies a code its own mailer sends; serving it needs a code
-  e-mail of PieFed's own, kept per address, before `register_user_from_api`.
+- **Pixelfed in-app sign-up (O6)**: built (ruling R5, §12.3).
 
 ### 11.7 Decisions for the owner
 
@@ -622,3 +622,50 @@ Served by:
   it.
 - Web: "Mute thread" / "Unmute thread", a POST with CSRF beside the post page's replies bell (htmx swaps it in place;
   without htmx it goes back to the post). A post the person cannot see, deleted, or nobody's: 404.
+
+### 12.3 Pixelfed's in-app sign-up (R5; O6 revised)
+
+Pixelfed v0.15.2's code flow (`AppRegisterController`), with PieFed's own mail:
+
+1. The app opens `/i/app-email-verify` (or `/i/app-email-resend?email=`) in a browser (`app.main.app_signup`). The page
+   asks the address, the application's answer where the site asks one, and the captcha the web form asks (the image;
+   with the proof-of-work chosen the flow is not offered, its step being the web form's own), with the web form's
+   honeypot. A code is mailed (`app.shared.signup_code.send_code`, through `app.email.send_email`, the mailer every
+   message uses; templates `email/signup_code.*`). Pixelfed then redirects to `pixelfed://verifyEmail?status&email&
+   expires_in`; this site redirects only to its own pages, so the page shows that link and the person follows it. Only
+   that fixed address: none is taken from the request (Pixelfed's `redirect_uri`), so nothing can make it an open
+   redirect. A filled honeypot sends nothing and the answer does not say so.
+2. `POST /api/auth/app-code-verify` (`email`, `verify_code`): `{"status": "success"}` or `"error"`; 429 once the
+   attempts are used up.
+3. `POST /api/auth/onboarding` (`email`, `verify_code`, `username`, `name`, `password`; `client_id`, `client_secret`,
+   `scope` from an app with a client): the code is checked again, then `register_user_from_api` makes the account under
+   the web form's rules (its name, address, password, reserved and blocked names, country and IP bans, the
+   application, the referral and closed gates), with two new arguments: `address_checked` (the account starts
+   verified, as the emailed link would leave it, and no link is mailed) and `captcha_checked` (asked at step 1). The
+   code is spent only once an account is made; a refusal of the form (a name taken) leaves it for another try. A
+   token is issued only to an account that may sign in now (`register_user_from_api`'s `usable` and
+   `tokens.usable_user`: verified, no application waiting, not banned, not awaiting payment). Otherwise the answer is
+   Pixelfed's `account_created_token_failed`. With a client, its secret is checked (401 `invalid_client`) and the
+   scopes asked must be known, not admin scopes, and within what the client registered (422 `invalid_scope`); without
+   one (Pixelfed's older path) a client of the person's own is registered and its id and secret answered once.
+
+The code: six digits from `secrets`, kept in Redis only as an HMAC-SHA256 of address and code under the app's secret
+key, for 15 minutes (Pixelfed: 60); compared with `hmac.compare_digest`; every try counts, and the sixth try of a code
+(Pixelfed: the eleventh) ends it. A new code ends the old one.
+
+| Limit | Here | The web form's | Pixelfed's |
+|---|---|---|---|
+| Codes per address | 5 a day | — | 5 resends |
+| Codes per IP | 20 a day, 3 in 5 minutes | 300 a day, 10 in 5 minutes | its `app-signup` throttle |
+| Checks per IP (verify and onboarding) | 300 a day, 10 in 5 minutes | the same | its `app-code-verify` throttle |
+| Accounts per IP | 300 a day, 10 in 5 minutes | the same | — |
+
+Offered (`signup_code.offered`) only where the web's form takes sign-ups: an Open site, or one that asks an
+application with a question set; a domain open to the public (`signup_open_to`); not in referral-code mode (the app
+sends no code); never on the onion; and not to someone signed in. Elsewhere every part answers 404, as a Pixelfed with
+it switched off, and `GET /api/v2.1/config`'s `signup.mobile_registration` says whether it is offered. A private
+instance offers it as it offers its sign-up page (the login gate's open list). An address that already has an account
+is told so only at step 3, by the web form's own refusal: a code is mailed regardless, so step 1 says nothing of who has
+an account.
+
+Still refused (404): the older link sign-up (`iar`, `iarc`, `iarpfc`, `iarer`) and admin invites.

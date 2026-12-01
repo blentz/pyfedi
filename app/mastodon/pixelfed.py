@@ -16,6 +16,7 @@ from app.mastodon.pixelfed_config import MAX_ALT_TEXT, MAX_BIO, pixelfed_configu
 from app.mastodon.statuses import Page
 from app.mastodon.timelines import readable
 from app.models import File, Post, User, UserFollower
+from app.shared import signup_code
 from app.oauth_server.protect import require_oauth
 from app.reads import users as reads_users
 from app.reads.posts import KEYSET_PAGES, Listing, post_listing
@@ -48,7 +49,8 @@ def pixelfed_app_config():
     upload_limit = current_app.config['MAX_CONTENT_LENGTH']
     return jsonify({
         'version': PIXELFED_VERSION, 'oauth': True,
-        'signup': {'curated': site.registration_mode == 'RequireApplication', 'mobile_registration': False},
+        'signup': {'curated': site.registration_mode == 'RequireApplication',
+                   'mobile_registration': signup_code.offered()},   # R5
         'features': {'stories': True, 'video': True, 'timelines': {'local': True, 'network': True},
                      'content_credentials': {'enabled': False, 'signing': False, 'ai_labels': False}},
         'limits': {

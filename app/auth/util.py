@@ -568,7 +568,7 @@ def register_from_api(data: dict) -> dict:
     return register_user_from_api(data)[1]
 
 
-def register_user_from_api(data: dict) -> tuple:
+def register_user_from_api(data: dict, address_checked: bool = False, captcha_checked: bool = False) -> tuple:
     """POST /api/alpha/user/register (spec 2026-10-31 referral codes, API registration section).
 
     The web form's rules, applied to a JSON body: the same `RegistrationForm` validates the name, address and
@@ -578,7 +578,10 @@ def register_user_from_api(data: dict) -> tuple:
     web form's; and the account is never logged in -- a jwt is returned instead, when the account is usable now.
     Answers the new account, Lemmy's {jwt, registration_created, verify_email_sent}, and whether the account may act
     now (its address checked, no application waiting, not banned), which is when a token is handed out. A refusal is a bare `Exception`, which the API's
-    error handler hands back as a 400 with that message (app/api/alpha/__init__.py, D895); a subclass would be a 500."""
+    error handler hands back as a 400 with that message (app/api/alpha/__init__.py, D895); a subclass would be a 500.
+    `address_checked`: the caller had a code mailed to the address come back (Pixelfed's in-app sign-up, R5), so the
+    account starts verified, as the emailed link would leave it; `captcha_checked`: the caller's own web step asked
+    the captcha."""
     storefront = current_storefront()
     if storefront.is_onion or is_onion_request():
         raise Exception('registration_closed')
@@ -602,7 +605,8 @@ def register_user_from_api(data: dict) -> tuple:
     if not form.validate():
         field, errors = next(iter(form.errors.items()))
         raise Exception(f'{field}: {errors[0]}')
-    if captcha_enabled() and not decode_captcha(data.get('captcha_uuid'), data.get('captcha_answer')):
+    if captcha_enabled() and not captcha_checked and \
+            not decode_captcha(data.get('captcha_uuid'), data.get('captcha_answer')):
         raise Exception('captcha_incorrect')
 
     form.user_name.data = normalize_utf(form.user_name.data.strip())
@@ -625,6 +629,9 @@ def register_user_from_api(data: dict) -> tuple:
         user = create_new_user(form, ip, country, random_token(16), referrer)
     except GiftUnavailable:   # the code has nothing it can give a free signup here (rolled back already)
         raise Exception('invalid_referral_code')
+    if address_checked and not user.verified:   # a code mailed to the address came back (R5): the link's own proof
+        user.verified = True
+        db.session.commit()
     verify_email_sent = bool(requires_email_verification(user))
     if verify_email_sent:
         send_email_verification(user)

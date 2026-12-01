@@ -1,0 +1,11 @@
+Hello,
+
+Your code to finish signing up to {{ site_name }} in your app is:
+
+{{ code }}
+
+It works for {{ minutes }} minutes. If you did not ask for it, you can ignore this email: no account is made without it.
+
+Thanks,
+
+{{ site_name }}

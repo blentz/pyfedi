@@ -26,7 +26,7 @@ def api_routing_error(status: int):
         return jsonify({'error': code}), status
     if path.startswith('/api/alpha/'):
         return jsonify({'code': status, 'message': message, 'status': name, 'error': code}), status
-    if path.startswith(('/api/v1.1/', '/api/pixelfed/')):
+    if path.startswith(('/api/v1.1/', '/api/pixelfed/', '/api/v1_alpha/')):
         return jsonify({'error': mastodon}), status
     if path.startswith(('/api/v1/', '/api/v2/')):
         return problem(status, code, title)

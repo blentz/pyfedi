@@ -59,6 +59,8 @@ OPEN = frozenset({
     # privacy, register and resend pages are open (each still checks its own token: app.oauth_server.protect)
     'mastodon.extended_description', 'mastodon.privacy_policy', 'mastodon.terms_of_service',
     'mastodon.terms_of_service_on', 'mastodon.register', 'mastodon.resend_confirmation',
+    # Pixelfed's in-app sign-up, its web step and its API (R5): open where the web's sign-up form is
+    'main.app_signup_code', 'mastodon.app_code_verify', 'mastodon.onboarding',
 })
 
 # Open where the storefront federates, as other servers read them with no account. Each view that also serves a browser

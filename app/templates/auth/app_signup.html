@@ -1,0 +1,40 @@
+{% if theme() != 'piefed' and file_exists('app/templates/themes/' + theme() + '/base.html') -%}
+    {% extends 'themes/' + theme() + '/base.html' -%}
+{% else -%}
+    {% extends "base.html" -%}
+{% endif -%}
+{% from 'bootstrap5/form.html' import render_field %}
+
+{% block app_content %}
+        <div class="row">
+            <div class="col col-login mx-auto">
+                <div class="card mt-5">
+                    <div class="card-body p-6">
+                        <h1 class="card-title">{{ _('Sign up in the app') }}</h1>
+                        {% if sent_to -%}
+                            <p>{{ _('We sent a 6-digit code to %(address)s. It works for %(minutes)s minutes.', address=sent_to, minutes=minutes) }}</p>
+                            <p><a class="btn btn-primary" id="app_return" href="{{ app_link }}" rel="nofollow">{{ _('Return to the app and enter it') }}</a></p>
+                        {% else -%}
+                            <p>{{ _('Enter your email address and we will send you a code to finish signing up in the app.') }}</p>
+                            {% if refused -%}<div class="alert alert-danger" role="alert">{{ refused }}</div>{% endif -%}
+                            <form method="post">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                {{ render_field(form.email) }}
+                                <div style="position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden;" aria-hidden="true">
+                                    {{ form.hp_field() }}
+                                </div>
+                                {% if form.question %}{{ render_field(form.question) }}{% endif %}
+                                {% if form.captcha %}
+                                    <div id="registration_captcha">
+                                        {{ render_field(form.captcha) }}
+                                    </div>
+                                    <script type="module" src="{{ url_for('static', filename='js/captcha_refresh.js', changed=getmtime('js/captcha_refresh.js')) }}" nonce="{{ nonce }}"></script>
+                                {% endif -%}
+                                {{ render_field(form.submit) }}
+                            </form>
+                        {% endif -%}
+                    </div>
+                </div>
+            </div>
+        </div>
+{% endblock %}

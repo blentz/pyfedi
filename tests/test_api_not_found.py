@@ -37,6 +37,14 @@ def test_pixelfeds_prefixes_answer_as_mastodon(app, path):
     assert get(app, path, 'POST' if path.endswith('leave') else 'GET').get_json() == {'error': 'Record not found'}
 
 
+def test_mastodons_alpha_prefix_answers_as_mastodon(app):
+    """/api/v1_alpha/ (Mastodon's async refreshes) is Mastodon's: a 404 there, the hidden routes' gate's for a NUL in
+    its id included, was the site's HTML page (found by the route corpus once new routes moved its seeds)."""
+    for path in ('/api/v1_alpha/async_refreshes/x%00', '/api/v1_alpha/no-such'):
+        response = app.test_client().get(path)
+        assert response.status_code == 404 and response.get_json() == {'error': 'Record not found'}, path
+
+
 def test_oauths_prefix(app):
     assert get(app, '/oauth/no-such').get_json() == {'error': 'not_found'}
 
