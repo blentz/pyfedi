@@ -6,6 +6,7 @@ from flask import current_app, g
 from app import db, webpush
 from app.branding import own_value
 from app.federation_urls import domain_site_name
+from app.shared.featured import MAX_FEATURED_TAGS
 from app.mastodon.entities import absolute
 from app.models import Language
 from app.project_links import project_links
@@ -33,7 +34,7 @@ def _languages() -> list[str]:
 def _configuration() -> dict:
     size = current_app.config['MAX_CONTENT_LENGTH']
     return {
-        'accounts': {'max_featured_tags': 0, 'max_pinned_statuses': 0},
+        'accounts': {'max_featured_tags': MAX_FEATURED_TAGS, 'max_pinned_statuses': 0},
         'statuses': {'max_characters': MAX_CHARACTERS, 'max_media_attachments': MAX_MEDIA_ATTACHMENTS,
                      'characters_reserved_per_url': 23},
         'media_attachments': {'supported_mime_types': list(IMAGE_TYPES + VIDEO_TYPES), 'image_size_limit': size,

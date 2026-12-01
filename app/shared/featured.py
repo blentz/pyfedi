@@ -1,0 +1,126 @@
+"""A person's followed hashtags, featured hashtags and featured accounts (ruling R7, 2026-11-30): Mastodon's followed
+tags, featured tags and endorsements (account pins), kept on this server. A followed tag's posts join the person's
+Mastodon home timeline; the featured ones are shown on their profile to Mastodon's apps. None of them federates
+(spec 2026-11-30-peertube-pixelfed-completion §12.5).
+
+Only a hashtag PieFed already knows (one some post has carried), and not one an admin banned, is followed or featured:
+none is made up from a name. An account is featured only while the person follows it, as Mastodon requires and as its
+unfollow drops it; an endorsement whose follow has gone is not shown."""
+from sqlalchemy import func
+
+from app import db
+from app.constants import POST_STATUS_REVIEWING, VISIBILITY_PUBLIC
+from app.microblog_feed import microblog_community_ids
+from app.models import Community, Endorsement, FeaturedTag, FollowedTag, Post, Tag, User, UserFollower, post_tag
+
+MAX_FOLLOWED_TAGS = 500     # the home timeline's tag source stays one bounded IN list
+MAX_FEATURED_TAGS = 10      # Mastodon's
+MAX_ENDORSEMENTS = 100
+SUGGESTIONS = 10
+
+
+def follow_tag(user_id: int, tag: Tag) -> None:
+    """Raises Exception('too_many') at MAX_FOLLOWED_TAGS. Following again changes nothing."""
+    if db.session.get(FollowedTag, (user_id, tag.id)) is not None:
+        return
+    if db.session.query(func.count()).select_from(FollowedTag).filter(FollowedTag.user_id == user_id).scalar() \
+            >= MAX_FOLLOWED_TAGS:
+        raise Exception('too_many')
+    db.session.add(FollowedTag(user_id=user_id, tag_id=tag.id))
+    db.session.commit()
+
+
+def unfollow_tag(user_id: int, tag: Tag) -> None:
+    FollowedTag.query.filter_by(user_id=user_id, tag_id=tag.id).delete()
+    db.session.commit()
+
+
+def followed_tag_ids(user_id: int) -> list[int]:
+    """The hashtags `user_id` follows that are not banned."""
+    return [tag_id for tag_id, in db.session.query(FollowedTag.tag_id).join(Tag, Tag.id == FollowedTag.tag_id).filter(
+        FollowedTag.user_id == user_id, Tag.banned.is_(False))]
+
+
+def feature_tag(user_id: int, tag: Tag) -> FeaturedTag:
+    """The featured tag, made unless it is already. Raises Exception('too_many') at MAX_FEATURED_TAGS."""
+    existing = FeaturedTag.query.filter_by(user_id=user_id, tag_id=tag.id).first()
+    if existing is not None:
+        return existing
+    if FeaturedTag.query.filter_by(user_id=user_id).count() >= MAX_FEATURED_TAGS:
+        raise Exception('too_many')
+    featured = FeaturedTag(user_id=user_id, tag_id=tag.id)
+    db.session.add(featured)
+    db.session.commit()
+    return featured
+
+
+def unfeature_tag(user_id: int, tag: Tag) -> None:
+    FeaturedTag.query.filter_by(user_id=user_id, tag_id=tag.id).delete()
+    db.session.commit()
+
+
+def featured_tags_of(user_id: int) -> list[FeaturedTag]:
+    """`user_id`'s featured hashtags that are not banned, oldest first, as Mastodon lists them."""
+    return FeaturedTag.query.join(Tag, Tag.id == FeaturedTag.tag_id).filter(
+        FeaturedTag.user_id == user_id, Tag.banned.is_(False)).order_by(FeaturedTag.id).all()
+
+
+def tag_use(user: User, tag_id: int) -> tuple[int, object]:
+    """How many of `user`'s posts carry the hashtag, and when the newest was posted (None for none), counting only
+    what anyone may list of theirs: public, published, not in a private community, and of a local person's community
+    posts only if their profile shows them (spec 2026-11-26-profile-privacy). A featured tag's numbers are public."""
+    shown = [Post.user_id == user.id, Post.deleted.is_(False), Post.status > POST_STATUS_REVIEWING,
+             Post.visibility == VISIBILITY_PUBLIC, Community.private.is_(False)]
+    if user.is_local() and not user.profile_community_posts:
+        shown.append(Post.community_id.in_(microblog_community_ids()))
+    count, newest = db.session.query(func.count(Post.id), func.max(Post.posted_at)).join(
+        post_tag, post_tag.c.post_id == Post.id).join(Community, Community.id == Post.community_id).filter(
+        post_tag.c.tag_id == tag_id, *shown).one()
+    return count, newest
+
+
+def suggested_tags(user_id: int) -> list[Tag]:
+    """The hashtags `user_id` has used most and not featured (Mastodon's suggestions), at most SUGGESTIONS."""
+    featured = db.session.query(FeaturedTag.tag_id).filter(FeaturedTag.user_id == user_id)
+    rows = db.session.query(Tag, func.count(Post.id).label('uses')).join(post_tag, post_tag.c.tag_id == Tag.id).join(
+        Post, Post.id == post_tag.c.post_id).filter(Post.user_id == user_id, Post.deleted.is_(False),
+                                                    Tag.banned.is_(False), Tag.id.not_in(featured)).group_by(
+        Tag.id).order_by(func.count(Post.id).desc(), Tag.id).limit(SUGGESTIONS).all()
+    return [tag for tag, _uses in rows]
+
+
+def _follows(user_id: int, target_id: int) -> bool:
+    return db.session.query(UserFollower.id).filter(
+        UserFollower.local_user_id == user_id, UserFollower.remote_user_id == target_id,
+        UserFollower.is_inward.is_(False), UserFollower.is_accepted.is_(True)).first() is not None
+
+
+def endorse(user: User, target: User) -> None:
+    """Raises Exception('cannot_endorse_self'), ('not_following') or ('too_many'). Again changes nothing."""
+    if target.id == user.id:
+        raise Exception('cannot_endorse_self')
+    if not _follows(user.id, target.id):
+        raise Exception('not_following')
+    if Endorsement.query.filter_by(user_id=user.id, target_id=target.id).first() is not None:
+        return
+    if Endorsement.query.filter_by(user_id=user.id).count() >= MAX_ENDORSEMENTS:
+        raise Exception('too_many')
+    db.session.add(Endorsement(user_id=user.id, target_id=target.id))
+    db.session.commit()
+
+
+def unendorse(user_id: int, target_id: int) -> None:
+    Endorsement.query.filter_by(user_id=user_id, target_id=target_id).delete()
+    db.session.commit()
+
+
+def endorsed_ids(user_id: int):
+    """The accounts `user_id` features and still follows, as a subquery of ids."""
+    followed = db.session.query(UserFollower.remote_user_id).filter(
+        UserFollower.local_user_id == user_id, UserFollower.is_inward.is_(False), UserFollower.is_accepted.is_(True))
+    return db.session.query(Endorsement.target_id).filter(Endorsement.user_id == user_id,
+                                                          Endorsement.target_id.in_(followed))
+
+
+def endorsed(user_id: int, target_id: int) -> bool:
+    return endorsed_ids(user_id).filter(Endorsement.target_id == target_id).first() is not None

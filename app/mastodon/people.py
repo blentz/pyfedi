@@ -1,7 +1,7 @@
 """People, as a Mastodon app asks for them beyond one account (the app behavior matrix's unserved calls): accounts by
-id, account search, an account's followers and following, and familiar followers; and what PieFed keeps none of
-(featured tags, identity proofs), answered empty rather than 404, which apps show as an error (the Mastodon app's
-profile, when its featured tags fail).
+id, account search, an account's followers and following, familiar followers, featured tags and featured accounts
+(endorsements, R7); and what PieFed keeps none of (identity proofs), answered empty rather than 404, which apps show as
+an error.
 
 Followers are shown as the person's own profile setting says (app.profile_privacy: a list, a count or nothing; only a
 list names anyone), and familiar followers, who are some of them, the same. A list names the accounts the person's
@@ -24,6 +24,9 @@ from app.local_only import without_hidden_here
 from app.models import User, UserBlock, UserFollower
 from app.oauth_server.protect import require_oauth
 from app.reads import users as reads_users
+from app.mastodon.discover import featured_tag_entity
+from app.mastodon.extras import tag_entity
+from app.shared import featured
 
 _PG_INT_MAX = 2 ** 31 - 1
 MAX_IDS = 40   # accounts asked for by id at once (Mastodon's own limit)
@@ -155,16 +158,49 @@ def familiar_followers():
 
 
 @bp.route('/api/v1/featured_tags')
-@bp.route('/api/v1/featured_tags/suggestions')
 @require_oauth('read:accounts')
 def featured_tags():
-    """PieFed features no hashtags on a profile."""
-    return jsonify([])
+    """The person's own featured hashtags (R7)."""
+    return jsonify([featured_tag_entity(row, g.oauth_user) for row in featured.featured_tags_of(g.oauth_user.id)])
+
+
+@bp.route('/api/v1/featured_tags/suggestions')
+@require_oauth('read:accounts')
+def featured_tag_suggestions():
+    """The hashtags the person has used most and not featured, as Tags (R7)."""
+    return jsonify([tag_entity(tag) for tag in featured.suggested_tags(g.oauth_user.id)])
 
 
 @bp.route('/api/v1/accounts/<int:account_id>/featured_tags')
+@require_oauth('read:accounts', optional=True)
+def account_featured_tags(account_id):
+    """An account's featured hashtags (R7): a remote one's are not fetched (none federate), so only a person here
+    has any."""
+    person = _person(account_id)
+    if person is None:
+        return _not_found()
+    return jsonify([featured_tag_entity(row, person) for row in featured.featured_tags_of(person.id)])
+
+
 @bp.route('/api/v1/accounts/<int:account_id>/identity_proofs')
 @require_oauth('read:accounts', optional=True)
 def accounts_empty(account_id):
-    """None kept: featured hashtags, and identity proofs (Keybase's, which Mastodon itself retired)."""
+    """None kept: identity proofs (Keybase's, which Mastodon itself retired)."""
     return jsonify([]) if _person(account_id) is not None else _not_found()
+
+
+@bp.route('/api/v1/endorsements')
+@require_oauth('read:accounts')
+def endorsements():
+    """The accounts the person features and still follows (R7), a page as followers are paged."""
+    return _page(_people(g.oauth_user).filter(User.id.in_(featured.endorsed_ids(g.oauth_user.id))))
+
+
+@bp.route('/api/v1/accounts/<int:account_id>/endorsements')
+@require_oauth('read:accounts', optional=True)
+def account_endorsements(account_id):
+    """The accounts a person features on their profile (R7): public, as their choice to show them."""
+    person = _person(account_id)
+    if person is None:
+        return _not_found()
+    return _page(_people(person).filter(User.id.in_(featured.endorsed_ids(person.id))))

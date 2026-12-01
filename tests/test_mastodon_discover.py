@@ -60,20 +60,20 @@ def test_nobody_is_suggested_and_dismissing_one_is_so_already(world):
     assert _ok(_call(world, 'delete', f'/api/v1/suggestions/{world["me"].id}')) == {}
 
 
-def test_a_hashtag_is_neither_followed_nor_featured(world):
+def test_a_hashtag_is_followed_and_featured(world):
+    """R7 (tests/test_mastodon_featured.py has the rest): followed and featured, a banned or unknown one 404."""
     tag = Tag(name='fedi', display_as='Fedi')
     db.session.add_all([tag, Tag(name='gone', banned=True)])
     db.session.commit()
-    for action in ('follow', 'feature'):
-        refused = _call(world, 'post', f'/api/v1/tags/Fedi/{action}')
-        assert refused.status_code == 422
+    for action, field in (('follow', 'following'), ('feature', 'featuring')):
+        assert _ok(_call(world, 'post', f'/api/v1/tags/Fedi/{action}'))[field] is True
         assert _call(world, 'post', f'/api/v1/tags/gone/{action}').status_code == 404
     for action in ('unfollow', 'unfeature'):
         entity = _ok(_call(world, 'post', f'/api/v1/tags/fedi/{action}'))
-        assert entity == {'id': str(tag.id), 'name': 'Fedi', 'url': entity['url'], 'history': [],
-                          'following': False, 'featuring': False}
+        assert entity['id'] == str(tag.id) and entity['name'] == 'Fedi'
         assert _call(world, 'post', f'/api/v1/tags/nothing/{action}').status_code == 404
-    assert _call(world, 'post', '/api/v1/featured_tags', json={'name': 'fedi'}).status_code == 422
+    assert entity == {'id': str(tag.id), 'name': 'Fedi', 'url': entity['url'], 'history': [],
+                      'following': False, 'featuring': False}
     assert _call(world, 'delete', '/api/v1/featured_tags/5').status_code == 404
 
 

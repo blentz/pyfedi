@@ -48,6 +48,7 @@ class Listing:
     person_id: int | None = None
     person_ids: tuple[int, ...] | None = None
     tag: str | None = None   # the posts carrying this hashtag, in any community the viewer may read (lower case)
+    tag_ids: tuple[int, ...] | None = None   # the posts carrying any of these hashtags, as `tag` (R7: followed tags)
     liked_only: bool = False
     saved_only: bool = False
     ignore_sticky: bool = False
@@ -272,6 +273,11 @@ def _scope(b: _Builder, user_id, restrictions: Restrictions, listing: Listing, n
         # All, which leaves out a microblogs community, where most hashtags are written
         b.narrowed()
         b.posts = in_communities(Post.tags.any(and_(Tag.name == listing.tag, Tag.banned == False)))
+        content_filters = user_filters_posts(user_id) if user_id else {}
+    elif listing.tag_ids is not None:
+        # a person's followed hashtags' posts (R7), wherever they are, as `tag`'s
+        b.narrowed()
+        b.posts = in_communities(Post.tags.any(and_(Tag.id.in_(listing.tag_ids), Tag.banned == False)))
         content_filters = user_filters_posts(user_id) if user_id else {}
     elif listing.person_id or listing.person_ids is not None:
         b.narrowed()   # an author's posts, or a set of authors', with no block on authors

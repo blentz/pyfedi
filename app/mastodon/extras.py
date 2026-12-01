@@ -3,14 +3,17 @@ community the person joined), custom emojis, preferences, followed tags, read ma
 suggestions an Explore screen opens on (Mastodon Android's Posts tab is the trending statuses, and shows an error for a
 404). An app tolerates a
 failure of most of them, but a 404 still costs a logged error or an empty screen, and an answer costs nothing."""
+from urllib.parse import urlencode
+
 from flask import g, jsonify, request
 
 from app import db
 from app.local_only import hidden_here
 from app.mastodon import bp
 from app.mastodon.entities import absolute
-from app.models import Community, CommunityMember, Emoji, Tag
+from app.models import Community, CommunityMember, Emoji, FeaturedTag, FollowedTag, Tag
 from app.oauth_server.protect import require_oauth
+from app.shared import featured
 from app.storefront import DEFAULT_INSTANCE_ID, current_storefront, domain_base_url
 from app.utils import get_setting
 
@@ -66,10 +69,26 @@ def preferences():
                     'reading:expand:spoilers': False})
 
 
+FOLLOWED_TAGS_LIMIT, FOLLOWED_TAGS_MOST = 100, 200   # Mastodon's
+
+
 @bp.route('/api/v1/followed_tags')
 @require_oauth('read:follows')
 def followed_tags():
-    return jsonify([])
+    """The hashtags the person follows (R7), newest tag id first; `max_id` is a position in that order (a tag id),
+    with Mastodon's Link to the next page."""
+    raw = request.args.get('limit', '')
+    limit = min(max(int(raw), 1), FOLLOWED_TAGS_MOST) if raw.isdigit() and len(raw) < 10 else FOLLOWED_TAGS_LIMIT
+    tags = Tag.query.filter(Tag.id.in_(featured.followed_tag_ids(g.oauth_user.id)))
+    max_id = request.args.get('max_id', '')
+    if max_id.isdigit() and len(max_id) < 10:
+        tags = tags.filter(Tag.id < int(max_id))
+    found = tags.order_by(Tag.id.desc()).limit(limit).all()
+    response = jsonify([tag_entity(tag) for tag in found])
+    if len(found) == limit:
+        response.headers['Link'] = f'<{request.base_url}?{urlencode({"max_id": found[-1].id, "limit": limit})}>; ' \
+                                   'rel="next"'
+    return response
 
 
 @bp.route('/api/v1/markers')
@@ -156,10 +175,15 @@ def find_tag(name: str) -> Tag | None:
 
 
 def tag_entity(tag: Tag) -> dict:
-    """Mastodon's Tag: PieFed follows and features no hashtag, so neither is ever true."""
+    """Mastodon's Tag, with whether the person asking follows and features it (R7; neither for nobody)."""
     base = domain_base_url(current_storefront())
+    viewer = g.get('oauth_user')
+    following = featuring = False
+    if viewer is not None:
+        following = db.session.get(FollowedTag, (viewer.id, tag.id)) is not None
+        featuring = FeaturedTag.query.filter_by(user_id=viewer.id, tag_id=tag.id).first() is not None
     return {'id': str(tag.id), 'name': tag.display_as or tag.name, 'url': f'{base}/tag/{tag.name}', 'history': [],
-            'following': False, 'featuring': False}
+            'following': following, 'featuring': featuring}
 
 
 @bp.route('/api/v1/instance/rules')

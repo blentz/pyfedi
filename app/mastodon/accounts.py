@@ -29,6 +29,7 @@ from app.oauth_server import tokens
 from app.oauth_server.protect import record_use, require_oauth
 from app.profile_privacy import FOLLOWERS_LIST, followers_of
 from app.storefront import current_storefront, domain_base_url
+from app.shared import featured
 from app.user.profile_images import remove_avatar_of, remove_cover_of
 from app.user.utils import insert_or_update_user_note
 from app.utils import user_notes
@@ -191,42 +192,36 @@ def set_note(account_id):
     return jsonify(relationship(g.oauth_user, person.id))
 
 
-def _refused(account_id: int, reason: str):
-    if _person(account_id) is None:
-        return _not_found()
-    return jsonify({'error': f'Validation failed: {reason}'}), 422
-
-
-def _unchanged(account_id: int):
-    """What Mastodon answers once the account is not featured, which it never is here."""
-    person = _person(account_id)
-    return jsonify(relationship(g.oauth_user, person.id)) if person is not None else _not_found()
+ENDORSE_REFUSALS = {'not_following': 'You must be following this account to endorse it',
+                    'cannot_endorse_self': 'You cannot endorse yourself',
+                    'too_many': 'You endorse as many accounts as can be'}
 
 
 @bp.route('/api/v1/accounts/<int:account_id>/endorse', methods=['POST'])
 @bp.route('/api/v1/accounts/<int:account_id>/pin', methods=['POST'])
 @require_oauth('write:accounts')
 def endorse(account_id):
-    return _refused(account_id, 'PieFed features no accounts on a profile')
+    """R7: the account featured on the person's profile, while they follow it (app.shared.featured); the
+    Relationship."""
+    person = _person(account_id)
+    if person is None:
+        return _not_found()
+    try:
+        featured.endorse(g.oauth_user, person)
+    except Exception as refused:
+        return jsonify({'error': f'Validation failed: {ENDORSE_REFUSALS.get(str(refused), str(refused))}'}), 422
+    return jsonify(relationship(g.oauth_user, person.id))
 
 
 @bp.route('/api/v1/accounts/<int:account_id>/unendorse', methods=['POST'])
 @bp.route('/api/v1/accounts/<int:account_id>/unpin', methods=['POST'])
 @require_oauth('write:accounts')
 def unendorse(account_id):
-    return _unchanged(account_id)
-
-
-@bp.route('/api/v1/endorsements')
-@require_oauth('read:accounts')
-def endorsements():
-    return jsonify([])
-
-
-@bp.route('/api/v1/accounts/<int:account_id>/endorsements')
-@require_oauth('read:accounts', optional=True)
-def account_endorsements(account_id):
-    return jsonify([]) if _person(account_id) is not None else _not_found()
+    person = _person(account_id)
+    if person is None:
+        return _not_found()
+    featured.unendorse(g.oauth_user.id, person.id)
+    return jsonify(relationship(g.oauth_user, person.id))
 
 
 @bp.route('/api/v1/accounts/<int:account_id>/lists')

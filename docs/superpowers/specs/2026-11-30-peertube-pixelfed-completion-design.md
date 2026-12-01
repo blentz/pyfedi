@@ -526,11 +526,10 @@ deletion; PieFed's rule (the first account only) is kept, as on the web.
 
 ### 11.6 New-feature candidates (no PieFed home; not built)
 
-- **Mastodon featured tags, endorsements**: a profile's pinned hashtags and featured accounts. Needs a per-user table
-  of each, profile rendering and federation (`featured`, `featuredTags` collections).
+- **Mastodon featured tags, endorsements**: built (ruling R7, §12.5), kept local.
 - **Mastodon `remove_from_followers`**: built (ruling R3, §12.1).
 - **Mastodon conversation mute**: built (ruling R4, §12.2).
-- **Mastodon tag follow**: no followed hashtags. Needs a followed-tag table and a home-timeline source for them.
+- **Mastodon tag follow**: built (ruling R7, §12.5).
 - **Pixelfed collections, places, archive**: named photo sets (a collection table with ordered items), geotags (a
   place table and post location), hiding one's own post from the profile without deleting it (a post flag every read
   honours).
@@ -725,3 +724,41 @@ Conservative choices: `newVideoFromSubscription` is 0 (a joined community does n
 PeerTube value says); `videoAutoBlacklistAsModerator` is read as PieFed's approval queue; `blacklistOnMyVideo` is 0
 (a removal is not a blacklist, §3); the email bit follows the one digest switch for every web=1 event and so can only be
 changed for all of them at once.
+
+### 12.5 Followed hashtags, featured hashtags, featured accounts (R7)
+
+Three tables, migration `7427f50bb006` (chained from `bdd8ca197bc6`; new tables only, both foreign keys of each cascading):
+`followed_tag` (`user_id`, `tag_id`), `featured_tag` (`id`, `user_id`, `tag_id`, unique pair) and `endorsement` (`id`,
+`user_id`, `target_id`, unique pair). PieFed's own `tag` rows (and `post_tag`) are the hashtags: only one PieFed
+already knows and an admin has not banned is followed or featured (an unknown or banned name is 404, or 422 for
+`featured_tags`' `name`); none is made from a name, so these endpoints cannot fill the tag table. The rules are
+`app.shared.featured`'s.
+
+- **Followed tags**: `POST /api/v1/tags/:name/follow`, `unfollow` (`write:follows`; the Tag, `following`),
+  `GET /api/v1/followed_tags` (newest tag id first, `limit` clamped to Mastodon's 100 by default and 200 at most,
+  `max_id` a position in that order, a Link to the next page). At most 500 per person. **The home timeline** gains a
+  third source: the posts carrying any followed tag, listed as the tag timeline lists a tag's posts
+  (`app.reads.posts.Listing.tag_ids`: every community the viewer may read, their blocks and filters), less those the
+  first source already pages (a followed person's posts their feed carries), so no post comes twice. **PieFed's own
+  home** (the web's front page, alpha's and Lemmy's Subscribed) is unchanged: it lists joined communities, and a
+  hashtag is not one (the rule that web behaviour stays unchanged). No web UI: following a tag would change nothing
+  the web shows.
+- **Featured tags**: `GET /api/v1/featured_tags`, `POST` (`name`), `DELETE /:id` (one's own; another's or none 404),
+  `GET /featured_tags/suggestions` (the person's most-used hashtags not featured, 10), `GET /accounts/:id/featured_tags`,
+  and Mastodon 4.4's `POST /tags/:name/feature`, `unfeature` (`write:accounts`). At most 10 (Mastodon's, which the
+  instance's `max_featured_tags` now says). A FeaturedTag's `statuses_count` and `last_status_at` count only what
+  anyone may list of the owner's: public, published, outside private communities, and community posts only when the
+  owner's profile shows them (spec 2026-11-26-profile-privacy), so the numbers say nothing a profile hides. The Tag's
+  `featuring` is the viewer's.
+- **Endorsements** (featured accounts): `POST /accounts/:id/endorse` and `unendorse`, aliases `pin`, `unpin`
+  (`write:accounts`; the Relationship, `endorsed`), `GET /api/v1/endorsements` (one's own) and
+  `GET /accounts/:id/endorsements` (anyone's: a featured account is shown by choice), paged as followers are (account id
+  `max_id`, `limit` clamped). Only an account one follows (422 otherwise, and for oneself), at most 100. Mastodon drops an
+  endorsement with the follow; here a row whose follow has gone is not shown and not `endorsed` (the unfollow itself, the
+  web's, is unchanged). Lists leave out what followers lists leave out: banned, deleted, blocked by the owner, hidden
+  here.
+
+**Federation**: not federated. A user's actor here carries no `featured` or `featuredTags` collection (only a
+community's has `featured`, its pinned posts), and serving them needs new collection routes, their visibility rules
+off the onion, and an inbound reader to make them worth having; so they stay local, a remote account's are never
+fetched (its `featured_tags` and `endorsements` lists are empty), and PieFed's web profile does not show them either.

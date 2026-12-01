@@ -5,9 +5,8 @@ featured, and oEmbed for a post's link.
   servers' or with `local` this one's, `order=new` newest first, else the most active first, as the page orders them.
 - suggestions: PieFed suggests nobody (v2's are empty too, app.mastodon.extras); dismissing one leaves nothing
   suggested, which is so already.
-- hashtags: PieFed neither follows nor features a hashtag (Mastodon's followed tags are empty here), so following or
-  featuring one is refused and undoing either answers the tag as it is, neither. A featured tag (a profile's) has no
-  form either.
+- hashtags (R7, app.shared.featured): followed (their posts join the home timeline) and featured on the profile, each
+  answered as the Tag; a featured tag is also made and removed by its own endpoints. Only a hashtag PieFed knows.
 - oembed: a post's oEmbed as the web's oembed link answers it (app.post.routes.oembed_document), for a URL naming a
   post on this domain, with the web's checks and rate."""
 from urllib.parse import urlsplit
@@ -20,11 +19,12 @@ from app import db, limiter
 from app.mastodon import bp
 from app.mastodon.extras import find_tag, tag_entity
 from app.mastodon.statuses import Page
-from app.models import Post, User
+from app.models import FeaturedTag, Post, Tag, User
 from app.oauth_server.protect import require_oauth
 from app.post.routes import oembed_document
 from app.reads.users import directory_people
-from app.storefront import current_instance_id, normalise_host
+from app.shared import featured
+from app.storefront import current_instance_id, current_storefront, domain_base_url, normalise_host
 
 DIRECTORY_LIMIT, DIRECTORY_MOST = 40, 80
 OEMBED_CACHE_AGE = 86400
@@ -67,34 +67,81 @@ def _tag_or_404(name: str):
     return (tag, None) if tag is not None else (None, (jsonify({'error': 'Record not found'}), 404))
 
 
-@bp.route('/api/v1/tags/<name>/follow', methods=['POST'])
-@bp.route('/api/v1/tags/<name>/feature', methods=['POST'])
-@require_oauth('write:follows')
-def follow_tag(name):
+def _act_on_tag(name: str, action):
     tag, missing = _tag_or_404(name)
     if missing:
         return missing
-    return jsonify({'error': 'Validation failed: PieFed follows and features no hashtag'}), 422
+    try:
+        action(g.oauth_user.id, tag)
+    except Exception as refused:   # too_many
+        return jsonify({'error': f'Validation failed: {TAG_REFUSALS.get(str(refused), str(refused))}'}), 422
+    return jsonify(tag_entity(tag))
+
+
+TAG_REFUSALS = {'too_many': 'you follow or feature as many hashtags as can be'}
+
+
+@bp.route('/api/v1/tags/<name>/follow', methods=['POST'])
+@require_oauth('write:follows')
+def follow_tag(name):
+    """R7: the hashtag followed; its posts join the home timeline."""
+    return _act_on_tag(name, featured.follow_tag)
 
 
 @bp.route('/api/v1/tags/<name>/unfollow', methods=['POST'])
-@bp.route('/api/v1/tags/<name>/unfeature', methods=['POST'])
 @require_oauth('write:follows')
 def unfollow_tag(name):
-    tag, missing = _tag_or_404(name)
-    return missing or jsonify(tag_entity(tag))
+    return _act_on_tag(name, featured.unfollow_tag)
+
+
+@bp.route('/api/v1/tags/<name>/feature', methods=['POST'])
+@require_oauth('write:accounts')
+def feature_tag_by_name(name):
+    """R7: the hashtag featured on the person's profile (Mastodon 4.4's tag feature)."""
+    return _act_on_tag(name, featured.feature_tag)
+
+
+@bp.route('/api/v1/tags/<name>/unfeature', methods=['POST'])
+@require_oauth('write:accounts')
+def unfeature_tag_by_name(name):
+    return _act_on_tag(name, featured.unfeature_tag)
 
 
 @bp.route('/api/v1/featured_tags', methods=['POST'])
 @require_oauth('write:accounts')
 def feature_tag():
-    return jsonify({'error': 'Validation failed: PieFed features no hashtag on a profile'}), 422
+    """R7: `name` featured; a FeaturedTag. Only a hashtag PieFed knows and has not banned (422 otherwise)."""
+    body = request.get_json(silent=True)
+    fields = body if isinstance(body, dict) else request.form
+    name = fields.get('name')
+    tag = find_tag(name.strip().lstrip('#')) if isinstance(name, str) and name.strip() else None
+    if tag is None:
+        return jsonify({'error': 'Validation failed: Tag is not a hashtag in use here'}), 422
+    try:
+        row = featured.feature_tag(g.oauth_user.id, tag)
+    except Exception as refused:
+        return jsonify({'error': f'Validation failed: {TAG_REFUSALS.get(str(refused), str(refused))}'}), 422
+    return jsonify(featured_tag_entity(row, g.oauth_user))
 
 
 @bp.route('/api/v1/featured_tags/<featured_id>', methods=['DELETE'])
 @require_oauth('write:accounts')
 def unfeature_tag(featured_id):
-    return jsonify({'error': 'Record not found'}), 404
+    row = FeaturedTag.query.filter_by(id=int(featured_id), user_id=g.oauth_user.id).first() \
+        if featured_id.isdigit() and len(featured_id) < 10 else None
+    if row is None:
+        return jsonify({'error': 'Record not found'}), 404
+    featured.unfeature_tag(g.oauth_user.id, db.session.get(Tag, row.tag_id))
+    return jsonify({})
+
+
+def featured_tag_entity(row: FeaturedTag, owner: User) -> dict:
+    """Mastodon's FeaturedTag: its count and newest date are what anyone may list of the owner's (app.shared.featured)."""
+    tag = db.session.get(Tag, row.tag_id)
+    count, newest = featured.tag_use(owner, tag.id)
+    return {'id': str(row.id), 'name': tag.display_as or tag.name,
+            'url': f'{domain_base_url(current_storefront())}/tag/{tag.name}', 'statuses_count': count,
+            'last_status_at': newest.date().isoformat() if newest else None}
 
 
 def _post_of(url: str) -> Post | None:

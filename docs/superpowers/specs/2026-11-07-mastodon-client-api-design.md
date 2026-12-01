@@ -244,22 +244,18 @@ are paged by a Link header that apps follow as given.
 
 ### 8.3 What PieFed has no form of, answered as Mastodon answers
 
+Endorsements, followed and featured hashtags, `remove_from_followers` and the conversation mute were in this table
+until rulings R3, R4 and R7 (2026-11-30) built them: spec 2026-11-30-peertube-pixelfed-completion §12.
+
 | Endpoint | Answer | Why |
 |---|---|---|
 | `POST /api/v1/lists`, `PUT`/`DELETE /api/v1/lists/:id`, `POST`/`DELETE /api/v1/lists/:id/accounts` | 422 (404 for a list that is not one) | A list is a community the person joined (M2): join or leave the community |
 | `GET /api/v1/lists/:id/accounts`, `GET /api/v1/accounts/:id/lists` | `[]` | A community's list holds no accounts |
-| `POST /api/v1/accounts/:id/endorse`, `/pin` | 422 | Profiles feature no accounts |
-| `POST /api/v1/accounts/:id/unendorse`, `/unpin` | the Relationship | Not featured, which nobody is |
-| `GET /api/v1/endorsements`, `/api/v1/accounts/:id/endorsements` | `[]` | As above |
 | `POST /api/v1/statuses/:id/pin` | 422; the status when its moderators pinned it | Nothing is pinned to a profile; a community's pin shows as `pinned` |
 | `POST /api/v1/statuses/:id/unpin` | the status; 422 when its moderators pinned it | Only they unpin it |
 | `POST /api/v1/statuses/:id/quotes/:id/revoke`, `PUT /api/v1/statuses/:id/interaction_policy` | 422 | No quote is revoked, no quote policy kept |
 | `POST /api/v1/statuses/:id/translate` without a translator, or when it fails | 503 | Translation unavailable |
 | `POST /api/v1/statuses/:id/translate` of a followers-only or direct status | 403 | As Mastodon |
-| `POST /api/v1/tags/:name/follow`, `/feature` | 422 (404 for no such tag) | No hashtag is followed or featured |
-| `POST /api/v1/tags/:name/unfollow`, `/unfeature` | the Tag | Neither, which none is |
-| `POST /api/v1/featured_tags` | 422 | No profile features a hashtag |
-| `DELETE /api/v1/featured_tags/:id` | 404 | None exists |
 | `GET /api/v1/suggestions` | `[]` | Nobody is suggested (as v2) |
 | `DELETE /api/v1/suggestions/:id` | `{}` | Not suggested, which nobody is |
 | `GET /api/v1/notifications/requests` | `[]` | Nothing is filtered into requests |

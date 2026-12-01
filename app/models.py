@@ -5785,6 +5785,36 @@ class UserBlock(db.Model):
     blocked_via_blocklist = db.Column(db.Boolean, default=False)
 
 
+class FollowedTag(db.Model):
+    """`user_id` follows the hashtag `tag_id` (ruling R7, Mastodon's followed tags): its posts join their Mastodon home
+    timeline."""
+    __tablename__ = 'followed_tag'
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), primary_key=True)
+    tag_id = db.Column(db.Integer, db.ForeignKey('tag.id', ondelete='CASCADE'), primary_key=True, index=True)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
+class FeaturedTag(db.Model):
+    """A hashtag `user_id` features on their profile (ruling R7, Mastodon's featured tags), kept on this server."""
+    __tablename__ = 'featured_tag'
+    __table_args__ = (db.UniqueConstraint('user_id', 'tag_id', name='uq_featured_tag_pair'),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    tag_id = db.Column(db.Integer, db.ForeignKey('tag.id', ondelete='CASCADE'), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
+class Endorsement(db.Model):
+    """`user_id` features the account `target_id` on their profile (ruling R7, Mastodon's endorsements, its account
+    pins), kept on this server. Shown only while they follow it, as Mastodon drops an endorsement with the follow."""
+    __tablename__ = 'endorsement'
+    __table_args__ = (db.UniqueConstraint('user_id', 'target_id', name='uq_endorsement_pair'),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    target_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
 class ThreadMute(db.Model):
     """`user_id` muted the thread of post `post_id` (ruling R4, Mastodon's conversation mute): no notification of a reply
     anywhere in it, nor of a mention in one, reaches them, whichever subscription or mention would have sent it, until

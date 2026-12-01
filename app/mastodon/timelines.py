@@ -4,14 +4,14 @@ so a viewer is shown here exactly what their blocks, memberships and visibility 
 
 - public: the posts of the communities shown in All; `local` this domain's communities, `remote` the others.
 - home (M2): the posts and comments of the people the viewer follows, and their own, as far as each local author's
-  microblog feed setting carries them (app.microblog_feed).
+  microblog feed setting carries them (app.microblog_feed); and the posts of the hashtags they follow (R7).
 - list/:id (M2): a community the viewer joined is a list; its timeline is the community's posts.
 - tag/:name: posts carrying the hashtag.
 - link?url=: posts linking that URL.
 - accounts/:id/statuses: a person's posts and, unless `exclude_replies`, comments; for a local person, only what their
   microblog feed setting carries."""
 from flask import g, jsonify, request
-from sqlalchemy import and_
+from sqlalchemy import and_, not_
 from sqlalchemy.orm.exc import NoResultFound
 
 from app import db
@@ -31,6 +31,7 @@ from app.reads import users as reads_users
 from app.reads.posts import KEYSET_PAGES, Listing, post_listing
 from app.reads.replies import WHOLE_THREAD, CommentListing, comment_listing, reply_tree, thread_replies
 from app.reads.viewer import Restrictions
+from app.shared import featured
 from app.shared import user as shared_user
 from app.storefront import hosted_instance_ids
 from app.visibility import can_view
@@ -132,7 +133,14 @@ def home_timeline():
     people = _followed_ids(g.oauth_user.id)
     posts = _posts(Listing(sort='', person_ids=people, ignore_sticky=True)).filter(feed_posts_clause())
     comments = _comments(CommentListing(person_ids=people)).filter(feed_replies_clause())
-    return _respond(_without_muted([Source(posts, Post), Source(comments, PostReply)]))
+    sources = [Source(posts, Post), Source(comments, PostReply)]
+    if tag_ids := tuple(featured.followed_tag_ids(g.oauth_user.id)):
+        # R7: the followed hashtags' posts, as the tag timeline has them; none the first source already pages (a
+        # followed person's post their feed carries), so no post comes twice
+        tagged = _posts(Listing(sort='', tag_ids=tag_ids, ignore_sticky=True)).filter(
+            not_(and_(Post.user_id.in_(people), feed_posts_clause())))
+        sources.append(Source(tagged, Post))
+    return _respond(_without_muted(sources))
 
 
 def _joined(user_id: int, community_id: int) -> Community | None:

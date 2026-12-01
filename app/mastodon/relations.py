@@ -15,6 +15,7 @@ from app.mastodon.errors import failure
 from app.mastodon.statuses import Page
 from app.models import InstanceBlock, User, UserBlock, UserFollower, UserMute, UserNote, utcnow
 from app.oauth_server.protect import require_oauth
+from app.shared import featured
 from app.shared import user as shared_user
 from app.utils import Authorised
 
@@ -67,7 +68,8 @@ def relationship(me: User, other_id: int) -> dict:
             'muting': mute is not None, 'muting_notifications': bool(mute and mute.notifications),
             'requested': bool(mine and mine.is_accepted is None),
             'requested_by': bool(theirs and theirs.is_accepted is None),
-            'domain_blocking': _domain_blocked(me.id, other_id), 'endorsed': False, 'note': _note(me.id, other_id)}
+            'domain_blocking': _domain_blocked(me.id, other_id), 'endorsed': featured.endorsed(me.id, other_id),
+            'note': _note(me.id, other_id)}
 
 
 def _domain_blocked(me_id: int, other_id: int) -> bool:
