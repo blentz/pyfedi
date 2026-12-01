@@ -2,6 +2,6 @@
 from app.peertube import bp
 # each registers its routes on bp
 from app.peertube import absent, abuses, actions, admin, actors, auth, blocklist, channels, creator, history, links, me, \
-    notifications, personal, signup, subscriptions, upload, videos  # noqa: F401
+    notifications, personal, player, signup, subscriptions, upload, videos  # noqa: F401
 
 __all__ = ['bp']

@@ -311,7 +311,7 @@ def video(post: Post, whole: bool = False) -> dict:
         'id': post.id, 'uuid': video_uuid(post), 'shortUUID': video_uuid(post), 'name': post.title or '',
         'description': description if whole else _cut(description),
         'duration': media.get('duration_s') if type(media.get('duration_s')) is int else 0,
-        'views': 0, 'viewers': 0, 'likes': post.up_votes or 0, 'dislikes': post.down_votes or 0,
+        'views': post.view_count or 0, 'viewers': 0, 'likes': post.up_votes or 0, 'dislikes': post.down_votes or 0,
         'nsfw': bool(post.nsfw or post.nsfl), 'isLive': False, 'isLocal': post.is_local(),
         'publishedAt': timestamp(post.posted_at), 'originallyPublishedAt': None,
         'createdAt': timestamp(post.posted_at), 'updatedAt': timestamp(post.edited_at or post.posted_at),

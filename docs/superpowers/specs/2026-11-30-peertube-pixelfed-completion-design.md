@@ -845,8 +845,9 @@ Left for the next step, each still answered as before (refused or empty), in the
 - ~~PeerTube `DELETE /users/me` (re-auth)~~: built, §14.7.
 - ~~Pixelfed's older invite sign-up flows and admin invites; sign-up in referral-code mode, with the proof-of-work and
   on the onion~~: mapped where they align, §14.8; the rest recorded there.
-- Pixelfed collections, places, archive, and its per-user timeline, web and app settings.
-- PeerTube view counting and per-video player settings.
+- ~~Pixelfed collections, places, archive, and its per-user timeline, web and app settings~~: mapped where they align,
+  §14.10; collections and places stay refused there.
+- ~~PeerTube view counting and per-video player settings~~: built, §14.11.
 - The rest of the specs' refused or empty answers.
 
 ## 14. API gaps, the next step (owner instruction 2026-12-01, `feat/api-gaps`)
@@ -1041,3 +1042,29 @@ again), where Pixelfed's archive only hides it at home: the more private reading
 the archive lists every post the person deleted themselves, by any app or the web, as the web's own restore offers
 each; no setting PieFed does not keep is stored for an app to read back, so a change to one is refused rather than
 taken and lost.
+
+### 14.11 PeerTube's views and player settings (`app/shared/views.py`, `app/peertube/player.py`)
+
+- **Counting.** `POST videos/{id}/views` (`currentTime`, PeerTube's `UserViewingVideo`) counts a view
+  (`post.view_count`, migration a3f9c1e7d2b4) as PeerTube does with its defaults: once the viewer has watched ten
+  seconds (`count_view_after`), or the whole of a shorter video, and then once an hour (`view_expiration`) however often
+  the app reports. A `currentTime` that is not a whole number of seconds is 400; a report without one is taken and
+  counts nothing, as before. A signed-in viewer's watching still marks the post read.
+- **Inflation.** Only a signed-in viewer is counted: nobody signed out writes anything, so no address, rotated or not,
+  inflates a count. The author's own viewing is not counted. The window is one Redis key per viewer and video
+  (`SET NX EX`), and the count one `UPDATE ... SET view_count = view_count + 1`, so two viewers at once are both
+  counted and one viewer's reports are one view.
+- **Privacy.** The window's key is a keyed digest (HMAC-SHA-256 under the app's secret key) of the video and the viewer,
+  gone when the window ends; nothing names who watched what, and the answer is the same 204 whether a view counted.
+  Only the count is stored, and shown as the video's `views`.
+- **Shown.** A video's `views`, the `-views` sort (most viewed, then newest), the server's `totalLocalVideoViews`. A
+  video's statistics (`stats/overall` and the series) stay zeros and empty: no viewer, time watched, country or day is
+  kept, by design, and the count alone is not PeerTube's unique viewers.
+- **Player settings.** PieFed's player has one look, so a video's theme is its channel's (`channel-default`) and a
+  channel's the instance's (`instance-default`), as `GET` already answered. `PUT` takes that value from the video's
+  owner or the channel's moderators (403 for anyone else, 404 for none) and answers PeerTube's settings; any other
+  theme PeerTube names is 400, not taken and dropped.
+
+Decisions (conservative): views are counted for signed-in viewers alone (PeerTube also counts signed-out viewers, by
+address or `sessionId`, which an inflating client controls); a view is this server's (other servers' counts are not
+taken, and none are sent); the web's post page counts none (the instruction named PeerTube's API).
