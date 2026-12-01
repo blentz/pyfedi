@@ -98,6 +98,7 @@
             {{ f(form.onion_pow_difficulty) }}
             {{ f(form.remote_image_cache_days) }}
             {{ f(form.remote_community_themes) }}
+            <p class="small field_hint"><a href="{{ url_for('ui.domain_theme') }}" id="domain-theme-link">{{ _('The modern UI\'s theme for the domain you are on: colours, type and spacing') }}</a></p>
             {{ f(form.onion_media_cache_mb) }}
             {{ f(form.onion_media_image_max_mb) }}
             {{ f(form.onion_media_av_max_mb) }}

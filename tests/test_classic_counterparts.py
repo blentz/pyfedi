@@ -122,3 +122,9 @@ def test_the_admin_setting(app, db_session):
     with patch('app.admin.routes.render_template', return_value='rendered'):
         client.post('/admin/misc', data=client.misc_payload)
     assert get_setting('remote_community_themes', True) is False
+
+
+def test_the_misc_page_links_the_domains_theme(app, db_session):
+    from tests.test_media_cap import _misc_client
+    client = _misc_client(app)
+    assert 'href="/admin/appearance/theme" id="domain-theme-link"' in client.get('/admin/misc').get_data(as_text=True)
