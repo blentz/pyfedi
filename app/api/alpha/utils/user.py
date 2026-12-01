@@ -584,7 +584,10 @@ def put_user_save_user_settings(auth, data):
                     fields_to_remove.append(user_field)
                     current_num_fields -= 1
                 else:
-                    # Edit existing field
+                    # Edit existing field; a changed value is checked again before it shows as verified (P4)
+                    if user_field.text != text:
+                        user_field.verified_at = None
+                        user_field.checked_at = None
                     user_field.label = label
                     user_field.text = text
             

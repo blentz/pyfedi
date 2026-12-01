@@ -51,7 +51,9 @@ from datetime import timedelta   # noqa: E402
 from urllib.parse import urlsplit   # noqa: E402
 
 from bs4 import BeautifulSoup   # noqa: E402
-from sqlalchemy import or_   # noqa: E402
+from datetime import datetime   # noqa: E402
+
+from sqlalchemy import func, or_   # noqa: E402
 
 from app.models import Instance, UserExtraField   # noqa: E402
 from app.storefront import hosted_instance_ids   # noqa: E402
@@ -121,18 +123,47 @@ def verify_links(send_async, user_id):
                 if user is None or not user.is_local() or user.deleted:
                     return
                 targets = profile_urls(user)
+                results = []
+                checking = [(field.id, field.text) for field in user.extra_fields]   # the text as it was checked
+                for field_id, text in checking:   # each on its own: one field's trouble never stops the others
+                    try:
+                        link = field_link(text)
+                        verified = link is not None and shows_its_address(link) and check_link(link[0], targets)
+                    except Exception:
+                        verified = False
+                    results.append((field_id, text, verified))
                 now = utcnow()
-                for field in user.extra_fields:
-                    link = field_link(field.text)
-                    field.verified_at = now if (link is not None and shows_its_address(link) and
-                                                check_link(link[0], targets)) else None
-                    field.checked_at = now
+                for field_id, text, verified in results:
+                    # compare-and-set on the text that was checked: an edit made while the page was fetched keeps
+                    # no mark it did not earn (security review)
+                    session.query(UserExtraField).filter(UserExtraField.id == field_id, UserExtraField.text == text) \
+                        .update({'verified_at': now if verified else None, 'checked_at': now}, synchronize_session=False)
                 session.commit()
         except Exception:
             session.rollback()
             raise
         finally:
             session.close()
+
+
+UPDATE_GAP_SECONDS = 30
+
+
+def queue_person_update(user) -> bool:
+    """Queue the Person Update, at most once every UPDATE_GAP_SECONDS for each person (a Redis key), sent after the
+    gap so it carries the latest state: pinning and unpinning in a loop sends one Update, not one each (security
+    review: a profile change fans out to every follower's instance). Answers whether one was queued."""
+    from app import redis_client
+    from app.shared.tasks import task_selector
+    if not user.is_local():
+        return False
+    if redis_client is not None and not redis_client.set(f'profile-update:{user.id}', 1, nx=True, ex=UPDATE_GAP_SECONDS):
+        return False
+    if current_app.debug or redis_client is None:
+        task_selector('update_person', user_id=user.id)
+    else:
+        update_person.apply_async(kwargs={'send_async': True, 'user_id': user.id}, countdown=UPDATE_GAP_SECONDS)
+    return True
 
 
 def queue_link_check(user) -> bool:
@@ -159,7 +190,10 @@ def recheck_profile_links():
                 .filter(User.ap_id.is_(None), User.deleted.is_(False), User.banned.is_(False),
                         UserExtraField.text.ilike('%http%'),
                         or_(UserExtraField.checked_at.is_(None), UserExtraField.checked_at < due))
-                .distinct().limit(RECHECK_DAILY).all())
+                .group_by(UserExtraField.user_id)
+                # the longest unchecked first, so the same few people cannot take every day's places
+                .order_by(func.min(func.coalesce(UserExtraField.checked_at, datetime(1970, 1, 1))))
+                .limit(RECHECK_DAILY).all())
         for (user_id,) in rows:
             task_selector('verify_links', user_id=user_id)
 

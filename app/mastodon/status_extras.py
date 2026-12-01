@@ -18,7 +18,7 @@ from flask import current_app, g, jsonify, request
 from markupsafe import escape
 
 from app.models import ProfilePin
-from app.profiles import PINS_MAX, federate_profile, pinnable, pins_of
+from app.profiles import PINS_MAX, federate_profile, lock_person, pinnable, pins_of
 from app import db
 from app.constants import VISIBILITY_DIRECT, VISIBILITY_FOLLOWERS
 from app.local_only import without_hidden_here, without_local_only_actors
@@ -151,6 +151,9 @@ def pin(status_id):
     if row is None:
         return _not_found()
     if isinstance(row, Post) and pinnable(row, g.oauth_user):
+        if not g.oauth_user.verified or g.oauth_user.banned or g.oauth_user.ban_posts:
+            return _refuse('Your account cannot pin posts yet')   # as the web route's validation (security review)
+        lock_person(g.oauth_user)
         pins = pins_of(g.oauth_user)
         if not any(existing.post_id == row.id for existing in pins):
             if len(pins) >= PINS_MAX:

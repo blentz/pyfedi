@@ -157,13 +157,33 @@ class TestPersonUpdate:
             people.update_person(send_async=False, user_id=world['owner'].id)
 
     def test_federate_profile_queues_for_a_local_person_only(self, world):
-        with patch('app.shared.tasks.task_selector') as select, \
+        with patch('app.shared.tasks.people.queue_person_update') as update, \
                 patch('app.shared.tasks.people.queue_link_check') as links:
             profiles.federate_profile(world['owner'])
             remote = make_user(world['far'], 'someoneelse')
             profiles.federate_profile(remote)
-        assert [call.kwargs for call in select.call_args_list] == [{'user_id': world['owner'].id}]
+        assert [call.args for call in update.call_args_list] == [(world['owner'],)]
         assert [call.args for call in links.call_args_list] == [(world['owner'],)]   # its links checked again too
+
+    def test_the_update_is_queued_once_per_gap_with_the_latest_state(self, world, app, monkeypatch):
+        """Security review: pinning in a loop sends one Update after the gap, not one each."""
+        import app as app_package
+        owner = world['owner']
+        app_package.redis_client.delete(f'profile-update:{owner.id}')
+        monkeypatch.setattr(app, 'debug', False)
+        with patch.object(people.update_person, 'apply_async') as later:
+            assert people.queue_person_update(owner) is True
+            assert people.queue_person_update(owner) is False
+        assert later.call_args.kwargs == {'kwargs': {'send_async': True, 'user_id': owner.id},
+                                          'countdown': people.UPDATE_GAP_SECONDS}
+        assert people.queue_person_update(make_user(world['far'], 'remoteupdate')) is False
+
+    def test_without_redis_or_in_debug_it_is_sent_at_once(self, world, monkeypatch):
+        import app as app_package
+        monkeypatch.setattr(app_package, 'redis_client', None)
+        with patch('app.shared.tasks.task_selector') as select:
+            assert people.queue_person_update(world['owner']) is True
+        assert select.call_args.kwargs == {'user_id': world['owner'].id}
 
 
 class TestPins:
@@ -709,3 +729,85 @@ class TestFeatureNamesConfirmNothing:
             assert not profiles.visible_target('post', None, None)
             assert not profiles.visible_target('mystery', world['community'], None)
             assert profiles.visible_target('community', world['community'], None)
+
+
+
+class TestSecurityReviewP4:
+    """The P4 security review (2026-12-01): stale verification, bad ports, the recheck order, the caps."""
+
+    def test_an_edit_during_the_check_earns_no_mark(self, world):
+        from sqlalchemy import update
+        owner = world['owner']
+        field = UserExtraField(label='Site', text='https://owner.example')
+        owner.extra_fields.append(field)
+        db.session.commit()
+
+        def edited_meanwhile(url, targets):
+            db.session.execute(update(UserExtraField).where(UserExtraField.id == field.id).values(text='https://bank.example'))
+            db.session.commit()
+            return True
+        with patch.object(people, 'check_link', side_effect=edited_meanwhile):
+            people.verify_links(send_async=False, user_id=owner.id)
+        db.session.expire_all()
+        assert field.text == 'https://bank.example' and field.verified_at is None and field.checked_at is None
+
+    def test_a_bad_port_is_text_and_never_stops_the_others(self, world):
+        owner = world['owner']
+        owner.extra_fields.append(UserExtraField(label='Bad', text='https://a.example:99999', position=0))
+        owner.extra_fields.append(UserExtraField(label='Good', text='https://owner.example', position=1))
+        db.session.commit()
+        assert profiles.field_link('https://a.example:99999') is None and profiles.field_link('https://a.example:abc') is None
+        assert profiles.shows_its_address(('https://a.example:99999', 'a.example:99999')) is False
+        with patch.object(people, 'check_link', return_value=True):
+            people.verify_links(send_async=False, user_id=owner.id)
+        db.session.expire_all()
+        bad, good = owner.extra_fields.all()
+        assert bad.checked_at and bad.verified_at is None and good.verified_at
+
+    def test_one_fields_trouble_is_no_verification(self, world):
+        owner = world['owner']
+        owner.extra_fields.append(UserExtraField(label='Site', text='https://owner.example'))
+        db.session.commit()
+        with patch.object(people, 'check_link', side_effect=RuntimeError('odd')):
+            people.verify_links(send_async=False, user_id=owner.id)
+        db.session.expire_all()
+        assert owner.extra_fields.first().checked_at and owner.extra_fields.first().verified_at is None
+
+    def test_the_longest_unchecked_are_rechecked_first(self, world, monkeypatch):
+        from datetime import timedelta
+        from app.models import utcnow
+        older = make_user(None, 'older', local=True)
+        newer = make_user(None, 'newer', local=True)
+        newer.extra_fields.append(UserExtraField(label='a', text='https://n.example', checked_at=utcnow() - timedelta(days=8)))
+        older.extra_fields.append(UserExtraField(label='a', text='https://o.example', checked_at=utcnow() - timedelta(days=30)))
+        db.session.commit()
+        monkeypatch.setattr(people, 'RECHECK_DAILY', 1)
+        with patch('app.shared.tasks.task_selector') as select:
+            people.recheck_profile_links()
+        assert [call.kwargs['user_id'] for call in select.call_args_list] == [older.id]
+
+    def test_the_path_is_compared_exactly(self):
+        assert profiles.shows_its_address(('https://site.example/bob', 'SITE.example/bob'))
+        assert not profiles.shows_its_address(('https://site.example/bob', 'site.example/Bob'))
+        assert not profiles.shows_its_address(('https://site.example/', 'http://site.example'))
+
+    def test_a_pin_in_a_banned_community_or_without_one_is_not_shown(self, world):
+        post = a_post(world)
+        db.session.add(ProfilePin(user_id=world['owner'].id, post_id=post.id))
+        world['community'].banned = True
+        db.session.commit()
+        assert profiles.pinned_posts_for(world['owner'], None) == []
+        assert not profiles.shown_to(None, None)
+        post.community_id = None
+        db.session.commit()
+        assert not profiles.pinnable(post, world['owner']) and not profiles.shown_to(post, None)
+
+    def test_a_featured_link_is_stored_as_its_address(self, app, world):
+        from tests.test_modern_ui import configure
+        configure(default_ui='modern')
+        world['owner'].verified = True
+        db.session.commit()
+        client, token = signed_in(app, world['owner'])
+        client.post('/user/features', data={'csrf_token': token, 'kind': 'link', 'value': '[shop](https://shop.example)',
+                                            'title': 'Shop'})
+        assert profiles.features_of(world['owner'])[0].url == 'https://shop.example'

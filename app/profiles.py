@@ -84,6 +84,10 @@ def _plain_url(href: str) -> bool:
         parts = urlsplit(href)
     except ValueError:
         return False
+    try:
+        parts.port   # a port past 65535 or not a number raises here, not later (security review)
+    except ValueError:
+        return False
     return parts.scheme in ('http', 'https') and bool(parts.hostname) and parts.username is None and \
         parts.password is None and '@' not in parts.netloc
 
@@ -104,10 +108,21 @@ def shows_its_address(link) -> bool:
     URL's host and path): only such a link may be verified, or "[bank.example](https://mine.example)" would show a
     check beside a name it does not go to (security review)."""
     href, text = link
-    parts = urlsplit(href)
-    address = f"{parts.hostname}{f':{parts.port}' if parts.port else ''}{parts.path}".rstrip('/').lower()
-    shown = text.strip().rstrip('/').lower()
-    return shown in (address, f'{parts.scheme}://{address}')
+    try:
+        parts = urlsplit(href)
+        port = parts.port
+    except ValueError:
+        return False
+    host = f"{parts.hostname}{f':{port}' if port else ''}".lower()
+    path = parts.path.rstrip('/')
+    shown = text.strip().rstrip('/')
+    if '://' in shown:
+        scheme, _, shown = shown.partition('://')
+        if scheme.lower() != parts.scheme:
+            return False
+    shown_host, slash, shown_path = shown.partition('/')
+    # the host as it is spelled in any case; the path exactly, as a server may tell /Bob from /bob
+    return shown_host.lower() == host and (slash + shown_path) == path
 
 
 def field_html(value: str | None) -> Markup:
@@ -128,11 +143,18 @@ def pinnable(post, user) -> bool:
     in a banned community (security review)."""
     return (post is not None and post.user_id == user.id and not post.deleted and
             post.visibility == VISIBILITY_PUBLIC and post_withheld_from_peers(post) is None and
-            not post.community.banned)
+            post.community is not None and not post.community.banned)
+
+
+def lock_person(user) -> None:
+    """Lock the person's row until the transaction ends, so two requests counting their pins or featured items
+    against a cap take turns."""
+    from app.models import User
+    db.session.query(User.id).filter(User.id == user.id).with_for_update().one()
 
 
 def pins_of(user) -> list[ProfilePin]:
-    return ProfilePin.query.filter_by(user_id=user.id).order_by(ProfilePin.position, ProfilePin.id).all()
+    return ProfilePin.query.filter_by(user_id=user.id).order_by(ProfilePin.position, ProfilePin.id).limit(PINS_MAX).all()
 
 
 def shown_to(post, viewer) -> bool:
@@ -140,9 +162,11 @@ def shown_to(post, viewer) -> bool:
     visible to them, not hidden on this domain, and not a private community's unless they are a member."""
     from app.local_only import hidden_here
     viewer_id = viewer.get_id() if viewer is not None and viewer.is_authenticated else None
-    return (post is not None and not post.deleted and post.status >= POST_STATUS_PUBLISHED and
-            can_view(post, viewer_id) and not hidden_here(post, viewer_id is not None) and
-            not (post.community.private and not (viewer_id and post.community.is_member(viewer))))
+    community = post.community if post is not None else None
+    return (post is not None and community is not None and not post.deleted and
+            post.status >= POST_STATUS_PUBLISHED and not community.banned and can_view(post, viewer_id) and
+            not hidden_here(post, viewer_id is not None) and
+            not (community.private and not (viewer_id and community.is_member(viewer))))
 
 
 def pinned_posts_for(user, viewer) -> list[Post]:
@@ -169,7 +193,8 @@ def move(rows: list, row_id: int, step: int) -> bool:
 # --- the featured section
 
 def features_of(user) -> list[ProfileFeature]:
-    return ProfileFeature.query.filter_by(user_id=user.id).order_by(ProfileFeature.position, ProfileFeature.id).all()
+    return ProfileFeature.query.filter_by(user_id=user.id).order_by(ProfileFeature.position, ProfileFeature.id) \
+        .limit(FEATURES_MAX).all()
 
 
 def visible_target(kind: str, target, viewer) -> bool:
@@ -221,8 +246,7 @@ PROFILE_KEYS = ('display_name', 'bio', 'avatar', 'cover', 'extra_fields', 'bot',
 def federate_profile(user) -> None:
     """Send the person's profile out again (an `Update` of the Person, app/shared/tasks/people.py): after an edit of
     what the actor document carries. A remote or not-yet-federating account sends nothing; the task checks."""
-    from app.shared.tasks import task_selector   # the tasks import app.models and app.utils, as this module's callers do
-    from app.shared.tasks.people import queue_link_check
+    from app.shared.tasks.people import queue_link_check, queue_person_update   # they import app.models, as this
     if user.is_local():
-        task_selector('update_person', user_id=user.id)
+        queue_person_update(user)   # at most one every 30 seconds, with the latest state
         queue_link_check(user)   # its links may have changed: checked again, at most once a minute

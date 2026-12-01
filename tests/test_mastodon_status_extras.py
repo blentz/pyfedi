@@ -195,3 +195,15 @@ def test_one_pins_ones_own_open_posts_to_ones_profile(world, monkeypatch):
         _ok(_call(world, 'post', _path(mine[1], '/unpin')))
         assert ProfilePin.query.filter_by(user_id=world['me'].id).count() == PINS_MAX - 1
     assert federated.call_count == PINS_MAX + 1   # each pin, and the unpin
+
+
+def test_an_account_that_may_not_post_cannot_pin(world):
+    """Modern UI P4 security review: as the web route's checks. An unverified account is refused by the API's sign-in
+    already; one banned from posting is refused here."""
+    mine = make_post(world['community'], world['me'], ap_id=f'https://test.piefed.local/post/banned{next(_SERIAL)}')
+    world['me'].ban_posts = True
+    db.session.commit()
+    assert _call(world, 'post', _path(mine, '/pin')).status_code == 422
+    world['me'].ban_posts, world['me'].verified = False, False
+    db.session.commit()
+    assert _call(world, 'post', _path(mine, '/pin')).status_code == 401

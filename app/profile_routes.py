@@ -11,7 +11,7 @@ from sqlalchemy import func
 
 from app import db
 from app.models import Post, ProfilePin
-from app.profiles import PINS_MAX, federate_profile, move, pinnable, pins_of
+from app.profiles import PINS_MAX, federate_profile, lock_person, move, pinnable, pins_of
 from app.ui_actions import fragment_or_back, to_post
 from app.ui_routes import bp
 from app.utils import approval_required, login_required, render_template, validation_required
@@ -35,6 +35,7 @@ def pin_post(post_id: int):
     post = _post(post_id)
     if not pinnable(post, current_user):
         abort(403)
+    lock_person(current_user)   # two pins at once cannot both pass the cap (security review)
     pins = pins_of(current_user)
     if any(pin.post_id == post.id for pin in pins):
         return render_template('user/_pin_state.html', post=post, pinned=True)
@@ -98,8 +99,9 @@ def _feature_target(kind: str, value: str):
     value = (value or '').strip()[:1024]
     if kind == 'heading':
         return None, None
-    if kind == 'link':
-        return (None, value) if field_link(value) is not None and '://' in value else None
+    if kind == 'link':   # stored as its address, a Markdown link or not
+        link = field_link(value)
+        return (None, link[0]) if link is not None else None
     if kind == 'post':
         match = _POST_ADDRESS.search(value)
         post = db.session.get(Post, int(match.group(1))) if match and int(match.group(1)) <= _PG_INT_MAX else None
@@ -120,6 +122,7 @@ def add_feature():
     title = (request.form.get('title') or '').strip()[:TITLE_MAX]
     if kind not in FEATURE_KINDS:
         abort(400)
+    lock_person(current_user)
     if len(features_of(current_user)) >= FEATURES_MAX:
         flash(_('Your featured section holds %(num)d items at most.', num=FEATURES_MAX), 'error')
         return _edit_page()
