@@ -112,7 +112,7 @@ def check_link(url: str, targets: set[str]) -> bool:
 @celery.task
 def verify_links(send_async, user_id):
     """Check each of a local person's field links, setting or clearing when it was verified."""
-    from app.profiles import field_link
+    from app.profiles import field_link, shows_its_address
     with current_app.app_context():
         session = get_task_session()
         try:
@@ -124,7 +124,8 @@ def verify_links(send_async, user_id):
                 now = utcnow()
                 for field in user.extra_fields:
                     link = field_link(field.text)
-                    field.verified_at = now if link is not None and check_link(link[0], targets) else None
+                    field.verified_at = now if (link is not None and shows_its_address(link) and
+                                                check_link(link[0], targets)) else None
                     field.checked_at = now
                 session.commit()
         except Exception:

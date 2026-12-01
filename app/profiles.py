@@ -82,6 +82,15 @@ def field_link(value: str | None):
     return None
 
 
+def shows_its_address(link) -> bool:
+    """Whether a field link's visible text is its own address (a bare URL, or a Markdown link whose text is the
+    URL's host and path): only such a link may be verified, or "[bank.example](https://mine.example)" would show a
+    check beside a name it does not go to (security review)."""
+    href, text = link
+    address = href.split('://', 1)[1].rstrip('/').lower()
+    return text.strip().rstrip('/').lower() in (address, href.rstrip('/').lower())
+
+
 def field_html(value: str | None) -> Markup:
     """A field's value as HTML, as Mastodon writes and reads it: a link with rel="me", else escaped text."""
     link = field_link(value)

@@ -441,7 +441,7 @@ class TestLinkVerification:
 
     def test_the_task_sets_and_clears_verified(self, world):
         owner = world['owner']
-        owner.extra_fields.append(UserExtraField(label='Site', text='[my site](https://owner.example)'))
+        owner.extra_fields.append(UserExtraField(label='Site', text='[owner.example](https://owner.example)'))
         owner.extra_fields.append(UserExtraField(label='Town', text='Valencia'))
         db.session.commit()
         with patch.object(people, 'check_link', return_value=True) as checked:
@@ -506,3 +506,25 @@ class TestLinkVerification:
         with patch('app.shared.tasks.task_selector') as select:
             people.recheck_profile_links()
         assert not select.called
+
+
+class TestVerifiedLinksShowTheirAddress:
+    """Security review (P4): only a link whose visible text is its own address may be verified."""
+
+    @pytest.mark.parametrize('value, shown', [
+        ('https://owner.example/', True), ('[owner.example](https://owner.example)', True),
+        ('[OWNER.example/me/](https://owner.example/me)', True), ('[https://owner.example](https://owner.example)', True),
+        ('[bank.example](https://owner.example)', False), ('[my site](https://owner.example)', False),
+    ])
+    def test_shows_its_address(self, value, shown):
+        assert profiles.shows_its_address(profiles.field_link(value)) is shown
+
+    def test_a_disguised_link_is_never_verified(self, world):
+        owner = world['owner']
+        owner.extra_fields.append(UserExtraField(label='Bank', text='[bank.example](https://owner.example)'))
+        db.session.commit()
+        with patch.object(people, 'check_link', return_value=True) as checked:
+            people.verify_links(send_async=False, user_id=owner.id)
+        assert not checked.called
+        db.session.expire_all()
+        assert owner.extra_fields.first().verified_at is None
