@@ -100,7 +100,7 @@ def preview_asset(signed, asset_id, extension):
     from app.models import TokenAsset
     from app.tokens.assets import EXTENSIONS, referenced
     from app.tokens.preview import grant_for
-    grant = grant_for(signed)
+    grant = grant_for(signed, same_draft=False)
     row = db.session.get(TokenAsset, asset_id) if grant is not None and 0 < asset_id < 2 ** 31 else None
     if row is None or (row.owner_kind, row.owner_id) != (grant.owner_kind, grant.owner_id) or \
             row.id not in referenced(grant.draft) or not owner_visible(row.owner_kind, row.owner_id) or \

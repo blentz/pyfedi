@@ -68,14 +68,16 @@ def sign(row) -> str:
                                 'h': storefront.current_storefront().instance_id, 'n': secrets.token_hex(16)})
 
 
-def grant_for(signed: str):
-    """The TokenSet a signature names, if it still names its current draft on this domain and a customizer is set;
-    None for anything else."""
-    return _grant(signed)[0]
+def grant_for(signed: str, same_draft: bool = True):
+    """The TokenSet a signature names, if it still names its current draft on this domain and a customizer is set
+    (with `same_draft` False, any current draft of that set: see _grant); None for anything else."""
+    return _grant(signed, same_draft)[0]
 
 
-def _grant(signed: str):
-    """grant_for's answer, with the signature's nonce."""
+def _grant(signed: str, same_draft: bool = True):
+    """grant_for's answer, with the signature's nonce. With `same_draft` False (a preview's stylesheets, live
+    patches and uploads), the set's current draft is accepted whatever its timestamp: a customizer saves drafts as
+    it goes, and the page it framed keeps working for the link's life."""
     if customizer_origin() is None or not isinstance(signed, str) or len(signed) > 1024:
         return None, None
     try:
@@ -87,7 +89,7 @@ def _grant(signed: str):
         return None, None
     row = db.session.get(models.TokenSet, claims.get('s')) if isinstance(claims.get('s'), int) else None
     if row is None or row.draft is None or (row.owner_kind, row.owner_id) != (claims.get('k'), claims.get('o')) or \
-            _stamp(row) != claims.get('d'):
+            (same_draft and _stamp(row) != claims.get('d')):
         return None, None
     return row, claims['n']
 
@@ -186,7 +188,7 @@ def render(signed: str):
 
 
 def draft_css(signed: str) -> str:
-    row = grant_for(signed)
+    row = grant_for(signed, same_draft=False)
     if row is None:
         abort(404)
     from app.tokens.assets import asset_kinds, asset_urls
@@ -199,7 +201,7 @@ def draft_css(signed: str) -> str:
 def domain_css(signed: str) -> str:
     """The domain's published layer, for a preview of another owner's set (P8: a private instance's gate)."""
     from app.tokens import find, stylesheet
-    row = grant_for(signed)
+    row = grant_for(signed, same_draft=False)
     if row is None or row.owner_kind == 'domain':
         abort(404)
     published = find('domain', storefront.current_storefront().instance_id)
@@ -211,7 +213,7 @@ def domain_css(signed: str) -> str:
 def compiled(signed: str):
     """CSS for a set the bridge sends (a live patch), checked for types and bounds; 422 with the failures."""
     from app.tokens.api import _body
-    row = grant_for(signed)
+    row = grant_for(signed, same_draft=False)
     if row is None:
         abort(404)
     data, refused = _body()

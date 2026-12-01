@@ -116,4 +116,12 @@ def json_schema() -> dict:
             'motion': {'type': 'object', 'additionalProperties': False, 'properties': {'reduce': flag}},
             'imagery': {'type': 'object', 'additionalProperties': False, 'properties': {'banner': banner}},
         },
+        # What publishing checks beyond the shapes above (§5.2), so a client's check matches the server's at every
+        # threshold: each pair in both schemes, the WCAG 2.x relative-luminance ratio, floored to two decimals.
+        'x-contrast': {
+            'algorithm': 'WCAG 2.x relative luminance of 8-bit sRGB (components rounded to the nearest 1/255); '
+                         'ratio (L1 + 0.05) / (L2 + 0.05), floored to two decimals before comparing',
+            'schemes': list(SCHEMES),
+            'pairs': [{'foreground': fg, 'background': bg, 'minimum': minimum} for fg, bg, minimum in PAIRS],
+        },
     }

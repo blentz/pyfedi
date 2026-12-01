@@ -219,9 +219,13 @@ class TestThePreview:
         client = app.test_client()
         assert client.get(path + 'x').status_code == 404
         assert client.get('/tokens/preview/' + 'a' * 1100).status_code == 404
-        # a newer draft retires the link
+        # a newer draft retires the link's page; its stylesheet and live patches follow the current draft, as a
+        # customizer saves drafts while the framed page stays open
         api(app, 'put', f"/sets/community/{world['community'].id}/draft", world['mod'], json={})
-        assert client.get(path).status_code == 404 and client.get(path + '/draft.css').status_code == 404
+        assert client.get(path).status_code == 404
+        assert client.get(path + '/draft.css').status_code == 200 and client.post(path + '/compile', json={}).status_code == 200
+        api(app, 'delete', f"/sets/community/{world['community'].id}/draft", world['mod'])
+        assert client.get(path + '/draft.css').status_code == 404   # no draft at all: nothing
         path = previewed(app, world)
         set_setting('customizer_url', '')
         assert client.get(path).status_code == 404
@@ -454,3 +458,12 @@ class TestTheAutomatedReviewOfP8:
             row = test_token_sets.sets.row_of('community', world['community'].id)
             claims = {'s': row.id, 'k': 'community', 'o': row.owner_id, 'd': row.draft_updated_at.isoformat(), 'h': 1}
             assert grant_for(_serializer().dumps(claims)) is None
+
+
+
+def test_the_schema_publishes_the_contrast_rules():
+    """For the customizer's live check to match the server's (P8)."""
+    from app.tokens.schema import PAIRS, json_schema
+    contrast = json_schema()['x-contrast']
+    assert contrast['schemes'] == ['light', 'dark'] and 'floored to two decimals' in contrast['algorithm']
+    assert [(pair['foreground'], pair['background'], pair['minimum']) for pair in contrast['pairs']] == list(PAIRS)
