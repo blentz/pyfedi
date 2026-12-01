@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from app import db
 from app.constants import REPORT_STATE_DISCARDED, REPORT_STATE_NEW, REPORT_STATE_RESOLVED
-from app.models import Community, Post, PostReply, Report, User
+from app.models import Community, Post, PostReply, Report, User, utcnow
 from app.utils import add_to_modlog
 
 
@@ -50,6 +50,7 @@ def resolve_report(report: Report, also_resolve_others: bool, actor: User, note:
     """Close `report` as dealt with and reset the suspect's report counter; with `also_resolve_others`, close every
     other report about the same comment or post too. `actor` and `note` go to the modlog."""
     report.status = REPORT_STATE_RESOLVED
+    report.updated = utcnow()   # when it was closed: the admin dashboard counts resolutions by it
     suspect = _suspect(report)
     if suspect is not None:
         suspect.reports = 0
@@ -68,6 +69,7 @@ def ignore_report(report: Report, actor: User):
     THIS report is marked first: the sweep only reaches reports that share a comment or post, so a report about an
     account used to stay in the queue as new forever."""
     report.status = REPORT_STATE_DISCARDED
+    report.updated = utcnow()
     suspect = _suspect(report)
     if suspect is not None:
         suspect.reports = -1
@@ -88,6 +90,7 @@ def reopen_report(report: Report, actor: User) -> bool:
         if suspect is not None and suspect.reports == -1:
             suspect.reports = 0
     report.status = REPORT_STATE_NEW
+    report.updated = utcnow()
     _log('reopen_report', report, actor, '')
     db.session.commit()
     return True

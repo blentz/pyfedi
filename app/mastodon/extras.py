@@ -106,14 +106,10 @@ def save_markers():
     return jsonify({})
 
 
-@bp.route('/api/v1/trends')
-@bp.route('/api/v1/trends/tags')
-@bp.route('/api/v1/trends/statuses')
-@bp.route('/api/v1/trends/links')
 @bp.route('/api/v2/suggestions')
 @require_oauth(user_required=False, optional=True)
-def trends():
-    """No trends are computed: an empty list, which an Explore screen shows as nothing trending."""
+def suggestions_v2():
+    """Nobody is suggested: an empty list."""
     return jsonify([])
 
 
