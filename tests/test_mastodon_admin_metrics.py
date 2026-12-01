@@ -317,3 +317,25 @@ def test_the_admin_trends(world):
     assert _call(world, '/api/v1/admin/trends/links/publishers', method='get').get_json() == []
     for path in ('tags/1/approve', 'statuses/1/reject', 'links/1/approve', 'links/publishers/1/reject'):
         assert _call(world, f'/api/v1/admin/trends/{path}').status_code == 422
+
+
+def test_a_keys_own_field_comes_in_a_form_and_keys_must_be_a_list(world):
+    _post(world, world.author, world.pie)
+    response = world.client.post('/api/v1/admin/measures', data={
+        'keys[]': 'tag_uses', 'tag_uses[id]': str(world.pie.id), 'start_at': _today(), 'end_at': _today()},
+        headers={'Authorization': f'Bearer {world.token}'})
+    assert response.get_json()[0]['total'] == '1'
+    assert _call(world, '/api/v1/admin/measures', _window(keys='new_users')).get_json() == []
+    assert _call(world, '/api/v1/admin/dimensions', _window(keys=['instance_accounts'],
+                                                            instance_accounts={'domain': 'none.example.test'})
+                 ).get_json() == []
+
+
+def test_an_ignored_report_is_stamped_when_it_closed(world):
+    from app.shared.report import ignore_report
+    report = Report(reasons='Spam', type=REPORT_TYPE_USER, reporter_id=world.fan.id, suspect_user_id=world.author.id,
+                    status=REPORT_STATE_NEW, updated=utcnow() - timedelta(days=3))
+    db.session.add(report)
+    db.session.commit()
+    ignore_report(report, world.staffer)
+    assert db.session.get(Report, report.id).updated.date() == utcnow().date()
