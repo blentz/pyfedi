@@ -26,6 +26,15 @@ def version() -> str:
     return f"{MASTODON_COMPAT} (compatible; PieFed {current_app.config['VERSION']})"
 
 
+def streaming_urls(domain, name: str) -> dict:
+    """`{name: url}` naming where apps stream from on `domain` (spec §9.7): STREAMING_URL with `{domain}` replaced by
+    the domain's own name; nothing while it is empty, or on an onion domain, which is not streamed to."""
+    url = current_app.config['STREAMING_URL']
+    if not url or domain.is_onion:
+        return {}
+    return {name: url.replace('{domain}', domain_authority(domain))}
+
+
 def _languages() -> list[str]:
     language = db.session.get(Language, g.site.language_id) if g.site.language_id else None
     return [language.code] if language is not None and language.code else ['en']
@@ -61,7 +70,7 @@ def instance_v1(domain, usage: dict) -> dict:
     return {
         'uri': domain_authority(domain), 'title': domain_site_name(domain, g.site),
         'short_description': own_value(domain, 'description'), 'description': own_value(domain, 'about_html'),
-        'email': _contact(domain), 'version': version(), 'urls': {},
+        'email': _contact(domain), 'version': version(), 'urls': streaming_urls(domain, 'streaming_api'),
         'stats': {'user_count': usage['users']['total'],
                   'status_count': usage['localPosts'] + usage['localComments'], 'domain_count': 1},
         'thumbnail': absolute(own_value(domain, 'logo'), LOGO), 'languages': _languages(), 'registrations': enabled,
@@ -83,7 +92,7 @@ def instance_v2(domain, usage: dict) -> dict:
         'source_url': project_links().source_url, 'description': own_value(domain, 'description'),
         'usage': {'users': {'active_month': usage['users']['activeMonth']}},
         'thumbnail': {'url': absolute(own_value(domain, 'logo'), LOGO)}, 'languages': _languages(),
-        'configuration': {'urls': {}, **_configuration(), **_vapid(domain)},
+        'configuration': {'urls': streaming_urls(domain, 'streaming'), **_configuration(), **_vapid(domain)},
         'registrations': {'enabled': enabled, 'approval_required': approval, 'message': None},
         'contact': {'email': _contact(domain), 'account': None}, 'rules': [],
     }

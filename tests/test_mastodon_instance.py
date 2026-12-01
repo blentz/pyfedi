@@ -5,6 +5,7 @@ import pytest
 from flask import current_app
 
 from app import cache, db
+from app.mastodon import instance
 from app.models import Site
 
 
@@ -71,3 +72,22 @@ def test_v1_keeps_what_it_said_and_says_the_rest(app, site):
 def test_both_are_open_on_a_private_instance(app, private, path):
     """An app reads them before it can send anyone to log in."""
     assert app.test_client().get(path).status_code == 200
+
+
+def test_streaming_is_named_only_when_it_is_on(app, site, monkeypatch):
+    """Spec §9.7: with STREAMING_URL empty no streaming URL is named and apps poll; set, both documents name it, its
+    {domain} each domain's own."""
+    assert _get(app, '/api/v1/instance')['urls'] == {}
+    assert _get(app, '/api/v2/instance')['configuration']['urls'] == {}
+    monkeypatch.setitem(app.config, 'STREAMING_URL', 'wss://{domain}')
+    expected = f"wss://{current_app.config['SERVER_NAME']}"
+    assert _get(app, '/api/v1/instance')['urls'] == {'streaming_api': expected}
+    assert _get(app, '/api/v2/instance')['configuration']['urls'] == {'streaming': expected}
+
+
+def test_an_onion_domain_names_no_streaming(app, site, monkeypatch):
+    monkeypatch.setitem(app.config, 'STREAMING_URL', 'wss://stream.example')
+
+    class Onion:
+        is_onion = True
+    assert instance.streaming_urls(Onion(), 'streaming') == {}
