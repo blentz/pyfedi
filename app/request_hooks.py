@@ -110,6 +110,25 @@ class BrandingOnUse:
         return getattr(self._branding, field)
 
 
+def load_site_globals() -> None:
+    """g.site (Site's instance-wide columns with this domain's configuration over them, app.domain_config) and
+    g.admin_ids, for the storefront this request is on: what every page's before_request loads, and what the Mastodon
+    streaming server loads for each viewer's domain (app.mastodon.streaming.render)."""
+    g.site = site_view(get_site_as_dict(), current_storefront())
+    g.admin_ids = get_setting('admin_ids')    # get_setting is cached in redis
+    if g.admin_ids is None:
+        g.admin_ids = list(db.session.execute(
+            text("""SELECT u.id FROM "user" u WHERE u.id = 1
+                    UNION
+                    SELECT u.id
+                    FROM "user" u
+                    JOIN role_grant rg ON u.id = rg.user_id AND u.deleted = false AND u.banned = false
+                         AND (rg.expires_at IS NULL OR rg.expires_at > timezone('utc', now()))
+                    JOIN role r ON r.id = rg.role_id AND r.built_in
+                    ORDER BY id""")).scalars())  # the built-in role, as is_admin()
+        set_setting('admin_ids', g.admin_ids)
+
+
 def register_request_hooks(app):
     with app.app_context():
         check_default_domain()
@@ -273,20 +292,7 @@ def register_request_hooks(app):
         g.locale = str(get_locale())
         g.low_bandwidth = request.cookies.get('low_bandwidth', '0') == '1'
         if request.path != '/inbox' and not request.path.startswith('/static/'):        # do not load g.site on shared inbox, to increase chance of duplicate detection working properly
-            # Site's instance-wide columns with this domain's configuration over them (app.domain_config)
-            g.site = site_view(get_site_as_dict(), current_storefront())
-            g.admin_ids = get_setting('admin_ids')    # get_setting is cached in redis
-            if g.admin_ids is None:
-                g.admin_ids = list(db.session.execute(
-                    text("""SELECT u.id FROM "user" u WHERE u.id = 1
-                            UNION
-                            SELECT u.id
-                            FROM "user" u
-                            JOIN role_grant rg ON u.id = rg.user_id AND u.deleted = false AND u.banned = false
-                                 AND (rg.expires_at IS NULL OR rg.expires_at > timezone('utc', now()))
-                            JOIN role r ON r.id = rg.role_id AND r.built_in
-                            ORDER BY id""")).scalars())  # the built-in role, as is_admin()
-                set_setting('admin_ids', g.admin_ids)
+            load_site_globals()
             refusal = signed_fetch_refusal()   # S6 secure mode: an unsigned ActivityPub fetch is refused
             if refusal is not None:
                 return refusal

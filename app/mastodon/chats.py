@@ -215,18 +215,24 @@ def _not_found():
     return jsonify({'error': 'Record not found'}), 404
 
 
+def listed_conversations(viewer_id: int):
+    """The person's chats an app lists: joined, not hidden by them or here, holding a message. The conversations list
+    and the direct stream (app.mastodon.streaming.render) both ask it."""
+    member = conversation_member.c
+    query = Conversation.query.join(conversation_member, and_(member.conversation_id == Conversation.id,
+                                                              member.user_id == viewer_id)) \
+        .filter(member.joined.is_(True), member.hidden.is_(False),
+                select(ChatMessage.id).where(ChatMessage.conversation_id == Conversation.id,
+                                             ChatMessage.deleted.is_(False)).exists())
+    return without_hidden_conversations(query, Conversation.id)
+
+
 @bp.route('/api/v1/conversations')
 @require_oauth('read:statuses')
 def conversations():
     """The person's chats, newest first (as the web lists them): joined, not hidden, holding a message; `max_id` a
     conversation's id, for the next page."""
-    member = conversation_member.c
-    query = Conversation.query.join(conversation_member, and_(member.conversation_id == Conversation.id,
-                                                              member.user_id == g.oauth_user.id)) \
-        .filter(member.joined.is_(True), member.hidden.is_(False),
-                select(ChatMessage.id).where(ChatMessage.conversation_id == Conversation.id,
-                                             ChatMessage.deleted.is_(False)).exists())
-    query = without_hidden_conversations(query, Conversation.id)
+    query = listed_conversations(g.oauth_user.id)
     max_id = request.args.get('max_id', '')
     if max_id.isdigit() and int(max_id) < CHAT_ID_LIMIT and (bound := db.session.get(Conversation, int(max_id))):
         stamp = bound.updated_at or bound.created_at
