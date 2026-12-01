@@ -57,9 +57,9 @@ def seed() -> None:
     db.session.add_all([
         Notification(title='Ben Okafor replied to your post', user_id=ana.id, author_id=ben.id, notif_type=NOTIF_POST,
                      targets={'gen': '0', 'post_id': post.id, 'post_title': post.title, 'author_user_name': 'ben',
-                              'comment_body': reply.body}, created_at=FIXED),
+                              'comment_body': reply.body}, created_at=utcnow() - AGE),   # shown as an age: the same on every run
         Notification(title='New post in Woodworking', user_id=ana.id, author_id=ben.id, notif_type=NOTIF_COMMUNITY,
-                     targets={'gen': '0', 'post_id': post.id, 'community_name': 'woodworking'}, created_at=FIXED,
+                     targets={'gen': '0', 'post_id': post.id, 'community_name': 'woodworking'}, created_at=utcnow() - AGE,
                      read=True),
     ])
     # The microblogs community, which the app would otherwise make on the first request after this, a moment later
