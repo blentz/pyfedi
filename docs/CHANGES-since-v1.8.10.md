@@ -950,6 +950,14 @@ podcast apps that sync through gpodder.net, can now sign in to a PieFed account.
   to the new one, only when the target names the old account in `alsoKnownAs`
   (a remote target's document is fetched to check). It used to reach Lemmy's
   post-Move branch and fail with `KeyError: 'origin'`.
+- **`/.well-known/security.txt` names the instance's own contact.** It used to
+  give upstream's fixed address on every instance, with no `Expires` field. It
+  now gives the domain's own Site page contact email (as a `mailto:` URI; an
+  `https:` URL is taken as it is), an `Expires` 180 days ahead and a
+  `Canonical` URL on the requesting domain, as RFC 9116 asks. A domain with no
+  contact of its own, including a sister domain that set none, answers 404
+  rather than naming someone else. Operators: set the contact email on the
+  Site page to publish the file.
 
 ### 2.4 API contract changes (for client developers)
 

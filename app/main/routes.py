@@ -926,9 +926,37 @@ def robots():
     return resp
 
 
+# security.txt (RFC 9116) names this domain's own contact, its Site page `contact_email`, never a fixed address: the
+# template used to give upstream's, so every instance sent security reports to someone else. Expires is required; the
+# file is made on each request from the live contact, so it runs a fixed period ahead, under the RFC's one-year limit.
+SECURITY_TXT_VALID_DAYS = 180
+
+
+def security_contact(contact_email: str | None) -> str | None:
+    """The Contact line's URI for a Site page contact: an email address as a mailto: URI, an https: URL as it is.
+    Anything else -- empty, spaces or line breaks (which would inject fields), another scheme -- is no contact."""
+    value = (contact_email or '').strip()
+    if not value or any(c.isspace() for c in value):
+        return None
+    if value.lower().startswith('mailto:'):
+        value = value[len('mailto:'):]
+    if value.lower().startswith('https://'):
+        return value
+    local, at, domain = value.partition('@')
+    if at and local and '.' in domain and '/' not in value and ':' not in value:
+        return f'mailto:{value}'
+    return None
+
+
 @bp.route('/.well-known/security.txt')
 def security():
-    resp = make_response(render_template('security.txt'))
+    # the domain's own address: a sister that set none publishes none, never the first domain's (as /api/v2/instance)
+    contact = security_contact(own_value(current_storefront(), 'contact_email'))
+    if contact is None:
+        abort(404)   # no contact to name: better no file than one that sends reports nowhere, or elsewhere
+    expires = (utcnow() + timedelta(days=SECURITY_TXT_VALID_DAYS)).strftime('%Y-%m-%dT00:00:00Z')
+    resp = make_response(render_template('security.txt', contact=contact, expires=expires,
+                                         canonical=url_for('main.security', _external=True, _scheme='https')))
     resp.mimetype = 'text/plain'
     return resp
 
