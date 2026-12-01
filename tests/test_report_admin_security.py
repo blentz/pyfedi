@@ -231,3 +231,20 @@ def test_an_action_does_not_close_a_report_about_oneself(world):
                                  json={'type': 'none', 'report_id': str(report.id)},
                                  headers=world.headers(world.staffer))
     assert response.status_code == 200 and _status(report.id).status == REPORT_STATE_NEW
+
+
+def test_the_web_queue_refuses_deleting_to_a_scoped_holder(world):
+    x = SiteDomain(domain='x3.rs.example.test', scheme='https', federates=True)
+    db.session.add(x)
+    db.session.commit()
+    clear_domain_cache()
+    scoped = make_user(None, 'rsscopeddel', local=True)
+    scoped.site_domain_id = x.id
+    homed = make_user(None, 'rsscopedhomed', local=True)
+    homed.site_domain_id = x.id
+    db.session.commit()
+    grant_role(scoped, limit_role(_role('XDel', 'administer all users'), x))
+    report = _report(world, homed)
+    client = _logged_in(world.app, scoped)
+    assert client.post(f'/admin/report/{report.id}/delete', data={'csrf_token': client.csrf}).status_code == 403
+    assert _status(report.id).deleted_at is None

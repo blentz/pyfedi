@@ -461,10 +461,22 @@ the same, and make each in-app behaviour work wherever PieFed has the capability
 | `GET /abuses`, `PUT /abuses/{id}` | the reports queue; Accepted resolves, Rejected ignores, Pending refused | 'administer all users' |
 | `GET/POST /server/blocklist/servers`, `DELETE .../{host}` | the federation page's blocklist | 'change instance settings' |
 
-Still refused (no PieFed form): `POST /users`, `PUT /users/{id}`, `DELETE /users/registrations/{id}`,
-`DELETE /abuses/{id}`, server account blocks and blocklist subscriptions, the video blacklist (PieFed's removal deletes
-a post, a blacklist only hides it), jobs, logs, config, instance images, plugins, runners, redundancy, server watched
-words and automatic tags (PieFed's blocked phrases block content; PeerTube's watched words only tag it), debug.
+Built since (owner instruction 2026-11-30, `feat/api-gaps`):
+
+| Operation | Served as | Permission |
+|---|---|---|
+| `POST /users` | the add user page (AddUserForm's rules, `app.shared.admin.fill_new_account`/`save_new_account`), on this storefront's domain; role User only, unlimited quotas only | 'administer all users' on the domain |
+| `PUT /users/{id}` | the edit page's "Email address is verified"; an address, role or quota change refused | 'administer all users', RB6 |
+| `DELETE /users/registrations/{id}` | a decided application's record removed; a waiting one 409 (it would sign in unapproved) | 'approve registrations' |
+| `PUT /abuses/{id}` state Pending | the queue's Reopen of a closed report | 'administer all users' |
+| `DELETE /abuses/{id}` | the queue's Delete: the report kept as evidence (`report.deleted_at`, `deleted_by`), out of every read but the queue's Deleted filter | instance-wide 'administer all users' |
+| `GET/POST /server/blocklist/accounts`, `DELETE .../{accountName}` | the profile's ban and unban of the account named (`name` or `name@host`, looked up here, never fetched) | 'ban users', the ban page's rule |
+
+No admin report write (resolve, ignore, reopen, take on, delete; web and every API) acts on a report about the person
+or about an account they may not act on (`app.shared.report.admin_refusal`, RB6).
+
+Still refused: blocklist subscriptions, the video blacklist, jobs, logs, config, instance images, plugins, runners,
+redundancy, server watched words and automatic tags, debug (not built in this step: §13).
 
 ### 11.3 Mastodon
 
