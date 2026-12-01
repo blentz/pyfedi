@@ -3662,6 +3662,9 @@ def login_required_if_private_instance(func):
     def decorated_view(*args, **kwargs):
         if is_activitypub_request():
             return func(*args, **kwargs)
+        from app.login_gate import _previewing   # cycle: app.login_gate imports this module
+        if _previewing():   # a customizer's signed preview, as nobody, has no cookie to show a warning was seen (P8)
+            return func(*args, **kwargs)
         if current_app.config['CONTENT_WARNING'] and request.cookies.get('warned') is None:
             return redirect(url_for('main.content_warning', next=request.path))
         if current_user.is_authenticated or not login_required_here():

@@ -359,3 +359,46 @@ class TestSecurityReviewP6:
     def test_the_tokens_label_names_the_sites_theme(self):
         from app.oauth_server.routes import SCOPE_LABELS
         assert "the site's" in str(SCOPE_LABELS['tokens'])
+
+
+class TestPreviewsOnAPrivateInstance:
+    """P8 task 2: a signed preview passes the login gate, as nobody, for its owner's page only."""
+
+    def make_private(self):
+        from app.models import Site
+        from tests.test_modern_ui import configure
+        db.session.get(Site, 1).private_instance = True
+        db.session.commit()
+        configure(private_instance=True)
+
+    def test_the_page_and_the_domains_layer_by_signature(self, app, world):
+        with app.test_request_context('/'):
+            from app.tokens import store
+            store('domain', 1, {'density': {'$type': 'number', '$value': 0.9}})
+            db.session.commit()
+        path = previewed(app, world)
+        self.make_private()
+        client = app.test_client()
+        assert client.get(f"/c/{world['community'].name}").status_code == 302   # the gate, for anyone else
+        response = client.get(path)
+        assert response.status_code == 200
+        links = [link['href'] for link in page(response).find_all('link', rel='stylesheet') if '/tokens/' in link['href']]
+        assert links == [path + '/domain.css', path + '/draft.css']
+        domain = client.get(path + '/domain.css')
+        assert domain.status_code == 200 and '0.9' in domain.get_data(as_text=True)
+        assert client.post(path + '/compile', json={}).status_code == 200
+
+    def test_the_domains_layer_only_when_there_is_one_and_not_for_its_own_preview(self, app, world):
+        path = previewed(app, world)
+        client = app.test_client()
+        assert client.get(path + '/domain.css').status_code == 404   # no domain set
+        assert client.get('/tokens/preview/nope/domain.css').status_code == 404
+        admin = db.session.get(type(world['mod']), 1)
+        world['mod'] = admin
+        own = previewed(app, world, 'domain', 1)
+        assert client.get(own + '/domain.css').status_code == 404
+
+    def test_nothing_else_passes_the_gate_by_the_environ(self, app, world):
+        from app.login_gate import _previewing
+        with app.test_request_context('/', headers={'pyfedi.token_preview': '1'}):
+            assert not _previewing()

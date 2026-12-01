@@ -18,6 +18,9 @@ from app.utils import authorise_api_user, is_activitypub_request, login_redirect
 OPEN = frozenset({
     'static', 'bootstrap.static', 'onion_media.onion_media',
     'custom_themes.stylesheet', 'custom_themes.script', 'custom_themes.theme_file',   # the login page's own theme, as static files are
+    # a customizer's preview: its signature is its gate (app.tokens.preview), and the page it renders passes this gate
+    # as nobody only in its nested request (modern UI P8)
+    'tokens.preview', 'tokens.preview_css', 'tokens.preview_compile', 'tokens.preview_domain_css',
     'auth.login', 'auth.logout', 'auth.register', 'auth.resend_email', 'auth.reset_password_request', 'auth.reset_password',
     'auth.verify_email', 'auth.check_email', 'auth.please_wait', 'auth.not_trustworthy', 'auth.onion_wait', 'auth.new_captcha',
     'auth.validation_required', 'auth.permission_denied', 'auth.passkey_options', 'auth.passkey_verification',
@@ -95,6 +98,14 @@ def _federation_endpoint() -> bool:
         or (request.endpoint in AP_DOCUMENTS and is_activitypub_request())
 
 
+def _previewing() -> bool:
+    """Whether this is a customizer preview's nested request for its owner's page, made only after the preview's
+    signature was checked (app.tokens.preview.render). A client cannot set this: request headers reach the environ
+    only as HTTP_*."""
+    from app.tokens.preview import ENVIRON
+    return request.environ.get(ENVIRON) is not None
+
+
 def _has_own_gate() -> bool:
     """A feed answers 404, and a member's reader gets in with its token, which the view's own decorator decides."""
     return getattr(current_app.view_functions[request.endpoint], 'has_own_login_gate', False)
@@ -113,6 +124,8 @@ def refuse_logged_out() -> object | None:
     """before_request. None lets the request through. No endpoint means no route: the 404 handler is also what serves a
     CMS page, which an admin wrote to be read."""
     if request.endpoint is None or request.endpoint in OPEN:
+        return None
+    if _previewing():
         return None
     federation = _federation_endpoint()
     if current_storefront().federates and federation:

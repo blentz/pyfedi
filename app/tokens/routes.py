@@ -75,6 +75,15 @@ def preview_css(signed):
     return response
 
 
+@bp.route('/tokens/preview/<signed>/domain.css', methods=['GET'])
+def preview_domain_css(signed):
+    from app.tokens.preview import domain_css
+    response = Response(domain_css(signed), mimetype='text/css')
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @bp.route('/tokens/preview/<signed>/compile', methods=['POST'])
 @limiter.limit('300 per 5 minutes')   # each live patch a parse and compile
 def preview_compile(signed):

@@ -119,7 +119,9 @@ def stylesheet_for(context, domain: list[str]) -> list[str] | None:
         return None
     row, signed = grant
     draft = url_for('tokens.preview_css', signed=signed) + '#m-token-preview'
-    hrefs = [draft] if row.owner_kind == 'domain' else list(domain)
+    # the domain's published layer by the signature too, so a private instance's gate lets the framed page load it
+    hrefs = [draft] if row.owner_kind == 'domain' else \
+        [url_for('tokens.preview_domain_css', signed=signed)] if domain else []
     if row.owner_kind in CONTEXT_KINDS and isinstance(context, (tuple, list)) and \
             tuple(context) == (row.owner_kind, row.owner_id):
         hrefs.append(draft)
@@ -169,6 +171,18 @@ def draft_css(signed: str) -> str:
     tokens, _failures = parse(row.draft, contrast=False)
     return compile_css(tokens, _layer(row.owner_kind)) if tokens is not None else \
         f'@layer tokens.{_layer(row.owner_kind)} {{}}\n'
+
+
+def domain_css(signed: str) -> str:
+    """The domain's published layer, for a preview of another owner's set (P8: a private instance's gate)."""
+    from app.tokens import find, stylesheet
+    row = grant_for(signed)
+    if row is None or row.owner_kind == 'domain':
+        abort(404)
+    published = find('domain', storefront.current_storefront().instance_id)
+    if published is None or published.published is None:
+        abort(404)
+    return stylesheet(published)
 
 
 def compiled(signed: str):
