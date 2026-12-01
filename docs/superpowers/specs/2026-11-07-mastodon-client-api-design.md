@@ -5,7 +5,9 @@ Status: owner rulings M1-M8 given 2026-11-07 (§6); part of the API-completeness
 (`docs/superpowers/plans/2026-11-07-api-completeness.md`, workstream W1). Phases 1-4 built as planned (`app/mastodon/`,
 `app/oauth_server/`). Completed 2026-11-30 on `feat/mastodon-complete`: 200 of the 210 operations of Mastodon's API
 (abraham/mastodon-openapi 5.0) are served, each mapped onto what PieFed has or answered as Mastodon answers for a
-feature it has nothing in; streaming alone is not served (§8).
+feature it has nothing in; streaming alone is not served (§8). Streaming designed and built 2026-11-30 on
+`feat/mastodon-streaming` (§9: all ten operations and the WebSocket, off until `STREAMING_URL` is set), and the reported
+version raised to 4.3.0 with API level 2 (§10).
 
 The client-app harness (`interop/apps/README.md`, 2026-11-07) checked the top apps of five platforms against PieFed.
 The Lemmy apps that speak PieFed's own API all work: Voyager, Blorp and Photon on the web, and Voyager, Thunder and
