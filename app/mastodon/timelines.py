@@ -35,6 +35,7 @@ from app.shared import featured
 from app.shared import user as shared_user
 from app.storefront import current_storefront, hosted_instance_ids, on_domain
 from app.visibility import can_view
+from app.profiles import pinned_posts_for
 
 _PG_INT_MAX = 2 ** 31 - 1
 _MEDIA = (POST_TYPE_IMAGE, POST_TYPE_GALLERY)
@@ -203,8 +204,9 @@ def account_statuses(account_id):
         person = reads_users.person_by_id(account_id, g.oauth_user is not None, reads_users.BY_NAME)
     except NoResultFound:
         return _not_found()
-    if _truthy('pinned'):
-        return jsonify([])   # a profile pins nothing
+    if _truthy('pinned'):   # modern UI P4: the person's pinned posts the viewer may see, in their order
+        rows = pinned_posts_for(person, g.oauth_user)
+        return jsonify(Page(g.oauth_user, rows).statuses(rows))
     posts = _posts(Listing(sort='', person_id=person.id, ignore_sticky=True)).filter(feed_posts_clause())
     media_only = _media_only()
     sources = [Source(_only_media(posts, media_only), Post)]

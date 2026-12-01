@@ -1,8 +1,12 @@
 from flask_babel import lazy_gettext as _l
 from flask_wtf import FlaskForm
-from wtforms import SubmitField, TextAreaField
+from flask_wtf.file import FileField, FileRequired
+from wtforms import RadioField, StringField, SubmitField, TextAreaField
 from wtforms.fields.choices import SelectField
-from wtforms.validators import DataRequired, Length
+from wtforms.validators import DataRequired, Length, Optional, Regexp
+
+from app.constants import CONTENT_WARNING_MAX, NOTE_MAX
+from app.form_choices import select_choices
 
 # The quick post box on the "Create post" chooser: a short microblog post, with no title or other options.
 QUICK_POST_MAX = 250
@@ -18,3 +22,40 @@ class QuickPostForm(FlaskForm):
     body = TextAreaField(_l('Quick post'), validators=[DataRequired(), Length(max=QUICK_POST_MAX)],
                          render_kw={'rows': 3, 'maxlength': QUICK_POST_MAX, 'class': 'form-control'})
     submit = SubmitField(_l('Post'))
+
+
+class NoteForm(FlaskForm):
+    """The modern UI's composer (plan P2 task 6): a note in the local microblogs community, with a content warning,
+    who sees it, and whether it stays on this server. The server holds the limits; the page's count only helps."""
+    body = TextAreaField(_l('What\'s on your mind?'), validators=[DataRequired(), Length(max=NOTE_MAX)],
+                         render_kw={'rows': 4, 'maxlength': NOTE_MAX})
+    content_warning = StringField(_l('Content warning'), validators=[Optional(), Length(max=CONTENT_WARNING_MAX)],
+                                  description=_l('Optional. Readers see this first and open the post to read it.'),
+                                  render_kw={'maxlength': CONTENT_WARNING_MAX})
+    visibility = RadioField(_l('Who can see it'), choices=select_choices([('public', _l('Anyone')), ('followers', _l('Followers only'))]),
+                            default='public', validators=[DataRequired()])
+    private_microblog = RadioField(_l('Where'), choices=select_choices([('public', _l('Everywhere it can reach')),
+                                                                       ('private', _l('This server only'))]),
+                                   validators=[Optional()])
+    submit = SubmitField(_l('Post'))
+
+
+class CaptionForm(FlaskForm):
+    """A caption file for a video or an episode (modern UI P3 task 5): WebVTT, its language and how it is named."""
+    caption_file = FileField(_l('Caption file (WebVTT)'), validators=[FileRequired()],
+                             render_kw={'accept': '.vtt,text/vtt'})
+    language = StringField(_l('Language code'), validators=[DataRequired(), Length(max=16),
+                                                            Regexp(r'^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,3}$',
+                                                                   message=_l('A language code like en, pt-BR or zh-Hant.'))],
+                           description=_l('Like en, fr or pt-BR.'))
+    label = StringField(_l('Name shown in the player'), validators=[DataRequired(), Length(max=64)],
+                        description=_l('Like English or English (descriptions).'))
+    submit = SubmitField(_l('Add captions'))
+
+
+class ChaptersForm(FlaskForm):
+    """A video's or an episode's chapters, one per line as a time and a title."""
+    chapters = TextAreaField(_l('Chapters'), validators=[Optional(), Length(max=20000)],
+                             description=_l('One per line: a time and a title, like 2:14 Marking out.'),
+                             render_kw={'rows': 8})
+    save = SubmitField(_l('Save chapters'))

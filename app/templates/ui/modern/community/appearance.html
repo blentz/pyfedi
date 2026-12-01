@@ -1,0 +1,66 @@
+{#- A local community's appearance (theme_routes.community_appearance; modern UI spec §7, MU8, plan P5 task 4): the
+    header style, the banner's description and focal point, the page's default sort, layout and mode; the sidebar's
+    boxes, each moved or hidden with its own small form; and a link to the community's theme (colours, type). -#}
+{% extends 'ui/modern/base.html' %}
+{% set context_tokens = ('community', community.id) %}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+{% macro error(key) %}{% if errors.get(key) %}<p class="m-error" id="{{ key }}-error">{{ errors[key] }}</p>{% endif %}{% endmacro %}
+{% macro select(key, label, options) -%}
+<div class="m-field"><label class="m-label" for="{{ key }}">{{ label }}</label>
+  <select class="m-input" id="{{ key }}" name="{{ key }}"{% if errors.get(key) %} aria-invalid="true" aria-describedby="{{ key }}-error"{% endif %}>
+    {%- for value, text in options %}<option value="{{ value }}"{{ ' selected' if values[key] == value }}>{{ text }}</option>{% endfor -%}
+  </select>{{ error(key) }}</div>
+{%- endmacro %}
+{% set box_names = {'about_community': _('About the community'), 'upcoming_events': _('Upcoming events'), 'related_communities': _('Related communities'), 'community_feeds': _('Feeds'), 'microblog_servers': _('Servers')} %}
+{% block app_content %}
+<div class="m-page">
+  <div class="m-column m-stack">
+    <h1>{{ _('Appearance of %(name)s', name=community.display_name()) }}</h1>
+    <p><a href="/c/{{ community.link() }}">{{ _('Back to the community') }}</a> · <a href="{{ url_for('ui.community_theme', community_id=community.id) }}" id="theme-link">{{ _('Colours, type and spacing') }}</a>
+      {%- set customize = customize_link('community', community.id) %}{% if customize %} · <a href="{{ customize }}" id="customize-link">{{ _('Edit with a live preview') }}</a>{% endif %}</p>
+    {% if errors -%}
+    <div class="m-notice m-notice-error m-error-summary" role="alert" tabindex="-1">
+      <h2>{{ ngettext('There is %(num)d problem with this form', 'There are %(num)d problems with this form', errors|length) }}</h2>
+      <ul>{% for key, message in errors.items() %}<li><a href="#{{ key if key != 'banner_focus' else 'banner_focus_x' }}">{{ message }}</a></li>{% endfor %}</ul>
+    </div>
+    {%- endif %}
+    <form method="post" class="m-stack m-settings" id="appearance-form">
+      {{ csrf() }}
+      <fieldset class="m-fieldset m-radios"{% if errors.get('header') %} aria-describedby="header-error"{% endif %}><legend>{{ _('Header') }}</legend>
+        {%- for value, text in [('banner', _('The banner across the top')), ('compact', _('A narrow strip of the banner')), ('plain', _('No banner'))] %}
+        <label class="m-check"><input class="m-checkbox" type="radio" name="header" value="{{ value }}"{{ ' checked' if look.header == value }}{% if loop.first %} id="header"{% endif %}> <span>{{ text }}</span></label>
+        {%- endfor %}{{ error('header') }}
+      </fieldset>
+      <div class="m-field"><label class="m-label" for="banner_alt">{{ _('Describe the banner') }}</label>
+        <input class="m-input" type="text" id="banner_alt" name="banner_alt" maxlength="500" value="{{ look.banner_alt }}" aria-describedby="banner_alt-hint{{ ' banner_alt-error' if errors.get('banner_alt') }}"{% if errors.get('banner_alt') %} aria-invalid="true"{% endif %}>
+        <p class="m-hint" id="banner_alt-hint">{{ _('For people who cannot see it.') }}</p>{{ error('banner_alt') }}</div>
+      <label class="m-check"><input class="m-checkbox" type="checkbox" name="banner_decorative" value="1"{{ ' checked' if look.banner_decorative }}> <span>{{ _('The banner is only decoration') }}</span></label>
+      <fieldset class="m-fieldset"><legend>{{ _('Where the banner is centred') }}</legend>
+        <p class="m-hint">{{ _('In percent, from the left and from the top. 50 and 50 is the middle.') }}</p>
+        <div class="m-field-row">
+          <div class="m-field"><label class="m-label" for="banner_focus_x">{{ _('From the left') }}</label><input class="m-input" type="number" min="0" max="100" id="banner_focus_x" name="banner_focus_x" value="{{ look.banner_focus[0] }}"></div>
+          <div class="m-field"><label class="m-label" for="banner_focus_y">{{ _('From the top') }}</label><input class="m-input" type="number" min="0" max="100" id="banner_focus_y" name="banner_focus_y" value="{{ look.banner_focus[1] }}"></div>
+        </div>{{ error('banner_focus') }}
+      </fieldset>
+      {{ select('default_sort', _('Sort posts by, unless the visitor chooses'), [('', _('The visitor\'s own default')), ('hot', _('Hot')), ('new', _('New')), ('active', _('Active')), ('old', _('Old')), ('top_12h', _('Top, 12 hours')), ('top', _('Top, day')), ('top_1w', _('Top, week')), ('top_1m', _('Top, month')), ('top_1y', _('Top, year')), ('top_all', _('Top, all time'))]) }}
+      {{ select('default_layout', _('Show posts as'), [('', _('A list')), ('masonry', _('A gallery')), ('masonry_wide', _('A wide gallery'))]) }}
+      {{ select('default_mode', _('List posts the way of'), [('', _('The community\'s kind')), ('community', _('Community mode: cards')), ('microblog', _('Microblog mode: a timeline')), ('tube', _('Tube mode: video tiles'))]) }}
+      <p><button type="submit" class="m-button">{{ _('Save') }}</button></p>
+    </form>
+    <section class="m-card m-stack" id="sidebar" aria-labelledby="sidebar-heading">
+      <h2 id="sidebar-heading" class="m-section-title">{{ _('The sidebar') }}</h2>
+      <p class="m-hint">{{ _('The boxes beside the posts, in this order. A box with nothing in it shows nothing.') }}</p>
+      <ol class="m-list m-ordered">
+        {%- for name, shown in boxes %}
+        {%- set first, last = loop.first, loop.last %}
+        <li class="m-row"><span>{{ box_names[name] }}{% if not shown %} <span class="m-mark">{{ _('Hidden') }}</span>{% endif %}</span>
+          {%- for op, text in [('up', _('Move up')), ('down', _('Move down')), ('toggle', _('Show') if not shown else _('Hide'))] if not (op == 'up' and first) and not (op == 'down' and last) %}
+          <form method="post" action="{{ url_for('ui.community_sidebar', community_id=community.id) }}" class="m-inline-form">{{ csrf() }}<input type="hidden" name="box" value="{{ name }}"><input type="hidden" name="op" value="{{ op }}"><button type="submit" class="m-link-button">{{ text }}<span class="m-visually-hidden">: {{ box_names[name] }}</span></button></form>
+          {%- endfor %}
+        </li>
+        {%- endfor %}
+      </ol>
+    </section>
+  </div>
+</div>
+{% endblock %}

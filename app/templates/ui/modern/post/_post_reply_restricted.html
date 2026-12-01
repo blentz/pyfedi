@@ -1,0 +1,18 @@
+{#- A comment the viewer may not see (D18): post_reply is an app.visibility.RestrictedReply (id, depth, parent_id,
+    post_id). It says only that, and its replies render below as any comment's do (plan P1 task 4). -#}
+<li class="m-comment-item" id="comment_{{ post_reply.id }}">
+  <p class="m-comment m-comment-restricted m-hint">{{ _('Visible to followers only') }}</p>
+{%- if children %}
+  {%- if not THREAD_CUTOFF_DEPTH or post_reply.depth <= THREAD_CUTOFF_DEPTH %}
+  <ol class="m-comments">
+    {%- for reply in children %}
+      {%- with post_reply=reply['comment'], children=reply['replies'] %}
+        {%- if reply.restricted %}{% include 'ui/modern/post/_post_reply_restricted.html' %}{% else %}{% include 'ui/modern/post/_post_reply_teaser.html' %}{% endif %}
+      {%- endwith %}
+    {%- endfor %}
+  </ol>
+  {%- else %}
+  <p class="m-continue"><a href="{{ url_for('post.continue_discussion', post_id=post_reply.post_id, comment_id=post_reply.id, _anchor='replies') }}" hx-post="{{ url_for('post.continue_discussion_ajax', post_id=post_reply.post_id, comment_id=post_reply.id, nonce=nonce, lang=request.args.get('lang')) }}" hx-target="#comment_{{ post_reply.id }}" hx-swap="outerHTML">{{ _('Continue this thread') }}</a></p>
+  {%- endif %}
+{%- endif %}
+</li>

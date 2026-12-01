@@ -1,0 +1,38 @@
+{#- user.user_preview on a modern page: the person's hover card (ui/modern/_components/people.html). Classic
+    user/user_preview.html's facts and who sees each; following is a real form, as on the profile. Its heading is not
+    a page heading: the card sits inside a name. -#}
+{% from 'ui/modern/_components/people.html' import avatar with context -%}
+<span class="m-hovercard-body" role="group" aria-label="{{ user.display_name() }}">
+  <span class="m-hovercard-head">{{ avatar(user) }}
+    <span><a class="m-hovercard-name" href="/u/{{ user.link() }}">{{ user.display_name() }}</a>
+    <span class="m-hint"><a href="{{ url_for('instance.instance_overview', instance_domain=user.instance_domain()) }}">{{ user.instance_domain() }}</a></span></span>
+  </span>
+  {%- set listed_roles = user.listed_role_names() %}
+  <span class="m-hovercard-facts">
+    {%- if user.is_instance_admin() or (user.is_local() and user.get_id() in admin_ids) %}<span class="m-mark">{{ _('Admin') }}</span>{% endif -%}
+    {%- for role in listed_roles %}<span class="m-mark">{{ role }}</span>{% endfor -%}
+    {%- if user.bot or user.bot_override %}<span class="m-mark">{{ _('Bot Account') }}</span>{% endif -%}
+  </span>
+  <span class="m-hovercard-stats">
+    <span>{{ _('Joined') }}: {{ localize_datetime(user.created, locale) }}</span>
+    <span>{{ _('Posts') }}: {{ user.post_count }}</span>
+    <span>{{ _('Comments') }}: {{ user.post_reply_count }}</span>
+    {%- if current_user.is_authenticated and user.attitude %}<span title="{{ _('Ratio of upvotes cast to downvotes cast. Higher is more positive.') }}">{{ _('Attitude') }}: {{ (user.attitude * 100) | round | int }}%</span>{% endif -%}
+    {%- if user_access('administer all users', current_user.get_id(), on=user) -%}
+      {%- if user.reputation %}<span>{{ _('Reputation') }}: {{ user.reputation | round | int }}</span>{% endif -%}
+      <span>{{ _('Votes') }}: {{ user.get_num_upvotes() }} / {{ user.get_num_downvotes() }}</span>
+      {%- if user.last_seen %}<span>{{ _('Active') }}: {{ localize_datetime(user.last_seen, locale) }}</span>{% endif -%}
+    {%- endif -%}
+    {%- if current_user.is_authenticated and user.get_note(current_user) %}<span>{{ _('Note') }}: {{ user.get_note(current_user) }}</span>{% endif -%}
+  </span>
+  {%- if user.about_html and shows_bio(user) %}<span class="m-hovercard-bio m-prose">{{ user.about_html | safe }}</span>{% endif %}
+  <span class="m-row">
+    <a class="m-button m-button-secondary" href="/u/{{ user.link() }}">{{ _('View profile') }}</a>
+    {%- if current_user.is_authenticated and current_user.id != user.id -%}
+      {%- set follow_state = current_user.is_following(user) %}
+      {%- if follow_state in ('no', 'refused') %}<form method="post" action="{{ url_for('user.user_follow', actor=user.link()) }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-button">{{ _('Follow') }}</button></form>
+      {%- else %}<form method="post" action="{{ url_for('user.user_unfollow', actor=user.link()) }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-button m-button-secondary">{{ _('Cancel follow request') if follow_state == 'pending' else _('Unfollow') }}</button></form>{% endif %}
+      <a class="m-button m-button-secondary" href="{{ url_for('user.edit_user_note', actor=user.link()) }}" rel="nofollow">{{ _('Edit note') }}</a>
+    {%- endif %}
+  </span>
+</span>

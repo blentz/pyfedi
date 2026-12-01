@@ -86,6 +86,10 @@
             <h2 class="h5" id="appearance-heading">{{ _('Appearance') }}</h2>
             {{ render_field(form.interface_language) }}
             <small class="field_hint">{{ _('This is used for menus and labels in the user interface') }}</small>
+            {% if modern_offered() -%}
+            {{ render_field(form.ui) }}
+            <p class="small field_hint">{{ _('The modern interface is new. You can switch back on any page.') }}</p>
+            {% endif -%}
             {{ render_field(form.theme) }}
             {{ render_field(form.compaction) }}
             {{ render_field(form.font) }}

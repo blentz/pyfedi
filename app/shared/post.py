@@ -52,6 +52,8 @@ import app as app_pkg
 
 
 def vote_for_post(post_id: int, vote_direction, federate: bool, emoji: str, src, auth=None):
+    if emoji is not None and len(emoji) > EMOJI_MAX_LENGTH:
+        abort(400)
     if src == SRC_API:
         post = db.session.get(Post, post_id) or abort(404)
         user = authorise_api_user(auth, return_type='model')
@@ -806,6 +808,8 @@ def edit_post(input, post: Post, type, src, user=None, auth=None, uploaded_file=
     post.nsfl = False if src == SRC_API else input.nsfl.data
     if src == SRC_API and 'content_warning' in input:   # an API that has one (Mastodon's spoiler_text, plan W1.3)
         post.content_warning = (input['content_warning'] or '').strip() or None
+    elif src != SRC_API and getattr(input, 'content_warning', None) is not None:   # the modern composer's (P2 task 6)
+        post.content_warning = (input.content_warning.data or '').strip()[:CONTENT_WARNING_MAX] or None
     post.ai_generated = ai_generated
     post.notify_author = notify_author
     post.language_id = language_id

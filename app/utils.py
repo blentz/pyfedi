@@ -77,6 +77,7 @@ from captcha.image import ImageCaptcha
 
 from app.complimentary import grant_to_new_account
 from app.email_address import normalised_ip
+from app.preview_cookies import ENVIRON as PREVIEW_ENVIRON   # no imports of its own: safe at the top
 from app.models import SETTING_COLUMNS, CronJobLog, Settings, first_config, Domain, Instance, BannedInstances, User, Community, DomainBlock, IpBan, IP_BAN_FROM_BAN, user_email_refused, \
     Site, Post, utcnow, Filter, CommunityMember, InstanceBlock, CommunityBan, Topic, UserBlock, Language, \
     File, ModLog, CommunityBlock, Feed, FeedMember, CommunityFlair, CommunityJoinRequest, Notification, UserNote, \
@@ -89,6 +90,7 @@ from app.storefront import ON_DOMAIN_PARAM, URL_STRIPPED_BY_BROWSERS, DomainInfo
     boosted_order_by, boosted_top_sql, domain_by_id, hosted_instance_ids, is_hosted_uri, is_local_host, is_local_link, on_domain, storefront_host, storefront_html, storefront_url
 from app.branding import branding_for
 from app import theme_code
+from app import ui
 import app.domain_config as domain_config
 from app.custom_themes import THEME_PREVIEW, custom_identifier, custom_theme_here, custom_theme_id, custom_themes_for, \
     is_shipped, manages_themes, theme_counts, theme_version
@@ -105,6 +107,8 @@ def render_template(template_name: str, skip_protocol_replacement: bool = False,
     if isinstance(context.get('rss_feed'), str) and login_required_here() and current_user.is_authenticated:
         context['rss_feed'] += f"?token={ensure_rss_token(current_user)}"
     def render():
+        if ui.is_modern():   # the modern UI (modern UI spec §3.2): its own template, else the classic one in its shell
+            return ui.render_modern(template_name, context)
         override = theme_code.override_for(template_name)   # a custom theme's own template first (phase 6)
         if override is not None:
             return flask.render_template(override, **context)
@@ -3661,8 +3665,10 @@ def login_required_if_private_instance(func):
         if is_activitypub_request():
             return func(*args, **kwargs)
         if current_app.config['CONTENT_WARNING'] and request.cookies.get('warned') is None:
-            return redirect(url_for('main.content_warning', next=request.path))
+            return redirect(url_for('main.content_warning', next=request.path))   # a preview too: it shows nothing
         if current_user.is_authenticated or not login_required_here():
+            return func(*args, **kwargs)
+        if request.environ.get(PREVIEW_ENVIRON) is not None:   # a customizer's signed preview, as nobody (P8)
             return func(*args, **kwargs)
         return login_redirect()
 
@@ -5902,8 +5908,9 @@ MODERATION_NOTICE_ACTIONS = frozenset({'delete_post', 'restore_post', 'lock_post
 
 def add_to_modlog(action: str, actor: User, target_user: User = None, reason: str = '',
                   community: Community = None, post: Post = None, reply: PostReply = None,
-                  link: str = '', link_text: str = '', site_domain_id: int | None = None):
-    """ Adds a new entry to the Moderation Log. `site_domain_id` is the domain a scoped grant acted under (RB9). """
+                  link: str = '', link_text: str = '', site_domain_id: int | None = None, public: bool = True):
+    """ Adds a new entry to the Moderation Log. `site_domain_id` is the domain a scoped grant acted under (RB9).
+    `public` False keeps the entry out of a public modlog whatever the setting (a private community's theme). """
     if action not in ModLog.action_map.keys():
         raise Exception('Invalid action: ' + action)
     if actor.is_instance_admin() or user_access('view modlog', actor.id, on=community or target_user):
@@ -5921,7 +5928,7 @@ def add_to_modlog(action: str, actor: User, target_user: User = None, reason: st
     post_id = post.id if post else None
     reply_id = reply.id if reply else None
     reason = shorten_string(reason, 512)
-    public = get_setting('public_modlog', False) and action not in ModLog.admin_only_actions
+    public = public and get_setting('public_modlog', False) and action not in ModLog.admin_only_actions
     modlog_item = ModLog(user_id=actor.id, type=action_type, action=action, target_user_id=target_user_id,
                          community_id=community_id, post_id=post_id, reply_id=reply_id,
                          reason=reason, link=link, link_text=link_text, public=public,

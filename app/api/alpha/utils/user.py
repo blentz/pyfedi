@@ -1,5 +1,7 @@
 from collections import Counter
 
+from app.profiles import PROFILE_KEYS
+from app.shared.tasks.people import federate_profile
 from flask import current_app, abort
 from flask_smorest import abort as api_abort
 from flask_login import current_user
@@ -584,7 +586,10 @@ def put_user_save_user_settings(auth, data):
                     fields_to_remove.append(user_field)
                     current_num_fields -= 1
                 else:
-                    # Edit existing field
+                    # Edit existing field; a changed value is checked again before it shows as verified (P4)
+                    if user_field.text != text:
+                        user_field.verified_at = None
+                        user_field.checked_at = None
                     user_field.label = label
                     user_field.text = text
             
@@ -682,6 +687,8 @@ def put_user_save_user_settings(auth, data):
     stamp_activity(user)
     # save the change to the db
     db.session.commit()
+    if any(key in data for key in PROFILE_KEYS):   # modern UI P4: what the actor document carries changed
+        federate_profile(user)
 
     cache.delete_memoized(user_view)
 

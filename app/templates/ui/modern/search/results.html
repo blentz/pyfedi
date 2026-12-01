@@ -1,0 +1,55 @@
+{#- Search results (search.run_search; plan P1 task 11): the query, the form to change it in a disclosure, and the
+    results by kind with the pager. -#}
+{% extends 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/layout.html' import pager with context %}
+{% from 'ui/modern/_components/people.html' import community_link, username with context %}
+{% set card_layout = 'card' %}
+{% block app_content %}
+<div class="m-page">
+  <div class="m-column">
+    <h1>{{ _('Search results for %(q)s', q=q) if q else _('Search results') }}</h1>
+    <details class="m-more-options">
+      <summary>{{ _('Change the search') }}</summary>
+      {% include 'ui/modern/search/_search_form.html' %}
+    </details>
+    {% if posts is not none and posts is defined -%}
+    <section class="m-feed" aria-label="{{ _('Posts') }}">
+      {% for post in posts.items %}{% include 'ui/modern/post/_post_teaser.html' %}{% else %}<p class="m-empty">{{ _('No posts match your search.') }}</p>{% endfor %}
+    </section>
+    {% endif -%}
+    {% if wider_videos -%}
+    <section aria-labelledby="wider_videos_heading">
+      <h2 class="m-section-title" id="wider_videos_heading">{{ _('From the wider network') }}</h2>
+      <p class="m-hint">{{ _('PeerTube videos not on this server yet, found through SepiaSearch.') }}</p>
+      <ul class="m-list">
+        {% for video in wider_videos -%}
+        <li class="m-row">
+          {% if current_user.is_authenticated -%}
+          <span>{{ video.title }} <span class="m-hint">{{ video.channel }} · {{ video.host }}</span></span>
+          <form method="post" action="{{ url_for('main.discovery_video_resolve') }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="url" value="{{ video.url }}"><input type="hidden" name="q" value="{{ q or '' }}"><button type="submit" class="m-button m-button-secondary">{{ _('Open here') }}</button></form>
+          {% else -%}
+          <a href="{{ video.url }}" rel="nofollow noopener">{{ video.title }}</a> <span class="m-hint">{{ video.channel }} · {{ video.host }}</span>
+          {% endif -%}
+        </li>
+        {% endfor -%}
+      </ul>
+    </section>
+    {% endif -%}
+    {% if replies is not none and replies is defined -%}
+    <section aria-label="{{ _('Comments') }}">
+      {% if replies.items -%}
+      <ol class="m-comments m-comment-list">{% for post_reply in replies.items %}{% with teaser=True, children=[] %}{% include 'ui/modern/post/_post_reply_teaser.html' %}{% endwith %}{% endfor %}</ol>
+      {% else -%}
+      <p class="m-empty">{{ _('No comments match your search.') }}</p>
+      {% endif -%}
+    </section>
+    {% endif -%}
+    {% if community_results -%}
+    <section aria-label="{{ _('Communities') }}">
+      <ul class="m-list">{% for community in community_results %}<li>{{ community_link(community) }}</li>{% endfor %}</ul>
+    </section>
+    {% endif -%}
+    {{ pager(prev_url, next_url) }}
+  </div>
+</div>
+{% endblock %}

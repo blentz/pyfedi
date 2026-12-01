@@ -1,0 +1,29 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-11-30T12:00:00Z"},
+  "title": "Modern UI Mockups",
+  "launch": {"view": "canvas"},
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 1280, "h": 1180, "title": "Microblog · home (light / dark, counts tweak)", "expand": "fill"},
+    "Mobile.dc.html": {"x": 1360, "y": 0, "w": 390, "h": 844, "title": "Microblog · phone"},
+    "Notifications.dc.html": {"x": 1830, "y": 0, "w": 1280, "h": 1000, "title": "Notifications · grouped, people first", "expand": "fill"},
+    "Community.dc.html": {"x": 0, "y": 1600, "w": 1280, "h": 1400, "title": "Community · themed front door, merged view", "expand": "fill"},
+    "Thread.dc.html": {"x": 1360, "y": 1600, "w": 1280, "h": 1560, "title": "Community · thread", "expand": "fill"},
+    "Profile.dc.html": {"x": 0, "y": 3560, "w": 1280, "h": 1400, "title": "Profile · front door", "expand": "fill"},
+    "Tube.dc.html": {"x": 1360, "y": 3560, "w": 1280, "h": 1200, "title": "Tube · watch page (dark first)", "expand": "fill"},
+    "Customizer.dc.html": {"x": 0, "y": 5360, "w": 1440, "h": 980, "title": "Customizer · community theme"}
+  },
+  "order": ["Main.dc.html", "Mobile.dc.html", "Notifications.dc.html", "Community.dc.html", "Thread.dc.html", "Profile.dc.html", "Tube.dc.html", "Customizer.dc.html"],
+  "notes": {
+    "rowA": {"x": 0, "y": -300, "text": "Microblog mode", "kind": "title1", "maxW": 3110},
+    "rowB": {"x": 0, "y": 1300, "text": "Community mode", "kind": "title1", "maxW": 2640},
+    "rowC": {"x": 0, "y": 3260, "text": "Profiles and Tube mode", "kind": "title1", "maxW": 2640},
+    "rowD": {"x": 0, "y": 5060, "text": "Theme customizer", "kind": "title1", "maxW": 1440},
+    "noteA": {"x": 3190, "y": 0, "w": 380, "fill": "blue", "text": "Microblog home shows ideas 6 (self-threads fold into one card), 11 (quiet friends lane), 18 (quiet counts: Tweaks › showCounts), 19 (caught-up marker, paged, no autoplay).\n\nThe mode switch sits in the left rail on desktop and in the bottom bar on a phone. Each mode keeps its own place.\n\nNotifications: idea 10. Replies and first-time interactions come before likes, and there is a \"People I follow\" filter."},
+    "noteB": {"x": 2720, "y": 1600, "w": 380, "fill": "blue", "text": "Community front door: moderator tokens (MU8) via Tweaks › accent, banner, regulars strip (13), the merged-view line (MU17), newcomer chip (12), a recurring thread (13).\n\nThread: idea 5 (OP and mod marks, replying-to, collapsed branch, continue this thread), 9 (liked by the author), 12 (guidelines in the composer), 7 (read before you reply). Editorial serif for the post body."},
+    "noteC": {"x": 2720, "y": 3560, "w": 380, "fill": "blue", "text": "Profile: MU7/MU19 plus idea 1 (relationship line, private note), 2 (four favourites shelf), 4 (opt-in status line), 15 (Posts / Discussions / Videos tabs). Links show Verified only when this site checked rel=me.\n\nTube: dark-first variant of the same tokens. Idea 16: chapters, clickable timestamps, pinned author reply. Autoplay off by default."},
+    "noteD": {"x": 1520, "y": 5360, "w": 380, "fill": "blue", "text": "Customizer (separate app, option A): the token panel on the left, the live community page on the right. Every colour pair is checked for WCAG 2.2 AA as you edit; a failing pair blocks Publish and offers the nearest passing shade. Viewer settings still win at view time."}
+  },
+  "designSystems": []
+}

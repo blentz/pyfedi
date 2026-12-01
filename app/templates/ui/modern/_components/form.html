@@ -1,0 +1,48 @@
+{#- Form fields (plan P1 task 4): the same WTForms objects classic renders with Bootstrap's render_field, written
+    without Bootstrap. Import `with context`.
+
+    field(f, hint='', wrap='', **attrs)   one field: its label, the control, its hint and its errors, tied together with
+                                 aria-describedby, and aria-invalid when it has errors. A checkbox puts its label
+                                 after the box; a hidden field is the control alone; a submit is a button. `attrs`
+                                 go on the control (rows, placeholder, autocomplete and so on).
+    errors_summary(form)         the form's errors at its top, each a link to its field (WCAG 3.3.1), in an alert
+                                 region; nothing when there are none.
+-#}
+{% macro field(f, hint='', wrap='') -%}
+{% set described = [] -%}
+{% if hint or f.description %}{% set appended = described.append(f.id ~ '-hint') %}{% endif -%}
+{% if f.errors %}{% set appended = described.append(f.id ~ '-errors') %}{% endif -%}
+{% set extra = kwargs %}
+{% if described %}{% set extra = dict(extra, **{'aria-describedby': described|join(' ')}) %}{% endif -%}
+{% if f.errors %}{% set extra = dict(extra, **{'aria-invalid': 'true'}) %}{% endif -%}
+{% if f.flags.required and f.type not in ('BooleanField', 'SubmitField') %}{% set extra = dict(extra, required=true) %}{% endif -%}
+{% if f.type in ('HiddenField', 'CSRFTokenField') -%}
+  {{ f(**extra) }}
+{%- elif f.type == 'SubmitField' -%}
+  <button type="submit" class="m-button {{ wrap }}" id="{{ f.id }}" name="{{ f.name }}" value="{{ f.label.text }}">{{ f.label.text }}</button>
+{%- elif f.type == 'BooleanField' -%}
+  <div class="m-field m-field-check {{ wrap }}">
+    <label class="m-check">{{ f(class='m-checkbox', **extra) }} <span>{{ f.label.text }}</span></label>
+    {% if hint or f.description %}<p class="m-hint" id="{{ f.id }}-hint">{{ hint or f.description }}</p>{% endif %}
+    {% if f.errors %}<ul class="m-error" id="{{ f.id }}-errors">{% for error in f.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+{%- else -%}
+  <div class="m-field {{ wrap }}">
+    {{ f.label(class='m-label') }}{% if f.flags.required %} <span class="m-required" aria-hidden="true">*</span>{% endif %}
+    {% if hint or f.description %}<p class="m-hint" id="{{ f.id }}-hint">{{ hint or f.description }}</p>{% endif %}
+    {{ f(class='m-input' ~ (' m-textarea' if f.type == 'TextAreaField' else ''), **extra) }}
+    {% if f.errors %}<ul class="m-error" id="{{ f.id }}-errors">{% for error in f.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+{%- endif %}
+{%- endmacro %}
+
+{% macro errors_summary(form) -%}
+{% set failing = [] -%}
+{% for f in form if f.errors %}{% set appended = failing.append(f) %}{% endfor -%}
+{% if failing -%}
+<div class="m-notice m-notice-error m-error-summary" role="alert" tabindex="-1">
+  <h2>{{ ngettext('There is %(num)d problem with this form', 'There are %(num)d problems with this form', failing|length) }}</h2>
+  <ul>{% for f in failing %}<li><a href="#{{ f.id }}">{{ f.label.text }}: {{ f.errors[0] }}</a></li>{% endfor %}</ul>
+</div>
+{%- endif %}
+{%- endmacro %}

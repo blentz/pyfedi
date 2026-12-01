@@ -1,0 +1,25 @@
+{#- The media library's dialog (media_picker.js): the member's uploaded images to insert into `body`, an upload, and a
+    description to go with the image picked. Opened by the compose form's Insert image button, which only the script
+    shows. -#}
+<dialog id="m-media-dialog" class="m-dialog" aria-labelledby="m-media-dialog-title"
+        data-loading="{{ _('Loading...') }}" data-no-images="{{ _('No images found.') }}" data-error-loading="{{ _('Error loading images.') }}"
+        data-delete="{{ _('Delete') }}" data-confirm-delete="{{ _('Delete for good?') }}" data-delete-error="{{ _('Failed to delete image. Please try again.') }}"
+        data-select-file="{{ _('Please select a file.') }}" data-select-image="{{ _('Please select an image file.') }}" data-uploading="{{ _('Uploading...') }}"
+        data-upload-success="{{ _('Upload successful!') }}" data-upload-error="{{ _('Upload failed. Please try again.') }}">
+  <div class="m-dialog-head">
+    <h2 id="m-media-dialog-title">{{ _('Insert image') }}</h2>
+    <button type="button" class="m-button m-button-secondary" data-close>{{ _('Close') }}</button>
+  </div>
+  <div class="m-field">
+    <label class="m-label" for="m-media-alt">{{ _('Image description (alt text)') }}</label>
+    <p class="m-hint" id="m-media-alt-hint">{{ _('Say what the image shows, for people who cannot see it.') }}</p>
+    <input type="text" class="m-input" id="m-media-alt" maxlength="1500" autocomplete="off" aria-describedby="m-media-alt-hint">
+  </div>
+  <div class="m-field">
+    <label class="m-label" for="m-media-file">{{ _('Image file') }}</label>
+    <div class="m-row"><input type="file" class="m-input" id="m-media-file" accept="image/*"><button type="button" class="m-button" data-upload>{{ _('Upload') }}</button></div>
+  </div>
+  <p class="m-hint" aria-live="polite"></p>
+  <ul class="m-media-list" aria-label="{{ _('Your images') }}"></ul>
+  <p class="m-hint">{{ _('These files are not very private - %(domain)s admins may review them occasionally.', domain=instance_domain) }}</p>
+</dialog>

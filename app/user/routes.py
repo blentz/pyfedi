@@ -15,6 +15,8 @@ from sqlalchemy import desc, or_, text, asc
 
 from app import db, cache, celery
 from app.connections.bluesky_hosted import profile_changed as bluesky_profile_changed
+from app.profiles import style_of, with_style
+from app.shared.tasks.people import federate_profile
 from app.payments.core import end_subscriptions_of
 from app.branding import current_branding
 from app.activitypub.signature import default_context, send_post_request
@@ -60,6 +62,7 @@ from app.user.utils import unsubscribe_from_community, search_for_user, _get_use
     _get_user_upvoted_posts, _get_user_subscribed_communities, _get_user_posts, _get_user_post_replies, \
     _get_user_archived_replies, _get_user_posts_and_replies, _get_user_same_ip, insert_or_update_user_note, \
     _get_user_same_name, user_for_actor
+from app.ui_actions import fragment_or_back, to_user
 from app.utils import recipients_for
 from app.utils import instance_allowed, instance_banned, actor_contains_blocked_words
 from app.storefront import is_hosted_server
@@ -84,6 +87,7 @@ from app.local_names import local_clause, local_named, named_by_actor, notificat
 from app.storefront import current_storefront, domain_for_host, hosted_instance_ids, is_local_host, path_name, storefront_query_cache_key, \
     storefront_url
 from app.utils import ap_alternate_url
+from app import ui
 from app.utils import canonical_host
 import app as app_pkg
 from app.form_choices import select_choices
@@ -480,18 +484,17 @@ def edit_profile(actor):
         current_user.matrix_user_id = form.matrixuserid.data
         current_user.extra_fields = []
         current_user.timezone = form.timezone.data
-        if form.extra_label_1.data.strip() != '' and form.extra_text_1.data.strip() != '':
-            current_user.extra_fields.append(
-                UserExtraField(label=form.extra_label_1.data.strip(), text=form.extra_text_1.data.strip()))
-        if form.extra_label_2.data.strip() != '' and form.extra_text_2.data.strip() != '':
-            current_user.extra_fields.append(
-                UserExtraField(label=form.extra_label_2.data.strip(), text=form.extra_text_2.data.strip()))
-        if form.extra_label_3.data.strip() != '' and form.extra_text_3.data.strip() != '':
-            current_user.extra_fields.append(
-                UserExtraField(label=form.extra_label_3.data.strip(), text=form.extra_text_3.data.strip()))
-        if form.extra_label_4.data.strip() != '' and form.extra_text_4.data.strip() != '':
-            current_user.extra_fields.append(
-                UserExtraField(label=form.extra_label_4.data.strip(), text=form.extra_text_4.data.strip()))
+        for number in range(1, 5):   # in the form's order, which is the profile's (modern UI P4)
+            label, text = getattr(form, f'extra_label_{number}').data.strip(), getattr(form, f'extra_text_{number}').data.strip()
+            if label and text:
+                current_user.extra_fields.append(UserExtraField(label=label, text=text, position=number))
+        if 'profile_layout' in request.form:   # the modern edit page's look; the classic page sends none of it (P4)
+            with_style(current_user, layout=form.profile_layout.data, avatar_shape=form.avatar_shape.data,
+                       avatar_focus=[form.avatar_focus_x.data if form.avatar_focus_x.data is not None else 50,
+                                     form.avatar_focus_y.data if form.avatar_focus_y.data is not None else 50],
+                       banner_focus=[form.banner_focus_x.data if form.banner_focus_x.data is not None else 50,
+                                     form.banner_focus_y.data if form.banner_focus_y.data is not None else 50],
+                       banner_alt=form.banner_alt.data or '')
         current_user.bot = form.bot.data
         current_user.reposter = form.reposter.data
         db.session.commit()
@@ -509,6 +512,7 @@ def edit_profile(actor):
         if banner_file and banner_file.filename != '':
             replace_cover(current_user, banner_file)
         bluesky_profile_changed(current_user)   # a Bluesky account made here shows the same profile (ATProto §6)
+        federate_profile(current_user)   # and so do the fediverse servers following them (modern UI P4)
 
         # Sync to LDAP
         try:
@@ -537,6 +541,11 @@ def edit_profile(actor):
             getattr(form, f"extra_text_{i}").data = extra_field.text
             i += 1
         form.matrixuserid.data = current_user.matrix_user_id
+        style = style_of(current_user)
+        form.profile_layout.data, form.avatar_shape.data = style['layout'], style['avatar_shape']
+        (form.avatar_focus_x.data, form.avatar_focus_y.data), (form.banner_focus_x.data, form.banner_focus_y.data) = \
+            style['avatar_focus'], style['banner_focus']
+        form.banner_alt.data = style['banner_alt']
         form.bot.data = current_user.bot
         form.reposter.data = current_user.reposter
         form.password.data = ''
@@ -550,6 +559,7 @@ def edit_profile(actor):
 # that this blueprint has a slice. The nested `if current_user.avatar_id:`
 # could not be false and is gone with it, as in `remove_icon` (D983).
 @bp.route('/user/remove_avatar', methods=['POST'])
+@fragment_or_back('/user/settings')   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def remove_avatar():
     remove_avatar_of(current_user)
@@ -558,6 +568,7 @@ def remove_avatar():
 
 # D1041's second site.
 @bp.route('/user/remove_cover', methods=['POST'])
+@fragment_or_back('/user/settings')   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def remove_cover():
     remove_cover_of(current_user)
@@ -765,6 +776,8 @@ def user_settings():
         ('uk', _l('Ukrainian')),
     ])
     form.read_languages.choices = select_choices(read_language_choices())
+    form.ui.choices = ui.ui_choices()
+    ui_chosen = False
     if form.validate_on_submit():
         old_read_languages = current_user.read_language_ids
         current_user.newsletter = form.newsletter.data
@@ -776,6 +789,10 @@ def user_settings():
         current_user.default_comment_sort = form.default_comment_sort.data
         current_user.default_filter = form.default_filter.data
         current_user.theme = form.theme.data
+        if 'ui' in request.form and request.form['ui'] in ('', ui.CLASSIC) or \
+                (request.form.get('ui') == ui.MODERN and ui.modern_offered()):
+            current_user.ui = request.form['ui']   # anything else posted keeps the stored choice
+            ui_chosen = True
         current_user.allow_community_themes = form.allow_community_themes.data
         current_user.show_instance_details = form.show_instance_details.data
         current_user.email_unread = form.email_unread.data
@@ -787,6 +804,8 @@ def user_settings():
         current_user.accept_private_messages = form.accept_private_messages.data
         current_user.font = form.font.data
         current_user.keyboard_shortcuts = form.keyboard_shortcuts.data
+        if 'profiles_layout' in request.form and form.profiles_layout.data in ('', 'feed', 'grid', 'media'):
+            current_user.profiles_layout = form.profiles_layout.data   # the modern settings page's (P4)
         current_user.code_style = form.code_style.data
         current_user.additional_css = form.additional_css.data
         current_user.page_length = form.page_length.data
@@ -880,6 +899,8 @@ def user_settings():
         resp.set_cookie('compact_level', form.compaction.data, expires=datetime(year=2099, month=12, day=30))
         resp.set_cookie('low_bandwidth', '1' if form.low_bandwidth_mode.data else '0',
                         expires=datetime(year=2099, month=12, day=30))
+        if ui_chosen:
+            ui.forget_choice(resp)   # the setting decides from now on, not an earlier switch
         return resp
 
     elif request.method == 'GET':
@@ -893,6 +914,7 @@ def user_settings():
         form.default_comment_sort.data = current_user.default_comment_sort
         form.default_filter.data = current_user.default_filter
         form.theme.data = current_user.theme
+        form.ui.data = current_user.ui
         form.allow_community_themes.data = current_user.allow_community_themes
         form.show_instance_details.data = current_user.show_instance_details
         form.markdown_editor.data = current_user.markdown_editor
@@ -912,6 +934,7 @@ def user_settings():
         form.accept_private_messages.data = current_user.accept_private_messages
         form.font.data = current_user.font
         form.keyboard_shortcuts.data = current_user.keyboard_shortcuts
+        form.profiles_layout.data = current_user.profiles_layout
         form.code_style.data = current_user.code_style or 'fruity'
         form.additional_css.data = current_user.additional_css
         form.show_subscribed_communities.data = current_user.show_subscribed_communities
@@ -1027,6 +1050,7 @@ def user_settings_import_export():
 
 
 @bp.route('/user/<int:user_id>/notification', methods=['POST'])  # POST only: CSRF (GET residue)
+@fragment_or_back(to_user)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def user_notification(user_id: int):
     return shared_user.subscribe_user(user_id, None, SRC_WEB)
@@ -1593,6 +1617,7 @@ def notification_delete(notification_id):
 
 
 @bp.route('/notification/<int:notification_id>/read', methods=['POST'])
+@fragment_or_back('/notifications')   # modern UI P1: a plain form POST goes back to the list
 @login_required
 def notification_read(notification_id):
     notification = db.session.get(Notification, notification_id) or abort(404)
@@ -1608,6 +1633,7 @@ def notification_read(notification_id):
 
 
 @bp.route('/notification/<int:notification_id>/unread', methods=['POST'])
+@fragment_or_back('/notifications')   # modern UI P1: a plain form POST goes back to the list
 @login_required
 def notification_unread(notification_id):
     notification = db.session.get(Notification, notification_id) or abort(404)

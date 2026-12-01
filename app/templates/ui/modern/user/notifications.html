@@ -1,0 +1,46 @@
+{#- Notifications (user.notifications; plan P1 task 12; mockup Notifications, the parts the app has today). The
+    filters are pills that are links; "Mark all as read" is a form; each row is its type's template, which the read
+    and unread routes render again. Grouping by conversation and "New to you" come with P2. -#}
+{% extends 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/layout.html' import sorts, side_card with context %}
+{% from 'ui/modern/_components/people.html' import community_link with context %}
+{% block app_content %}
+<div class="m-page m-page-with-side">
+  <div class="m-column">
+    <div class="m-toolbar">
+      <h1>{{ _('Notifications') }}</h1>
+      <form method="post" action="{{ url_for('user.notifications_all_read', type=current_filter) }}" class="m-inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="m-button m-button-secondary">{{ _('Mark all as read') }}</button>
+      </form>
+    </div>
+    {% if has_notifications -%}
+      {%- set filters = [(url_for('user.notifications', type=''), _('All'), current_filter == '')] -%}
+      {%- if unread %}{% set appended = filters.append((url_for('user.notifications', type='Unread'), _('Unread'), current_filter == 'Unread')) %}{% endif -%}
+      {%- for notification_type, new_notifications in notification_types.items() %}{% set appended = filters.append(('?type=' ~ notification_links[notification_type], notification_type ~ (' (' ~ new_notifications ~ ')' if new_notifications else ''), current_filter == str(notification_links[notification_type]))) %}{% endfor -%}
+      {{ sorts(_('Filter notifications'), filters) }}
+      <ol class="m-notifs">
+        {%- for notification in notifications %}
+          {%- if notification.id in hidden_notification_ids %}{% include 'ui/modern/user/notifs/hidden.html' %}
+          {%- elif notification.targets.gen == "0" %}{% include 'ui/modern/user/notifs/' ~ notification.notif_type ~ '.html' %}
+          {%- else %}{% include 'ui/modern/user/notifs/_row.html' %}{% endif %}
+        {%- endfor %}
+      </ol>
+    {% else -%}
+      <p class="m-empty">{{ _('No notifications to show.') }}</p>
+    {% endif -%}
+  </div>
+  <aside class="m-side" aria-label="{{ _('Notification settings') }}">
+    {% call side_card(_('Manage'), 'manage_notifications') %}
+      <p><a href="/alerts">{{ _('What you subscribe to') }}</a></p>
+      <p class="m-hint">{{ _('Popup notifications include replies, mentions, and posts you subscribe to.') }}</p>
+    {% endcall %}
+    {% if subscribed or moderates -%}
+    {% call side_card(_('Communities'), 'notification_communities') %}
+      {% if subscribed %}<h3>{{ _('Member of') }}</h3><ul class="m-list">{% for community in subscribed %}<li>{{ community_link(community) }}</li>{% endfor %}</ul>{% endif %}
+      {% if moderates %}<h3>{{ _('Moderates') }}</h3><ul class="m-list">{% for community in moderates %}<li>{{ community_link(community) }}</li>{% endfor %}</ul>{% endif %}
+    {% endcall %}
+    {% endif -%}
+  </aside>
+</div>
+{% endblock %}

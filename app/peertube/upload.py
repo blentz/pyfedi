@@ -15,6 +15,7 @@ from flask import g, jsonify, make_response, request
 from app import db
 from app.constants import POST_STATUS_PROCESSING, POST_TYPE_VIDEO, SRC_API
 from app.local_only import content_local_only
+from app.media_captions import CaptionError, chapters_from_peertube, with_chapters
 from app.models import Community, Post, VideoUpload
 from app.peertube import bp
 from app.peertube.auth import failure, problem, signed_in
@@ -24,6 +25,7 @@ from app.shared import video_uploads
 from app.shared.media import MediaRefused, can_upload_media
 from app.shared.video_uploads import Refused
 from app.utils import Authorised
+from app.tube_routes import media_editor_in_good_standing
 
 UPLOAD_PATH = '/api/v1/videos/upload-resumable'
 DETAILS = ('name', 'description', 'privacy', 'nsfw', 'tags')   # what PieFed keeps; PeerTube's others it has no use for
@@ -225,8 +227,20 @@ def update_video(video_id):
 @bp.route('/api/v1/videos/<video_id>/chapters', methods=['PUT'])
 @signed_in('write')
 def update_chapters(video_id):
-    """Taken and not kept: PieFed has no chapters. The app sends them with the details, and a refusal stopped it."""
-    return ('', 204) if _owned(video_id) is not None else _no_video()
+    """The video's chapters, checked as the web form's are (app/media_captions.py; modern UI P3 task 6)."""
+    post = _owned(video_id)
+    if post is None:
+        return _no_video()
+    if not media_editor_in_good_standing(g.oauth_user, post):
+        return problem(403, 'forbidden', 'You cannot edit this video')
+    try:
+        body = request.get_json(silent=True)
+        chapters = chapters_from_peertube(body.get('chapters', []) if isinstance(body, dict) else None)
+    except CaptionError as refused:
+        return problem(400, 'invalid_request', str(refused))
+    with_chapters(post, chapters)
+    db.session.commit()
+    return '', 204
 
 
 @bp.route('/api/v1/videos/<video_id>', methods=['DELETE'])

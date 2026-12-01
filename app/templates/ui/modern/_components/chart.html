@@ -1,0 +1,27 @@
+{#- A bar chart of counts by hour of the day (classic draws these with Chart.js on the profile, for admins). Import
+    `with context`.
+
+    hour_chart(title, id, labels, values, unit)
+      labels, values   the hours (0-23) and their counts, as the profile route computes them
+      unit             what is counted, for the table's column ("Posts")
+
+    No script: the bars are CSS, sized by a custom property, and hidden from assistive technology; the same numbers
+    are a table behind a disclosure, which is what a screen reader, or anyone, can read. -#}
+{% from 'ui/modern/_components/layout.html' import side_card with context %}
+{% macro hour_chart(title, id, labels, values, unit) -%}
+{% set peak = (values | max) if values else 0 -%}
+{% call side_card(title, id) %}
+  <div class="m-chart" aria-hidden="true">
+    {%- for value in values %}<span class="m-chart-bar" style="--m-bar: {{ (100 * value / peak) | round(1) if peak else 0 }}%" title="{{ '%02d:00' | format(labels[loop.index0]) }}: {{ value }}"></span>{% endfor -%}
+  </div>
+  <div class="m-chart-axis" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+  <p class="m-hint">{{ _('By hour of day (UTC), over the last month. Bots tend to have a distinctive look.') }}</p>
+  <details class="m-more-options">
+    <summary>{{ _('Show as a table') }}</summary>
+    <table class="m-table">
+      <thead><tr><th scope="col">{{ _('Hour of day') }}</th><th scope="col">{{ unit }}</th></tr></thead>
+      <tbody>{% for value in values %}<tr><th scope="row">{{ '%02d:00' | format(labels[loop.index0]) }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>
+{% endcall %}
+{%- endmacro %}

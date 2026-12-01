@@ -1,0 +1,114 @@
+{#- The style guide (plan P0 task 8): every component in its states, and the default tokens with their contrast. The
+    people and handles are the mockups' invented ones; nothing here depends on the time, so screenshots are stable. -#}
+{% extends 'ui/modern/base.html' %}
+{% block app_content -%}
+<div class="m-stack m-column">
+  <h1>{{ _('Style guide') }}</h1>
+  <p class="m-muted m-measure">{{ _('The components of the modern interface, in their states, and the colours of the default theme with their contrast in light and dark.') }}</p>
+
+  <section class="m-stack" aria-labelledby="sg-buttons">
+    <h2 id="sg-buttons">{{ _('Buttons') }}</h2>
+    <div class="m-row">
+      <button type="button" class="m-button">{{ _('Post') }}</button>
+      <button type="button" class="m-button m-button-secondary">{{ _('Message') }}</button>
+      <button type="button" class="m-button m-button-quiet">{{ _('Cancel') }}</button>
+      <button type="button" class="m-button" disabled>{{ _('Publish') }}</button>
+      <a class="m-button m-button-secondary" href="#sg-buttons">{{ _('A link styled as a button') }}</a>
+    </div>
+  </section>
+
+  <section class="m-stack" aria-labelledby="sg-mode">
+    <h2 id="sg-mode">{{ _('Mode switch') }}</h2>
+    <nav class="m-modes" aria-label="{{ _('Mode example') }}" style="margin-inline-start: 0">
+      <a href="#sg-mode" class="m-mode" aria-current="page">{{ _('Community') }}</a>
+      <a href="#sg-mode" class="m-mode">{{ _('Microblog') }}</a>
+      <span class="m-mode m-mode-soon">{{ _('Tube') }} <span class="m-soon">{{ _('soon') }}</span></span>
+    </nav>
+  </section>
+
+  <section class="m-stack" aria-labelledby="sg-tabs">
+    <h2 id="sg-tabs">{{ _('Tabs') }}</h2>
+    <nav class="m-tabs" aria-label="{{ _('Tabs example') }}">
+      <a class="m-tab" href="#sg-tabs" aria-current="page">{{ _('Following') }}</a>
+      <a class="m-tab" href="#sg-tabs">{{ _('Lists') }}</a>
+      <a class="m-tab" href="#sg-tabs">{{ _('This server') }}</a>
+    </nav>
+  </section>
+
+  <section class="m-stack" aria-labelledby="sg-card">
+    <h2 id="sg-card">{{ _('Post card') }}</h2>
+    <article class="m-card m-stack" aria-labelledby="sg-card-title">
+      <div class="m-row">
+        <span class="m-avatar" aria-hidden="true">AR</span>
+        <div><a href="#sg-card" style="font-weight: 600">Ana Ruiz</a> <span class="m-muted">@ana@example.social · 12 min</span></div>
+        <span class="m-chip" style="margin-inline-start: auto">{{ _('Thread · 1 of 5') }}</span>
+      </div>
+      <h3 id="sg-card-title" class="m-serif">Finally finished the walnut side table</h3>
+      <p class="m-measure">A few things I learned about drawbore pins, mostly the hard way. This sentence is long on purpose, so the card shows how body text wraps at the measure the theme sets.</p>
+      <div class="m-actions">
+        <button type="button" class="m-action"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 5 5v6"/></svg>{{ _('Reply') }} · 9</button>
+        <button type="button" class="m-action"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>{{ _('Boost') }}</button>
+        <button type="button" class="m-action" aria-pressed="true"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 12 5a5.5 5.5 0 0 0-10 3.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg>{{ _('Liked') }}</button>
+      </div>
+    </article>
+    <p class="m-divider" role="separator">{{ _("You're caught up") }}</p>
+  </section>
+
+  <section class="m-stack" aria-labelledby="sg-chips">
+    <h2 id="sg-chips">{{ _('Flair') }}</h2>
+    <div class="m-row">
+      {% for n in range(1, 9) -%}
+      <span class="m-chip" style="background: var(--m-color-flair-{{ n }})">{{ _('Flair %(num)d', num=n) }}</span>
+      {% endfor -%}
+    </div>
+  </section>
+
+  <section class="m-stack" aria-labelledby="sg-form">
+    <h2 id="sg-form">{{ _('Form fields') }}</h2>
+    <div class="m-field">
+      <label for="sg-name">{{ _('Display name') }}</label>
+      <input id="sg-name" class="m-input" value="Ana Ruiz" aria-describedby="sg-name-hint">
+      <span id="sg-name-hint" class="m-hint">{{ _('Shown next to your posts.') }}</span>
+    </div>
+    <div class="m-field">
+      <label for="sg-site">{{ _('Website') }}</label>
+      <input id="sg-site" class="m-input" value="not a link" aria-invalid="true" aria-describedby="sg-site-error">
+      <span id="sg-site-error" class="m-error">{{ _('Enter a link that starts with https://') }}</span>
+    </div>
+    <div class="m-field">
+      <label for="sg-off">{{ _('Handle') }}</label>
+      <input id="sg-off" class="m-input" value="ana@example.social" disabled>
+    </div>
+  </section>
+
+  <section class="m-stack" aria-labelledby="sg-notices">
+    <h2 id="sg-notices">{{ _('Notices') }}</h2>
+    <p class="m-notice m-notice-success">{{ _('Your settings were saved.') }}</p>
+    <p class="m-notice m-notice-error">{{ _('That did not work. Nothing was changed.') }}</p>
+    <p class="m-notice m-notice-info">{{ _('You are seeing the modern interface.') }}</p>
+  </section>
+
+  <section class="m-stack" aria-labelledby="sg-pager">
+    <h2 id="sg-pager">{{ _('Pages') }}</h2>
+    <nav class="m-pager" aria-label="{{ _('Pages example') }}"><a class="m-button m-button-secondary" href="#sg-pager">{{ _('Next page') }}</a></nav>
+  </section>
+
+  <section class="m-stack" aria-labelledby="sg-colours">
+    <h2 id="sg-colours">{{ _('Colours') }}</h2>
+    <ul class="m-stack" style="list-style: none; padding: 0">
+      {% for role in roles -%}
+      <li class="m-swatch"><span style="background: var(--m-color-{{ role }})" aria-hidden="true"></span><code>{{ role }}</code></li>
+      {% endfor -%}
+    </ul>
+    <table class="m-card">
+      <caption class="m-visually-hidden">{{ _('Contrast of the default colours') }}</caption>
+      <thead><tr><th scope="col">{{ _('Pair') }}</th><th scope="col">{{ _('Needs') }}</th><th scope="col">{{ _('Light') }}</th><th scope="col">{{ _('Dark') }}</th></tr></thead>
+      <tbody>
+      {% for fg, bg, minimum, light, dark in pairs -%}
+        <tr><td><code>{{ fg }}</code> / <code>{{ bg }}</code></td><td>{{ minimum }}:1</td><td>{{ light }}:1</td><td>{{ dark }}:1</td></tr>
+      {% endfor -%}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

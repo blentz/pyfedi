@@ -1,0 +1,129 @@
+{#- The plain-form token editor (theme_routes; modern UI spec §8, Q10, plan P5 task 3): one page for a community's,
+    a profile's, a person's own and a domain's set. Plain forms, no script: colour inputs per role and scheme, fonts,
+    numbers, motion; Save draft and Publish; discard, remove, and each kept version with Restore. The server checks
+    everything again; failures are listed first, each naming the colours that fail. -#}
+{% extends 'ui/modern/base.html' %}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+{% block app_content %}
+<div class="m-page">
+  <div class="m-column m-stack">
+    <h1>{{ heading }}</h1>
+    {% set customize = customize_link(kind, owner_id) -%}
+    <p><a href="{{ back }}">{{ _('Back') }}</a>{% if customize %} · <a href="{{ customize }}" id="customize-link">{{ _('Edit with a live preview') }}</a>{% endif %}</p>
+    <p class="m-hint" id="theme-status">
+      {%- if row and row.published is not none %}{{ _('Published: version %(version)d, %(when)s.', version=row.version, when=row.updated_at.strftime('%Y-%m-%d %H:%M UTC')) }}{% else %}{{ _('Nothing published yet: these pages show the site\'s theme.') }}{% endif %}
+      {%- if row and row.draft is not none %} {{ _('A draft was saved %(when)s.', when=row.draft_updated_at.strftime('%Y-%m-%d %H:%M UTC')) }}{% endif -%}
+    </p>
+    {% if failures -%}
+    <div class="m-notice m-notice-error m-error-summary" role="alert" tabindex="-1" id="theme-failures">
+      <h2>{{ ngettext('%(num)d thing stops this theme', '%(num)d things stop this theme', failures|length) }}</h2>
+      <p>{{ _('Your changes are kept as a draft. Text and controls must stand out from what is behind them (WCAG AA) in both light and dark.') }}</p>
+      <ul>{% for failure in failures %}<li>{{ failure }}</li>{% endfor %}</ul>
+    </div>
+    {%- endif %}
+    <form method="post" class="m-stack m-settings" id="theme-form">
+      {{ csrf() }}
+      <section class="m-fieldset" aria-labelledby="colours-heading">
+        <h2 id="colours-heading" class="m-section-title">{{ _('Colours') }}</h2>
+        <label class="m-check"><input class="m-checkbox" type="checkbox" name="colours" value="1"{{ ' checked' if values.colours }}> <span>{{ _('Set colours') }}</span></label>
+        <p class="m-hint">{{ _('Off, these pages keep the colours beneath them. On, every colour below is used, in light and in dark.') }}</p>
+        <table class="m-table m-colour-table">
+          <thead><tr><th scope="col">{{ _('Colour') }}</th>{% for scheme in schemes %}<th scope="col">{{ scheme_labels[scheme] }}</th>{% endfor %}</tr></thead>
+          <tbody>
+          {%- for role in roles %}
+            <tr><th scope="row">{{ role_labels[role] }}</th>
+              {%- for scheme in schemes %}{% set field = colour_name(role, scheme) %}
+              <td><label class="m-visually-hidden" for="{{ field }}">{{ role_labels[role] }}, {{ scheme_labels[scheme] }}</label><input class="m-colour-input" type="color" id="{{ field }}" name="{{ field }}" value="{{ values[field] }}" data-token-role="{{ role }}"></td>
+              {%- endfor %}
+            </tr>
+          {%- endfor %}
+          </tbody>
+        </table>
+      </section>
+      <section class="m-fieldset" aria-labelledby="type-heading">
+        <h2 id="type-heading" class="m-section-title">{{ _('Type, shape and spacing') }}</h2>
+        <p class="m-hint">{{ _('Leave a field empty to keep what is beneath.') }}</p>
+        {%- for path in families %}{% set field = field_name(path) %}
+        <div class="m-field"><label class="m-label" for="{{ field }}">{{ field_labels[path] }}</label>
+          <select class="m-input" id="{{ field }}" name="{{ field }}"><option value="">{{ _('As beneath') }}</option>{% for key, label in fonts %}<option value="{{ key }}"{{ ' selected' if values[field] == key }}>{{ label }}</option>{% endfor %}
+            {%- for upload in uploads if upload.kind == 'font' %}{% set key = 'asset:' ~ upload.id %}<option value="{{ key }}"{{ ' selected' if values[field] == key }}>{{ _('Uploaded: %(name)s', name=upload.name) }}</option>{% endfor %}</select></div>
+        {%- endfor %}
+        {%- for path, (low, high) in numbers.items() %}{% set field = field_name(path) %}
+        <div class="m-field"><label class="m-label" for="{{ field }}">{{ field_labels[path] }}</label>
+          <input class="m-input" type="number" id="{{ field }}" name="{{ field }}" value="{{ values[field] }}" min="{{ low }}" max="{{ high }}" step="0.005" aria-describedby="{{ field }}-hint">
+          <p class="m-hint" id="{{ field }}-hint">{{ _('From %(low)s to %(high)s.', low=low, high=high) }}</p></div>
+        {%- endfor %}
+        {%- for path, (low, high) in dimensions.items() %}{% set field = field_name(path) %}
+        <div class="m-field"><label class="m-label" for="{{ field }}">{{ field_labels[path] }}</label>
+          <input class="m-input" type="number" id="{{ field }}" name="{{ field }}" value="{{ values[field] }}" min="{{ low }}" max="{{ high }}" step="1" aria-describedby="{{ field }}-hint">
+          <p class="m-hint" id="{{ field }}-hint">{{ _('From %(low)s to %(high)s.', low=low, high=high) }}</p></div>
+        {%- endfor %}
+        {%- for path in flags %}{% set field = field_name(path) %}
+        <label class="m-check"><input class="m-checkbox" type="checkbox" name="{{ field }}" value="1"{{ ' checked' if values[field] }}> <span>{{ field_labels[path] }}</span></label>
+        {%- endfor %}
+      </section>
+      {% set images = uploads|selectattr('kind', 'equalto', 'image')|list -%}
+      <section class="m-fieldset" aria-labelledby="banner-heading" id="banner">
+        <h2 id="banner-heading" class="m-section-title">{{ _('Banner') }}</h2>
+        {% if images -%}
+        <div class="m-field"><label class="m-label" for="banner-asset">{{ _('Banner picture') }}</label>
+          <select class="m-input" id="banner-asset" name="banner-asset"><option value="">{{ _('None: the page\'s own') }}</option>{% for upload in images %}<option value="{{ upload.id }}"{{ ' selected' if values['banner-asset'] == upload.id|string }}>{{ upload.name }}</option>{% endfor %}</select></div>
+        <div class="m-field"><label class="m-label" for="banner-alt">{{ _('Describe the banner') }}</label>
+          <input class="m-input" type="text" id="banner-alt" name="banner-alt" maxlength="500" value="{{ values['banner-alt'] }}"></div>
+        <label class="m-check"><input class="m-checkbox" type="checkbox" name="banner-decorative" value="1"{{ ' checked' if values['banner-decorative'] }}> <span>{{ _('The banner is only decoration') }}</span></label>
+        <div class="m-field-row">
+          <div class="m-field"><label class="m-label" for="banner-focus-x">{{ _('Centred from the left, in percent') }}</label><input class="m-input" type="number" min="0" max="100" id="banner-focus-x" name="banner-focus-x" value="{{ values['banner-focus-x'] }}"></div>
+          <div class="m-field"><label class="m-label" for="banner-focus-y">{{ _('Centred from the top, in percent') }}</label><input class="m-input" type="number" min="0" max="100" id="banner-focus-y" name="banner-focus-y" value="{{ values['banner-focus-y'] }}"></div>
+        </div>
+        {%- else -%}
+        <p class="m-hint">{{ _('Upload a picture below to use it as the banner.') }}</p>
+        {%- endif %}
+      </section>
+      <p class="m-row">
+        <button type="submit" class="m-button" name="action" value="publish">{{ _('Publish') }}</button>
+        <button type="submit" class="m-button m-button-secondary" name="action" value="save">{{ _('Save draft') }}</button>
+      </p>
+    </form>
+    {% if row and row.draft is not none -%}
+    <form method="post" class="m-row" id="discard-draft">{{ csrf() }}<button type="submit" class="m-button m-button-secondary" name="action" value="discard">{{ _('Discard the draft') }}</button></form>
+    {%- endif %}
+    <section class="m-card m-stack" aria-labelledby="uploads-heading" id="theme-uploads">
+      <h2 id="uploads-heading" class="m-section-title">{{ _('Uploads') }}</h2>
+      <p class="m-hint">{{ _('Fonts as WOFF2, at most %(font)d KB; pictures as PNG, JPEG or WebP, at most %(image)d MB, stored as WebP. At most %(count)d uploads.', font=limits.font_kb, image=limits.image_mb, count=limits.assets) }}</p>
+      {% if uploads -%}
+      <ul class="m-list">
+        {%- for upload in uploads %}
+        <li class="m-row"><a href="{{ asset_url(upload) }}">{{ upload.name }}</a> <span class="m-hint">{{ _('Font') if upload.kind == 'font' else _('Picture, %(w)d × %(h)d', w=upload.width, h=upload.height) }}</span>
+          <form method="post" class="m-inline-form">{{ csrf() }}<input type="hidden" name="asset" value="{{ upload.id }}"><button type="submit" class="m-link-button" name="action" value="delete_asset">{{ _('Remove') }}<span class="m-visually-hidden">: {{ upload.name }}</span></button></form></li>
+        {%- endfor %}
+      </ul>
+      {%- endif %}
+      <form method="post" enctype="multipart/form-data" class="m-stack" id="upload-form">{{ csrf() }}
+        <div class="m-field"><label class="m-label" for="upload-file">{{ _('A font or picture') }}</label>
+          <input class="m-input" type="file" id="upload-file" name="file" accept=".woff2,image/png,image/jpeg,image/webp"></div>
+        <p><button type="submit" class="m-button m-button-secondary" name="action" value="upload">{{ _('Upload') }}</button></p>
+      </form>
+    </section>
+    {% if kept -%}
+    <section class="m-card m-stack" aria-labelledby="history-heading" id="theme-history">
+      <h2 id="history-heading" class="m-section-title">{{ _('Earlier versions') }}</h2>
+      <ol class="m-list">
+        {%- for version in kept %}
+        <li class="m-row"><span>{{ _('Version %(version)d, %(when)s', version=version.version, when=version.published_at.strftime('%Y-%m-%d %H:%M UTC')) }}{% set by = publisher(version) %}{% if by %} · {{ by }}{% endif %}</span>
+          {%- if row and version.version == row.version %} <span class="m-mark">{{ _('Published') }}</span>
+          {%- else %}<form method="post" class="m-inline-form">{{ csrf() }}<input type="hidden" name="version" value="{{ version.version }}"><button type="submit" class="m-link-button" name="action" value="restore">{{ _('Restore') }}<span class="m-visually-hidden">: {{ _('version %(version)d', version=version.version) }}</span></button></form>{% endif %}
+        </li>
+        {%- endfor %}
+      </ol>
+    </section>
+    {%- endif %}
+    {% if row and row.published is not none -%}
+    <details class="m-more-options" id="remove-theme">
+      <summary>{{ _('Remove the theme') }}</summary>
+      <p>{{ _('These pages go back to the theme beneath. Earlier versions are removed too.') }}</p>
+      <form method="post">{{ csrf() }}<button type="submit" class="m-button m-button-secondary" name="action" value="remove">{{ _('Remove the theme') }}</button></form>
+    </details>
+    {%- endif %}
+  </div>
+</div>
+{% endblock %}

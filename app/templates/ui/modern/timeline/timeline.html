@@ -1,0 +1,45 @@
+{#- Microblog mode's home (plan P2 task 4; mockup Main): Following, This server and Federated, a composer for members,
+    the entries newest first, a "You're caught up" divider, and "Show older posts", a link: the timeline ends. The side
+    holds the quiet friends lane (idea 11) and the server views the member joined. -#}
+{% extends 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/layout.html' import side_card, tabs with context %}
+{% from 'ui/modern/_components/people.html' import avatar, username with context %}
+
+{% block app_content %}
+<div class="m-page m-page-with-side">
+  <div class="m-column">
+    <h1 class="m-visually-hidden">{{ title }}</h1>
+    {%- set views = [] %}
+    {%- if current_user.is_authenticated %}{% set appended = views.append((url_for('ui.timeline_following'), _('Following'), tab == 'following')) %}{% endif %}
+    {%- set appended = views.append((url_for('ui.timeline_local'), _('This server'), tab == 'local')) %}
+    {%- set appended = views.append((url_for('ui.timeline_federated'), _('Federated'), tab == 'federated')) %}
+    {{ tabs(_('Timelines'), views) }}
+    {% if form %}{% include 'ui/modern/timeline/_composer.html' %}{% endif %}
+    <p class="m-visually-hidden" role="status" id="m-posted-status"></p>
+    <ol class="m-timeline" id="m-timeline" aria-label="{{ title }}">
+      {% include 'ui/modern/timeline/_entries.html' %}
+    </ol>
+  </div>
+  <aside class="m-side" aria-label="{{ _('More to read') }}">
+    {% if quiet_friends -%}
+    {% call side_card(_('Quiet friends'), 'quiet_friends') %}
+      <p class="m-hint">{{ _('People you follow who post now and then. Nothing here is ranked.') }}</p>
+      <ul class="m-list m-quiet">
+        {%- for person, post in quiet_friends %}
+        <li>{{ avatar(person, 'small') }} <span>{{ username(person) }} <span class="m-hint">· {{ localize_datetime(post.posted_at, locale) }}</span><br><a href="{{ post.slug or '/post/' ~ post.id }}">{{ (post.title or '') | truncate(80, True) }}</a></span></li>
+        {%- endfor %}
+      </ul>
+    {% endcall %}
+    {% endif -%}
+    {% if server_views -%}
+    {% call side_card(_('Servers you follow'), 'server_views') %}
+      <ul class="m-list">{% for view in server_views %}<li><a href="/c/{{ microblogs_name }}@{{ view.domain }}">{{ view.domain }}</a></li>{% endfor %}</ul>
+    {% endcall %}
+    {% endif -%}
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts -%}
+{% if form %}<script type="module" src="{{ url_for('static', filename='js/compose_count.js', changed=getmtime('js/compose_count.js')) }}" nonce="{{ nonce }}"></script>{% endif %}
+{%- endblock %}

@@ -1651,8 +1651,12 @@ def test_user_extra_fields_become_property_value_attachments(app, db_session, mo
     response = profile_get(app, '/u/alice', accept=AP_ACCEPT)
 
     assert response.status_code == 200
+    # modern UI P4 (MU19): a link goes out as Mastodon writes one, an <a> with rel="me", so a Mastodon server can
+    # verify it; text is escaped
     assert {'type': 'PropertyValue', 'name': 'Website',
-            'value': 'https://example.com'} in response.json['attachment']
+            'value': '<a href="https://example.com" rel="me nofollow noopener noreferrer" target="_blank">example.com</a>'} \
+        in response.json['attachment']
+    assert response.json['featured'] == f"{response.json['id']}/featured"
 
 
 def test_a_user_without_extra_fields_has_no_attachment_key(app, db_session, monkeypatch):

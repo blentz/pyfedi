@@ -38,6 +38,7 @@ from app.onion import is_onion_request, onion_rate_key
 from app.onion_store import OnionRoutedStorage, RefusedOnionStore, check_onion_store  # noqa: F401 -- OnionRoutedStorage registers the onion-routed scheme RATELIMIT_STORAGE_URI names
 import sentry_sdk
 from app.plugins import load_plugins
+from app.preview_cookies import DropPreviewCookies
 
 
 def get_locale():
@@ -284,6 +285,7 @@ def create_app(config_class=Config):
     app.session_interface = StorefrontSessionInterface()
     app.after_request(secure_set_cookies)
     app.wsgi_app = StripCookieVaryForAnonymous(ProxyFix(app.wsgi_app, x_for=1))
+    app.wsgi_app = DropPreviewCookies(app.wsgi_app)
 
     app.config["API_TITLE"] = "PieFed 1.8 Alpha API"
     app.config["API_VERSION"] = "alpha 1.8"
@@ -486,6 +488,9 @@ def create_app(config_class=Config):
     from app.custom_themes_routes import bp as custom_themes_bp  # cycle: blueprint modules import db from this package
     app.register_blueprint(custom_themes_bp)
 
+    app.register_blueprint(tokens_bp)   # imported at the end of this module, below
+    app.register_blueprint(ui_bp)
+
     from app.api.alpha import bp as app_api_bp  # cycle: blueprint modules import db and the other extensions from this package
     app.register_blueprint(app_api_bp)
 
@@ -562,3 +567,5 @@ def create_app(config_class=Config):
 from app import models
 from app.storefront import storefront_url
 from app.onion_media_routes import bp as onion_media_bp   # down here: it imports db and celery from this package
+from app.tokens.routes import bp as tokens_bp   # down here, as above: it imports db from this package
+from app.ui_routes import bp as ui_bp   # down here, as above

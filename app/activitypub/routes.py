@@ -27,6 +27,7 @@ from app.onion_store import onion_store_optional
 from app.activitypub.actor import find_actor_by_url
 from app.activitypub import featured_collections
 from app.activitypub.featured_collections import FEATURED_CONTEXT_TERMS
+from app.activitypub.person import person_document
 from app.activitypub.entitlement import PRIVATE_HEADERS, actor_document, addressees_of, audience_entitles, signed_requester_actor, \
     without_blind_addressing
 from app.activitypub.signature import POST_REQUIRED, HttpSignature, publish_async_posts, signed_at, VerificationError, VerificationFormatError, default_context, LDSignature, \
@@ -114,6 +115,7 @@ from app.permissions import user_access
 import urllib.parse
 import app as app_pkg
 import app.shared.blocklist as shared_blocklist   # the module: it reaches this one through app.activitypub
+from app.profiles import pinnable, pins_of
 
 # D160/D180/D195 (owner ruling): one Cache-Control policy for every ActivityPub document served here, by kind.
 # A miss (404 or 410) is never cached, so a peer asking before an object exists does not keep the answer.
@@ -586,81 +588,9 @@ def user_profile(actor):
             else:
                 return ''
         if is_activitypub_request():
-            home = owner_domain(user)   # a sister domain's account names none of the first domain's URLs
+            home = owner_domain(user)
             base = domain_base_url(home)
-            actor_data = {"@context": default_context(),
-                          "type": "Person" if not user.bot else "Service",
-                          "id": user.public_url(),
-                          "preferredUsername": user.user_name,
-                          "name": user.title if user.title else user.user_name,
-                          "inbox": f"{user.public_url()}/inbox",
-                          "outbox": f"{user.public_url()}/outbox",
-                          "followers": user.followers_url(),
-                          "following": f"{user.public_url()}/following",
-                          "liked": f"{user.public_url()}/liked",
-                          "featuredTags": featured_collections.collection_url(
-                              user, featured_collections.TAGS_COLLECTION),
-                          "endorsements": featured_collections.collection_url(
-                              user, featured_collections.ENDORSEMENTS_COLLECTION),
-                          "discoverable": user.searchable,
-                          "indexable": user.indexable,
-                          "acceptPrivateMessages": user.accept_private_messages,
-                          "manuallyApprovesFollowers": False if not user.ap_manually_approves_followers else user.ap_manually_approves_followers,
-                          "reposter": user.reposter,
-                          "publicKey": {
-                              "id": f"{user.public_url()}#main-key",
-                              "owner": user.public_url(),
-                              "publicKeyPem": user.public_key
-                          },
-                          "endpoints": {
-                              "sharedInbox": f"{base}/inbox"
-                          },
-                          "published": ap_datetime(user.created),
-                          "attributionDomains": [domain_authority(home)]
-                          }
-            # R7: what the person features, as Mastodon names it (app.activitypub.featured_collections)
-            actor_data['@context'].append(FEATURED_CONTEXT_TERMS)
-            if user.also_known_as:
-                # Account migration: Mastodon moves an account only to one that names it here (a back-reference)
-                actor_data['alsoKnownAs'] = list(user.also_known_as)
-                actor_data['@context'].append({'alsoKnownAs': {'@id': 'as:alsoKnownAs', '@type': '@id'}})
-
-            if user.avatar_id is not None:
-                avatar_image = user.avatar_image()
-                if avatar_image.startswith('http'):
-                    actor_data["icon"] = {
-                        "type": "Image",
-                        "url": user.avatar_image()
-                    }
-                else:
-                    actor_data["icon"] = {
-                        "type": "Image",
-                        "url": f"{base}{user.avatar_image()}"
-                    }
-            if user.cover_id is not None:
-                cover_image = user.cover_image()
-                if cover_image.startswith('http'):
-                    actor_data["image"] = {
-                        "type": "Image",
-                        "url": user.cover_image()
-                    }
-                else:
-                    actor_data["image"] = {
-                        "type": "Image",
-                        "url": f"{base}{user.cover_image()}"
-                    }
-            if user.about_html:
-                if not(user.is_local() and user.ban_posts):
-                    actor_data['summary'] = user.about_html
-                    actor_data['source'] = {'content': user.about, 'mediaType': 'text/markdown'}
-            if user.matrix_user_id:
-                actor_data['matrixUserId'] = user.matrix_user_id
-            if user.extra_fields.count() > 0:
-                actor_data['attachment'] = []
-                for field in user.extra_fields:
-                    actor_data['attachment'].append({'type': 'PropertyValue',
-                                                     'name': field.label,
-                                                     'value': field.text})
+            actor_data = person_document(user)   # one builder for this route and a profile change's Update (P4)
             resp = jsonify(actor_document(actor_data))
             resp.content_type = ap_media_type()
             resp.headers.set('Cache-Control', AP_CACHE_ACTOR)
@@ -801,6 +731,23 @@ def user_outbox(actor):
     outbox = paged_outbox(f"{user.public_url()}/outbox", total,
                           lambda offset, limit: user_outbox_page(rows, offset, limit))
     resp = jsonify(outbox)
+    resp.content_type = ap_media_type()
+    resp.headers.set('Cache-Control', AP_CACHE_COLLECTION)
+    resp.headers.set('Vary', 'Accept')
+    return resp
+
+
+@bp.route('/u/<actor>/featured', methods=['GET'])
+def user_featured(actor):
+    """The person's pinned posts (modern UI P4, MU19): the actor's `featured`, an OrderedCollection in their order, as
+    Mastodon serves and reads one. Only posts still open to anyone are named, whatever was pinned."""
+    if not is_activitypub_request():
+        return redirect(url_for('activitypub.user_profile', actor=actor))
+    user = local_actor_user(actor)
+    posts = [post for post in (db.session.get(Post, pin.post_id) for pin in pins_of(user)) if pinnable(post, user)]
+    collection = {'@context': default_context(), 'type': 'OrderedCollection', 'id': f'{user.public_url()}/featured',
+                  'totalItems': len(posts), 'orderedItems': [post_to_page(post) for post in posts]}
+    resp = jsonify(collection)
     resp.content_type = ap_media_type()
     resp.headers.set('Cache-Control', AP_CACHE_COLLECTION)
     resp.headers.set('Vary', 'Accept')

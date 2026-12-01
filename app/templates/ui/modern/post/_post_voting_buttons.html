@@ -1,0 +1,6 @@
+{#- A post's vote control, swapped in after a vote from a modern page (app/shared/post.py; plan P1 task 4); the like
+    control when the form came from one (`style=like`, Microblog mode, P2 task 5). -#}
+{% from 'ui/modern/_components/vote.html' import vote with context -%}
+{% from 'ui/modern/_components/like.html' import like with context -%}
+{% if request.form.get('style') == 'like' %}{{ like(post, 'post', recently_upvoted) }}
+{%- else %}{{ vote(post, 'post', recently_upvoted, recently_downvoted, community, label=post.title) }}{% endif %}

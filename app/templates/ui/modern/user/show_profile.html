@@ -1,0 +1,289 @@
+{#- A person's profile in Community mode (plan P1 task 9; mockup Profile, the parts the app has data for). The route
+    is show_profile's, unchanged. The tabs are in-page links over sections, shown one at a time by CSS (:target), so
+    they work with scripts off; the section a pager link names is the one shown first. The profile's token set
+    applies (spec §5.3 layer 3). -#}
+{% extends 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/layout.html' import side_card, pager with context %}
+{% from 'ui/modern/_components/chart.html' import hour_chart with context %}
+{% from 'ui/modern/_components/menu.html' import link, act with context %}
+{% from 'ui/modern/_components/people.html' import avatar, username, community_link with context %}
+{% set context_tokens = ('profile', user.id) %}
+{% set shows_bio = user.id == current_user.get_id() or user_access('administer all users', current_user.get_id(), on=user) or not (user.is_local() and user.ban_posts) %}
+{% set trusted = user.trustworthy() or current_user.is_authenticated %}
+{% set microblog_mode = ui_mode() == 'microblog' %}   {#- P2 task 8: a profile in Microblog mode leads with the person's notes #}
+{% set opening = 'comments' if replies_prev_url is not none else ('posts' if microblog_mode or post_prev_url is not none or show_posts_tab or not overview_items else 'overview') %}
+{% set notes_here = (posts.items | select('is_microblog_post') | list) if microblog_mode and posts else [] %}
+{% set discussions_here = (posts.items | reject('is_microblog_post') | list) if microblog_mode and posts else [] %}
+{% from 'ui/modern/_components/note.html' import note_item with context %}
+{% from 'ui/modern/_components/tube.html' import tube_item with context %}
+{% set custom = profile_view(user) %}   {#- P4: the owner's style, the viewer's layout, the pins and featured items they may see #}   {#- `note` is the viewer's note on this person here #}
+
+{% block schema_org %}
+{% if user.indexable and user.searchable and user.instance_id in hosted_instance_ids() and not user_local_only(user) -%}
+  {% include "user/_schema_org.html" %}
+{%- endif %}
+{% endblock %}
+
+{% block app_content %}
+<div class="m-page m-page-with-side">
+  <div class="m-column">
+    <header class="m-front m-profile-head">
+      {% set themed = context_banner(context_tokens) if not low_bandwidth else none -%}
+      {% if themed -%}<img class="m-front-banner" src="{{ themed.url }}" alt="{{ themed.alt }}" style="object-position: {{ themed.focus[0] }}% {{ themed.focus[1] }}%">{#- the profile's theme's banner (P8) #}
+      {%- elif user.cover_image() and not low_bandwidth -%}<img class="m-front-banner" src="{{ user.cover_image() }}" alt="{{ custom.style.banner_alt }}" style="object-position: {{ custom.style.banner_focus[0] }}% {{ custom.style.banner_focus[1] }}%">{% endif -%}
+      <div class="m-front-id">
+        <span class="m-profile-avatar m-shape-{{ custom.style.avatar_shape }}" style="--m-focus: {{ custom.style.avatar_focus[0] }}% {{ custom.style.avatar_focus[1] }}%">{{ avatar(user) }}</span>
+        <div class="m-front-name">
+          <h1>{{ user.display_name() }}</h1>
+          <p class="m-hint">{{ '@' ~ user.user_name ~ ('' if user.is_local() else '@' ~ user.ap_domain) }}</p>
+          <p class="m-post-marks">
+            {%- if user.is_instance_admin() or (user.is_local() and admin_ids and user.get_id() in admin_ids) %}<span class="m-chip">{{ _('Admin') }}</span>{% endif -%}
+            {%- if user.bot or user.bot_override %}<span class="m-chip">{{ _('Bot account') }}</span>{% endif -%}
+            {%- if user.created_recently() %}<span class="m-chip">{{ _('New here') }}</span>{% endif -%}
+          </p>
+        </div>
+        {% if current_user.is_authenticated and current_user.id != user.id -%}
+        <div class="m-front-actions">
+          {% set follow_state = current_user.is_following(user) -%}
+          {% if follow_state == 'refused' %}<span class="m-chip">{{ _('Request declined') }}</span>{% endif %}
+          {% if follow_state in ('no', 'refused') -%}
+          <form method="post" action="{{ url_for('user.user_follow', actor=user.link()) }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-button">{{ _('Request to follow') if user.ap_manually_approves_followers else _('Follow') }}</button></form>
+          {% else -%}
+          <form method="post" action="{{ url_for('user.user_unfollow', actor=user.link()) }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-button m-button-secondary">{{ _('Cancel follow request') if follow_state == 'pending' else _('Unfollow') }}</button></form>
+          {% endif -%}
+          {% if user.accept_private_messages and (user.is_local() or user.accept_private_messages >= 2) %}<a class="m-button m-button-secondary" href="{{ url_for('chat.new_message', to=user.id) }}" rel="nofollow">{{ _('Send message') }}</a>{% endif %}
+          {% include 'ui/modern/user/_notification_toggle.html' %}
+          <details class="m-menu">
+            <summary class="m-action">{{ _('More') }}</summary>
+            <div class="m-menu-panel">
+              <ul class="m-menu-list">
+                {% if user.matrix_user_id %}{{ link('https://matrix.to/#/' ~ user.matrix_user_id, _('Send message using Matrix')) }}{% endif %}
+                {% if user_access('view user details', current_user.get_id(), on=user) %}{{ link(url_for('admin.admin_user_edit', user_id=user.id), _('Edit user in admin panel')) }}{% endif %}
+                {{ link(user.ap_profile_id, _('View on home server')) }}
+                {% if current_user.has_blocked_user(user.id) -%}
+                  {{ act('/u/' ~ user.link() ~ '/unblock', _('Unblock %(user_name)s', user_name=user.display_name())) }}
+                {% else -%}
+                  {{ act('/u/' ~ user.link() ~ '/block', _('Block %(user_name)s', user_name=user.display_name()), _('Block %(name)s?', name=user.display_name())) }}
+                {% endif -%}
+                {% if not user.is_local() -%}
+                  {% if current_user.has_blocked_instance(user.instance_id) -%}
+                    {{ act(url_for('instance.instance_unblock', instance_id=user.instance_id, redirect='/u/' ~ user.link()), _('Unblock %(instance_name)s', instance_name=user.ap_domain)) }}
+                  {% else -%}
+                    {{ act('/u/' ~ user.link() ~ '/block_instance', _('Block everyone from %(instance_name)s', instance_name=user.ap_domain), _('Block everyone from %(instance)s?', instance=user.ap_domain)) }}
+                  {% endif -%}
+                {% endif -%}
+                {{ link(url_for('user.report_profile', actor=user.link()), _('Report')) }}
+                {{ link(url_for('main.modlog', suspect_user_name=user.lemmy_link()), _('Look up in modlog')) }}
+                {{ link(url_for('user.edit_user_note', actor=user.link()), _('Edit note')) }}
+              </ul>
+            </div>
+          </details>
+        </div>
+        {% endif -%}
+      </div>
+      {% if shows_bio and user.about_html and trusted -%}
+      <div class="m-prose m-bio">{{ user.about_html|safe }}</div>
+      {% endif -%}
+      {% if shows_bio and user.extra_fields and trusted -%}
+      <dl class="m-fields">
+        {% for field in user.extra_fields -%}
+        <div><dt>{{ field.label }}</dt><dd>{{ field.text | field_html }}{% if field.verified_at %} <span class="m-mark m-mark-verified">{{ _('Checked by this site') }}</span>{% endif %}</dd></div>
+        {% endfor -%}
+      </dl>
+      {% endif -%}
+      <dl class="m-stats m-profile-stats">
+        <div><dt>{{ _('Joined') }}</dt><dd>{{ localize_datetime(user.created, locale) }}</dd></div>
+        <div><dt>{{ _('Posts') }}</dt><dd>{{ profile_post_count }}</dd></div>
+        {% if shows_comments %}<div><dt>{{ _('Comments') }}</dt><dd>{{ profile_comment_count }}</dd></div>{% endif %}
+        {% if followers_count is not none %}<div><dt>{{ _('Followers') }}</dt><dd>{{ followers_count }}</dd></div>{% endif %}
+        <div><dt>{{ _('Instance') }}</dt><dd><a href="{{ url_for('instance.instance_overview', instance_domain=user.instance_domain()) }}">{{ user.instance_domain() }}</a></dd></div>
+        {% if current_user.is_authenticated and user.attitude %}<div><dt>{{ _('Attitude') }}</dt><dd title="{{ _('Ratio of upvotes cast to downvotes cast. Higher is more positive.') }}">{{ (user.attitude * 100) | round | int }}%</dd></div>{% endif %}
+        {% if current_user.is_authenticated %}{% set note = user.get_note(current_user) %}{% if note %}<div><dt>{{ _('Your note') }}</dt><dd>{{ note }}</dd></div>{% endif %}{% endif %}
+      </dl>
+      {% if user_access('administer all users', current_user.get_id(), on=user) -%}
+      <details class="m-more-options m-admin-facts">
+        <summary>{{ _('Administration details') }}</summary>
+        <dl class="m-stats">
+          {% set listed_roles = user.listed_role_names() %}{% if listed_roles %}<div><dt>{{ _('Role permissions') }}</dt><dd>{{ listed_roles|join(', ') }}</dd></div>{% endif %}
+          {% if user.reputation %}<div><dt>{{ _('Reputation') }}</dt><dd>{{ user.reputation | round | int }}</dd></div>{% endif %}
+          <div><dt>{{ _('Votes') }}</dt><dd>{{ user.get_num_upvotes() }} / {{ user.get_num_downvotes() }}</dd></div>
+          {% if user.referrer %}<div><dt>{{ _('Referer') }}</dt><dd>{{ user.referrer }}</dd></div>{% endif %}
+          {% if user.ip_address %}<div><dt>{{ _('IP and country code') }}</dt><dd>{{ user.ip_address }} ({{ user.ip_address_country or '' }})</dd></div>{% endif %}
+          {% if user.last_seen %}<div><dt>{{ _('Active') }}</dt><dd>{{ localize_datetime(user.last_seen, locale) }}</dd></div>{% endif %}
+          {% if user.is_donor() %}<div><dt>{{ _('Donor') }}</dt><dd>{{ _('Yes') }}</dd></div>{% endif %}
+          {% if vote_quota_used %}<div><dt>{{ _('Vote quota used') }}</dt><dd><progress value="{{ vote_quota_used | round(precision=2) }}">{{ (vote_quota_used * 100) | round | int }}%</progress></dd></div>{% endif %}
+        </dl>
+      </details>
+      {% endif -%}
+    </header>
+    {% if custom.features and shows_bio and trusted -%}   {#- owner-written, as the bio: the same gate #}
+    <section class="m-card m-featured" aria-labelledby="featured-title">
+      <h2 class="m-section-title" id="featured-title">{{ _("%(name)s's favourites", name=user.display_name()) }}</h2>
+      <ul class="m-featured-list">
+        {%- for item in custom.features %}
+        {%- if item.kind == 'heading' %}<li class="m-featured-heading"><h3>{{ item.title }}</h3></li>
+        {%- elif item.kind == 'post' %}<li><a href="{{ item.post.slug or '/post/' ~ item.post.id }}"><span class="m-mark">{{ _('Post') }}</span> {{ item.title or shown(item.post).title or _('Untitled') }}</a></li>
+        {%- elif item.kind == 'community' %}<li><span class="m-mark">{{ _('Community') }}</span> {{ community_link(item.community) }}{% if item.title %} <span class="m-hint">{{ item.title }}</span>{% endif %}</li>
+        {%- elif item.kind == 'feed' %}<li><a href="/f/{{ item.feed.link() }}"><span class="m-mark">{{ _('Feed') }}</span> {{ item.title or item.feed.title }}</a></li>
+        {%- else %}<li><a href="{{ item.url }}" rel="nofollow noopener ugc"><span class="m-mark">{{ _('Link') }}</span> {{ item.title }}</a></li>
+        {%- endif %}
+        {%- endfor %}
+      </ul>
+    </section>
+    {%- endif %}
+    {% if custom.pins -%}
+    <section class="m-pinned" aria-labelledby="pinned-title">
+      <h2 class="m-section-title" id="pinned-title">{{ _('Pinned') }}</h2>
+      <div class="m-feed">{% for post in custom.pins %}{% include 'ui/modern/post/_post_teaser.html' %}{% endfor %}</div>
+    </section>
+    {%- endif %}
+
+    <nav class="m-tabs" aria-label="{{ _('On this profile') }}">
+      {% if microblog_mode -%}
+      <a class="m-tab" href="#posts">{{ _('Posts') }}</a>
+      {% if shows_comments %}<a class="m-tab" href="#comments">{{ _('Replies') }}</a>{% endif %}
+      {% if discussions_here %}<a class="m-tab" href="#discussions">{{ _('Discussions') }}</a>{% endif %}
+      {%- else -%}
+      {% if overview_items %}<a class="m-tab" href="#overview">{{ _('Overview') }}</a>{% endif %}
+      <a class="m-tab" href="#posts">{{ _('Posts') }}</a>
+      {% if shows_comments %}<a class="m-tab" href="#comments">{{ _('Comments') }}</a>{% endif %}
+      {%- endif %}
+      {% if following %}<a class="m-tab" href="#following">{{ _('Following') }} ({{ following|length }})</a>{% endif %}
+      {% if followers %}<a class="m-tab" href="#followers">{{ _('Followers') }} ({{ followers|length }})</a>{% endif %}
+    </nav>
+    <div class="m-panels">
+      {% if overview_items and not microblog_mode -%}
+      <section id="overview" class="m-panel{{ ' m-panel-first' if opening == 'overview' }}" aria-labelledby="overview-title">
+        <h2 id="overview-title" class="m-visually-hidden">{{ _('Overview') }}</h2>
+        <div class="m-feed">
+          {% for item in overview_items -%}
+            {% if item.__class__.__name__ == 'Post' %}{% with post=item %}{% include 'ui/modern/post/_post_teaser.html' %}{% endwith %}
+            {% elif item.__class__.__name__ == 'PostReply' %}<ol class="m-comments m-comment-list">{% with post_reply=item, teaser=True, children=[] %}{% include 'ui/modern/post/_post_reply_teaser.html' %}{% endwith %}</ol>{% endif %}
+          {% endfor -%}
+        </div>
+        {{ pager(overview_prev_url, overview_next_url) }}
+      </section>
+      {% endif -%}
+      <section id="posts" class="m-panel{{ ' m-panel-first' if opening == 'posts' }}" aria-labelledby="posts-title">
+        <h2 id="posts-title" class="m-visually-hidden">{{ _('Posts') }}</h2>
+        {% if microblog_mode and notes_here -%}
+        <ol class="m-timeline" aria-label="{{ _('Posts') }}">{% for post in notes_here %}{{ note_item(post) }}{% endfor %}</ol>
+        {{ pager(post_prev_url, post_next_url) }}
+        {% elif posts and posts.items and not microblog_mode and custom.layout == 'media' -%}
+        {%- set pictures = posts.items | selectattr('image_id') | list %}
+        {% if pictures %}<ol class="m-tube-grid m-media-wall" aria-label="{{ _('Pictures and videos') }}">{% for post in pictures %}{{ tube_item(post) }}{% endfor %}</ol>
+        {% else %}<p class="m-empty">{{ _('No pictures or videos on this page.') }}</p>{% endif %}
+        {{ pager(post_prev_url, post_next_url) }}
+        {% elif posts and posts.items and not microblog_mode -%}
+        <div class="m-feed{{ ' m-feed-tiles' if custom.layout == 'grid' }}">{% for post in posts.items %}{% include 'ui/modern/post/_post_teaser.html' %}{% endfor %}</div>
+        {{ pager(post_prev_url, post_next_url) }}
+        {% else -%}
+        <p class="m-empty">{{ _('No posts yet.') }}</p>
+        {% endif -%}
+      </section>
+      {% if discussions_here -%}
+      <section id="discussions" class="m-panel" aria-labelledby="discussions-title">
+        <h2 id="discussions-title" class="m-visually-hidden">{{ _('Discussions') }}</h2>
+        <div class="m-feed">{% for post in discussions_here %}{% include 'ui/modern/post/_post_teaser.html' %}{% endfor %}</div>
+        {{ pager(post_prev_url, post_next_url) }}
+      </section>
+      {% endif -%}
+      {% if shows_comments -%}
+      <section id="comments" class="m-panel{{ ' m-panel-first' if opening == 'comments' }}" aria-labelledby="comments-title">
+        <h2 id="comments-title" class="m-visually-hidden">{{ _('Comments by %(user_name)s', user_name=user.display_name()) }}</h2>
+        {% if post_replies and post_replies.items -%}
+        <ol class="m-comments m-comment-list">{% for post_reply in post_replies.items %}{% with teaser=True, children=[] %}{% include 'ui/modern/post/_post_reply_teaser.html' %}{% endwith %}{% endfor %}</ol>
+        {{ pager(replies_prev_url, replies_next_url) }}
+        {% else -%}
+        <p class="m-empty">{{ _('No comments yet.') }}</p>
+        {% endif -%}
+      </section>
+      {% endif -%}
+      {% if following -%}
+      <section id="following" class="m-panel" aria-labelledby="following-title">
+        <h2 id="following-title" class="m-visually-hidden">{{ _('Following') }}</h2>
+        <ul class="m-list">
+          {% for follow in following -%}
+          <li class="m-row">{{ username(follow) }}
+            {% if current_user.is_authenticated and current_user.get_id() == user.id -%}
+            <form method="post" action="{{ url_for('user.user_unfollow', actor=follow.link()) }}" class="m-inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-button m-button-secondary">{{ _('Unfollow') }}<span class="m-visually-hidden"> {{ follow.display_name() }}</span></button></form>
+            {% endif -%}
+          </li>
+          {%- endfor %}
+        </ul>
+      </section>
+      {% endif -%}
+      {% if followers -%}
+      <section id="followers" class="m-panel" aria-labelledby="followers-title">
+        <h2 id="followers-title" class="m-visually-hidden">{{ _('Followers') }}</h2>
+        <ul class="m-list">{% for follower in followers %}<li>{{ username(follower) }}</li>{% endfor %}</ul>
+      </section>
+      {% endif -%}
+    </div>
+  </div>
+
+  <aside class="m-side" aria-label="{{ _('About this person') }}">
+    {% if current_user.is_authenticated and current_user.id == user.id -%}
+    {% call side_card(_('Manage'), 'manage_profile') %}
+      <p class="m-row"><a href="/u/{{ user.link() }}/profile">{{ _('Edit profile') }}</a><a href="/user/settings">{{ _('Settings') }}</a><a href="/user/files">{{ _('Files') }}</a></p>
+    {% endcall %}
+    {% endif -%}
+    <section class="m-card m-side-card" aria-label="{{ _('Search this person\'s posts') }}">
+      <form method="get" action="/search" role="search">
+        <label class="m-visually-hidden" for="search_user">{{ _('Search posts by %(name)s', name=user.display_name()) }}</label>
+        <input class="m-input" type="search" id="search_user" name="q" placeholder="{{ _('Search posts by %(name)s', name=user.display_name()) }}">
+        <input type="hidden" name="user_id" value="{{ user.id }}">
+      </form>
+    </section>
+    {% if current_user.is_authenticated and user.id != current_user.id and may_ban(current_user, user) -%}
+    {% call side_card(_('Moderate user'), 'moderate_user') %}
+      <ul class="m-menu-list">
+        {% if user.banned -%}
+          {{ act('/u/' ~ user.link() ~ '/unban', _('Unban'), _('Unban %(name)s?', name=user.display_name())) }}
+        {% else -%}
+          {{ link('/u/' ~ user.link() ~ '/ban', _('Ban')) }}
+          {% if bot_challenge is none and not (user.bot or user.bot_override or user.reposter or user.reposter_override) -%}
+            {{ act('/u/' ~ user.link() ~ '/bot_challenge', _('Ask whether this account is a reposter'), _('Ask %(name)s whether this account is a reposter?', name=user.display_name())) }}
+          {% elif bot_challenge is not none and bot_challenge.is_a_bot is none -%}
+            <li class="m-hint">{{ _('Reposter challenge result pending') }}</li>
+          {% elif bot_challenge is not none and bot_challenge.is_a_bot is false -%}
+            <li class="m-hint">{{ _('Not a reposter') }}</li>
+          {% endif -%}
+        {% endif -%}
+      </ul>
+    {% endcall %}
+    {% endif -%}
+    {% if user_access('view user details', current_user.get_id(), on=user) -%}
+      {% if same_ip_address %}{% call side_card(_('Same IP address'), 'same_ip') %}<ul class="m-list">{% for alt in same_ip_address %}<li>{{ username(alt) }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
+      {% if same_user_name %}{% call side_card(_('Same user name'), 'same_name') %}<ul class="m-list">{% for alt in same_user_name %}<li>{{ username(alt) }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
+    {% endif -%}
+    {% if subscribed or moderates -%}
+    {% call side_card(_('Communities'), 'profile_communities') %}
+      {% if subscribed %}<h3>{{ _('Member of') }}</h3><ul class="m-list">{% for community in subscribed %}<li>{{ community_link(community) }}</li>{% endfor %}</ul>{% endif %}
+      {% if moderates %}<h3>{{ _('Moderates') }}</h3><ul class="m-list">{% for community in moderates %}<li>{{ community_link(community) }}</li>{% endfor %}</ul>{% endif %}
+    {% endcall %}
+    {% endif -%}
+    {% if current_user.is_authenticated and (user.id == current_user.get_id() or user_access('administer all users', current_user.get_id(), on=user)) -%}
+    {% call side_card(_('Voting'), 'profile_voting') %}
+      <ul class="m-list">
+        <li><a href="/u/{{ user.link() }}/upvotes">{{ _('Posts upvoted by %(user_name)s', user_name=user.user_name) }}</a></li>
+        {% if user_access('view user details', current_user.get_id(), on=user) %}
+        <li><a href="/u/{{ user.link() }}/voting_patterns">{{ _('Voting patterns of %(user_name)s', user_name=user.user_name) }}</a></li>
+        <li><a href="/u/{{ user.link() }}/voting_patterns_down">{{ _('Downvoting history of %(user_name)s', user_name=user.user_name) }}</a></li>
+        {% endif %}
+      </ul>
+    {% endcall %}
+    {% endif -%}
+    {% if user_access('administer all users', current_user.get_id(), on=user) -%}
+      {% if user.post_count and posting_pattern_labels %}{{ hour_chart(_('Posting pattern'), 'posting_pattern', posting_pattern_labels, posting_pattern_values, _('Posts')) }}{% endif %}
+      {% if user.post_reply_count and comment_pattern_labels %}{{ hour_chart(_('Comment pattern'), 'comment_pattern', comment_pattern_labels, comment_pattern_values, _('Comments')) }}{% endif %}
+      {% if voting_pattern_labels %}{{ hour_chart(_('Voting pattern'), 'voting_pattern', voting_pattern_labels, voting_pattern_values, _('Votes')) }}{% endif %}
+    {% endif -%}
+    {% if user_public_feeds -%}
+    {% call side_card(_('Public feeds'), 'profile_feeds') %}
+      <ul class="m-list">{% for feed in user_public_feeds %}<li><a href="/f/{{ feed.link() }}">{{ feed.title }}</a></li>{% endfor %}</ul>
+    {% endcall %}
+    {% endif -%}
+  </aside>
+</div>
+{% endblock %}

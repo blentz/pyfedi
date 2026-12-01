@@ -1,0 +1,3 @@
+{#- post.post_teaser_translate: a teaser's title, translated, and its preview out of band. `preview` is escaped or
+    sanitised by the route; the title is text. -#}
+<h3{% if post.is_microblog() %} class="visually-hidden"{% endif %}><a href="{{ post_url }}" class="post_teaser_title_a">{{ title }}</a></h3>{% if preview %}<div id="post_preview_{{ post.id }}" hx-swap-oob="innerHTML">{{ preview }}</div>{% endif %}

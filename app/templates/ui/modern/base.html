@@ -1,0 +1,86 @@
+{#- The modern UI's base (modern UI spec §3.2, plan P0 task 4). Ported pages extend this; a classic page renders in
+    compat_base.html, which extends it. Block names match classic base.html's, so a classic page's blocks land here.
+    MU11: no classic theme stylesheet, theme script or domain additional_css here. -#}
+{% set cs = csrf_token() -%}
+{% set mode = ui_mode() -%}
+<!doctype html>
+<html lang="{{ page_language() }}" class="m-ui">
+  <head>
+    {% block head -%}
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="color-scheme" content="light dark">
+        <meta name="csrf-token" content="{{ cs }}">
+        {% block page_meta %}<meta name="pf-ui" content="modern">{% endblock %}
+        <title>{% if title %}{{ title }}{% else %}{{ branding.name or _('PieFed') }}{% endif %}</title>
+        <link rel="preload" href="{{ url_for('static', filename='fonts/inter/InterVariable.woff2') }}" as="font" type="font/woff2" crossorigin>
+        {#- modern.css first: it declares the cascade layers' order, which the first sheet to name a layer fixes #}
+        <link href="{{ url_for('static', filename='css/modern/modern.css', changed=getmtime('css/modern/modern.css')) }}" rel="stylesheet">
+        {% block styles -%}
+        {% endblock -%}
+        {% for href in token_stylesheets(context_tokens) -%}
+        {%- if href.endswith('#m-token-preview') %}
+        <link href="{{ href[:-16] }}" rel="stylesheet" id="m-token-preview">{#- a customizer's preview: the draft (P6) #}
+        {%- else %}
+        <link href="{{ href }}" rel="stylesheet">
+        {%- endif %}
+        {% endfor -%}
+        {% block extra_css -%}
+        {% endblock -%}
+        <link rel="icon" type="image/png" sizes="32x32" href="{{ branding.logo_32 if branding.logo_32 else '/static/images/favicon-32x32.png' }}">
+        <link rel="apple-touch-icon" sizes="180x180" href="{{ branding.logo_180 if branding.logo_180 else '/static/images/piefed_logo_icon_t_180.png' }}">
+        <link rel="manifest" href="/manifest.json">
+        {% if canonical -%}<link rel="canonical" href="{{ canonical }}">{% endif %}
+        {% if description -%}<meta name="description" content="{{ description }}">{% endif %}
+        <meta property="og:image" content="{{ og_image if og_image else (branding.logo if branding.logo else '/static/images/piefed_logo_full_t_300x300.svg') }}">
+        {% if creator -%}<meta name="fediverse:creator" content="{{ creator }}">{% endif %}
+        {% if ap_alternate -%}<link rel="alternate" type="application/activity+json" href="{{ ap_alternate }}">{% endif %}
+        {% if rss_feed -%}
+            {% if rss_feed is string -%}
+                <link rel="alternate" type="application/rss+xml" title="{{ rss_feed_name }}" href="{{ rss_feed }}">
+            {% else -%}
+                {% for rss_name, rss_href in rss_feed -%}
+                    <link rel="alternate" type="application/rss+xml" title="{{ rss_name }}" href="{{ rss_href }}">
+                {% endfor -%}
+            {% endif -%}
+        {% endif -%}
+        {% if noindex -%}<meta name="robots" content="noindex">{% endif %}
+        {% if post and not post.deleted and not post.local_only -%}
+            <link rel="alternate" type="application/json+oembed" href="{{ url_for('post.post_oembed', post_id=post.id, _external=True) }}" title="{{ post.title }}">
+        {% endif -%}
+        {% include 'ui/modern/_viewer_styles.html' %}
+    {% endblock -%}
+    {% block schema_org %}{% endblock %}
+  </head>
+  <body data-token-role="surface text" class="m-body{{ ' low_bandwidth' if low_bandwidth }}"{{ ' data-shortcuts="off"'|safe if current_user.is_authenticated and current_user.keyboard_shortcuts == false }} hx-headers='{"x-csrftoken": "{{ cs }}"{% block page_header %}, "x-pf-ui": "modern"{% endblock %}}'>
+    <a href="#m-main" class="m-skip">{{ _('Skip to main content') }}</a>
+    {% if current_user.is_authenticated -%}
+    <div id="sr_status" class="m-visually-hidden" role="status" aria-live="polite"
+         data-upvoted="{{ _('Upvoted') }}" data-downvoted="{{ _('Downvoted') }}" data-cleared="{{ _('Vote removed') }}"></div>
+    {% endif -%}
+    <div class="m-app">
+    {% block navbar -%}
+      {% include 'ui/modern/_chrome.html' %}
+    {% endblock %}
+    {% block content -%}
+      <main id="m-main" class="m-main" tabindex="-1">
+        {% include 'ui/modern/_flashes.html' %}
+        {% block app_content %}{% endblock %}
+      </main>
+    {% endblock -%}
+    {% include 'ui/modern/_footer.html' %}
+    </div>
+    {% block scripts -%}
+    {% endblock -%}
+    <script src="{{ url_for('static', filename='js/htmx.min.js') }}" nonce="{{ nonce }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/hovercard.js', changed=getmtime('js/hovercard.js')) }}" nonce="{{ nonce }}"></script>
+    {% block compat_scripts %}{% endblock %}
+    {% set preview_bridge = token_preview_bridge() -%}
+    {% if preview_bridge -%}
+    {#- the customizer's bridge (P6): only on a valid preview, talking to the customizer's origin alone -#}
+    <script type="module" src="{{ url_for('static', filename='js/token_preview.js', changed=getmtime('js/token_preview.js')) }}" nonce="{{ nonce }}" id="m-token-bridge" data-origin="{{ preview_bridge.origin }}" data-axe="{{ url_for('static', filename='js/vendor/axe-core/axe.min.js') }}"></script>
+    {% endif -%}
+    {% block end_scripts -%}
+    {% endblock -%}
+  </body>
+</html>

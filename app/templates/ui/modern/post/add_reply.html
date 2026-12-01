@@ -1,0 +1,32 @@
+{#- Reply to a comment on a page of its own (post.add_reply; plan P1 task 10): what is being answered, then the form.
+    The Reply link opens this when scripts are off. -#}
+{% extends 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/form.html' import field, errors_summary with context %}
+{% set context_tokens = ('community', post.community.id) %}
+{% block app_content %}
+<div class="m-page">
+  <div class="m-column">
+    <h1>{{ _('Reply to %(name)s', name=comment.author.display_name()) }}</h1>
+    <blockquote class="m-quote">
+      <p class="m-hint">{{ _('On %(title)s', title=post.title) }}</p>
+      {% if comment.content_warning %}<details class="m-cw"><summary>{{ comment.content_warning }}</summary>{% endif %}
+      <div class="m-prose">{{ comment.body_html | safe }}</div>
+      {% if comment.content_warning %}</details>{% endif %}
+    </blockquote>
+    {% set warning = post.community.posting_warning_override or post.community.posting_warning -%}
+    {% if warning %}<div class="m-guidelines"><p class="m-guidelines-title">{{ _('%(name)s asks:', name=post.community.title) }}</p><p>{{ warning|safe }}</p></div>{% endif %}
+    <form method="post" class="m-stack m-reply-box">
+      {{ errors_summary(form) }}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {{ field(form.body) }}
+      <details class="m-more-options">
+        <summary>{{ _('More options') }}</summary>
+        {{ field(form.notify_author) }}
+        {% if post.community.is_moderator() %}{{ field(form.distinguished) }}{% endif %}
+        {{ field(form.language_id) }}
+      </details>
+      {{ field(form.submit) }}
+    </form>
+  </div>
+</div>
+{% endblock %}

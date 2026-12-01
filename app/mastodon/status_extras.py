@@ -11,13 +11,16 @@ answers a refusal.
 - quotes: the posts and comments quoting it that the viewer may read.
 - translate: through the translator the web's translate buttons use (TRANSLATE_ENDPOINT); 503 when none is set up or
   it fails, and 403 for a followers-only or direct status, which Mastodon never translates.
-- pin: PieFed pins no status to a profile (a community's moderators pin, and that shows as `pinned`), so asking to is
-  refused and asking to undo it answers the status as it is. Revoking a quote and setting a quote policy have no form
-  here either.
-- mute and unmute: the status's thread (its post's) muted for the viewer's notifications (ruling R4)."""
+- pin: a person pins their own open posts to their profile, up to five (modern UI P4, MU19); a community's moderators'
+  pin still shows as `pinned`, and only they undo it.
+- mute and unmute: the status's thread (its post's) muted for the viewer's notifications (ruling R4). Revoking a quote
+  and setting a quote policy have no form here."""
 from flask import current_app, g, jsonify, request
 from markupsafe import escape
 
+from app.models import ProfilePin
+from app.profiles import PINS_MAX, lock_person, pinnable, pins_of
+from app.shared.tasks.people import federate_profile
 from app import db
 from app.constants import VISIBILITY_DIRECT, VISIBILITY_FOLLOWERS
 from app.local_only import without_hidden_here, without_local_only_actors
@@ -150,9 +153,22 @@ def pin(status_id):
     row = _status(status_id)
     if row is None:
         return _not_found()
+    if isinstance(row, Post) and pinnable(row, g.oauth_user):
+        if not g.oauth_user.verified or g.oauth_user.banned or g.oauth_user.ban_posts:
+            return _refuse('Your account cannot pin posts yet')   # as the web route's validation (security review)
+        lock_person(g.oauth_user)
+        pins = pins_of(g.oauth_user)
+        if not any(existing.post_id == row.id for existing in pins):
+            if len(pins) >= PINS_MAX:
+                return _refuse(f'You can pin {PINS_MAX} statuses at most')
+            db.session.add(ProfilePin(user_id=g.oauth_user.id, post_id=row.id,
+                                      position=max((existing.position for existing in pins), default=-1) + 1))
+            db.session.commit()
+            federate_profile(g.oauth_user)
+        return _one(row)
     if isinstance(row, Post) and row.sticky:
         return _one(row)   # pinned already, by its community's moderators
-    return _refuse('PieFed pins no status to a profile')
+    return _refuse('Only your own public posts can be pinned to your profile')
 
 
 @bp.route('/api/v1/statuses/<status_id>/unpin', methods=['POST'])
@@ -161,6 +177,13 @@ def unpin(status_id):
     row = _status(status_id)
     if row is None:
         return _not_found()
+    pinned = ProfilePin.query.filter_by(user_id=g.oauth_user.id, post_id=row.id).first() \
+        if isinstance(row, Post) else None
+    if pinned is not None:
+        db.session.delete(pinned)
+        db.session.commit()
+        federate_profile(g.oauth_user)
+        return _one(row)
     if isinstance(row, Post) and row.sticky:
         return _refuse("a community's moderators pinned this post, and only they unpin it")
     return _one(row)

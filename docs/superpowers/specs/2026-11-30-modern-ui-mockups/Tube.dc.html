@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tube: watch page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FFB38A}a:hover{color:#FFFFFF}
+.av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:14px;color:#fff;flex:none}
+.meta{color:#A4A8B0;font-size:14px}
+.ts{display:inline-flex;align-items:center;min-height:28px;padding:0 8px;border-radius:6px;background:#2A2522;color:#FFB38A;font-weight:600;font-size:14px;text-decoration:none;font-variant-numeric:tabular-nums}
+.ts:hover{background:#3A302A;color:#FFFFFF}
+.next{display:flex;gap:12px;color:#ECEDEF;text-decoration:none}
+.next:hover{color:#FFFFFF}
+.thumb{width:168px;height:94px;border-radius:10px;flex:none;display:flex;align-items:flex-end;justify-content:flex-end;padding:6px;box-sizing:border-box}
+.dur{padding:1px 6px;border-radius:4px;background:rgba(0,0,0,.8);color:#FFFFFF;font-size:12px;font-weight:600}
+.act{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:0;border-radius:999px;background:#23272D;color:#ECEDEF;font:inherit;font-size:14px;font-weight:500}
+</style>
+</helmet>
+<div style="min-height: 100%; background: #0F1012; color: #ECEDEF; font-family: Inter, system-ui, sans-serif; font-size: 16px; line-height: 1.5">
+<header style="display: flex; align-items: center; gap: 16px; padding: 12px 24px; border-bottom: 1px solid #23272D">
+<span style="font-weight: 700; font-size: 18px">Site name</span>
+<div role="group" aria-label="Mode" style="display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: #1A1D21">
+<button aria-pressed="false" style="min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: #A4A8B0; font: inherit; font-size: 14px">Microblog</button>
+<button aria-pressed="false" style="min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: #A4A8B0; font: inherit; font-size: 14px">Community</button>
+<button aria-pressed="true" style="min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #ECEDEF; color: #0F1012; font: inherit; font-size: 14px; font-weight: 600">Tube</button>
+</div>
+<label style="margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 14px; color: #C9CCD1"><input type="checkbox" style="width: 20px; height: 20px"> Play the next video automatically</label>
+</header>
+
+<div style="max-width: 1240px; margin: 0 auto; padding: 22px 24px; display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+<main style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<div role="img" aria-label="Video player, paused at 2:14 of 12:40" style="aspect-ratio: 16 / 9; border-radius: 14px; background: #2C2520; position: relative; display: grid; place-items: center">
+<span style="width: 76px; height: 76px; border-radius: 50%; background: rgba(255,255,255,.92); display: grid; place-items: center; color: #0F1012"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg></span>
+<div style="position: absolute; left: 16px; right: 16px; bottom: 14px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; gap: 3px; height: 6px">
+<span style="flex: 2.1; background: #FF8A5B; border-radius: 3px"></span><span style="flex: 3; background: rgba(255,255,255,.35); border-radius: 3px"></span><span style="flex: 4; background: rgba(255,255,255,.35); border-radius: 3px"></span><span style="flex: 3.6; background: rgba(255,255,255,.35); border-radius: 3px"></span>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; color: #FFFFFF"><span>2:14 / 12:40 · Marking out</span><span>Captions · 1x · Quality</span></div>
+</div>
+</div>
+
+<h1 style="margin: 0; font-size: 24px; line-height: 1.3">Cutting dovetails by hand: the whole process, slowly</h1>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<span class="av" style="background: #A23B72; width: 48px; height: 48px" aria-hidden="true">AR</span>
+<div><a href="#" style="color: #ECEDEF; font-weight: 600; text-decoration: none">Ana Ruiz</a><br><span class="meta">Channel on example.video · 2,310 followers</span></div>
+<button style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: #ECEDEF; color: #0F1012; font: inherit; font-weight: 600">Follow</button>
+<div style="margin-left: auto; display: flex; gap: 8px"><button class="act">Like</button><button class="act">Share</button><button class="act">Save</button></div>
+</div>
+
+<section aria-labelledby="h-ch" style="background: #1A1D21; border-radius: 14px; padding: 16px">
+<p style="margin: 0 0 10px" class="meta">Uploaded 3 days ago · 4,180 views</p>
+<p style="margin: 0 0 12px">No jigs, no router. A saw, a chisel and a marking gauge, and every mistake left in.</p>
+<h2 id="h-ch" style="margin: 0 0 8px; font-size: 15px">Chapters</h2>
+<ol style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px">
+<li><a class="ts" href="#">0:00</a> Tools you need</li>
+<li><a class="ts" href="#">2:14</a> Marking out</li>
+<li><a class="ts" href="#">5:20</a> Sawing the tails</li>
+<li><a class="ts" href="#">9:15</a> Paring to the line</li>
+</ol>
+</section>
+
+<section aria-labelledby="h-cm" style="display: flex; flex-direction: column; gap: 16px">
+<h2 id="h-cm" style="margin: 0; font-size: 18px">23 comments from across the fediverse</h2>
+<div style="display: flex; gap: 12px; padding: 14px; border-radius: 14px; background: #1A1D21">
+<span class="av" style="background: #A23B72" aria-hidden="true">AR</span>
+<div><div><strong>Ana Ruiz</strong> <span style="display: inline-flex; padding: 1px 8px; border-radius: 999px; background: #3A2A22; color: #FFB38A; font-size: 12px; font-weight: 600">Pinned by the author</span></div>
+<p style="margin: 4px 0 0">Several of you asked about the saw. It’s the one at <a class="ts" href="#">0:48</a>, filed rip. Any fine-toothed saw works to start.</p></div>
+</div>
+<div style="display: flex; gap: 12px">
+<span class="av" style="background: #2B7A4B" aria-hidden="true">CN</span>
+<div><div><strong>Chidi Nwosu</strong> <span class="meta">· @chidi@example.org · 1 day</span></div>
+<p style="margin: 4px 0 0">The pencil trick at <a class="ts" href="#">2:14</a> is going in my notes. I always lost the line on end grain.</p>
+<span class="meta">Liked by Ana</span></div>
+</div>
+<div style="display: flex; gap: 12px">
+<span class="av" style="background: #3B5BDB" aria-hidden="true">BO</span>
+<div><div><strong>Ben Okafor</strong> <span class="meta">· @ben@example.net · 2 days</span></div>
+<p style="margin: 4px 0 0">Pausing at <a class="ts" href="#">9:15</a> to watch the chisel angle three more times.</p></div>
+</div>
+</section>
+</main>
+
+<aside aria-label="Up next" style="flex: 1 1 340px; max-width: 380px; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 16px">From channels and shows you follow</h2>
+<a class="next" href="#"><span class="thumb" style="background: #3C4A3E"><span class="dur">18:02</span></span><span><span style="font-weight: 600">Flattening a bench top with one plane</span><br><span class="meta">Mira Holm · 1 week</span></span></a>
+<a class="next" href="#"><span class="thumb" style="background: #4A3C52"><span class="dur">41:10</span></span><span><span style="font-weight: 600">The Joinery Hour, ep. 18: drawbore pins</span><br><span class="meta">Podcast · The Joinery Hour</span></span></a>
+<a class="next" href="#"><span class="thumb" style="background: #2F3E52"><span class="dur">7:45</span></span><span><span style="font-weight: 600">Restoring a leg vise screw</span><br><span class="meta">Jon Silva · 2 weeks</span></span></a>
+<a href="#" style="font-weight: 600; text-decoration: none; font-size: 14px">More from Ana</a>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1200}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

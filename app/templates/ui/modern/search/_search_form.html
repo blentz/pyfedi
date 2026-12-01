@@ -1,0 +1,73 @@
+{#- The search form (plan P1 task 11): classic search/_search_form.html's fields, with the filters in a disclosure.
+    Plain GET, so it works with scripts off; the community field's suggestions are an htmx enhancement into a
+    <datalist>, and without scripts it is a plain text field. -#}
+{% set kind = search_for | default('posts') -%}
+<form action="/search" method="get" class="m-stack m-search-form" role="search">
+  <fieldset class="m-fieldset m-segmented">
+    <legend>{{ _('Search for') }}</legend>
+    {%- for value, label in [('posts', _('Posts')), ('comments', _('Comments')), ('communities', _('Communities')), ('people', _('People'))] %}
+    <label class="m-check"><input type="radio" name="search_for" value="{{ value }}"{{ ' checked' if kind == value }}> <span>{{ label }}</span></label>
+    {%- endfor %}
+  </fieldset>
+  <div class="m-field">
+    <label class="m-label" for="search_term">{{ _('Keyword') }}</label>
+    <input class="m-input" id="search_term" name="q" type="search" value="{{ q | default('') }}">
+  </div>
+  <label class="m-check"><input type="checkbox" class="m-checkbox" name="media" value="1"{{ ' checked' if media }}> <span>{{ _('Videos & Podcasts only') }}</span></label>
+  {% if external_allowed -%}
+  <div class="m-field m-field-check">
+    <label class="m-check"><input type="checkbox" class="m-checkbox" id="external" name="external" value="1" aria-describedby="external-hint"{{ ' checked' if external }}> <span>{{ _('Include results from the wider network') }}</span></label>
+    <p class="m-hint" id="external-hint">{{ _('Your search text is sent to sepiasearch.org to find PeerTube videos on other servers.') }}</p>
+  </div>
+  {% endif -%}
+  <div class="m-field">
+    <label class="m-label" for="sort_by">{{ _('Sort by') }}</label>
+    <select class="m-input" id="sort_by" name="sort_by">
+      {%- for value, label in [('', _('Relevance')), ('date', _('Recent first')), ('top', _('Top'))] %}<option value="{{ value }}"{{ ' selected' if sort_by | default('') == value }}>{{ label }}</option>{% endfor -%}
+    </select>
+  </div>
+  <details class="m-more-options">
+    <summary>{{ _('More options') }}</summary>
+    <div class="m-field">
+      <label class="m-label" for="community">{{ _('Community') }}</label>
+      <p class="m-hint" id="community-hint">{{ _('Enter a community name in the format community@server.name') }}</p>
+      <input class="m-input" type="text" id="community" name="community" list="community_suggestions" aria-describedby="community-hint" autocomplete="off"
+             hx-post="/post/search_community_suggestions" hx-trigger="keyup delay:500ms" hx-target="#community_suggestions" hx-swap="innerHTML settle:0ms"
+             value="{{ community_str | default('') }}" pattern="!?[^@\s]+@[^@\s]+\.[^@\s]+">
+      <datalist id="community_suggestions"></datalist>
+    </div>
+    <div class="m-field">
+      <label class="m-label" for="type">{{ _('Type') }}</label>
+      <select class="m-input" id="type" name="type">
+        {%- for value, label in [(0, _('All')), (POST_TYPE_ARTICLE, _('Discussion')), (POST_TYPE_LINK, _('Link')), (POST_TYPE_IMAGE, _('Image')), (POST_TYPE_VIDEO, _('Video')), (POST_TYPE_POLL, _('Poll'))] %}<option value="{{ value }}"{{ ' selected' if type | default(0) == value }}>{{ label }}</option>{% endfor -%}
+      </select>
+    </div>
+    <div class="m-field">
+      <label class="m-label" for="language">{{ _('Language') }}</label>
+      <select class="m-input" id="language" name="language">
+        <option value="0"{{ ' selected' if language_id | default(0) == 0 }}>{{ _('All') }}</option>
+        {%- for language in languages or [] %}<option value="{{ language.id }}"{{ ' selected' if language_id | default(0) == language.id }}>{{ language.name }}</option>{% endfor -%}
+      </select>
+    </div>
+    <div class="m-field">
+      <label class="m-label" for="software">{{ _('Instance software') }}</label>
+      <select class="m-input" id="software" name="software">
+        <option value=""{{ ' selected' if software | default('') == '' }}>{{ _('All') }}</option>
+        {%- for sw in instance_software or [] if sw != 'guppe groups' %}<option value="{{ sw }}"{{ ' selected' if software | default('') == sw }}>{{ sw }}</option>{% endfor -%}
+      </select>
+    </div>
+    {% if current_user.is_authenticated -%}
+    <div class="m-field">
+      <label class="m-label" for="nsfw">{{ _('NSFW') }}</label>
+      <select class="m-input" id="nsfw" name="nsfw">
+        {%- for value, label in [('', _('Use my profile settings')), ('only', _('Only NSFW')), ('include', _('Include NSFW')), ('exclude', _('No NSFW'))] %}<option value="{{ value }}"{{ ' selected' if nsfw | default('') == value }}>{{ label }}</option>{% endfor -%}
+      </select>
+    </div>
+    {% endif -%}
+    <div class="m-field">
+      <label class="m-label" for="minimum_upvote">{{ _('Minimum score') }} <span class="m-hint">({{ _('optional') }})</span></label>
+      <input class="m-input" id="minimum_upvote" name="minimum_upvote" type="text" inputmode="numeric" pattern="\d+" value="{{ minimum_upvote | default('') }}">
+    </div>
+  </details>
+  <button type="submit" class="m-button">{{ _('Search') }}</button>
+</form>

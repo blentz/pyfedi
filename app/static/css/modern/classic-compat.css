@@ -1,0 +1,31 @@
+/* Compatibility-shell pages only (modern UI spec §3.2, MU20): Bootstrap and the classic stylesheet in the bottom
+   layer, so modern chrome and tokens always win over them. Their own rules still lay out the classic page's content.
+   Then a few token-coloured touches inside the content, so unported pages carry the theme's colours. */
+@import url("/bootstrap/static/css/bootstrap.min.css") layer(classic);
+@import url("/static/styles.css") layer(classic);
+
+@layer components {
+  /* Bootstrap's own colour variables, set from the tokens: classic content follows the modern light and dark
+     schemes, which Bootstrap would otherwise only follow through its data-bs-theme attribute. */
+  .m-compat-content {
+    color: var(--m-color-text);
+    --bs-body-color: var(--m-color-text); --bs-body-bg: transparent; --bs-emphasis-color: var(--m-color-text);
+    --bs-secondary-color: var(--m-color-text-muted); --bs-tertiary-color: var(--m-color-text-muted);
+    --bs-link-color: var(--m-color-link); --bs-link-hover-color: var(--m-color-link);
+    --bs-link-color-rgb: initial; --bs-border-color: var(--m-color-border);
+    --bs-breadcrumb-item-active-color: var(--m-color-text-muted); --bs-breadcrumb-divider-color: var(--m-color-text-muted);
+  }
+  .m-compat-content strong, .m-compat-content b, .m-compat-content caption, .m-compat-content time,
+  .m-compat-content h1, .m-compat-content h2, .m-compat-content h3, .m-compat-content h4 { color: inherit; }
+  .m-compat-content .breadcrumb-item.active, .m-compat-content caption { color: var(--m-color-text-muted); }
+  .m-compat-content p > a:only-child { display: inline-block; min-height: 1.5rem; }   /* WCAG 2.5.8 */
+  .m-compat-content .card, .m-compat-content .list-group-item, .m-compat-content .dropdown-menu, .m-compat-content .modal-content {
+    background: var(--m-color-surface-raised); color: var(--m-color-text); border-color: var(--m-color-border); border-radius: var(--m-radius-small);
+  }
+  .m-compat-content .form-control, .m-compat-content .form-select {
+    background: var(--m-color-surface-raised); color: var(--m-color-text); border-color: var(--m-color-control-border);
+  }
+  .m-compat-content .btn-primary { background: var(--m-color-accent); border-color: var(--m-color-accent); color: var(--m-color-accent-text); }
+  .m-compat-content a:not(.btn) { color: var(--m-color-link); }
+  .m-compat-content .text-muted, .m-compat-content .text-body-secondary { color: var(--m-color-text-muted) !important; }
+}

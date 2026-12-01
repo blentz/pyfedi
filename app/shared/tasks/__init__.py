@@ -1,6 +1,7 @@
 from flask import current_app
 
 from app.shared.tasks.users import check_user_application
+from app.shared.tasks.people import update_person, verify_links   # modern UI P4: it reads task_selector when called
 
 
 def task_selector(task_key, send_async=True, **kwargs):
@@ -42,6 +43,8 @@ def task_selector(task_key, send_async=True, **kwargs):
         'lock_post_reply': lock_post_reply,
         'unlock_post_reply': unlock_post_reply,
         'edit_community': edit_community,
+        'update_person': update_person,
+        'verify_links': verify_links,
         'delete_community': delete_community,
         'restore_community': restore_community,
         'delete_posts_with_blocked_images': delete_posts_with_blocked_images,

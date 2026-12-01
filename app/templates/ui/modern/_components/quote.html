@@ -1,0 +1,20 @@
+{#- What a post or comment quotes (classic post/_quote_card.html, C2). Import `with context`.
+
+    quote(item)   a card for a quoted object the viewer may see (author, community, time, a link to it), else a plain
+                  link to the quoted address; nothing when `item` quotes nothing. app.quotes.quote_state decides which,
+                  and who may see the card, so this template only presents. -#}
+{% macro quote(item) -%}
+{% set q = quote_state(item) -%}
+{% if q -%}
+{% if q.kind == 'card' -%}
+<blockquote class="m-quote">
+  <p class="m-quote-meta"><a href="/u/{{ q.author.link() }}">{{ q.author.display_name() }}</a>
+    {%- if q.community %}<span aria-hidden="true"> · </span><a href="/c/{{ community_href(q.community) }}">{{ q.community.display_name() }}</a>{% endif %}
+    <span aria-hidden="true"> · </span><time datetime="{{ q.posted_at.isoformat() }}">{{ localize_datetime(q.posted_at, locale or 'en') }}</time></p>
+  <p><a class="m-quote-text" href="{{ q.href }}">{{ q.text }}</a></p>
+</blockquote>
+{%- else -%}
+<p class="m-quote m-quote-line">{{ _('Quoting:') }} <a href="{{ q.url }}" rel="nofollow ugc">{{ q.url }}</a></p>
+{%- endif %}
+{%- endif %}
+{%- endmacro %}

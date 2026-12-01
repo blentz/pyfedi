@@ -301,11 +301,24 @@ def test_the_hourly_sweep_removes_what_no_post_came_of(env):
     assert {row.upload_id for row in VideoUpload.query.all()} == {kept_id, posted['upload_id']}
 
 
-def test_chapters_are_taken_and_not_kept(env):
-    """The app sends them with the details; PieFed keeps no chapters, and a refusal stopped its details screen."""
+def test_chapters_are_kept_and_read_back(env):
+    """Modern UI P3 task 6: the app sends them with the details, and they are kept, checked as the web form's are."""
     video = _uploaded(env, _clip(), privacy=1)
-    sent = env.client.put(f"/api/v1/videos/{video['uuid']}/chapters", json={'chapters': []}, headers=env.headers)
+    chapters = [{'timecode': 0, 'title': 'Tools'}, {'timecode': 134, 'title': 'Marking out'}]
+    sent = env.client.put(f"/api/v1/videos/{video['uuid']}/chapters", json={'chapters': chapters}, headers=env.headers)
     assert sent.status_code == 204
+    from app.media_captions import chapters_of
+    from app.models import Post
+    post = Post.query.order_by(Post.id.desc()).first()   # still processing, so the readers' GET does not show it yet
+    db.session.refresh(post)
+    assert chapters_of(post) == [{'start_s': 0, 'title': 'Tools'}, {'start_s': 134, 'title': 'Marking out'}]
+    assert env.client.put(f"/api/v1/videos/{video['uuid']}/chapters", json={'chapters': []},
+                          headers=env.headers).status_code == 204   # cleared
+    db.session.refresh(post)
+    assert chapters_of(post) == []
+    for bad in ({'chapters': [{'timecode': 'x', 'title': 'a'}]}, {'chapters': 'x'}, ['a list']):
+        refused = env.client.put(f"/api/v1/videos/{video['uuid']}/chapters", json=bad, headers=env.headers)
+        assert refused.status_code == 400
     assert env.client.put('/api/v1/videos/999999/chapters', json={'chapters': []},
                           headers=env.headers).status_code == 404
 
@@ -473,3 +486,13 @@ def test_a_whole_upload_refused_as_its_post_is_made_is_removed(env, monkeypatch)
     response = _whole(env)
     assert response.status_code == 429 and response.get_json()['code'] == 'too_many_requests'
     assert VideoUpload.query.filter_by(user_id=env.mod.id).count() == 0
+
+
+def test_someone_banned_from_posting_cannot_edit_chapters(env):
+    """Modern UI P3 security review: as for the web's captions page."""
+    video = _uploaded(env, _clip(), privacy=1)
+    env.mod.ban_posts = True
+    db.session.commit()
+    refused = env.client.put(f"/api/v1/videos/{video['uuid']}/chapters", json={'chapters': [{'timecode': 0, 'title': 'a'}]},
+                             headers=env.headers)
+    assert refused.status_code == 403

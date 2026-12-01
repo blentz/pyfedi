@@ -17,7 +17,7 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.orm.exc import NoResultFound
 from ics import Calendar, Event, DisplayAlarm
 
-from app import db, cache, celery, limiter, plugins
+from app import db, cache, celery, limiter, plugins, ui
 from app.branding import current_branding
 from app.activitypub.signature import RsaKeys, send_post_request
 from app.activitypub.util import extract_domain_and_actor, find_actor_or_create, find_microblogging_community
@@ -63,6 +63,7 @@ from app.feed_domains import feed_view_domain, feeds_shown_here_clause, listed_f
 from app.local_only import community_local_only, content_local_only, found_here, hidden_here, hidden_here_sql, local_only_visible_rss, \
     without_local_only, without_local_only_actors
 from app.visibility import is_open, listable_clause, visible_to_clause
+from app.ui_actions import fragment_or_back, to_community
 from app.utils import etag_stamp, max_album_images
 from app.utils import user_banned_from_community, back, get_setting, render_template, markdown_to_html, validation_required, can_moderate, \
     shorten_string, community_membership, _capped_get, PAGE_MAX_BYTES, \
@@ -102,10 +103,17 @@ from app.form_choices import select_choices
 
 
 from app.permissions import here, user_access
+from app.community_look import default_sort
 def _forget_sidebar_new_communities(user_id):
     from app.main.util import sidebar_new_communities  # cycle: importing app.main runs app.main.routes, which reaches app.activitypub.routes, which imports this module
     cache.delete_memoized(sidebar_new_communities, user_id)
 
+
+
+def _community_sort(community) -> str | None:
+    """The sort a local community's moderators chose for its modern page when the URL names none (modern UI P5 task 4,
+    MU8); the classic page keeps the viewer's own default."""
+    return default_sort(community) if community.is_local() and ui.is_modern() and ui.page_is_modern() else None
 
 @bp.route('/add_local', methods=['GET', 'POST'])
 @login_required
@@ -487,7 +495,8 @@ def show_community(community: Community, from_instance=None, merged=None):
             current_feed_title = current_feed.title
 
     page = request.args.get('page', 1, type=int)
-    sort = request.args.get('sort', '' if current_user.is_anonymous else current_user.default_sort)
+    sort = request.args.get('sort', _community_sort(community) or
+                            ('' if current_user.is_anonymous else current_user.default_sort))
     if sort == 'scaled':
         sort = ''
     content_type = request.args.get('content_type', 'posts')
@@ -2229,6 +2238,7 @@ def community_unban_user(community_id: int, user_id: int):
 
 
 @bp.route('/<int:community_id>/notification', methods=['POST'])
+@fragment_or_back(to_community)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def community_notification(community_id: int):
     try:
@@ -2238,6 +2248,7 @@ def community_notification(community_id: int):
 
 
 @bp.route('/<int:community_id>/fave', methods=['POST'])
+@fragment_or_back(to_community)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def community_fave(community_id: int):
     try:

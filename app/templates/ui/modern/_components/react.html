@@ -1,0 +1,46 @@
+{#- Emoji reactions (classic's reaction list and picker). Import `with context`.
+
+    reactions(item, kind, community, can_up_here=none, disable_voting=false, communities_banned_from_list=none)
+      item   a Post (kind 'post') or a PostReply (kind 'comment')
+      The reactions so far and, for a member who may upvote here, a picker. Each reaction and each emoji in the picker
+      is a submit button of a real form posting to the route classic's htmx posts to, so it works with scripts off
+      (`back=1`, app/ui_actions.py); htmx swaps this whole block for the route's answer, this same macro. Reacting is an
+      upvote with an emoji, as in classic. Custom emoji load into the picker when it is first opened. -#}
+{% set POPULAR = ['👍', '🎉', '❤️', '🚀', '💯', '🙏', '👀', '😆', '🤣', '🥰', '🤩', '🤔', '😎', '🥳', '🤯', '😢', '😠', '💀', '🤡', '👏', '🍿', '🎯', '‼️', '🚩'] %}
+
+{% macro reactions(item, kind, community, can_up_here=none, disable_voting=false, communities_banned_from_list=none) -%}
+{% set url = ('/post/' if kind == 'post' else '/comment/') ~ item.id ~ '/emoji_set' -%}
+{% set block = 'm-reactions-' ~ kind ~ '-' ~ item.id -%}
+{% set can_react = current_user.is_authenticated and current_user.verified and not disable_voting and not low_bandwidth
+                   and (can_up_here or can_upvote(current_user, community, communities_banned_from_list)) -%}
+{% set mine = current_user.user_name if current_user.is_authenticated else none -%}   {#- the reaction cache lists user names #}
+{% if can_react or (item.emoji_reactions and not low_bandwidth) -%}
+<div class="m-reacting" id="{{ block }}">
+  {%- if item.emoji_reactions and not low_bandwidth %}
+  {%- if can_react %}<form method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#{{ block }}" hx-swap="outerHTML"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="1">{% endif %}
+  <ul class="m-reactions" aria-label="{{ _('Reactions') }}">
+    {%- for reaction in item.emoji_reactions %}
+    {%- set glyph -%}{% if reaction['url'] and reaction['url'].startswith('https://') %}<img src="{{ reaction['url'] }}" width="20" height="20" alt="{{ reaction['token'] }}" referrerpolicy="no-referrer">{% else %}{{ reaction['token'] }}{% endif %}{%- endset %}
+    <li>
+      {%- if can_react %}<button type="submit" name="emoji" value="{{ reaction['token'] }}" class="m-reaction" aria-pressed="{{ 'true' if mine in reaction['authors'] else 'false' }}" title="{{ ', '.join(reaction['authors']) }}">{{ glyph }} {{ reaction['count'] }}<span class="m-visually-hidden"> {{ _('React with this too') }}</span></button>
+      {%- else %}<span class="m-reaction" title="{{ ', '.join(reaction['authors']) }}">{{ glyph }} {{ reaction['count'] }}</span>{% endif -%}
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- if can_react %}</form>{% endif %}
+  {%- endif %}
+  {%- if can_react %}
+  <details class="m-react">
+    <summary aria-label="{{ _('Add a reaction') }}"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.25"/><circle cx="15" cy="10" r="1.25"/><path d="M8 14.5c1 1.5 2.4 2.25 4 2.25s3-.75 4-2.25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary>
+    <form method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#{{ block }}" hx-swap="outerHTML" class="m-react-panel">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="1">
+      <div class="m-emoji-grid" role="group" aria-label="{{ _('Emoji') }}">
+        {%- for emoji in POPULAR %}<button type="submit" name="emoji" value="{{ emoji }}">{{ emoji }}</button>{% endfor -%}
+      </div>
+      <div hx-get="{{ ('/post/' if kind == 'post' else '/comment/') ~ item.id }}/emoji_list" hx-trigger="toggle from:closest details once" hx-swap="innerHTML"></div>
+    </form>
+  </details>
+  {%- endif %}
+</div>
+{%- endif %}
+{%- endmacro %}

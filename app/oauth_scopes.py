@@ -18,7 +18,10 @@ PIXELFED_SECURITY_SCOPES = frozenset(('security:read', 'security:write'))
 # gpodder.net sync's (plan W4, ruling G1): an app password's only scope, outside SCOPES, so no OAuth client may ask for
 # it and no other API's route covers it (app.gpodder.auth)
 GPODDER_SCOPE = 'gpodder'
-SCOPES = PIXELFED_SECURITY_SCOPES | frozenset(('read', 'write', 'follow', 'push', 'profile')
+# The theme customizer's (modern UI P6, spec §8): reading and writing the token sets the person may edit. Outside
+# `read` and `write`, so a Mastodon client granted those cannot restyle a community; `tokens` covers both parts.
+TOKEN_SCOPES = frozenset(('tokens', 'tokens:read', 'tokens:write'))
+SCOPES = TOKEN_SCOPES | PIXELFED_SECURITY_SCOPES | frozenset(('read', 'write', 'follow', 'push', 'profile')
                    + tuple(f'read:{name}' for name in _READ) + tuple(f'write:{name}' for name in _WRITE)) | ADMIN_SCOPES
 
 

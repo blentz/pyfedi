@@ -1,0 +1,534 @@
+{
+ "$description": "Token counterpart of the shipped classic theme \"Hacker Bbs Paper\" (modern UI spec \u00a77.2), for a remote community whose federated theme names it. Generated from the theme's palette, each pair raised to WCAG AA.",
+ "color": {
+  "surface": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.960784,
+      0.941176,
+      0.909804
+     ],
+     "hex": "#f5f0e8"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.960784,
+      0.941176,
+      0.909804
+     ],
+     "hex": "#f5f0e8"
+    }
+   }
+  },
+  "surface-raised": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "hex": "#ffffff"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "hex": "#ffffff"
+    }
+   }
+  },
+  "text": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.101961,
+      0.101961,
+      0.078431
+     ],
+     "hex": "#1a1a14"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.101961,
+      0.101961,
+      0.078431
+     ],
+     "hex": "#1a1a14"
+    }
+   }
+  },
+  "text-muted": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.290196,
+      0.290196,
+      0.227451
+     ],
+     "hex": "#4a4a3a"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.290196,
+      0.290196,
+      0.227451
+     ],
+     "hex": "#4a4a3a"
+    }
+   }
+  },
+  "accent": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.101961,
+      0.101961,
+      0.078431
+     ],
+     "hex": "#1a1a14"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.101961,
+      0.101961,
+      0.078431
+     ],
+     "hex": "#1a1a14"
+    }
+   }
+  },
+  "accent-text": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.960784,
+      0.941176,
+      0.909804
+     ],
+     "hex": "#f5f0e8"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.960784,
+      0.941176,
+      0.909804
+     ],
+     "hex": "#f5f0e8"
+    }
+   }
+  },
+  "link": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.101961,
+      0.101961,
+      0.078431
+     ],
+     "hex": "#1a1a14"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.101961,
+      0.101961,
+      0.078431
+     ],
+     "hex": "#1a1a14"
+    }
+   }
+  },
+  "border": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.752941,
+      0.721569,
+      0.658824
+     ],
+     "hex": "#c0b8a8"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.752941,
+      0.721569,
+      0.658824
+     ],
+     "hex": "#c0b8a8"
+    }
+   }
+  },
+  "control-border": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.490196,
+      0.478431,
+      0.45098
+     ],
+     "hex": "#7d7a73"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.490196,
+      0.478431,
+      0.45098
+     ],
+     "hex": "#7d7a73"
+    }
+   }
+  },
+  "focus": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.101961,
+      0.101961,
+      0.078431
+     ],
+     "hex": "#1a1a14"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.101961,
+      0.101961,
+      0.078431
+     ],
+     "hex": "#1a1a14"
+    }
+   }
+  },
+  "danger": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.541176,
+      0.101961,
+      0.0
+     ],
+     "hex": "#8a1a00"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.541176,
+      0.101961,
+      0.0
+     ],
+     "hex": "#8a1a00"
+    }
+   }
+  },
+  "success": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.101961,
+      0.290196,
+      0.156863
+     ],
+     "hex": "#1a4a28"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.101961,
+      0.290196,
+      0.156863
+     ],
+     "hex": "#1a4a28"
+    }
+   }
+  },
+  "flair-1": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.929412,
+      0.937255,
+      0.968627
+     ],
+     "hex": "#edeff7"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.929412,
+      0.937255,
+      0.968627
+     ],
+     "hex": "#edeff7"
+    }
+   }
+  },
+  "flair-2": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.980392,
+      0.921569,
+      0.92549
+     ],
+     "hex": "#faebec"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.980392,
+      0.921569,
+      0.92549
+     ],
+     "hex": "#faebec"
+    }
+   }
+  },
+  "flair-3": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.921569,
+      0.952941,
+      0.913725
+     ],
+     "hex": "#ebf3e9"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.921569,
+      0.952941,
+      0.913725
+     ],
+     "hex": "#ebf3e9"
+    }
+   }
+  },
+  "flair-4": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.988235,
+      0.945098,
+      0.878431
+     ],
+     "hex": "#fcf1e0"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.988235,
+      0.945098,
+      0.878431
+     ],
+     "hex": "#fcf1e0"
+    }
+   }
+  },
+  "flair-5": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.945098,
+      0.917647,
+      0.956863
+     ],
+     "hex": "#f1eaf4"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.945098,
+      0.917647,
+      0.956863
+     ],
+     "hex": "#f1eaf4"
+    }
+   }
+  },
+  "flair-6": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.905882,
+      0.945098,
+      0.933333
+     ],
+     "hex": "#e7f1ee"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.905882,
+      0.945098,
+      0.933333
+     ],
+     "hex": "#e7f1ee"
+    }
+   }
+  },
+  "flair-7": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.956863,
+      0.933333,
+      0.898039
+     ],
+     "hex": "#f4eee5"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.956863,
+      0.933333,
+      0.898039
+     ],
+     "hex": "#f4eee5"
+    }
+   }
+  },
+  "flair-8": {
+   "light": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.937255,
+      0.937255,
+      0.933333
+     ],
+     "hex": "#efefee"
+    }
+   },
+   "dark": {
+    "$type": "color",
+    "$value": {
+     "colorSpace": "srgb",
+     "components": [
+      0.937255,
+      0.937255,
+      0.933333
+     ],
+     "hex": "#efefee"
+    }
+   }
+  }
+ },
+ "shape": {
+  "radius": {
+   "$type": "dimension",
+   "$value": {
+    "value": 0,
+    "unit": "px"
+   }
+  }
+ }
+}

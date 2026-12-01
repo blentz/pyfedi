@@ -1,0 +1,24 @@
+{#- post.post_flair_list on a modern page: the post's flair and its NSFW, NSFL and AI labels, as a form the More
+    menu loads into the post (htmx alone; without scripts the menu links to the Set flair page). Saving on a card
+    swaps the card for its new self; on the post page the route reloads the page. -#}
+<form class="m-flair-form m-stack" hx-post="{{ url_for('post.post_set_flair', post_id=post_id) }}" hx-target="#post_{{ post_id }}" hx-swap="outerHTML">
+  {% if flair_objs -%}
+  <fieldset class="m-fieldset">
+    <legend>{{ _('Flair') }}</legend>
+    <ul class="m-check-list">
+      {%- for flair in flair_objs %}
+      <li><label class="m-check"><input type="checkbox" class="m-checkbox" name="flair-{{ flair.id }}" value="{{ flair.id }}"{{ ' checked' if flair.id in post_flair }}> <span class="m-chip m-flair" style="color: {{ flair.text_color }}; background-color: {{ flair.background_color }}">{{ flair.flair }}</span></label></li>
+      {%- endfor %}
+    </ul>
+  </fieldset>
+  {%- endif %}
+  <fieldset class="m-fieldset">
+    <legend>{{ _('Labels') }}</legend>
+    <ul class="m-check-list">
+      <li><label class="m-check"><input type="checkbox" class="m-checkbox" name="nsfw" value="1"{{ ' checked' if post.nsfw }}> <span>{{ _('NSFW') }}</span></label></li>
+      <li><label class="m-check"><input type="checkbox" class="m-checkbox" name="nsfl" value="1"{{ ' checked' if post.nsfl }}> <span>{{ _('NSFL') }}</span></label></li>
+      <li><label class="m-check"><input type="checkbox" class="m-checkbox" name="ai_generated" value="1"{{ ' checked' if post.ai_generated }}> <span>{{ _('AI generated') }}</span></label></li>
+    </ul>
+  </fieldset>
+  <div class="m-row"><button type="submit" class="m-button">{{ _('Save') }}</button></div>
+</form>

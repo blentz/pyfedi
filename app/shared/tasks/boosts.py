@@ -12,6 +12,7 @@ from app import celery
 from app.activitypub.signature import default_context, send_post_request
 from app.federation_urls import activity_id
 from app.local_only import refused_outbound
+from app.constants import POST_STATUS_PUBLISHED
 from app.models import Post, User, utcnow
 from app.utils import ap_datetime, get_task_session, instance_banned, patch_db_session
 from app.visibility import follower_instances, is_open
@@ -29,8 +30,8 @@ def announce_of(user: User, post: Post) -> dict:
 def boostable(post: Post) -> bool:
     """Whether a boost of `post` may reach other servers: published, open, and in an open community that federates."""
     community = post.community
-    return not post.deleted and is_open(post) and not community.private and not community.local_only and \
-        not post.local_only
+    return not post.deleted and post.status >= POST_STATUS_PUBLISHED and is_open(post) and not community.private \
+        and not community.local_only and not post.local_only
 
 
 def _inboxes(user: User, post: Post) -> list[str]:

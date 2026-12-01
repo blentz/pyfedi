@@ -1,0 +1,100 @@
+{#- One comment and its replies (plan P1 task 4; mockup Thread). Included with the page's context, as classic's
+    post/_post_reply_teaser.html is: post_reply, children, and the page's names (teaser, disable_voting, no_collapse,
+    show_deleted, no_content_filter, recently_upvoted_replies, recently_downvoted_replies, can_upvote_here,
+    can_downvote_here, communities_banned_from_list, banned_from_community, user_notes, user_flair, user_pronouns,
+    mods, THREAD_CUTOFF_DEPTH, locale).
+
+    The thread is nested lists. Each comment is an article whose byline is a plain header (its links are not inside
+    a control), and a <details> beside it folds the text, the actions and the replies: collapsing works without
+    scripts, and a collapsed comment (low score, deleted, the viewer's threshold) starts closed, as in classic. Below
+    THREAD_CUTOFF_DEPTH the replies are a "Continue this thread" link, which htmx swaps for them in place. -#}
+{% from 'ui/modern/_components/people.html' import username, community_link with context -%}
+{% from 'ui/modern/_components/vote.html' import vote with context -%}
+{% from 'ui/modern/_components/like.html' import like with context -%}
+{% from 'ui/modern/_components/quote.html' import quote with context -%}
+{% from 'ui/modern/_components/react.html' import reactions with context -%}
+{% if current_user.is_authenticated -%}
+    {% set collapsed = ((post_reply.score <= current_user.reply_collapse_threshold and post_reply.collapsible) or post_reply.deleted) and not no_collapse -%}
+{% else -%}
+    {% set collapsed = (post_reply.score <= -10 and post_reply.collapsible) and not no_collapse -%}
+{% endif -%}
+{% set filtered_keyword = reply_filter_keyword(post_reply) if not no_content_filter else None -%}
+{% set parent_visible = viewer_can_view(post_reply.post) -%}
+{% set v = shown(post_reply) -%}
+{% set when = post_reply.edited_at or post_reply.posted_at -%}
+<li class="m-comment-item" id="comment_{{ post_reply.id }}">
+<article class="m-comment{{ ' m-comment-mine' if post_reply.author.id == current_user.get_id() }}{{ ' m-comment-distinguished' if post_reply.distinguished }}" aria-labelledby="comment_by_{{ post_reply.id }}"{% if v.code %} lang="{{ v.code }}"{% endif %}>
+  <header class="m-comment-head" id="comment_by_{{ post_reply.id }}">
+    {%- if filtered_keyword %}<span class="m-mark">{{ _('Filtered: %(keyword)s', keyword=filtered_keyword) }}</span> {% endif -%}
+    {{ username(post_reply.author, op_id=post_reply.post.user_id if parent_visible else none, mod_ids=[post_reply.author.id] if post_reply.distinguished else none, user_notes=user_notes, pronouns=user_pronouns[post_reply.author.id] if user_pronouns and post_reply.author.id in user_pronouns, flair=user_flair[post_reply.author.id] if user_flair and post_reply.author.id in user_flair) }}
+    <span aria-hidden="true"> · </span><a class="m-comment-time" href="{{ url_for('post.continue_discussion', post_id=post_reply.post.id, comment_id=post_reply.id) if has_continued else '/post/' ~ post_reply.post_id ~ '#comment_' ~ post_reply.id }}">{% if post_reply.edited_at %}{{ _('edited') }} {% endif %}<time datetime="{{ pendulum.instance(when).format('YYYY-MM-DDTHH:mm:ssZ') }}">{{ localize_datetime(when, locale) }}</time></a>
+    {%- if post_reply.local_only %} <span class="m-mark">{{ _('Local') }}</span>{% endif -%}
+    {%- if post_reply.answer %} <span class="m-mark m-mark-mod">{{ _('Chosen answer') }}</span>{% endif -%}
+    {%- if post_reply.deleted %} <span class="m-mark m-mark-warn">{{ _('Deleted') }}</span>{% endif -%}
+    {%- if post_reply.has_been_reported() and (current_user.is_authenticated and (post_reply.community.is_moderator() or user_access('administer all communities', current_user.get_id(), on=post_reply))) %} <a class="m-mark m-mark-warn" href="{{ url_for('community.community_moderate', actor=post_reply.community.link()) }}">{{ _('Reported') }}</a>{% endif -%}
+    <span class="m-visually-hidden">, {{ _('depth %(depth)d', depth=post_reply.depth + 1) }}</span>
+  </header>
+  <details class="m-comment-fold"{% if not collapsed and not filtered_keyword %} open{% endif %}>
+    <summary class="m-comment-toggle"><span class="m-visually-hidden">{{ _('Show or hide this comment and its replies') }}</span></summary>
+  {%- if teaser %}
+  <p class="m-comment-context">
+    {%- if not parent_visible %}{{ _('Reply to a followers-only post') }}
+    {%- elif post_reply.post.deleted %}{{ _('Reply to') }} <a href="{{ url_for('activitypub.post_ap', post_id=post_reply.post.id, _anchor='comment_' ~ post_reply.id) }}">{{ _('a deleted post') }}</a>
+    {%- else %}{{ _('Reply to') }} <a href="{{ url_for('activitypub.post_ap', post_id=post_reply.post.id, _anchor='comment_' ~ post_reply.id) }}">{{ post_reply.post.title | truncate(80, True) }}</a>{% endif %}
+    {{ _('in') }} {{ community_link(post_reply.post.community) }}
+  </p>
+  {%- endif %}
+  <div class="m-comment-body" id="m-comment-body-{{ post_reply.id }}">
+    {%- if post_reply.deleted and not show_deleted -%}
+      <p class="m-hint">{{ _('Deleted by the author') if post_reply.deleted_by == post_reply.user_id else _('Deleted by a moderator') }}</p>
+    {%- else -%}
+      {%- if v.cw %}<details class="m-cw"><summary>{{ v.cw }}</summary>{% endif -%}
+      {%- if is_tube_post(post_reply.post) %}{{ v.body_html | community_links | feed_links | person_links | timestamps }}{# P3: times seek the player #}
+      {%- else %}{{ v.body_html | community_links | feed_links | person_links | safe }}{% endif %}
+      {{ quote(post_reply) }}
+      {%- if v.cw %}</details>{% endif -%}
+    {%- endif -%}
+  </div>
+  <div class="m-slot" id="post_reply_ai_check_{{ post_reply.id }}" aria-live="polite"></div>
+  {%- if banned_from_community %}{{ reactions(post_reply, 'comment', post_reply.post.community, disable_voting=true) }}{% endif %}
+  {%- if not banned_from_community %}
+  <footer class="m-actions">
+    {% if is_microblog_post(post_reply.post) %}{{ like(post_reply, 'comment', recently_upvoted_replies) }}{% else %}{{ vote(post_reply, 'comment', recently_upvoted_replies, recently_downvoted_replies, post_reply.post.community, can_upvote_here, can_downvote_here, disable_voting, communities_banned_from_list) }}{% endif %}
+    {{ reactions(post_reply, 'comment', post_reply.post.community, can_upvote_here, disable_voting, communities_banned_from_list) }}
+    {%- if post_reply.post.comments_enabled and post_reply.replies_enabled and not post_reply.post.deleted and not post_reply.deleted %}
+      {%- if current_user.is_authenticated %}
+    <a class="m-action" href="{{ url_for('post.add_reply', post_id=post_reply.post.id, comment_id=post_reply.id) }}" hx-get="{{ url_for('post.add_reply_inline', post_id=post_reply.post.id, comment_id=post_reply.id, nonce=nonce) }}" hx-target="#reply_to_{{ post_reply.id }}" hx-swap="innerHTML focus-scroll:true" rel="nofollow">{{ _('Reply') }}</a>
+      {%- else %}
+    <a class="m-action" href="{{ url_for('auth.login', next='/post/' ~ post_reply.post.id) }}" rel="nofollow">{{ _('Reply') }}</a>
+      {%- endif %}
+    {%- elif not (post_reply.post.comments_enabled and post_reply.replies_enabled) %}
+    <span class="m-action">{{ _('Locked') }}</span>
+    {%- endif %}
+    {%- if current_user.is_authenticated and current_user.verified %}
+      {%- with comment=dict(comment=post_reply) %}{% include 'ui/modern/post/_reply_notification_toggle.html' %}{% endwith %}
+    {%- endif %}
+    <details class="m-menu">
+      <summary class="m-action" aria-label="{{ _('More actions for this comment') }}"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></summary>
+      <div class="m-menu-panel" hx-get="{{ url_for('post.post_reply_options', post_id=post_reply.post.id, comment_id=post_reply.id) }}" hx-trigger="toggle from:closest details once" hx-swap="innerHTML">
+        <a href="{{ url_for('post.post_reply_options', post_id=post_reply.post.id, comment_id=post_reply.id) }}" rel="nofollow">{{ _('Open the actions') }}</a>
+      </div>
+    </details>
+  </footer>
+  {%- endif %}
+  <div id="reply_to_{{ post_reply.id }}"></div>
+{%- if children %}
+  {%- if not THREAD_CUTOFF_DEPTH or post_reply.depth <= THREAD_CUTOFF_DEPTH %}
+  <ol class="m-comments">
+    {%- for reply in children %}
+      {%- with post_reply=reply['comment'], children=reply['replies'] %}
+        {%- if reply.restricted %}{% include 'ui/modern/post/_post_reply_restricted.html' %}{% else %}{% include 'ui/modern/post/_post_reply_teaser.html' %}{% endif %}
+      {%- endwith %}
+    {%- endfor %}
+  </ol>
+  {%- else %}
+  <p class="m-continue"><a href="{{ url_for('post.continue_discussion', post_id=post_reply.post.id, comment_id=post_reply.id, _anchor='replies') }}" hx-post="{{ url_for('post.continue_discussion_ajax', post_id=post_reply.post.id, comment_id=post_reply.id, nonce=nonce, lang=request.args.get('lang')) }}" hx-target="#comment_{{ post_reply.id }}" hx-swap="outerHTML">{{ _('Continue this thread') }}</a></p>
+  {%- endif %}
+{%- endif %}
+  </details>
+</article>
+</li>

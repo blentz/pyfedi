@@ -1,0 +1,52 @@
+{#- Captions and chapters of a video or an episode (ui.captions_page; plan P3 task 5): the caption files, a way to add
+    one (WebVTT; the site keeps only its cues and timings), and the chapters as lines. For the author and moderators. -#}
+{% extends 'ui/modern/base.html' %}
+{% from 'ui/modern/_components/form.html' import field, errors_summary with context %}
+{% block app_content %}
+<div class="m-page">
+  <div class="m-column m-stack">
+    <p><a href="{{ post.slug or '/post/' ~ post.id }}">{{ _('Back to the post') }}</a></p>
+    <h1>{{ _('Captions and chapters') }}</h1>
+    <p class="m-hint">{{ post.title }}</p>
+
+    <section class="m-card m-stack" aria-labelledby="captions-title">
+      <h2 id="captions-title">{{ _('Captions') }}</h2>
+      <p class="m-hint">{{ _('Captions make a video or an episode usable for people who cannot hear it, and give it a transcript. Upload a WebVTT file; only its cues and their times are kept.') }}</p>
+      {% if captions -%}
+      <ul class="m-list">
+        {%- for caption in captions %}
+        <li class="m-row"><span>{{ caption.label }} <span class="m-hint">({{ caption.language }})</span></span>
+          <a href="{{ url_for('ui.caption_track', post_id=post.id, caption_id=caption.id) }}">{{ _('Download') }}<span class="m-visually-hidden">: {{ caption.label }}</span></a>
+          <details class="m-confirm"><summary>{{ _('Delete') }}<span class="m-visually-hidden">: {{ caption.label }}</span></summary>
+            <p>{{ _('Delete these captions?') }}</p>
+            <form method="post" action="{{ url_for('ui.caption_delete', post_id=post.id, caption_id=caption.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-button m-button-danger">{{ _('Yes, delete') }}</button></form>
+          </details>
+        </li>
+        {%- endfor %}
+      </ul>
+      {%- else -%}
+      <p>{{ _('No captions yet.') }}</p>
+      {%- endif %}
+      {% if room -%}
+      <form method="post" enctype="multipart/form-data" action="{{ url_for('ui.caption_add', post_id=post.id) }}" class="m-stack">
+        {{ errors_summary(caption_form) }}
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {{ field(caption_form.caption_file) }}
+        <div class="m-field-row">{{ field(caption_form.language) }}{{ field(caption_form.label) }}</div>
+        {{ field(caption_form.submit) }}
+      </form>
+      {%- endif %}
+    </section>
+
+    <section class="m-card m-stack" aria-labelledby="chapters-title">
+      <h2 id="chapters-title">{{ _('Chapters') }}</h2>
+      <form method="post" action="{{ url_for('ui.chapters_save', post_id=post.id) }}" class="m-stack">
+        {{ errors_summary(chapters_form) }}
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {{ field(chapters_form.chapters) }}
+        {{ field(chapters_form.save) }}
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -45,6 +45,8 @@ from app.federation_urls import MissingInstanceKey, activity_id, domain_site_nam
     instance_actor_signing, is_federating_url, local_object_for_url, object_base, owner_base, owner_domain
 from app.storefront import DomainInfo, acting_domain, default_domain, domain_authority, domain_by_id, domain_base_url, \
     hosted_instance_ids, instance_id_of, is_hosted_uri, link_on, registration_mode_on
+from app.profiles import received_fields   # modern UI P8
+from app.shared.tasks.people import queue_link_check   # modern UI P8
 from app.models import User, Post, Community, File, PostReply, Instance, ThreadMute, utcnow, vote_lock, \
     PostVote, PostReplyVote, ActivityPubLog, Notification, Site, CommunityMember, InstanceRole, Report, Conversation, \
     Language, Tag, Poll, PollChoice, CommunityBan, CommunityJoinRequest, NotificationSubscription, \
@@ -85,6 +87,8 @@ from app.mentions import stored_mentioned_users
 from app.discovery.podcast import ensure_podcast_community, podcast_twin_named_by_other
 from app.interop.workarounds import is_castopod_podcast
 import app as app_pkg
+from app.models import ProfilePin
+from app.profiles import PINS_MAX
 
 
 def community_members(community_id):
@@ -1478,6 +1482,43 @@ def extract_domain_and_actor(url_string: str):
 REFRESH_COLLECTION_LIMIT = 50
 
 
+def refresh_person_pins(user, featured_url: str, session) -> None:
+    """A remote person's pinned posts, from their actor's `featured` collection (modern UI P4, MU19): at most PINS_MAX
+    of the posts this site already holds that are theirs, in their order. Nothing is fetched for a post we lack. The
+    collection must be on the person's own host; an answer of any other shape changes nothing, and a failure never
+    stops the refresh."""
+    try:
+        if urlparse(featured_url).hostname != urlparse(user.ap_profile_id or '').hostname:
+            return
+    except ValueError:   # a netloc urlparse refuses
+        return
+    try:
+        answer = get_request(featured_url, headers={'Accept': AP_FETCH_ACCEPT})
+        if answer.status_code != 200:
+            return
+        collection = answer.json()
+        answer.close()
+    except Exception:
+        current_app.logger.info('featured of %s not read', user.id)
+        return
+    if not isinstance(collection, dict) or collection.get('type') not in ('OrderedCollection', 'Collection'):
+        return
+    items = collection.get('orderedItems', collection.get('items'))
+    if not isinstance(items, list):
+        return
+    posts = []
+    for item in items[:REFRESH_COLLECTION_LIMIT]:
+        ap_id = item if isinstance(item, str) else item.get('id') if isinstance(item, dict) else None
+        post = Post.get_by_ap_id(ap_id) if isinstance(ap_id, str) else None
+        if post is not None and post.user_id == user.id and post not in posts:
+            posts.append(post)
+        if len(posts) == PINS_MAX:
+            break
+    session.query(ProfilePin).filter_by(user_id=user.id).delete()
+    for position, post in enumerate(posts):
+        session.add(ProfilePin(user_id=user.id, post_id=post.id, position=position))
+
+
 def refresh_user_profile(user_id, activity_json=None):
     if current_app.debug:
         refresh_user_profile_task(user_id, activity_json)
@@ -1563,10 +1604,11 @@ def refresh_user_profile_task(user_id, activity_json=None):
                         # D1354. One reading of these entries, which skips an entry
                         # it cannot use rather than raising out of this task and
                         # leaving the actor unrefreshable.
-                        user.extra_fields = [
-                            UserExtraField(label=label, text=text)
-                            for label, text in property_value_fields(
-                                activity_json['attachment'])]
+                        # in the order sent (P4); an unchanged field keeps its check, a new link is checked (P8)
+                        if received_fields(user, property_value_fields(activity_json['attachment'])):
+                            queue_link_check(user)
+                    if isinstance(activity_json.get('featured'), str):   # modern UI P4: their pinned posts (MU19)
+                        refresh_person_pins(user, activity_json['featured'], session)
                     if 'type' in activity_json:
                         user.bot = is_bot_actor(activity_json)
                     if 'reposter' in activity_json:
@@ -2455,9 +2497,10 @@ def actor_json_to_model(activity_json, address, server):
             # D1354, the second copy. `shorten_string` stays: this site shortens the
             # LABEL for display, which the refresh task does not, and that
             # difference is deliberate rather than a second reading of the key.
-            user.extra_fields = [
-                UserExtraField(label=shorten_string(label), text=text)
-                for label, text in property_value_fields(activity_json['attachment'])]
+            check_links = received_fields(user, [(shorten_string(label), text)
+                                                 for label, text in property_value_fields(activity_json['attachment'])])
+        else:
+            check_links = False
 
         if 'reposter' in activity_json:
             user.reposter = activity_json['reposter']
@@ -2467,6 +2510,8 @@ def actor_json_to_model(activity_json, address, server):
         except IntegrityError:
             db.session.rollback()
             return db.session.query(User).filter_by(ap_profile_id=activity_json['id'].lower()).one()
+        if check_links:   # now the person has an id (P8)
+            queue_link_check(user)
         if user.avatar_id and get_setting('cache_remote_images_locally', True):
             make_image_sizes(user.avatar_id, 40, 250, 'users')
         if user.cover_id and get_setting('cache_remote_images_locally', True):

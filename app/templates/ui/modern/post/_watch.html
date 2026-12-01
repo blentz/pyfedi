@@ -1,0 +1,84 @@
+{#- A video's or an episode's page in Tube mode (plan P3 task 4; mockup Tube): the player, the title, the channel, the
+    actions, the description, chapters and the transcript. Included by post/post.html with its context.
+
+    The player: an upload's file and its renditions as sources, with its poster and caption tracks; a remote file
+    directly; an embed as P1's titled iframe (_post_media.html); audio with the episode's picture. No autoplay. Times in
+    the description, the chapters and the transcript are links to ?t=, which starts the player there; player.js seeks
+    without leaving the page. -#}
+{% from 'ui/modern/_components/people.html' import avatar, username, community_link with context %}
+{% from 'ui/modern/_components/like.html' import like with context %}
+{% from 'ui/modern/_components/boost.html' import boost with context %}
+{% from 'ui/modern/_components/react.html' import reactions with context %}
+{% set v = shown(post) -%}
+{% set original = sees_deleted(post) -%}
+{% set sources = video_sources(post) -%}
+{% set audio = is_audio_post(post) -%}
+{% set captions = post_captions(post) -%}
+{% set chosen = viewer_caption(captions) -%}
+{% set chapters = media_chapters(post) -%}
+{% set start = start_time() -%}
+{% set fragment = '#t=' ~ start if start else '' -%}
+{% set blur_images = post.blur_images(current_user) -%}
+<article class="m-watch" id="post_{{ post.id }}" aria-labelledby="post_heading" lang="{{ v.code }}">
+  <div class="m-player{{ ' m-player-audio' if audio }}" id="m-player-box">
+    {%- if not original %}
+    <p class="m-notice">{{ _('Deleted by the author') }}</p>
+    {%- elif audio %}
+    {% if post.image_id and not low_bandwidth %}<img class="m-player-art" src="{{ post.image.medium_url() }}" alt="" loading="lazy">{% endif %}
+    <audio id="m-player" controls preload="{{ 'none' if low_bandwidth else 'metadata' }}" src="{{ post.url }}{{ fragment }}">
+      {%- for caption in captions %}<track kind="captions" src="{{ url_for('ui.caption_track', post_id=post.id, caption_id=caption.id) }}" srclang="{{ caption.language }}" label="{{ caption.label }}"{% if caption == chosen %} default{% endif %}>{% endfor -%}
+      <a href="{{ post.url }}">{{ _('Download the audio') }}</a></audio>
+    {%- elif sources %}
+    <video id="m-player" controls playsinline preload="{{ 'none' if low_bandwidth else 'metadata' }}"{% if post.image_id %} poster="{{ post.image.medium_url() }}"{% endif %}{{ ' class="m-blurred"'|safe if blur_images }}>
+      {%- for url, mime in sources %}<source src="{{ url }}{{ fragment }}" type="{{ mime }}">{% endfor -%}
+      {%- for caption in captions %}<track kind="captions" src="{{ url_for('ui.caption_track', post_id=post.id, caption_id=caption.id) }}" srclang="{{ caption.language }}" label="{{ caption.label }}"{% if caption == chosen %} default{% endif %}>{% endfor -%}
+      <a href="{{ sources[0][0] }}">{{ _('Download the video') }}</a></video>
+    {%- else %}
+    {% include 'ui/modern/post/_post_media.html' %}
+    {%- endif %}
+  </div>
+
+  <h1 class="m-watch-title" id="post_heading">{% if original %}{{ v.title or _('Untitled') }}{% else %}{{ _('Deleted by the author') }}{% endif %}</h1>
+  {%- if original %}
+  <div class="m-watch-bar">
+    <p class="m-watch-channel">{{ avatar(post.author, 'small') }} <span>{{ community_link(post.community) }}<br><span class="m-hint">{{ username(post.author) }}</span></span></p>
+    <div class="m-actions">
+      {{ like(post, 'post', recently_upvoted, label=v.title) }}
+      {{ boost(post, label=v.title) }}
+      {{ reactions(post, 'post', post.community, can_upvote_here, disable_voting, communities_banned_from_list) }}
+      <details class="m-menu">
+        <summary class="m-action" aria-label="{{ _('More actions') }}"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></summary>
+        <div class="m-menu-panel" hx-get="{{ url_for('post.post_options', post_id=post.id, offer_markdown_source='True' if current_user.is_authenticated else 'False') }}" hx-trigger="toggle from:closest details once" hx-swap="innerHTML"><a href="{{ url_for('post.post_options', post_id=post.id) }}" rel="nofollow">{{ _('Open the actions') }}</a></div>
+      </details>
+    </div>
+  </div>
+  <div class="m-watch-about m-card">
+    <p class="m-hint"><time datetime="{{ post.posted_at.isoformat() }}">{{ localize_datetime(post.posted_at, locale) }}</time>
+      {%- set length = duration_label((media_of(post) or {}).get('duration_s')) %}{% if length %} · {{ _('Length %(length)s', length=length) }}{% endif %}
+      {%- set episode = (post.extensions or {}).get('podcast') or {} %}{% if episode.get('season') %} · {{ _('Season %(num)s', num=episode.get('season')) }}{% endif %}{% if episode.get('episode_number') %} · {{ _('Episode %(num)s', num=episode.get('episode_number')) }}{% endif %}</p>
+    <div class="m-prose" id="m-post-body-{{ post.id }}">{{ (v.body_html or '') | community_links | feed_links | person_links | timestamps }}</div>
+  </div>
+  {%- if chapters %}
+  <section class="m-card m-chapters" aria-labelledby="chapters-title">
+    <h2 class="m-section-title" id="chapters-title">{{ _('Chapters') }}</h2>
+    <ol class="m-chapter-list">
+      {%- for chapter in chapters %}<li><a class="m-time" href="?t={{ chapter.start_s }}" data-t="{{ chapter.start_s }}">{{ duration_label(chapter.start_s) }}</a> <span>{{ chapter.title }}</span></li>{% endfor -%}
+    </ol>
+  </section>
+  {%- endif %}
+  {%- if chosen %}
+  {%- set lines = transcript_of(chosen) %}
+  {%- if lines %}
+  <details class="m-card m-transcript">
+    <summary>{{ _('Transcript') }} <span class="m-hint">({{ chosen.label }})</span></summary>
+    <ol class="m-transcript-list">
+      {%- for at, words in lines %}<li><a class="m-time" href="?t={{ at }}" data-t="{{ at }}">{{ duration_label(at) }}</a> <span>{{ words }}</span></li>{% endfor -%}
+    </ol>
+  </details>
+  {%- endif %}
+  {%- endif %}
+  {%- if current_user.is_authenticated and (post.user_id == current_user.id or post.community.is_moderator(current_user)) %}
+  <p><a href="{{ url_for('ui.captions_page', post_id=post.id) }}">{{ _('Captions and chapters') }}</a></p>
+  {%- endif %}
+  {%- endif %}
+</article>

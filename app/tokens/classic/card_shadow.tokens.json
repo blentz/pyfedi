@@ -1,0 +1,12 @@
+{
+ "$description": "Token counterpart of the shipped classic theme \"Card shadow\" (modern UI spec \u00a77.2), for a remote community whose federated theme names it. Generated from the theme's palette, each pair raised to WCAG AA.",
+ "shape": {
+  "radius": {
+   "$type": "dimension",
+   "$value": {
+    "value": 6,
+    "unit": "px"
+   }
+  }
+ }
+}

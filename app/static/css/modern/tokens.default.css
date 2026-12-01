@@ -1,0 +1,78 @@
+@layer tokens.default {
+  :root {
+    --m-font-body: 'Inter', system-ui, sans-serif;
+    --m-font-heading: 'Source Serif 4', Georgia, serif;
+    --m-density: 1;
+    --m-line-height: 1.5;
+    --m-type-scale: 1;
+    --m-border: 1px;
+    --m-radius: 16px;
+    --m-motion: 1;
+    --m-color-surface: #f6f5f2;
+    --m-color-surface-raised: #ffffff;
+    --m-color-text: #1b1c1f;
+    --m-color-text-muted: #5a5e66;
+    --m-color-accent: #3451d1;
+    --m-color-accent-text: #ffffff;
+    --m-color-link: #3451d1;
+    --m-color-border: #e3e1dc;
+    --m-color-control-border: #7d8188;
+    --m-color-focus: #3451d1;
+    --m-color-danger: #b42318;
+    --m-color-success: #1e6b34;
+    --m-color-flair-1: #e8eeff;
+    --m-color-flair-2: #fce8ee;
+    --m-color-flair-3: #e6f4ea;
+    --m-color-flair-4: #fff1db;
+    --m-color-flair-5: #efe7fb;
+    --m-color-flair-6: #e0f2f1;
+    --m-color-flair-7: #f3ede4;
+    --m-color-flair-8: #eceef1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-scheme="light"]) {
+      --m-color-surface: #111316;
+      --m-color-surface-raised: #1a1d21;
+      --m-color-text: #ecedef;
+      --m-color-text-muted: #a4a8b0;
+      --m-color-accent: #93a8ff;
+      --m-color-accent-text: #111316;
+      --m-color-link: #93a8ff;
+      --m-color-border: #2d3138;
+      --m-color-control-border: #6e737c;
+      --m-color-focus: #93a8ff;
+      --m-color-danger: #ff8a80;
+      --m-color-success: #7bd88f;
+      --m-color-flair-1: #22305a;
+      --m-color-flair-2: #4a2233;
+      --m-color-flair-3: #1f3a28;
+      --m-color-flair-4: #4a3517;
+      --m-color-flair-5: #33264d;
+      --m-color-flair-6: #173b3a;
+      --m-color-flair-7: #3b3127;
+      --m-color-flair-8: #2a2e35;
+    }
+  }
+  :root[data-scheme="dark"] {
+    --m-color-surface: #111316;
+    --m-color-surface-raised: #1a1d21;
+    --m-color-text: #ecedef;
+    --m-color-text-muted: #a4a8b0;
+    --m-color-accent: #93a8ff;
+    --m-color-accent-text: #111316;
+    --m-color-link: #93a8ff;
+    --m-color-border: #2d3138;
+    --m-color-control-border: #6e737c;
+    --m-color-focus: #93a8ff;
+    --m-color-danger: #ff8a80;
+    --m-color-success: #7bd88f;
+    --m-color-flair-1: #22305a;
+    --m-color-flair-2: #4a2233;
+    --m-color-flair-3: #1f3a28;
+    --m-color-flair-4: #4a3517;
+    --m-color-flair-5: #33264d;
+    --m-color-flair-6: #173b3a;
+    --m-color-flair-7: #3b3127;
+    --m-color-flair-8: #2a2e35;
+  }
+}

@@ -1,6 +1,6 @@
 {% set cs = csrf_token() -%}
 <!doctype html>
-<html lang="{{ 'en' if current_user.is_anonymous else current_user.interface_language }}">
+<html lang="{{ page_language() }}">
   <head>
     {% block head -%}
         <meta charset="utf-8">
@@ -275,6 +275,11 @@
                                             <li>
                                                 <a class="dropdown-item{% if active_child == 'read_posts' %} active{% endif %}" href="/read-posts">{{ _('Read Posts') }}</a>
                                             </li>
+                                        {% endif -%}
+                                        {% if modern_offered() -%}{# modern UI P0 task 7: only where it is offered #}
+                                        <li>
+                                            <form method="post" action="{{ url_for('ui.switch') }}"><input type="hidden" name="csrf_token" value="{{ cs }}"><input type="hidden" name="ui" value="modern"><button type="submit" class="dropdown-item">{{ _('Try the modern interface') }}</button></form>
+                                        </li>
                                         {% endif -%}
                                         <li>
                                             <a class="dropdown-item" href="/auth/logout">{{ _('Log out') }}</a>

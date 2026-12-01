@@ -1,0 +1,15 @@
+{#- A post's crossposts (post.post_cross_posts; plan P1 task 8): a list, as a page of its own when opened by its link,
+    a fragment for htmx. -#}
+{% extends 'ui/modern/_fragment.html' if request.headers.get('HX-Request') else 'ui/modern/base.html' %}
+{% block app_content %}
+{% if not request.headers.get('HX-Request') -%}
+<h1>{{ _('Crossposts') }}</h1>
+{% endif -%}
+<ul class="m-list">
+  {%- for cross_post in cross_posts %}
+  <li><a href="{{ cross_post.slug if cross_post.slug else url_for('activitypub.post_ap', post_id=cross_post.id) }}" rel="nofollow">{{ cross_post.community.name }}{% if instance_details_shown() %}@{{ cross_post.community.ap_domain }}{% endif %}</a> <span class="m-hint">{{ ngettext('%(num)d comment', '%(num)d comments', cross_post.reply_count) }}</span></li>
+  {%- else %}
+  <li>{{ _('No crossposts.') }}</li>
+  {%- endfor %}
+</ul>
+{% endblock %}

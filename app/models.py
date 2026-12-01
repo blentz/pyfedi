@@ -1834,6 +1834,9 @@ class Community(db.Model):
     content_retention = db.Column(db.Integer, default=-1)
     topic_id = db.Column(db.Integer, db.ForeignKey('topic.id'), index=True)
     default_layout = db.Column(db.String(15))
+    default_sort = db.Column(db.String(25))   # the modern page's sort when the URL names none (modern UI P5)
+    default_mode = db.Column(db.String(12))   # community, microblog or tube: how its page lists posts (P5)
+    appearance = db.Column(JSONB)   # header style, banner alt and focal point, sidebar order (app/community_look.py)
     default_post_type = db.Column(db.String(15))
     posting_warning = db.Column(db.String(512))
     posting_warning_override = db.Column(db.String(512))
@@ -2197,6 +2200,11 @@ class Community(db.Model):
     def delete_dependencies(self):
         # One flush for every post in the community rather than one per file, which
         # is what `purge_cdn=False` was standing in for (D1350).
+        # its token set and history go with it (modern UI P5; the owner columns name no foreign key), and its
+        # uploads, files and all (P8)
+        db.session.query(TokenSet).filter_by(owner_kind='community', owner_id=self.id).delete()
+        for asset in db.session.query(TokenAsset).filter_by(owner_kind='community', owner_id=self.id):
+            db.session.delete(asset)   # its file goes once this commits (app.tokens.assets, a delete event)
         cache_urls = []
         for rss_feed in self.rss_feeds:
             rss_feed.delete_dependencies()
@@ -2470,9 +2478,14 @@ class User(UserMixin, db.Model):
     default_filter = db.Column(db.String(25), default='subscribed')
     theme = db.Column(db.String(20), default='')
     font = db.Column(db.String(25), default='')
+    ui = db.Column(db.String(10), nullable=False, default='', server_default='')   # '' = the domain's default UI
     allow_community_themes = db.Column(db.Boolean, default=True, server_default="1")
     # Single-key shortcuts (j, k, a, z, x, l, Enter, ?) can be turned off: WCAG 2.1.4, speech input types letters
     keyboard_shortcuts = db.Column(db.Boolean, nullable=False, default=True, server_default='true')
+    timeline_seen_at = db.Column(db.DateTime)   # the top of the Following timeline, last seen (modern UI P2)
+    # modern UI P4: layout, avatar shape, focal points, banner alt text (app/profile_style.py reads it defensively)
+    profile_style = db.Column(JSONB)
+    profiles_layout = db.Column(db.String(12), nullable=False, default='', server_default='')   # '' = each owner's
     # Plain community names (spec 2026-11-19): off hides instance details from the web view
     show_instance_details = db.Column(db.Boolean, default=False, server_default="0")
     # What Mastodon and other microblog software see of this user (app.microblog_feed, spec 2026-11-21)
@@ -2557,7 +2570,8 @@ class User(UserMixin, db.Model):
     activity = db.relationship('ActivityLog', backref='account', lazy='dynamic', cascade="all, delete-orphan")
     posts = db.relationship('Post', lazy='dynamic', cascade="all, delete-orphan", foreign_keys='Post.user_id')
     post_replies = db.relationship('PostReply', lazy='dynamic', cascade="all, delete-orphan")
-    extra_fields = db.relationship('UserExtraField', lazy='dynamic', cascade="all, delete-orphan")
+    extra_fields = db.relationship('UserExtraField', lazy='dynamic', cascade="all, delete-orphan",
+                                   order_by='(UserExtraField.position, UserExtraField.id)')
     # The roles held instance-wide and not expired. A domain-scoped grant is not here: it is checked against the
     # object acted on (spec 2026-11-03-rbac-design.md, Check API). Appending adds an instance-wide grant.
     roles = db.relationship('Role', secondary=role_grant, lazy='dynamic',
@@ -3027,6 +3041,12 @@ class User(UserMixin, db.Model):
         """`purge_cdn` reaches the `user_file` uploads, which is what D1348 was
         about: `purge_content(flush=...)` could not control them, because by the
         time it ran they were already gone."""
+        # their profile's and own token sets go with them (modern UI P5)
+        db.session.query(TokenSet).filter(TokenSet.owner_kind.in_(('profile', 'user')),
+                                          TokenSet.owner_id == self.id).delete(synchronize_session=False)
+        for asset in db.session.query(TokenAsset).filter(TokenAsset.owner_kind.in_(('profile', 'user')),
+                                                          TokenAsset.owner_id == self.id):
+            db.session.delete(asset)   # its file goes once this commits (app.tokens.assets, a delete event)
         # Get cover and avatar file IDs before clearing references
         cover_file_id = self.cover_id
         avatar_file_id = self.avatar_id
@@ -5790,6 +5810,31 @@ class UserExtraField(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), index=True)
     label = db.Column(db.String(1024))
     text = db.Column(db.String(1024))
+    position = db.Column(db.Integer, nullable=False, default=0, server_default='0')   # modern UI P4: the owner's order
+    verified_at = db.Column(db.DateTime)   # its link links back with rel="me", as this site last checked (P4)
+    checked_at = db.Column(db.DateTime)    # when this site last looked
+
+
+class ProfilePin(db.Model):
+    """A post its author pinned to their profile (modern UI P4; federated as the actor's `featured`, MU19)."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    post_id = db.Column(db.Integer, db.ForeignKey('post.id', ondelete='CASCADE'), nullable=False, index=True)
+    position = db.Column(db.Integer, nullable=False, default=0, server_default='0')
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    __table_args__ = (db.UniqueConstraint('user_id', 'post_id', name='uq_profile_pin_user_post'),)
+
+
+class ProfileFeature(db.Model):
+    """An item of a person's featured section (modern UI P4, local only): a heading, a post, a community, a feed or a
+    link. `target_id` names the post, community or feed; a target since gone is left out when shown."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    position = db.Column(db.Integer, nullable=False, default=0, server_default='0')
+    kind = db.Column(db.String(12), nullable=False)
+    target_id = db.Column(db.Integer)
+    url = db.Column(db.String(1024))
+    title = db.Column(db.String(255))
 
 
 class UserBlock(db.Model):
@@ -5871,6 +5916,70 @@ class UserMute(db.Model):
     notifications = db.Column(db.Boolean, nullable=False, default=True, server_default='true')
     expires_at = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
+class TokenSet(db.Model):
+    """A design token set of the modern UI (modern UI spec §5.4, plan P0 task 6): a domain's (owner_id its instance
+    row), a local community's, a profile's or a user's own. `published` is the set as validated JSON (None while only a
+    draft exists); `version` rises with every change and names the stylesheet's URL, so browsers cache it for good.
+    `draft` is a set being edited, checked for types and bounds but not yet contrast (P5); the last published
+    versions are kept in TokenSetVersion for rollback."""
+    __tablename__ = 'token_set'
+    __table_args__ = (db.UniqueConstraint('owner_kind', 'owner_id', name='uq_token_set_owner'),)
+    id = db.Column(db.Integer, primary_key=True)
+    owner_kind = db.Column(db.String(10), nullable=False)   # domain, community, profile, user (app.tokens.KINDS)
+    owner_id = db.Column(db.Integer, nullable=False)
+    published = db.Column(JSONB)
+    version = db.Column(db.Integer, nullable=False, default=1, server_default='1')
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    draft = db.Column(JSONB)
+    draft_updated_at = db.Column(db.DateTime)
+    published_by_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'))
+
+
+class TokenAsset(db.Model):
+    """A font or image a token set's owner uploaded (modern UI spec §5.1, §5.2, §5.4; plan P8): checked and re-encoded
+    on upload (app.tokens.assets), stored under a random name, served only at /tokens/assets/<id> with its type and
+    the owner's visibility. It belongs to the owner and is removed with it."""
+    __tablename__ = 'token_asset'
+    __table_args__ = (db.Index('ix_token_asset_owner', 'owner_kind', 'owner_id'),)
+    id = db.Column(db.Integer, primary_key=True)
+    owner_kind = db.Column(db.String(10), nullable=False)
+    owner_id = db.Column(db.Integer, nullable=False)
+    kind = db.Column(db.String(8), nullable=False)   # font, image
+    name = db.Column(db.String(100), nullable=False)
+    path = db.Column(db.String(255), nullable=False)
+    mime_type = db.Column(db.String(40), nullable=False)
+    size = db.Column(db.Integer, nullable=False)
+    digest = db.Column(db.String(64), nullable=False)
+    width = db.Column(db.Integer)
+    height = db.Column(db.Integer)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
+class MergedViewTheme(db.Model):
+    """Which theme a merged community page shows (modern UI spec §7.1, plan P7): per domain (its instance row) and
+    name (`plain_names.name_key`), a member community's, or none. No row: the representative's."""
+    __tablename__ = 'merged_view_theme'
+    __table_args__ = (db.UniqueConstraint('instance_id', 'name_key', name='uq_merged_view_theme'),)
+    id = db.Column(db.Integer, primary_key=True)
+    instance_id = db.Column(db.Integer, nullable=False)
+    name_key = db.Column(db.String(255), nullable=False)
+    community_id = db.Column(db.Integer, db.ForeignKey('community.id', ondelete='CASCADE'))
+    shows_none = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
+
+
+class TokenSetVersion(db.Model):
+    """A published version of a token set, kept for rollback (modern UI spec §5.4; the last HISTORY_KEPT)."""
+    __tablename__ = 'token_set_version'
+    __table_args__ = (db.UniqueConstraint('token_set_id', 'version', name='uq_token_set_version'),)
+    id = db.Column(db.Integer, primary_key=True)
+    token_set_id = db.Column(db.Integer, db.ForeignKey('token_set.id', ondelete='CASCADE'), nullable=False)
+    version = db.Column(db.Integer, nullable=False)
+    data = db.Column(JSONB, nullable=False)
+    published_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    published_by_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'))
+    published_by = db.relationship('User', foreign_keys=[published_by_id])
 
 
 class Settings(db.Model):
@@ -6309,6 +6418,10 @@ class ModLog(db.Model):
         'revoke_role': _l('Revoked role'),
         'grant_expired': _l('Role expired'),
         'edit_offer_roles': _l("Changed a subscription's roles"),
+        # a community's design token set (modern UI P5, spec §5.4): public, as its other settings' changes are
+        'publish_community_look': _l('Published community theme'),
+        'rollback_community_look': _l('Restored an earlier community theme'),
+        'remove_community_look': _l('Removed community theme'),
         'create_theme': _l('Created theme'),
         'rename_theme': _l('Renamed theme'),
         'edit_theme': _l('Edited theme'),
@@ -6702,6 +6815,9 @@ class DomainConfig(db.Model):
     # Look
     default_theme = db.Column(db.String(20))
     default_filter = db.Column(db.String(20))
+    default_ui = db.Column(db.String(10))      # 'classic' or 'modern': what visitors and undecided members get
+    offer_modern_ui = db.Column(db.Boolean)    # members may choose the modern UI (modern UI spec §11)
+    show_scores = db.Column(db.String(12))     # 'always' or 'after_vote': scores on modern pages (MU23)
     additional_css = db.Column(db.Text)
     additional_js = db.Column(db.Text)
     home_sidebar = db.Column(db.Text)        # the home page sidebar's boxes in order (app/sidebar.py)
@@ -6774,7 +6890,7 @@ FIRST_DEFAULTS = {
     'legal_information': '', 'legal_information_html': '', 'tos_url': None, 'source_url': '', 'bug_report_url': '',
     'get_involved_url': '', 'contact_email': '', 'logo': '', 'logo_180': '', 'logo_152': '', 'logo_32': '',
     'logo_16': '', 'logo_192': None, 'logo_512': None, 'logo_dark': '', 'logo_dark_152': '', 'default_theme': '',
-    'default_filter': '', 'additional_css': None, 'additional_js': None, 'home_sidebar': '', 'community_sidebar': '',
+    'default_filter': '', 'default_ui': 'classic', 'offer_modern_ui': False, 'show_scores': 'always', 'additional_css': None, 'additional_js': None, 'home_sidebar': '', 'community_sidebar': '',
     'language_id': None, 'show_inoculation_block': True, 'registration_mode': 'Closed', 'application_question': '',
     'auto_decline_referrers': 'rdrama.net\nahrefs.com\nkiwifarms.net\nkiwifarms.st', 'private_instance': True,
     'enable_downvotes': True, 'enable_gif_reply_rep_decrease': False, 'enable_chan_image_filter': False,
@@ -7755,6 +7871,19 @@ class PushSubscription(db.Model):
     auth = db.Column(db.String(64), nullable=False)
     alerts = db.Column(db.JSON, nullable=False, default=dict)
     policy = db.Column(db.String(10), nullable=False, default='all', server_default='all')
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
+class MediaCaption(db.Model):
+    """A caption track of a video or an episode (modern UI P3; app/media_captions.py): cleaned WebVTT, never the upload
+    as it came. `source` is 'uploaded'; machine-made captions would be 'generated' (Q12)."""
+    id = db.Column(db.Integer, primary_key=True)
+    post_id = db.Column(db.Integer, db.ForeignKey('post.id', ondelete='CASCADE'), index=True, nullable=False)
+    language = db.Column(db.String(16), nullable=False)
+    label = db.Column(db.String(64), nullable=False)
+    source = db.Column(db.String(16), nullable=False, default='uploaded', server_default='uploaded')
+    vtt = db.Column(db.Text, nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), index=True)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
 

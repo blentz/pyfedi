@@ -109,6 +109,7 @@ import app as app_pkg
 import time
 from app.plugins import get_loaded_plugins, get_plugin_hooks
 from app.form_choices import select_choices
+from app.tokens.customizer import origin_of
 
 
 @cache.memoize(timeout=3600, cache_none=True)
@@ -418,6 +419,43 @@ PROFILE_FIELDS = ('announcement', 'legal_information', 'contact_email', 'tos_url
 MARKDOWN_FIELDS = ('sidebar', 'about', 'announcement', 'legal_information')
 
 
+# The modern UI's domain settings (modern UI spec §11, MU23): select fields, each checked against its own options by
+# ui_setting_values. What the first domain's row holds when nothing valid was posted or stored (MT3).
+UI_SETTINGS = {'default_ui': 'classic', 'offer_modern_ui': False, 'show_scores': 'always'}
+
+
+def ui_setting_choices(is_first: bool) -> dict[str, list]:
+    """Each modern UI setting's options: a sister domain may also leave each to the first domain ('')."""
+    inherit = [] if is_first else [('', _("The first domain's"))]
+    return {'default_ui': inherit + [('classic', _('Classic')), ('modern', _('Modern'))],
+            'offer_modern_ui': inherit + [('no', _('No')), ('yes', _('Yes'))],
+            'show_scores': inherit + [('always', _('Always')), ('after_vote', _('After the member votes'))]}
+
+
+def ui_setting_form_value(field: str, stored) -> str:
+    """What a setting's select shows for the row `stored`: '' for inherited, and 'yes' or 'no' for the one boolean."""
+    value = getattr(stored, field, None)
+    if field == 'offer_modern_ui' and value is not None:
+        return 'yes' if value else 'no'
+    return value or ''
+
+
+def ui_setting_values(stored, is_first: bool) -> dict:
+    """The modern UI settings as the form posted them. A value not on offer, or none posted, keeps what is stored; a
+    sister's '' is None, the first domain's value; the first domain's row never holds None."""
+    values = {}
+    for field, options in ui_setting_choices(is_first).items():
+        posted = request.form.get(field)
+        if posted in {value for value, _label in options}:
+            value = None if posted == '' else (posted == 'yes' if field == 'offer_modern_ui' else posted)
+        else:
+            value = getattr(stored, field, None)
+        if is_first and value is None:
+            value = UI_SETTINGS[field]
+        values[field] = value
+    return values
+
+
 def _markdown_html(field: str, text: str) -> str:
     if not text:
         return ''
@@ -443,6 +481,8 @@ def admin_site():
     stored_theme = getattr(stored, 'default_theme', None) or ''
     themes = ([] if tenant.is_first else [('', _("The first domain's"))]) + theme_choices(domain.id, stored_theme)
     form.default_theme.choices = select_choices(themes)
+    for field, options in ui_setting_choices(tenant.is_first).items():
+        getattr(form, field).choices = options
     if form.validate_on_submit():
         before = settings_snapshot()   # before any value reaches a row: the snapshot reads the same objects
         # A field the post leaves out is blank, as an emptied one is: on a sister domain it is the first domain's
@@ -496,6 +536,8 @@ def admin_site():
                     setattr(target, field, dark_logos[field])
             for field, value in values.items():
                 setattr(target, field, value)
+            for field, value in ui_setting_values(stored, tenant.is_first).items():
+                setattr(target, field, value)
             for field, value in html.items():
                 setattr(target, f'{field}_html', value)
             site = db.session.get(Site, 1)
@@ -514,8 +556,10 @@ def admin_site():
     elif request.method == 'GET' and stored is not None:
         for field in BRANDING_FIELDS + PROFILE_FIELDS:
             getattr(form, field).data = getattr(stored, field) or ''
+        for field in UI_SETTINGS:
+            getattr(form, field).data = ui_setting_form_value(field, stored)
     return render_template('admin/site.html', title=_('Site profile'), form=form, tenant=tenant, stored=stored,
-                           editable=set(editable), inherited=tenant.inherited(),
+                           editable=set(editable) | set(UI_SETTINGS), inherited=tenant.inherited(),
                            roles_with=roles_with('change instance settings'))
 
 
@@ -1049,7 +1093,7 @@ JOINING_SETTINGS = [Setting('registration_mode'), Setting('private_instance')]
 JOINING = tuple(setting.field for setting in JOINING_SETTINGS)
 INSTANCE_WIDE = ('oauth_admin_role', 'log_activitypub_json', 'honeypot', 'ban_check_servers',
                  'cache_remote_images_locally', 'read_posts_cutoff', 'onion_pow_difficulty', 'remote_image_cache_days',
-                 'onion_media_cache_mb', 'onion_media_image_max_mb', 'onion_media_av_max_mb')
+                 'remote_community_themes', 'customizer_url', 'onion_media_cache_mb', 'onion_media_image_max_mb', 'onion_media_av_max_mb')
 # Whether and how a sister's members pay: its own, never the first domain's
 DOMAIN_JOINING = ('paid_membership', 'referral_codes', 'registration_offer_id', 'lapse_grace_days')
 
@@ -1075,6 +1119,8 @@ def _load_instance_wide(form, site) -> None:
     form.log_activitypub_json.data = site.log_activitypub_json
     form.honeypot.data = site.honeypot
     form.remote_image_cache_days.data = site.remote_image_cache_days
+    form.remote_community_themes.data = get_setting('remote_community_themes', False)
+    form.customizer_url.data = get_setting('customizer_url', '')
     form.ban_check_servers.data = get_setting('ban_check_servers', '')
     form.cache_remote_images_locally.data = get_setting('cache_remote_images_locally', True)
     form.read_posts_cutoff.data = get_setting('read_posts_cutoff', 180)
@@ -1094,6 +1140,8 @@ def _save_instance_wide(form, site) -> None:
     if form.remote_image_cache_days.data is not None:
         site.remote_image_cache_days = form.remote_image_cache_days.data
     set_setting('ban_check_servers', form.ban_check_servers.data)
+    set_setting('remote_community_themes', bool(form.remote_community_themes.data))
+    set_setting('customizer_url', origin_of(form.customizer_url.data) or '')   # kept as the bare origin
     set_setting('cache_remote_images_locally', form.cache_remote_images_locally.data)
     set_setting('read_posts_cutoff', int(form.read_posts_cutoff.data))
     if form.onion_pow_difficulty.data is not None:

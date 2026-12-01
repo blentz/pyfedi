@@ -220,6 +220,12 @@ SURFACES: dict[str, list[str]] = {
     'theme_archives': [
         'app.theme_code.read_archive',
     ],
+    # A modern UI token set (modern UI P0): untrusted JSON, validated with WCAG contrast and compiled to CSS.
+    'tokens': [
+        'app.tokens.load',
+        'app.tokens.validate.parse',
+        'app.tokens.compile.compile_css',
+    ],
     # The sidebars' box order: the stored order every page reads, and the admin and user buttons posted to change it.
     'sidebar': [
         'app.sidebar.layout',

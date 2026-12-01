@@ -1,0 +1,3 @@
+{#- The masonry layout's vote control: modern pages have one control for every layout (plan P1 task 4). -#}
+{% from 'ui/modern/_components/vote.html' import vote with context -%}
+{{ vote(post, 'post', recently_upvoted, recently_downvoted, community, label=post.title) }}

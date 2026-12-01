@@ -1,0 +1,4 @@
+{#- A notification's quoted text, folded (types 3, 4, 6, 20): a disclosure, so it opens without scripts. -#}
+{% macro preview(summary, markdown) -%}
+<details class="m-notif-preview"><summary>{{ summary }}</summary><div class="m-prose">{{ markdown_to_html(markdown, allow_img=False) | safe }}</div></details>
+{%- endmacro %}

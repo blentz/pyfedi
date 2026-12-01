@@ -307,3 +307,29 @@ class TestAReposterFlag:
         user = TestRefreshingAnActorWithAwkwardFields().refresh(http_mock, reposter=True)
 
         assert user.reposter is True
+
+
+class TestALinkIsQueuedForChecking:
+    """Modern UI P8: a remote person's new link is checked by this site, on refresh and on create."""
+
+    def test_on_refresh_a_new_link_only(self, app, db_session, http_mock):
+        from unittest.mock import patch
+        user = _remote_user()
+        _serve(http_mock, user.ap_public_url, _person_document(fields={'attachment': [
+            {'type': 'PropertyValue', 'name': 'Site', 'value': 'https://me.test'}]}))
+        with patch('app.activitypub.util.queue_link_check') as queued:
+            refresh_user_profile_task(user.id)
+            assert queued.call_count == 1
+            refresh_user_profile_task(user.id)   # the same link again: its check stands
+            assert queued.call_count == 1
+
+    def test_on_create(self, app, db_session, http_mock):
+        from unittest.mock import patch
+        from tests.factories import peer_instance
+        peer_instance(PEER)
+        document = peer_actor_json('Person', name='linky', server=PEER, fields={
+            'inbox': f'https://{PEER}/u/linky/inbox',
+            'attachment': [{'type': 'PropertyValue', 'name': 'Site', 'value': 'https://me.test'}]})
+        with patch('app.activitypub.util.queue_link_check') as queued:
+            user = actor_json_to_model(document, 'linky', PEER)
+        assert queued.call_args.args == (user,) and user.id is not None

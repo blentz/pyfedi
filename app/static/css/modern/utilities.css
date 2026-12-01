@@ -1,0 +1,4 @@
+.m-muted { color: var(--m-color-text-muted); }
+.m-serif { font-family: var(--m-font-heading); }
+.m-measure { max-width: var(--m-measure); }
+.m-column { max-width: var(--m-column); }

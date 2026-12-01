@@ -1,0 +1,28 @@
+{#- The like control of Microblog mode (modern UI P2 task 5): a like is the upvote, as for a Mastodon favourite. Import
+    `with context`.
+
+    like(item, kind, up_ids, label='')
+      item, kind   a Post ('post') or a PostReply ('comment')
+      up_ids       the viewer's recent upvotes, sorted
+      A real form posting to the vote route (back=1 without scripts); it sends `style=like`, so the route's vote partial
+      answers with this control rather than the up and down arrows. Pressed when liked; liking again takes it back.
+      The count shows per MU23. -#}
+{% macro like(item, kind, up_ids, label='') -%}
+{% set base = ('/post/' if kind == 'post' else '/comment/') ~ item.id -%}
+{% set liked = in_sorted_list(up_ids or [], item.id) -%}
+{% set count = item.up_votes or 0 -%}
+<div class="m-like" id="m-vote-{{ kind }}-{{ item.id }}">
+  {%- if current_user.is_authenticated and current_user.verified %}
+  <form method="post" action="{{ base }}/upvote/default" hx-post="{{ base }}/upvote/default" hx-target="#m-vote-{{ kind }}-{{ item.id }}" hx-swap="outerHTML" hx-trigger="submit throttle:1s">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="1"><input type="hidden" name="style" value="like">
+    <button type="submit" class="m-action m-like-button" aria-pressed="{{ 'true' if liked else 'false' }}" aria-label="{{ _('Like: %(what)s', what=label) if label else _('Like') }}">
+      <svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.5-9.2C1 8.4 3.2 5 6.6 5c2 0 3.4 1 5.4 3 2-2 3.4-3 5.4-3 3.4 0 5.6 3.4 4.1 6.8C19.5 16.4 12 21 12 21z"/></svg>
+      {%- if count and score_visible(item, liked) %}<span class="m-count">{{ shorten_number(count) }}<span class="m-visually-hidden"> {{ ngettext('like', 'likes', count) }}</span></span>{% endif -%}
+    </button>
+  </form>
+  {%- else %}
+  <a class="m-action" href="{{ url_for('auth.login', next=request.path) }}" rel="nofollow"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.5-9.2C1 8.4 3.2 5 6.6 5c2 0 3.4 1 5.4 3 2-2 3.4-3 5.4-3 3.4 0 5.6 3.4 4.1 6.8C19.5 16.4 12 21 12 21z"/></svg>
+    {%- if count and score_visible(item, false) %}<span class="m-count">{{ shorten_number(count) }}</span>{% endif %}<span class="m-visually-hidden">{{ _('Log in to like') }}</span></a>
+  {%- endif %}
+</div>
+{%- endmacro %}

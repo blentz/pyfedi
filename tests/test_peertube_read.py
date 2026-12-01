@@ -218,6 +218,22 @@ def test_the_empty_extras_answer_peertubes_empty_shapes(world):
     assert _get(world, f'/api/v1/videos/{upload.id}/storyboards').get_json() == {'storyboards': []}
     assert _get(world, '/api/v1/video-playlists/1').status_code == 404
     assert _get(world, '/api/v1/videos/999999999/captions').status_code == 404
+    assert _get(world, '/api/v1/videos/999999999/chapters').status_code == 404
+
+
+def test_captions_are_listed_with_their_tracks(world):
+    """Modern UI P3 task 6: each a cleaned WebVTT file at the web's address."""
+    from app.models import MediaCaption
+    upload = _upload(world)
+    caption = MediaCaption(post_id=upload.id, language='en', label='English', vtt='WEBVTT\n')
+    db.session.add(caption)
+    db.session.commit()
+    data = _get(world, f'/api/v1/videos/{upload.id}/captions').get_json()
+    assert data['total'] == 1
+    item = data['data'][0]
+    assert item['language'] == {'id': 'en', 'label': 'English'} and item['automaticallyGenerated'] is False
+    assert item['captionPath'] == f'/post/{upload.id}/captions/{caption.id}.vtt'
+    assert item['fileUrl'].endswith(item['captionPath']) and item['updatedAt'].endswith('Z')
 
 
 def test_a_tag_is_listed_with_the_video(world):

@@ -126,6 +126,13 @@ class TestVotingAndSaving:
         assert response.status_code == 200
         assert response.get_json()['post_view']['my_vote'] == 1
 
+    def test_an_overlong_emoji_is_refused_not_a_500(self, api_routes_post_env):
+        """post_vote.emoji is String(50): a longer one was a database error, a 500."""
+        response = api_routes_post_env.client.post('/api/alpha/post/like',
+                                   headers=auth(api_routes_post_env.reader),
+                                   json={'post_id': api_routes_post_env.post.id, 'score': 1, 'emoji': 'x' * 51})
+        assert response.status_code == 400
+
     def test_voting_on_a_post_nobody_holds(self, api_routes_post_env):
         response = api_routes_post_env.client.post('/api/alpha/post/like',
                                    headers=auth(api_routes_post_env.reader),

@@ -447,6 +447,20 @@ def test_an_extra_field_is_edited(app, env):
     assert (field.label, field.text) == ('Homepage', 'there')
 
 
+def test_a_changed_value_loses_its_verification(app, env):
+    """Modern UI P4 security review: a value changed in place is checked again before it shows as verified; a label
+    alone changed keeps it."""
+    from datetime import datetime
+    user, author, baseline = env
+    settings(user, extra_fields=[{'label': 'Website', 'text': 'https://mine.example'}])
+    field = UserExtraField.query.one()
+    field.verified_at = field.checked_at = datetime(2026, 1, 1)
+    settings(user, extra_fields=[{'id': field.id, 'label': 'Site', 'text': 'https://mine.example'}])
+    assert field.verified_at is not None
+    settings(user, extra_fields=[{'id': field.id, 'label': 'Site', 'text': 'https://bank.example'}])
+    assert field.verified_at is None and field.checked_at is None
+
+
 def test_an_extra_field_with_nothing_in_it_is_removed(app, env):
     user, author, baseline = env
     settings(user, extra_fields=[{'label': 'Website', 'text': 'here'}])

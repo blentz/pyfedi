@@ -1,0 +1,26 @@
+{#- The inline reply form under a comment (post.add_reply_inline, GET; plan P1 task 8). htmx loads it into the
+    comment's reply slot; it posts back to the same route, which answers with the new comment. Without scripts the
+    Reply link opens the full-page form instead, so this is never needed then. -#}
+{% set warning = in_reply_to.community.posting_warning_override or in_reply_to.community.posting_warning -%}
+<form class="m-inline-reply m-stack" method="post" action="{{ url_for('post.add_reply_inline', post_id=post_id, comment_id=comment_id, nonce=nonce) }}"
+      hx-post="{{ url_for('post.add_reply_inline', post_id=post_id, comment_id=comment_id, nonce=nonce) }}" hx-target="#reply_to_{{ comment_id }}" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if author_banned %}<p class="m-notice m-notice-warning">{{ _('The person you are replying to has been banned so they might not see your reply.') }}</p>{% endif %}
+  {% if warning %}<div class="m-guidelines"><p class="m-guidelines-title">{{ _('%(name)s asks:', name=in_reply_to.community.title) }}</p><p>{{ warning|safe }}</p></div>{% endif %}
+  <div class="m-field">
+    <label class="m-label" for="textarea_in_reply_to_{{ comment_id }}">{{ _('Your reply to %(name)s', name=in_reply_to.author.display_name()) }}</label>
+    <textarea class="m-input m-textarea" name="body" id="textarea_in_reply_to_{{ comment_id }}" rows="5" required autofocus>{{ quoted_text }}</textarea>
+  </div>
+  <div class="m-field">
+    <label class="m-label" for="language_select_{{ comment_id }}">{{ _('Language') }}</label>
+    <select class="m-input" name="language_id" id="language_select_{{ comment_id }}">
+      {%- for language in languages %}<option value="{{ language[0] }}"{{ ' selected' if language[0] == recipient_language_id or language[0] == current_user.language_id }}>{{ language[1] }}</option>{% endfor -%}
+    </select>
+  </div>
+  <div class="m-row">
+    <button type="submit" class="m-button">{{ _('Comment') }}</button>
+    <button type="button" class="m-button m-button-secondary" hx-post="{{ url_for('post.preview', type='comment', id=comment_id) }}" hx-target="#textarea_in_reply_to_preview_{{ comment_id }}">{{ _('Preview') }}</button>
+    <button type="button" class="m-button m-button-quiet" hx-post="{{ url_for('post.cancel_inline', comment_id=comment_id) }}" hx-target="#reply_to_{{ comment_id }}" hx-swap="outerHTML">{{ _('Cancel') }}</button>
+  </div>
+  <div id="textarea_in_reply_to_preview_{{ comment_id }}" class="m-preview" aria-live="polite"></div>
+</form>

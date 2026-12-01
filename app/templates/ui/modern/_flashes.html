@@ -1,0 +1,7 @@
+{%- with messages = get_flashed_messages(with_categories=True) -%}
+<div class="m-flashes" role="status" aria-live="polite">
+  {%- for category, message in messages %}
+  <p class="m-notice m-notice-{{ category if category in ('error', 'warning', 'success', 'info') else 'info' }}">{{ message }}</p>
+  {%- endfor %}
+</div>
+{%- endwith -%}

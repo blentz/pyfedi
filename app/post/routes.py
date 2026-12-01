@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 from collections import namedtuple, defaultdict
 from datetime import datetime, timedelta
@@ -7,6 +8,7 @@ from zoneinfo import ZoneInfo
 from random import randint
 
 from flask import redirect, url_for, flash, current_app, abort, request, g, make_response, jsonify
+from werkzeug.exceptions import HTTPException
 from flask_babel import _, force_locale, gettext
 from flask_login import current_user
 from app.federation_urls import activity_id, domain_site_name, object_base, owner_base
@@ -69,6 +71,7 @@ from app.connections.dispatch import post_published
 from app.shared.tasks import task_selector
 import app.variants as variants
 from app.storefront import current_storefront, storefront_url
+from app.ui_actions import fragment_or_back, to_comment, to_post, to_reply
 from app.utils import can_moderate_at_all, etag_stamp, max_album_images, may_see_removed, post_labels, record_label_change
 from app.utils import clean_ap_url, can_moderate, is_local_microblogs, render_template, markdown_to_html, validation_required, \
     shorten_string, markdown_to_text, ap_datetime, return_304, \
@@ -752,6 +755,7 @@ def known_vote_direction(vote_direction: str) -> None:
 
 @bp.route('/post/<int:post_id>/<vote_direction>/<federate>', methods=['POST'])
 @bp.route('/post/<int:post_id>/<vote_direction>/<federate>/<emoji>', methods=['POST'])
+@fragment_or_back(to_post)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 @validation_required
 @approval_required
@@ -765,7 +769,41 @@ def post_vote(post_id: int, vote_direction, federate, emoji=None):
     return shared_post.vote_for_post(post_id, vote_direction, federate, emoji, SRC_WEB)
 
 
+def _boost(post_id: int, undo: bool):
+    """Boost or take back a boost of a post the viewer may see (modern UI P2 task 3). The shared code refuses a post
+    that cannot be boosted (banned, blocked by its author, not open); that is a 403 here."""
+    refuse_invisible_ids(post_id=post_id)
+    if not undo:   # a scheduled or held post is not there yet: 404, as on its page (security review)
+        refuse_unpublished_post(db.session.get(Post, post_id))
+    try:
+        (shared_post.unboost_post if undo else shared_post.boost_post)(post_id, SRC_WEB)
+    except HTTPException:
+        raise
+    except Exception:
+        abort(403)
+    return render_template('post/_boost.html', post=db.session.get(Post, post_id))
+
+
+@bp.route('/post/<int:post_id>/boost', methods=['POST'])
+@fragment_or_back(to_post)   # modern UI: a plain form POST goes back to the page
+@login_required
+@validation_required
+@approval_required
+def post_boost(post_id: int):
+    return _boost(post_id, undo=False)
+
+
+@bp.route('/post/<int:post_id>/unboost', methods=['POST'])
+@fragment_or_back(to_post)
+@login_required
+@validation_required
+@approval_required
+def post_unboost(post_id: int):
+    return _boost(post_id, undo=True)
+
+
 @bp.route('/comment/<int:comment_id>/<vote_direction>/<federate>', methods=['POST'])
+@fragment_or_back(to_comment)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 @validation_required
 @approval_required
@@ -827,6 +865,7 @@ def comment_emoji_list(comment_id):
 # F10: the same three decorators as the vote routes, so an unverified or unapproved
 # account cannot cast an emoji upvote either; login_required also checks CSRF
 @bp.route('/post/<int:post_id>/emoji_set', methods=['POST'])
+@fragment_or_back(to_post)   # modern UI: a plain form POST goes back to the page
 @login_required
 @validation_required
 @approval_required
@@ -842,6 +881,7 @@ def post_emoji_set(post_id):
 
 
 @bp.route('/comment/<int:comment_id>/emoji_set', methods=['POST'])
+@fragment_or_back(to_comment)   # modern UI: a plain form POST goes back to the page
 @login_required
 @validation_required
 @approval_required
@@ -1216,6 +1256,11 @@ def add_reply_inline(post_id: int, comment_id: int, nonce):
         try:
             language_id = int(request.form.get('language_id'))
         except (TypeError, ValueError):
+            language_id = None
+        # A number that names no language was an IntegrityError on the reply's foreign key, then a TypeError in the
+        # handler that caught it: a 500 (found by the modern UI P1 tests). Out of int4's range it never reached the
+        # lookup either. Either way it is answered as no language at all.
+        if language_id is None or not 0 < language_id < 2 ** 31 or db.session.get(Language, language_id) is None:
             language_id = current_user.language_id or g.site.language_id
 
         if content == '':
@@ -1680,10 +1725,9 @@ def post_teaser_translate(post_id: int):
         # from the peer's actor document and restricts no characters (fact 797).
         # A title is text, so it is escaped; the slug sits inside an attribute,
         # so it is escaped too.
-        hidden = ' class="visually-hidden"' if post.is_microblog() else ''
-        oob = f'<div id="post_preview_{post.id}" hx-swap-oob="innerHTML">{preview}</div>' if preview else ''
-        return (f'<h3{hidden}><a href="{escape(post_url)}" class="post_teaser_title_a">'
-                f'{escape(result_title)}</a></h3>{oob}')
+        # Rendered through a template (autoescaped), so a modern page gets its own markup (app/ui.py).
+        return render_template('post/_translated_teaser.html', post=post, post_url=post_url, title=result_title,
+                               preview=Markup(preview), language=recipient_language)
     return _('Translation is not configured on this instance.')  # D1126
 
 
@@ -1709,9 +1753,8 @@ def post_translate(post_id: int):
         # `body_html` reader relies on rather than being escaped; the title is
         # text and is escaped. A translation endpoint is a network service whose
         # answer had been trusted verbatim.
-        return (f'<div class="post_body">{allowlist_html(result)}</div>'
-                f'<h1 class="mt-2 post_title" hx-swap-oob="outerHTML:h1.post_title">'
-                f'{escape(result_title)}</h1>')
+        return render_template('post/_translated_post.html', post=post, body=Markup(allowlist_html(result)),
+                               title=result_title, language=recipient_language)
     # D1126. D1113's shape on three more routes: the whole body is inside
     # `if current_app.config['TRANSLATE_ENDPOINT']:` with no else, so an
     # instance that has not configured a translator answered `TypeError: The
@@ -1728,7 +1771,8 @@ def post_reply_translate(post_reply_id: int):
     if current_app.config['TRANSLATE_ENDPOINT']:
         recipient_language = get_recipient_language(current_user.id)
         result = translated(post_reply, recipient_language)['body_html']
-        return f'<div class="col-12 pr-0" lang="{escape(recipient_language)}">' + allowlist_html(result) + "</div>"
+        return render_template('post/_translated_reply.html', post_reply=post_reply, language=recipient_language,
+                               body=Markup(allowlist_html(result)))
     return _('Translation is not configured on this instance.')  # D1126
 
 
@@ -1785,6 +1829,7 @@ def post_reply_reminder(post_reply_id: int):
 
 
 @bp.route('/post/<int:post_id>/bookmark', methods=['POST'])
+@fragment_or_back(to_post)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def post_bookmark(post_id: int):
     refuse_invisible_ids(post_id=post_id)
@@ -1797,6 +1842,7 @@ def post_bookmark(post_id: int):
 
 
 @bp.route('/post/<int:post_id>/remove_bookmark', methods=['POST'])
+@fragment_or_back(to_post)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def post_remove_bookmark(post_id: int):
     refuse_invisible_ids(post_id=post_id)
@@ -1809,6 +1855,7 @@ def post_remove_bookmark(post_id: int):
 
 
 @bp.route('/post/<int:post_id>/comment/<int:comment_id>/bookmark', methods=['POST'])
+@fragment_or_back(to_comment)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def post_reply_bookmark(post_id: int, comment_id: int):
     refuse_invisible_ids(post_id=post_id, reply_id=comment_id)
@@ -1822,6 +1869,7 @@ def post_reply_bookmark(post_id: int, comment_id: int):
 
 
 @bp.route('/post/<int:post_id>/comment/<int:comment_id>/remove_bookmark', methods=['POST'])
+@fragment_or_back(to_comment)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def post_reply_remove_bookmark(post_id: int, comment_id: int):
     refuse_invisible_ids(post_id=post_id, reply_id=comment_id)
@@ -2123,10 +2171,13 @@ def post_set_flair(post_id):
             curr_url = request.headers.get("HX-Current-Url") or ''
             flair_sent = []
 
-            form_fields = [key for key in request.form]
-            for field in form_fields:
-                if field.startswith("flair-"):
-                    flair_sent.append(int(field.partition("flair-")[2]))
+            # A field is whatever the caller sends: `flair-abc`, or an id past the column's range, was a 500 here
+            # (ValueError, then a DataError). Only ids that could name a flair are looked up; the community's own
+            # flair is still the only kind applied, below.
+            for field in request.form:
+                flair_id = field.partition("flair-")[2] if field.startswith("flair-") else ''
+                if flair_id.isascii() and flair_id.isdigit() and 0 < int(flair_id) < 2 ** 31:
+                    flair_sent.append(int(flair_id))
 
             flair_objs = [db.session.get(CommunityFlair, flair_id) for flair_id in flair_sent]
             comm_flair = CommunityFlair.query.filter(CommunityFlair.community_id == post.community_id).\
@@ -2806,6 +2857,7 @@ def post_reply_purge(post_id: int, comment_id: int):
 
 
 @bp.route('/post/<int:post_id>/notification', methods=['POST'])  # POST only: CSRF (D994 sibling)
+@fragment_or_back(to_post)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def post_notification(post_id: int):
     refuse_invisible_ids(post_id=post_id)
@@ -2831,6 +2883,7 @@ def post_thread_mute(post_id: int):
 
 
 @bp.route('/post_reply/<int:post_reply_id>/notification', methods=['POST'])  # POST only: CSRF (D994 sibling)
+@fragment_or_back(to_reply)   # modern UI P1: a plain form POST goes back to the page
 @login_required
 def post_reply_notification(post_reply_id: int):
     refuse_invisible_ids(reply_id=post_reply_id)
@@ -3167,6 +3220,26 @@ def show_post_ical(post_id: int):
         return resp
 
 
+def _detector_answer(response):
+    """The configured AI detector's JSON answer, or None when it is not JSON."""
+    try:
+        return response.json()
+    except ValueError:
+        return None
+
+
+def _ai_verdict(answer) -> dict | None:
+    """One verdict from the AI detector's answer, or None when it is not the shape expected. The answer comes from a
+    network service, so nothing in it is trusted: it is checked here, and the template escapes the words."""
+    if not isinstance(answer, dict):
+        return None
+    result, confidence = answer.get('detection_result'), answer.get('confidence')
+    if (not isinstance(result, str) or isinstance(confidence, bool) or not isinstance(confidence, (int, float))
+            or not math.isfinite(confidence)):
+        return None
+    return {'result': result, 'ai': result == 'ai', 'percent': int(confidence * 100)}
+
+
 @bp.route('/post/<int:post_id>/check_ai', methods=['POST'])
 @login_required
 def post_check_ai(post_id):
@@ -3183,35 +3256,17 @@ def post_check_ai(post_id):
     if current_app.config['DETECT_AI_ENDPOINT']:
         is_ai = get_request(f"{current_app.config['DETECT_AI_ENDPOINT']}?url={post.ap_id}")
         if is_ai and is_ai.status_code == 200:
-            is_ai_result = is_ai.json()
-            if is_ai_result['detection_result'] == 'ai':
-                result_type = 'alert-warning'
-            else:
-                result_type = 'alert-success'
-            if is_ai_result['detection_result'] == 'none':
-                return f'<div class="w-100 alert {result_type}">Detection blocked</div>'
-            output = f'<div class="w-100 alert {result_type}">'
-            # D1381. `detection_result` is a string the configured
-            # DETECT_AI_ENDPOINT chose, interpolated into HTML this route returns.
-            # `result_type` beside it is one of two literals and needs nothing.
-            output += 'Post: ' + str(escape(is_ai_result['detection_result'])).upper()
-            if result_type == 'alert-warning':
-                output += f' <a href="#" hx-post="/post/{post.id}/set_ai">' + _('Set AI flag on this post') + '</a>'
-            output += '<br>'
-            output += f"{int(is_ai_result['confidence'] * 100)}% confident"
-            output += '</div>'
-            if 'attachment' in is_ai_result:
-                if is_ai_result['attachment']['detection_result'] == 'ai':
-                    result_type = 'alert-warning'
-                else:
-                    result_type = 'alert-success'
-                output += f'<div class="w-100 alert {result_type}">'
-                output += 'Link: ' + str(
-                    escape(is_ai_result['attachment']['detection_result'])).upper()
-                output += '<br>'
-                output += f"{int(is_ai_result['attachment']['confidence'] * 100)}% confident"
-                output += '</div>'
-            return output
+            answer = _detector_answer(is_ai)
+            if isinstance(answer, dict) and answer.get('detection_result') == 'none':
+                return render_template('post/_ai_check_result.html', post=post, blocked=True, verdicts=[])
+            verdict = _ai_verdict(answer)
+            if verdict is None:
+                return ''
+            verdicts = [dict(verdict, label='Post', offer_flag=verdict['ai'])]
+            attachment = _ai_verdict(answer.get('attachment'))
+            if attachment is not None:
+                verdicts.append(dict(attachment, label='Link', offer_flag=False))
+            return render_template('post/_ai_check_result.html', post=post, blocked=False, verdicts=verdicts)
 
         # D1113. A detector that answers anything but 200 is not a verdict,
         # and this arm had no return: the view returned None and Flask
@@ -3258,20 +3313,16 @@ def post_reply_check_ai(post_reply_id):
     refuse_invisible(post_reply)
     refuse_private_community(post_reply.post)
     if current_app.config['DETECT_AI_ENDPOINT']:
-        if len(post_reply.body) > 100:
+        if len(post_reply.body or '') > 100:
             is_ai = get_request(f"{current_app.config['DETECT_AI_ENDPOINT']}?url={post_reply.ap_id}")
             if is_ai and is_ai.status_code == 200:
-                is_ai_result = is_ai.json()
-                if is_ai_result['detection_result'] == 'ai':
-                    result_type = 'alert-warning'
-                else:
-                    result_type = 'alert-success'
-                output = f'<div class="w-100 mb-0 mt-2 alert {result_type}">'
-                output += is_ai_result['detection_result'].upper()
-                output += '<br>'
-                output += f"{int(is_ai_result['confidence'] * 100)}% confident"
-                output += '</div>'
-                return output
+                # The detector's answer was put into this HTML unescaped here (the post route escaped it, D1381),
+                # and an answer of any other shape was a 500.
+                verdict = _ai_verdict(_detector_answer(is_ai))
+                if verdict is None:
+                    return ''
+                return render_template('post/_ai_check_result.html', post_reply=post_reply, blocked=False, reply=True,
+                                       verdicts=[dict(verdict, label=None, offer_flag=False)])
 
             # D1113's twin.
             return ''

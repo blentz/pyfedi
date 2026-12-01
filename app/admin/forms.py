@@ -23,6 +23,7 @@ from app.storefront import REFERRAL_MODE, default_domain, domain_rows, domain_by
 from app.local_names import local_named
 from app.onion_guard import MAX_POW_DIFFICULTY
 from app.form_choices import select_choices
+from app.tokens.customizer import origin_of
 
 
 def web_url_or_blank(form, field):
@@ -57,6 +58,12 @@ class SiteProfileForm(FlaskForm):
     remove_logo_dark = BooleanField(_l('Remove the dark mode logo'))
     # Checked by the route: a theme it does not offer, or none posted, keeps the one stored
     default_theme = SelectField(_l('Default theme'), choices=[], validate_choice=False, render_kw={'class': 'form-select'})
+    # The modern UI (modern UI spec §11). Checked by the route against UI_CHOICES and OFFER_CHOICES, as default_theme is
+    default_ui = SelectField(_l('Default interface'), choices=[], validate_choice=False, render_kw={'class': 'form-select'})
+    offer_modern_ui = SelectField(_l('Offer the modern interface to members'), choices=[], validate_choice=False,
+                                  render_kw={'class': 'form-select'})
+    show_scores = SelectField(_l('Scores in the modern interface'), choices=[], validate_choice=False,
+                              render_kw={'class': 'form-select'})
     additional_css = TextAreaField(_l('Additional CSS'), validators=[no_nul])
     sidebar = TextAreaField(_l('Sidebar'), validators=[no_nul])
     announcement = TextAreaField(_l('Announcement at top of home page'), validators=[no_nul])
@@ -184,6 +191,15 @@ class SiteMiscForm(FlaskForm):
     onion_pow_difficulty = IntegerField(_l('Proof-of-work difficulty (bits; each one doubles the work)'),
                                         validators=[Optional(), NumberRange(min=0, max=MAX_POW_DIFFICULTY)])
     # Onion remote-media cache (app/onion_media.py), in MiB here and bytes in the settings. Optional like the above.
+    # modern UI P5 (MU9, MU18): a remote community whose federated theme is a shipped one takes its token counterpart
+    remote_community_themes = BooleanField(_l("In the modern UI, show remote communities in their own theme"))
+    # modern UI P6 (spec §8): the customizer application, an https origin; empty for none
+    customizer_url = StringField(_l('Theme customizer address'), validators=[Optional(), Length(max=200)],
+                                 render_kw={'placeholder': 'https://customizer.example'})
+
+    def validate_customizer_url(self, field):
+        if field.data and origin_of(field.data) is None:
+            raise ValidationError(_l('An https address with no path, such as https://customizer.example.'))
     remote_image_cache_days = IntegerField(_l("Keep local copies of remote posts' images for this many days (0 = forever)"),
                                            validators=[Optional(), NumberRange(min=0, max=36500)])
     onion_media_cache_mb = IntegerField(_l('Onion media cache size (MB)'),
