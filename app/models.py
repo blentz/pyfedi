@@ -2474,6 +2474,9 @@ class User(UserMixin, db.Model):
     # Single-key shortcuts (j, k, a, z, x, l, Enter, ?) can be turned off: WCAG 2.1.4, speech input types letters
     keyboard_shortcuts = db.Column(db.Boolean, nullable=False, default=True, server_default='true')
     timeline_seen_at = db.Column(db.DateTime)   # the top of the Following timeline, last seen (modern UI P2)
+    # modern UI P4: layout, avatar shape, focal points, banner alt text (app/profile_style.py reads it defensively)
+    profile_style = db.Column(JSONB)
+    profiles_layout = db.Column(db.String(12), nullable=False, default='', server_default='')   # '' = each owner's
     # Plain community names (spec 2026-11-19): off hides instance details from the web view
     show_instance_details = db.Column(db.Boolean, default=False, server_default="0")
     # What Mastodon and other microblog software see of this user (app.microblog_feed, spec 2026-11-21)
@@ -2550,7 +2553,8 @@ class User(UserMixin, db.Model):
     activity = db.relationship('ActivityLog', backref='account', lazy='dynamic', cascade="all, delete-orphan")
     posts = db.relationship('Post', lazy='dynamic', cascade="all, delete-orphan")
     post_replies = db.relationship('PostReply', lazy='dynamic', cascade="all, delete-orphan")
-    extra_fields = db.relationship('UserExtraField', lazy='dynamic', cascade="all, delete-orphan")
+    extra_fields = db.relationship('UserExtraField', lazy='dynamic', cascade="all, delete-orphan",
+                                   order_by='(UserExtraField.position, UserExtraField.id)')
     # The roles held instance-wide and not expired. A domain-scoped grant is not here: it is checked against the
     # object acted on (spec 2026-11-03-rbac-design.md, Check API). Appending adds an instance-wide grant.
     roles = db.relationship('Role', secondary=role_grant, lazy='dynamic',
@@ -5769,6 +5773,31 @@ class UserExtraField(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), index=True)
     label = db.Column(db.String(1024))
     text = db.Column(db.String(1024))
+    position = db.Column(db.Integer, nullable=False, default=0, server_default='0')   # modern UI P4: the owner's order
+    verified_at = db.Column(db.DateTime)   # its link links back with rel="me", as this site last checked (P4)
+    checked_at = db.Column(db.DateTime)    # when this site last looked
+
+
+class ProfilePin(db.Model):
+    """A post its author pinned to their profile (modern UI P4; federated as the actor's `featured`, MU19)."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    post_id = db.Column(db.Integer, db.ForeignKey('post.id', ondelete='CASCADE'), nullable=False, index=True)
+    position = db.Column(db.Integer, nullable=False, default=0, server_default='0')
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    __table_args__ = (db.UniqueConstraint('user_id', 'post_id', name='uq_profile_pin_user_post'),)
+
+
+class ProfileFeature(db.Model):
+    """An item of a person's featured section (modern UI P4, local only): a heading, a post, a community, a feed or a
+    link. `target_id` names the post, community or feed; a target since gone is left out when shown."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    position = db.Column(db.Integer, nullable=False, default=0, server_default='0')
+    kind = db.Column(db.String(12), nullable=False)
+    target_id = db.Column(db.Integer)
+    url = db.Column(db.String(1024))
+    title = db.Column(db.String(255))
 
 
 class UserBlock(db.Model):

@@ -25,6 +25,7 @@ from app.onion import KEEP, apply_audit, audit_field, is_onion_request
 from app.project_links import project_links
 from app.onion_store import onion_store_optional
 from app.activitypub.actor import find_actor_by_url
+from app.activitypub.person import person_document
 from app.activitypub.entitlement import PRIVATE_HEADERS, actor_document, addressees_of, audience_entitles, signed_requester_actor, \
     without_blind_addressing
 from app.activitypub.signature import POST_REQUIRED, HttpSignature, publish_async_posts, signed_at, VerificationError, VerificationFormatError, default_context, LDSignature, \
@@ -583,75 +584,9 @@ def user_profile(actor):
             else:
                 return ''
         if is_activitypub_request():
-            home = owner_domain(user)   # a sister domain's account names none of the first domain's URLs
+            home = owner_domain(user)
             base = domain_base_url(home)
-            actor_data = {"@context": default_context(),
-                          "type": "Person" if not user.bot else "Service",
-                          "id": user.public_url(),
-                          "preferredUsername": user.user_name,
-                          "name": user.title if user.title else user.user_name,
-                          "inbox": f"{user.public_url()}/inbox",
-                          "outbox": f"{user.public_url()}/outbox",
-                          "followers": user.followers_url(),
-                          "following": f"{user.public_url()}/following",
-                          "liked": f"{user.public_url()}/liked",
-                          "discoverable": user.searchable,
-                          "indexable": user.indexable,
-                          "acceptPrivateMessages": user.accept_private_messages,
-                          "manuallyApprovesFollowers": False if not user.ap_manually_approves_followers else user.ap_manually_approves_followers,
-                          "reposter": user.reposter,
-                          "publicKey": {
-                              "id": f"{user.public_url()}#main-key",
-                              "owner": user.public_url(),
-                              "publicKeyPem": user.public_key
-                          },
-                          "endpoints": {
-                              "sharedInbox": f"{base}/inbox"
-                          },
-                          "published": ap_datetime(user.created),
-                          "attributionDomains": [domain_authority(home)]
-                          }
-            if user.also_known_as:
-                # Account migration: Mastodon moves an account only to one that names it here (a back-reference)
-                actor_data['alsoKnownAs'] = list(user.also_known_as)
-                actor_data['@context'].append({'alsoKnownAs': {'@id': 'as:alsoKnownAs', '@type': '@id'}})
-
-            if user.avatar_id is not None:
-                avatar_image = user.avatar_image()
-                if avatar_image.startswith('http'):
-                    actor_data["icon"] = {
-                        "type": "Image",
-                        "url": user.avatar_image()
-                    }
-                else:
-                    actor_data["icon"] = {
-                        "type": "Image",
-                        "url": f"{base}{user.avatar_image()}"
-                    }
-            if user.cover_id is not None:
-                cover_image = user.cover_image()
-                if cover_image.startswith('http'):
-                    actor_data["image"] = {
-                        "type": "Image",
-                        "url": user.cover_image()
-                    }
-                else:
-                    actor_data["image"] = {
-                        "type": "Image",
-                        "url": f"{base}{user.cover_image()}"
-                    }
-            if user.about_html:
-                if not(user.is_local() and user.ban_posts):
-                    actor_data['summary'] = user.about_html
-                    actor_data['source'] = {'content': user.about, 'mediaType': 'text/markdown'}
-            if user.matrix_user_id:
-                actor_data['matrixUserId'] = user.matrix_user_id
-            if user.extra_fields.count() > 0:
-                actor_data['attachment'] = []
-                for field in user.extra_fields:
-                    actor_data['attachment'].append({'type': 'PropertyValue',
-                                                     'name': field.label,
-                                                     'value': field.text})
+            actor_data = person_document(user)   # one builder for this route and a profile change's Update (P4)
             resp = jsonify(actor_document(actor_data))
             resp.content_type = ap_media_type()
             resp.headers.set('Cache-Control', AP_CACHE_ACTOR)

@@ -1,5 +1,6 @@
 from collections import Counter
 
+from app.profiles import PROFILE_KEYS, federate_profile
 from flask import current_app, abort
 from flask_smorest import abort as api_abort
 from flask_login import current_user
@@ -681,6 +682,8 @@ def put_user_save_user_settings(auth, data):
     stamp_activity(user)
     # save the change to the db
     db.session.commit()
+    if any(key in data for key in PROFILE_KEYS):   # modern UI P4: what the actor document carries changed
+        federate_profile(user)
 
     cache.delete_memoized(user_view)
 

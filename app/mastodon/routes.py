@@ -1,6 +1,7 @@
 """Mastodon's client API routes (plan W1; spec docs/superpowers/specs/2026-11-07-mastodon-client-api-design.md)."""
 import re
 
+from app.profiles import federate_profile
 from flask import g, jsonify, request
 from sqlalchemy import and_, func
 from sqlalchemy.orm.exc import NoResultFound
@@ -179,6 +180,7 @@ def update_credentials():
     refusal = apply_profile(g.oauth_user, profile_fields())
     if refusal is not None:
         return refusal
+    federate_profile(g.oauth_user)   # modern UI P4: the profile goes out to their followers' servers
     return jsonify(entities.account(g.oauth_user, g.oauth_user.id, with_source=True))
 
 

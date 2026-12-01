@@ -1,0 +1,196 @@
+"""Profile customization (modern UI plan P4; spec §6, MU7, MU19, Q7): the limits, the profile's style, field links,
+pins and the featured section, read for a viewer.
+
+Everything stored here is the owner's, so it is checked on the way in; everything shown is read again for the viewer,
+so a post since hidden, a community since made private or a feed since locked never shows through a profile."""
+from __future__ import annotations
+
+import re
+
+from markupsafe import Markup, escape
+
+from app import db
+from app.constants import POST_STATUS_PUBLISHED
+from app.models import Community, Feed, Post, ProfileFeature, ProfilePin
+from app.visibility import can_view, is_open
+
+PINS_MAX = 5         # Q7: Mastodon's
+FIELDS_MAX = 4       # Q7: Mastodon's
+FEATURES_MAX = 12    # Q7
+LABEL_MAX = 255
+VALUE_MAX = 1024
+TITLE_MAX = 255
+LAYOUTS = ('feed', 'grid', 'media')
+SHAPES = ('circle', 'rounded', 'square')
+FEATURE_KINDS = ('heading', 'post', 'community', 'feed', 'link')
+DEFAULT_STYLE = {'layout': 'feed', 'avatar_shape': 'circle', 'avatar_focus': [50, 50], 'banner_focus': [50, 50],
+                 'banner_alt': ''}
+
+_MARKDOWN_LINK = re.compile(r'^\[([^\[\]]{1,200})\]\((https?://[^\s()<>]{1,900})\)$')
+_BARE_LINK = re.compile(r'^https?://[^\s<>"]{1,1000}$')
+
+
+# --- style
+
+def _focus(value) -> list[int]:
+    if (isinstance(value, list) and len(value) == 2 and
+            all(type(part) is int and 0 <= part <= 100 for part in value)):
+        return list(value)
+    return [50, 50]
+
+
+def style_of(user) -> dict:
+    """The profile's style, each value checked: anything else in the column reads as the default."""
+    stored = user.profile_style if isinstance(user.profile_style, dict) else {}
+    alt = stored.get('banner_alt')
+    return {'layout': stored.get('layout') if stored.get('layout') in LAYOUTS else 'feed',
+            'avatar_shape': stored.get('avatar_shape') if stored.get('avatar_shape') in SHAPES else 'circle',
+            'avatar_focus': _focus(stored.get('avatar_focus')), 'banner_focus': _focus(stored.get('banner_focus')),
+            'banner_alt': alt[:500] if isinstance(alt, str) else ''}
+
+
+def with_style(user, **changes) -> None:
+    """The style with `changes`, each checked (ValueError on one that is not allowed)."""
+    style = style_of(user)
+    for name, value in changes.items():
+        if name == 'layout' and value in LAYOUTS or name == 'avatar_shape' and value in SHAPES:
+            style[name] = value
+        elif name in ('avatar_focus', 'banner_focus') and _focus(value) == list(value or []):
+            style[name] = list(value)
+        elif name == 'banner_alt' and isinstance(value, str) and len(value) <= 500:
+            style[name] = value.strip()
+        else:
+            raise ValueError(name)
+    user.profile_style = style
+
+
+def layout_for(owner, viewer) -> str:
+    """The layout the viewer sees `owner`'s profile in: their own override, else the owner's choice."""
+    chosen = getattr(viewer, 'profiles_layout', '') if viewer is not None and viewer.is_authenticated else ''
+    return chosen if chosen in LAYOUTS else style_of(owner)['layout']
+
+
+# --- fields
+
+def field_link(value: str | None):
+    """A field's link as (href, text): a Markdown link, or a bare http(s) URL; None for text."""
+    value = (value or '').strip()
+    if (match := _MARKDOWN_LINK.match(value)) is not None:
+        return match.group(2), match.group(1)
+    if _BARE_LINK.match(value):
+        return value, value.split('://', 1)[1].rstrip('/')
+    return None
+
+
+def field_html(value: str | None) -> Markup:
+    """A field's value as HTML, as Mastodon writes and reads it: a link with rel="me", else escaped text."""
+    link = field_link(value)
+    if link is None:
+        return Markup(escape(value or ''))
+    href, text = link
+    return Markup(f'<a href="{escape(href)}" rel="me nofollow noopener noreferrer" target="_blank">{escape(text)}</a>')
+
+
+# --- pins
+
+def pinnable(post, user) -> bool:
+    """Whether `user` may pin `post`: their own, published, not deleted, and open to anyone (public or unlisted, not
+    local-only, not in a private community), so the federated collection names nothing its readers cannot fetch."""
+    return (post is not None and post.user_id == user.id and not post.deleted and
+            post.status >= POST_STATUS_PUBLISHED and is_open(post) and not post.local_only and
+            not post.community.private)
+
+
+def pins_of(user) -> list[ProfilePin]:
+    return ProfilePin.query.filter_by(user_id=user.id).order_by(ProfilePin.position, ProfilePin.id).all()
+
+
+def shown_to(post, viewer) -> bool:
+    """Whether a post a profile names (a pin, a featured post) may be shown to the viewer: published, not deleted,
+    visible to them, not hidden on this domain, and not a private community's unless they are a member."""
+    from app.local_only import hidden_here
+    viewer_id = viewer.get_id() if viewer is not None and viewer.is_authenticated else None
+    return (post is not None and not post.deleted and post.status >= POST_STATUS_PUBLISHED and
+            can_view(post, viewer_id) and not hidden_here(post, viewer_id is not None) and
+            not (post.community.private and not (viewer_id and post.community.is_member(viewer))))
+
+
+def pinned_posts_for(user, viewer) -> list[Post]:
+    """The pinned posts the viewer may see, in the owner's order."""
+    posts = (db.session.get(Post, pin.post_id) for pin in pins_of(user))
+    return [post for post in posts if shown_to(post, viewer)]
+
+
+def renumber(rows) -> None:
+    for position, row in enumerate(rows):
+        row.position = position
+
+
+def move(rows: list, row_id: int, step: int) -> bool:
+    """Move the row `row_id` one place up (-1) or down (1) among `rows`, already in order."""
+    index = next((i for i, row in enumerate(rows) if row.id == row_id), None)
+    if index is None or not 0 <= index + step < len(rows):
+        return False
+    rows[index], rows[index + step] = rows[index + step], rows[index]
+    renumber(rows)
+    return True
+
+
+# --- the featured section
+
+def features_of(user) -> list[ProfileFeature]:
+    return ProfileFeature.query.filter_by(user_id=user.id).order_by(ProfileFeature.position, ProfileFeature.id).all()
+
+
+def features_for(user, viewer) -> list[dict]:
+    """The featured items the viewer may see, in order: {'kind', 'title', 'post'|'community'|'feed'|'url'}. A target
+    since gone or hidden from the viewer is left out; a heading with nothing after it before the next is too."""
+    from app.local_only import hidden_here
+    from app.utils import feed_readable_by
+    viewer_id = viewer.get_id() if viewer is not None and viewer.is_authenticated else None
+    shown = []
+    for item in features_of(user):
+        entry = {'kind': item.kind, 'title': item.title or ''}
+        if item.kind == 'heading':
+            shown.append(entry)
+            continue
+        if item.kind == 'link':
+            if field_link(item.url) is None:
+                continue
+            entry['url'] = item.url
+        elif item.kind == 'post':
+            post = db.session.get(Post, item.target_id) if item.target_id else None
+            if not shown_to(post, viewer):
+                continue
+            entry['post'] = post
+        elif item.kind == 'community':
+            community = db.session.get(Community, item.target_id) if item.target_id else None
+            if (community is None or community.banned or hidden_here(community, viewer_id is not None) or
+                    (community.private and not (viewer_id and community.is_member(viewer)))):   # as moderates_hidden_from
+                continue
+            entry['community'] = community
+        elif item.kind == 'feed':
+            feed = db.session.get(Feed, item.target_id) if item.target_id else None
+            if feed is None or not feed_readable_by(feed, viewer_id) or hidden_here(feed, viewer_id is not None):
+                continue
+            entry['feed'] = feed
+        else:
+            continue
+        shown.append(entry)
+    # a heading followed by nothing (or another heading) heads nothing
+    return [entry for index, entry in enumerate(shown)
+            if entry['kind'] != 'heading' or (index + 1 < len(shown) and shown[index + 1]['kind'] != 'heading')]
+
+
+# --- federation
+
+PROFILE_KEYS = ('display_name', 'bio', 'avatar', 'cover', 'extra_fields', 'bot', 'searchable', 'indexable',
+                'accept_private_messages')   # the alpha API's names for what the actor document carries
+
+
+def federate_profile(user) -> None:
+    """Send the person's profile out again (an `Update` of the Person, app/shared/tasks/people.py): after an edit of
+    what the actor document carries. A remote or not-yet-federating account sends nothing; the task checks."""
+    from app.shared.tasks import task_selector   # the tasks import app.models and app.utils, as this module's callers do
+    if user.is_local():
+        task_selector('update_person', user_id=user.id)

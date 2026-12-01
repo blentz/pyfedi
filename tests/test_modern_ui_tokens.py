@@ -573,3 +573,22 @@ def test_the_media_caption_migration(app, monkeypatch):
     assert [(kind, args[0]) for kind, args in ddl] == [('create_table', 'media_caption'), ('drop_table', 'media_caption')]
     assert indexes == [('create', 'ix_media_caption_post_id'), ('create', 'ix_media_caption_user_id'),
                        ('drop', 'ix_media_caption_user_id'), ('drop', 'ix_media_caption_post_id')]
+
+
+def test_the_profile_customization_migration(app, monkeypatch):
+    """P4 task 1: ordered and verified fields, pins, the featured section, the profile's style."""
+    migration = load_migration('a2c4e6b8d1f3_profile_customization.py')
+    assert (migration.revision, migration.down_revision) == ('a2c4e6b8d1f3', 'f1a8c3e6b2d9')
+    ddl = record(monkeypatch, migration)
+    indexes = []
+    monkeypatch.setattr(migration.op, 'create_index', lambda name, *a, **k: indexes.append(name), raising=False)
+    monkeypatch.setattr(migration.op, 'drop_index', lambda name, *a, **k: indexes.append(name), raising=False)
+    migration.upgrade()
+    migration.downgrade()
+    added = [(args[0], args[1].name) for kind, args in ddl if kind == 'add_column']
+    assert added == [('user_extra_field', 'position'), ('user_extra_field', 'verified_at'),
+                     ('user_extra_field', 'checked_at'), ('user', 'profile_style'), ('user', 'profiles_layout')]
+    assert [args[0] for kind, args in ddl if kind == 'create_table'] == ['profile_pin', 'profile_feature']
+    assert [args[0] for kind, args in ddl if kind == 'drop_table'] == ['profile_feature', 'profile_pin']
+    assert [args for kind, args in ddl if kind == 'drop_column'][0] == ('user', 'profiles_layout')
+    assert len(indexes) == 6
