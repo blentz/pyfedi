@@ -4,14 +4,21 @@ Revision ID: 6d1a8f4c2e95
 Revises: 3e7a9b2c5d14
 Create Date: 2026-11-30 23:30:00.000000
 
-Three new nullable columns, backfilled for every existing row by the one normaliser the app uses (app.email_address):
-an account's address domain (IDNA2008, or leniently for one that does not parse) and canonical digest, and an IP ban's
-address. The app keeps them up to date on every change from here. The downgrade drops them.
-"""
-from alembic import op
-import sqlalchemy as sa
+Three new nullable columns, backfilled for every existing row: an account's address domain (IDNA2008, or leniently
+for one that does not parse) and canonical digest, and an IP ban's address. The app keeps them up to date on every
+change from here (app.email_address). The downgrade drops them.
 
-from app.email_address import canonical_hash, normalised_ip, stored_domain
+The backfill's normaliser is a frozen copy of app.email_address as it was when this migration was written, so that
+replaying the migration gives the same result whatever the app's code later becomes. A test
+(tests/test_migration_frozen_normaliser.py) holds the two equal while they should agree.
+"""
+import hashlib
+import ipaddress
+import re
+
+from alembic import op
+import idna
+import sqlalchemy as sa
 
 revision = '6d1a8f4c2e95'
 down_revision = '3e7a9b2c5d14'
@@ -19,6 +26,66 @@ branch_labels = None
 depends_on = None
 
 BATCH = 1000
+
+# Frozen copy of app.email_address (2026-11-30): do not import the app's, and do not change this one. ---------------
+
+_LABEL = re.compile(r'(?!-)[a-z0-9-]{1,63}(?<!-)')
+
+
+def _normalised_domain(raw):
+    if not isinstance(raw, str):
+        return None
+    domain = raw.strip().rstrip('.')
+    try:
+        domain = idna.encode(domain, uts46=True, transitional=False).decode('ascii').lower()
+    except (idna.IDNAError, UnicodeError, ValueError):
+        return None
+    labels = domain.split('.')
+    if len(labels) < 2 or len(domain) > 253 or not all(_LABEL.fullmatch(label) for label in labels):
+        return None
+    return domain
+
+
+def _parts(address):
+    if not isinstance(address, str) or address.count('@') != 1:
+        return None
+    local, domain = address.strip().split('@')
+    return (local, domain) if local and domain.strip() else None
+
+
+def stored_domain(address):
+    if not isinstance(address, str) or '@' not in address:
+        return None
+    parts = _parts(address)
+    domain = _normalised_domain(parts[1]) if parts else None
+    if domain is not None:
+        return domain
+    lenient = address.rsplit('@', 1)[1].strip().lower().rstrip('.')
+    return lenient or None
+
+
+def canonical_hash(address):
+    domain = stored_domain(address)
+    if domain is None:
+        return None
+    local = address.rsplit('@', 1)[0].strip().lower().split('+', 1)[0].replace('.', '')
+    return hashlib.sha256(f'{local}@{domain}'.encode()).hexdigest() if local else None
+
+
+def normalised_ip(raw):
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        network = ipaddress.ip_network(raw.strip(), strict=False)
+    except ValueError:
+        return None
+    if network.num_addresses != 1:
+        return None
+    address = network.network_address
+    mapped = getattr(address, 'ipv4_mapped', None)
+    return str(mapped if mapped is not None else address)
+
+# --------------------------------------------------------------------------------------------------------------------
 
 
 def upgrade():
