@@ -8,6 +8,7 @@ intake of events (past it an event is dropped and logged), the subscriptions a c
 a person and the process hold. The clock, the feed, the sleeping and the thread pool are all passed in, so tests drive
 heartbeats, idle timeouts and slow consumers without real time or a real Redis."""
 import asyncio
+import ipaddress
 import json
 import logging
 import time
@@ -31,6 +32,20 @@ CLOSE_IDLE, CLOSE_TOKEN, CLOSE_SLOW = 1000, 1008, 1013
 TIMELINE_EVENTS = ('status', 'edit')
 
 
+def trusted_networks(text: str) -> tuple:
+    """The networks a comma-separated list of addresses and CIDR ranges names; an entry that is neither is skipped."""
+    networks = []
+    for entry in (part.strip() for part in text.split(',')):
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            continue
+    return tuple(networks)
+
+
+LOOPBACK = trusted_networks('127.0.0.1,::1')
+
+
 @dataclass(frozen=True)
 class Settings:
     max_per_user: int = 8
@@ -45,6 +60,7 @@ class Settings:
     threads: int = 4
     max_per_ip: int = 16            # connections from one client address, whoever they sign in as
     trusted_ip_header: str = ''     # TRUSTED_CLIENT_IP_HEADER: a CDN's single-address header, else X-Forwarded-For
+    trusted_proxies: tuple = LOOPBACK   # the peers whose forwarded header is believed (STREAMING_TRUSTED_PROXIES)
 
     @classmethod
     def from_config(cls, config) -> 'Settings':
@@ -52,7 +68,8 @@ class Settings:
                    queue=config['STREAMING_QUEUE'], backlog=config['STREAMING_BACKLOG'],
                    idle_seconds=config['STREAMING_IDLE_SECONDS'], threads=config['STREAMING_THREADS'],
                    max_per_ip=config['STREAMING_MAX_PER_IP'],
-                   trusted_ip_header=config.get('TRUSTED_CLIENT_IP_HEADER') or '')
+                   trusted_ip_header=config.get('TRUSTED_CLIENT_IP_HEADER') or '',
+                   trusted_proxies=trusted_networks(config['STREAMING_TRUSTED_PROXIES']))
 
 
 class Connection:
@@ -246,14 +263,30 @@ def _token_of(headers, query, protocols: list[str] | None = None) -> str | None:
     return protocols[0] if protocols else None
 
 
-def client_address(headers, client, trusted_header: str) -> str:
-    """The client's address, as the web app resolves it (app.get_ip_address, ProxyFix(x_for=1)): the trusted header
-    when one is configured, else X-Forwarded-For; of a list, the LAST entry, the one the proxy nearest us appended (a
-    client writes only the first); else the peer's own address."""
-    value = headers.get(trusted_header or 'x-forwarded-for', '')
-    if value:
-        return value.rsplit(',', 1)[-1].strip()
-    return client[0] if client else ''
+def _is_trusted(address: str, trusted: tuple) -> bool:
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return any(parsed in network for network in trusted)
+
+
+def client_address(headers, client, trusted_header: str, trusted: tuple) -> str:
+    """The client's address for the per-address cap. The peer's own, unless the peer is a trusted proxy: then the
+    configured header (TRUSTED_CLIENT_IP_HEADER, a CDN's single address, its last entry as app.get_ip_address reads
+    it), else X-Forwarded-For's right-most entry that is not itself a trusted proxy (every hop appends; entries left
+    of the first untrusted one are the client's to write)."""
+    peer = client[0] if client else ''
+    if not _is_trusted(peer, trusted):
+        return peer
+    if trusted_header:
+        value = headers.get(trusted_header, '')
+        return value.rsplit(',', 1)[-1].strip() or peer
+    hops = [hop.strip() for hop in headers.get('x-forwarded-for', '').split(',') if hop.strip()]
+    for hop in reversed(hops):
+        if not _is_trusted(hop, trusted):
+            return hop
+    return hops[0] if hops else peer
 
 
 def _error(message: str, status: int) -> JSONResponse:
@@ -308,7 +341,8 @@ def build_app(renderer, settings: Settings, feed, blocking, enabled: bool = True
         except (Refused, Denied) as refused:
             return _error(refused.message, refused.status)
         connection = Connection(viewer, False, settings, clock(),
-                                client_address(request.headers, request.scope.get('client'), settings.trusted_ip_header))
+                                client_address(request.headers, request.scope.get('client'), settings.trusted_ip_header,
+                                               settings.trusted_proxies))
         connection.subscriptions[wanted] = None
         if (refusal := hub.admit(connection)) is not None:
             return _error(*refusal)
@@ -338,7 +372,7 @@ def build_app(renderer, settings: Settings, feed, blocking, enabled: bool = True
             return
         connection = Connection(viewer, True, settings, clock(),
                                 client_address(websocket.headers, websocket.scope.get('client'),
-                                               settings.trusted_ip_header))
+                                               settings.trusted_ip_header, settings.trusted_proxies))
         if wanted is not None:
             connection.subscriptions[wanted] = None
         if (refusal := hub.admit(connection)) is not None:

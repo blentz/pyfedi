@@ -540,10 +540,12 @@ def test_past_the_backlog_an_event_is_dropped_and_counted(caplog):
 def test_settings_come_from_the_config():
     config = {'STREAMING_MAX_PER_USER': 1, 'STREAMING_MAX_CONNECTIONS': 2, 'STREAMING_QUEUE': 3,
               'STREAMING_BACKLOG': 4, 'STREAMING_IDLE_SECONDS': 5, 'STREAMING_THREADS': 6,
-              'STREAMING_MAX_PER_IP': 7, 'TRUSTED_CLIENT_IP_HEADER': 'CF-Connecting-IP'}
+              'STREAMING_MAX_PER_IP': 7, 'TRUSTED_CLIENT_IP_HEADER': 'CF-Connecting-IP',
+              'STREAMING_TRUSTED_PROXIES': '10.0.0.0/8'}
     assert Settings.from_config(config) == Settings(max_per_user=1, max_connections=2, queue=3, backlog=4,
                                                     idle_seconds=5, threads=6, max_per_ip=7,
-                                                    trusted_ip_header='CF-Connecting-IP')
+                                                    trusted_ip_header='CF-Connecting-IP',
+                                                    trusted_proxies=server.trusted_networks('10.0.0.0/8'))
 
 
 def test_a_sweep_with_no_connection_asks_nothing():
@@ -600,12 +602,51 @@ def test_without_a_forwarded_header_the_peer_is_the_address_and_a_cdn_header_can
         c2, two = await _try(cdn, b'other', [(b'cf-connecting-ip', b'198.51.100.9'),
                                               (b'x-forwarded-for', b'198.51.100.8')])
         assert one['type'] == two['type'] == 'websocket.accept'
-        _c3, over = await _try(cdn, b'third', _from(b'cf-connecting-ip', b'198.51.100.8'), client=None)
+        _c3, over = await _try(cdn, b'third', _from(b'cf-connecting-ip', b'198.51.100.8'))
         assert over['status'] == 429
         for peer in (p1, c1, c2):
             await peer.inbox.put({'type': 'websocket.disconnect', 'code': 1000})
             await peer.finished()
     run(scenario())
+
+
+def test_a_forwarded_address_is_believed_only_from_a_trusted_proxy():
+    """Security: a client reaching the streaming port itself could write X-Forwarded-For (or the CDN header) and pick
+    its own address, stepping round the per-address cap. The header is read only when the peer is a trusted proxy
+    (STREAMING_TRUSTED_PROXIES, loopback by default); otherwise the peer's own address counts."""
+    async def scenario():
+        app = _app(settings=Settings(max_per_ip=1))
+        direct = ('192.0.2.50', 9)
+        p1, first = await _try(app, b'good', _from(b'x-forwarded-for', b'198.51.100.1'), client=direct)
+        _p2, second = await _try(app, b'other', _from(b'x-forwarded-for', b'198.51.100.2'), client=direct)
+        assert first['type'] == 'websocket.accept' and second['status'] == 429   # one address: the peer's
+        proxied, third = await _try(app, b'third', _from(b'x-forwarded-for', b'198.51.100.3'), client=('127.0.0.1', 4))
+        assert third['type'] == 'websocket.accept'   # loopback is the proxy: its header is believed
+        for peer in (p1, proxied):
+            await peer.inbox.put({'type': 'websocket.disconnect', 'code': 1000})
+            await peer.finished()
+        assert app.state.hub.by_ip == {}
+    run(scenario())
+
+
+@pytest.mark.parametrize('header, peer, trusted, expected', [
+    ('198.51.100.7, 10.1.2.3, 10.4.5.6', '10.9.9.9', ('10.0.0.0/8',), '198.51.100.7'),   # every proxy hop skipped
+    ('198.51.100.7, 203.0.113.9, 10.4.5.6', '10.9.9.9', ('10.0.0.0/8',), '203.0.113.9'),  # the nearest untrusted hop
+    ('10.1.1.1, 10.2.2.2', '10.9.9.9', ('10.0.0.0/8',), '10.1.1.1'),   # all proxies: the first
+    ('not-an-address, 10.2.2.2', '10.9.9.9', ('10.0.0.0/8',), 'not-an-address'),
+    (' , ', '127.0.0.1', ('127.0.0.1/32',), '127.0.0.1'),
+    ('198.51.100.7', 'unix-socket', ('127.0.0.1/32',), 'unix-socket'),
+    ('198.51.100.7', '::1', ('::1/128',), '198.51.100.7'),
+])
+def test_the_address_behind_a_chain_of_proxies(header, peer, trusted, expected):
+    networks = server.trusted_networks(','.join(trusted))
+    assert server.client_address({'x-forwarded-for': header}, (peer, 1), '', networks) == expected
+
+
+def test_trusted_proxies_are_read_from_their_setting():
+    assert [str(net) for net in server.trusted_networks(' 127.0.0.1 , ::1,10.0.0.0/8,,bogus')] == \
+        ['127.0.0.1/32', '::1/128', '10.0.0.0/8']
+    assert server.client_address({}, None, '', server.trusted_networks('127.0.0.1')) == ''
 
 
 def test_server_sent_events_are_capped_per_address_too():
