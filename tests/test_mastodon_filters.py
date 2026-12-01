@@ -6,9 +6,10 @@ from datetime import date, timedelta
 import pytest
 
 from app import db
+from app.mastodon import ids
 from app.models import Filter
 from app.oauth_server import tokens
-from tests.factories import make_user
+from tests.factories import make_community, make_post, make_user
 
 
 @pytest.fixture
@@ -245,3 +246,24 @@ def test_contexts_the_site_has_no_counterpart_of_are_left_out(world):
         'keywords_attributes': [{'keyword': 'all'}]})
     assert response.status_code == 200, response.get_data(as_text=True)
     assert sorted(response.get_json()['context']) == ['home', 'public', 'thread']
+
+
+def test_a_status_says_which_of_the_viewers_filters_it_matches(world):
+    """Mastodon 4.0's filters (v2) act in the app: each status carries `filtered`, the viewer's filters whose keywords
+    it matches, and the app warns or hides by the filter's action and context (Tusky, Ice Cubes, Elk). Without it a
+    filter made in an app filtered nothing there."""
+    post = make_post(make_community('filtered'), world['other'], ap_id='https://piefed.example/filtered/1',
+                     title='The Season Finale tonight')
+    plain = make_post(make_community('unfiltered'), world['other'], ap_id='https://piefed.example/filtered/2',
+                      title='Nothing to see')
+    made = _call(world, 'post', '/api/v2/filters', json={
+        'title': 'Spoilers', 'context': ['home'], 'filter_action': 'hide',
+        'keywords_attributes': [{'keyword': 'finale'}, {'keyword': 'season'}, {'keyword': 'absent'}]}).get_json()
+    db.session.add(Filter(user_id=world['me'].id, title='Old', keywords='finale', expire_after=date.today() - timedelta(1)))
+    db.session.add(Filter(user_id=world['other'].id, title='Theirs', keywords='finale'))
+    db.session.commit()
+    status = _call(world, 'get', f'/api/v1/statuses/{ids.status_id(post)}').get_json()
+    assert status['filtered'] == [{'filter': made, 'keyword_matches': ['finale', 'season'], 'status_matches': []}]
+    assert _call(world, 'get', f'/api/v1/statuses/{ids.status_id(plain)}').get_json()['filtered'] == []
+    anonymous = world['client'].get(f'/api/v1/statuses/{ids.status_id(post)}').get_json()
+    assert 'filtered' not in anonymous

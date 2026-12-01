@@ -20,6 +20,7 @@ from app.activitypub.serializers.microblog import link_hashtags, starts_with_tit
 from app.constants import POST_TYPE_GALLERY, POST_TYPE_IMAGE, POST_TYPE_LINK, POST_TYPE_VIDEO, \
     VISIBILITY_DIRECT, VISIBILITY_FOLLOWERS, VISIBILITY_UNLISTED
 from app.mastodon.entities import absolute, account, timestamp
+from app.mastodon.filters import active_filters, filter_results
 from app.mastodon.ids import status_id
 from app.mastodon.polls import poll_entity
 from app.mastodon.readable import readable
@@ -77,6 +78,11 @@ class Page:
     @cached_property
     def counts(self) -> dict[int, tuple]:
         return listable_counts(list(self.authors.values()), self.viewer_id)
+
+    @cached_property
+    def filters(self) -> list:
+        """The viewer's keyword filters in force, for each status's `filtered`."""
+        return active_filters(self.viewer_id) if self.viewer_id is not None else []
 
     def account(self, user: User) -> dict:
         return account(user, self.viewer_id, counts=self.counts.get(user.id))
@@ -206,10 +212,17 @@ def status(row: Post | PostReply, page: Page, nested: bool = False) -> dict:
     if page.viewer_id is not None:
         muted = (row.post_id if is_reply else row.id) in page.muted_threads
         entity.update(favourited=favourited, reblogged=reblogged, muted=muted, bookmarked=bookmarked,
-                      pinned=False if is_reply else bool(row.sticky))
+                      pinned=False if is_reply else bool(row.sticky),
+                      filtered=filter_results(page.filters, _filter_text(row, is_reply)))
     if has_request_context() and request.args.get('_pe') == '1':
         entity.update(pixelfed_fields(row, entity))
     return entity
+
+
+def _filter_text(row: Post | PostReply, is_reply: bool) -> str:
+    """What a keyword filter is matched against: the title, the body and the content warning."""
+    parts = ([] if is_reply else [row.title or '']) + [row.body or '', row.content_warning or '']
+    return '\n'.join(parts)
 
 
 def pixelfed_fields(row: Post | PostReply, entity: dict) -> dict:
