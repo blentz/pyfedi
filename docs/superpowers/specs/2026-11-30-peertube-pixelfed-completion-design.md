@@ -341,7 +341,7 @@ Every operation not served before this step, with its tier and answer. "Admin: r
 | R | `GET /api/v1/users/{userId}/exports`, `GET /api/v1/users/me/videos/imports`, `GET /api/v1/videos/{videoIdOrUUID}/ownership`, `GET /api/v1/video-channels/{channelHandle}/ownership`, `GET /api/v1/accounts/{name}/video-channel-syncs` | empty |  |
 | R | `DELETE /api/v1/users/me` | refused | an account is deleted on the web, with its password |
 | R | `GET /api/v1/users/me/subscriptions/{subscriptionHandle}` | mapped | one subscription: the community if joined |
-| R | `PUT /api/v1/users/me/notification-settings` | refused | notification settings are the web settings |
+| S | `PUT /api/v1/users/me/notification-settings` | served (R6) | mapped onto `email_unread`: §12.4 |
 | R | `POST /api/v1/users/me/new-feature-info/read` | accepted, nothing kept | no feature info is shown, so already read |
 | R | `POST /api/v1/users/registrations/{registrationId}/accept`, `POST /api/v1/users/registrations/{registrationId}/reject`, `DELETE /api/v1/users/registrations/{registrationId}`, `GET /api/v1/users/registrations` | admin: refused | applications are reviewed on the web |
 | R | `GET /api/v1/videos/ownership`, `GET /api/v1/video-channels/ownership` | empty | no ownership change is ever offered |
@@ -536,9 +536,7 @@ deletion; PieFed's rule (the first account only) is kept, as on the web.
   honours).
 - **Pixelfed timeline, web and app settings**: per-user settings rows for Pixelfed's own options.
 - **PeerTube player settings, video stats**: per-video player options; view counting (W2.1 counts none).
-- **Notification settings (PeerTube `PUT users/me/notification-settings`)** (mapped by ruling R6, §12.4): PieFed's per-user switches (email
-  notifications, unread digests, per-community and per-post subscriptions) do not map onto PeerTube's per-event
-  web/email matrix one to one; a mapping needs the owner's choice of which PeerTube events map to which switches.
+- **Notification settings (PeerTube `PUT users/me/notification-settings`)**: mapped (ruling R6, §12.4).
 - **Pixelfed in-app sign-up (O6)**: built (ruling R5, §12.3).
 
 ### 11.7 Decisions for the owner
@@ -681,3 +679,49 @@ is told so only at step 3, by the web form's own refusal: a code is mailed regar
 an account.
 
 Still refused (404): the older link sign-up (`iar`, `iarc`, `iarpfc`, `iarer`) and admin invites.
+
+### 12.4 Notification settings, mapped (R6)
+
+PieFed's real switches, per person: **`email_unread`** (the settings page's "Receive email about missed notifications":
+one digest of every unread notification, whatever its kind; Lemmy's `send_notifications_to_email`), and per thing the
+bells (`NotificationSubscription`: a community's new posts, a post's or comment's replies, an account's posts, a feed,
+a topic), the thread mute (§12.2) and an account mute's `notifications`. Everything else notifies whenever it happens:
+mentions, new followers, reports to those who handle them, applications to admins, posts awaiting approval to the
+community's moderators. There is no per-kind switch for the web, nor a per-kind one for email.
+
+**PeerTube `notification-settings`** (each event a bitmask: 1 the web, 2 email). Each event is reported as what PieFed
+does: the web bit when PieFed makes a notification of that kind, and with it the email bit exactly when `email_unread`
+is on (the digest mails every kind). `GET /api/v1/users/me/notification-settings` answers it (PeerTube has only the PUT;
+the same object is `users/me`'s `notificationSettings`), and `PUT` takes it:
+
+| PeerTube event | PieFed | Web |
+|---|---|---|
+| `newCommentOnMyVideo` | a top-level reply to one's post (`top_level_comment_on_followed_post`; the author follows their own post by default) | 1 |
+| `commentMention` | `comment_mention`, `post_mention` | 1 |
+| `newFollow` | `new_follower` | 1 |
+| `abuseAsModerator` | `post_reported`, `comment_reported`, `user_reported`, ... to those who handle them | 1 |
+| `videoAutoBlacklistAsModerator` | `new_post_for_approval`: a post held for a community's moderators | 1 |
+| `newUserRegistration` | `new_registration_for_approval`: an application, to the admins who approve them | 1 |
+| `newVideoFromSubscription` | none for a joined community: only one whose bell is on notifies (`new_post_in_followed_community`), which PeerTube's setting cannot name | 0 |
+| `blacklistOnMyVideo`, `myVideoPublished`, `myVideoImportFinished`, `newInstanceFollower`, `autoInstanceFollowing`, `abuseStateChange`, `abuseNewMessage`, `newPeerTubeVersion`, `newPluginVersion`, `myVideoStudioEditionFinished`, `myVideoTranscriptionGenerated` | no such notification | 0 |
+
+A `PUT` changes only what a switch changes: the email bit of the web=1 events, together, which sets `email_unread`.
+Refused with 422 (PeerTube's problem shape), changing nothing: a web bit other than PieFed's (no per-kind switch), an
+email bit on a web=0 event (nothing is made to email), and email bits that differ between web=1 events (one switch).
+A value that is not 0 to 3 is 400. Events not named are left as they are; names PeerTube does not have are ignored.
+
+**Mastodon's notification policy** (`for_not_following`, `for_not_followers`, `for_new_accounts`,
+`for_private_mentions`, `for_limited_accounts`: accept, filter into requests, or drop) has no PieFed counterpart:
+PieFed filters no notification into a queue and drops none by who sent it. The nearest switch,
+`accept_private_messages` (whose chats are accepted, by the sender's server), decides whether a chat arrives at all,
+not whether a mention notifies, so it is not mapped. The policy stays as built: every kind `accept`, and a PATCH asking
+anything else 422.
+
+**Lemmy v4**: `send_notifications_to_email` is `email_unread` (both versions' settings, already). Its per-community
+`community/notifications` and per-post `post/notifications` modes are the bells and the thread mute (§12.2). Lemmy has
+no other notification setting.
+
+Conservative choices: `newVideoFromSubscription` is 0 (a joined community does not notify; a belled one does, which no
+PeerTube value says); `videoAutoBlacklistAsModerator` is read as PieFed's approval queue; `blacklistOnMyVideo` is 0
+(a removal is not a blacklist, §3); the email bit follows the one digest switch for every web=1 event and so can only be
+changed for all of them at once.

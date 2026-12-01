@@ -29,14 +29,21 @@ REAUTHENTICATION_REFUSALS = ('incorrect_login', 'missing_totp_token', 'incorrect
 
 MAX_DISPLAY_NAME, MAX_DESCRIPTION = 120, 5000
 NSFW_POLICIES = {0: 'display', 1: 'do_not_list'}   # PieFed's hide_nsfw; its blur and fade are PeerTube's blur
-# PeerTube's notification settings, each 1 (shown in the app, no email): PieFed's own settings stay on the web
-NOTIFICATION_SETTINGS = ('newVideoFromSubscription', 'newCommentOnMyVideo', 'abuseAsModerator',
-                         'videoAutoBlacklistAsModerator', 'blacklistOnMyVideo', 'myVideoPublished',
-                         'myVideoImportFinished', 'newUserRegistration', 'newFollow', 'commentMention',
-                         'newInstanceFollower', 'autoInstanceFollowing', 'abuseStateChange', 'abuseNewMessage',
-                         'newPeerTubeVersion', 'newPluginVersion', 'myVideoStudioEditionFinished',
-                         'myVideoTranscriptionGenerated')
+# PeerTube's notification settings mapped onto PieFed's switches (R6, spec 2026-11-30-peertube-pixelfed-completion
+# §12.4): the events PieFed makes a notification of (the web bit, 1), each also emailed (2) exactly when the person's
+# unread digest is on (`email_unread`, which mails every kind); the rest it never notifies of (0)
+NOTIFIED_EVENTS = ('newCommentOnMyVideo', 'commentMention', 'newFollow', 'abuseAsModerator',
+                   'videoAutoBlacklistAsModerator', 'newUserRegistration')
+SILENT_EVENTS = ('newVideoFromSubscription', 'blacklistOnMyVideo', 'myVideoPublished', 'myVideoImportFinished',
+                 'newInstanceFollower', 'autoInstanceFollowing', 'abuseStateChange', 'abuseNewMessage',
+                 'newPeerTubeVersion', 'newPluginVersion', 'myVideoStudioEditionFinished',
+                 'myVideoTranscriptionGenerated')
+WEB, EMAIL = 1, 2
 
+
+def notification_settings(user: User) -> dict:
+    notified = WEB | (EMAIL if user.email_unread else 0)
+    return {**dict.fromkeys(NOTIFIED_EVENTS, notified), **dict.fromkeys(SILENT_EVENTS, 0)}
 
 def owned_channels(user: User) -> list[Community]:
     """The person's channels in PeerTube's terms: the communities they own, and the video communities they may upload
@@ -69,7 +76,7 @@ def me(user: User, with_email: bool) -> dict:
         'theme': 'instance-default', 'noInstanceConfigWarningModal': True, 'noAccountSetupWarningModal': True,
         'noWelcomeModal': True, 'videoQuota': UNLIMITED, 'videoQuotaDaily': UNLIMITED,
         'videoChannels': [entities.channel(community) for community in owned_channels(user)],
-        'notificationSettings': {name: 1 for name in NOTIFICATION_SETTINGS},
+        'notificationSettings': notification_settings(user),
         'pluginAuth': None, 'twoFactorEnabled': bool(user.totp_secrets.count()),
     }
 
@@ -192,6 +199,52 @@ def two_factor_disable(user_id):
 def _fields() -> dict:
     body = request.get_json(silent=True)
     return body if isinstance(body, dict) else request.form.to_dict()
+
+
+@bp.route('/api/v1/users/me/notification-settings')
+@signed_in()
+def get_notification_settings():
+    """The settings as `users/me` reports them (PeerTube has only the PUT; this answers what it would set)."""
+    return jsonify(notification_settings(g.oauth_user))
+
+
+def _bitmask(value) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= WEB | EMAIL else None
+
+
+@bp.route('/api/v1/users/me/notification-settings', methods=['PUT'])
+@signed_in('write')
+def update_notification_settings():
+    """Only what a switch changes (R6): the email bit of the notified events, all together, sets `email_unread`.
+    Anything else is refused, and nothing changes."""
+    body = request.get_json(silent=True)
+    if isinstance(body, dict):
+        fields = body
+    elif not request.is_json:   # a form's values are text
+        fields = {name: int(value) if value.isdigit() else value for name, value in request.form.to_dict().items()}
+    else:
+        fields = None
+    if fields is None:
+        return problem(400, 'invalid_request', 'The settings are an object of the events and their values')
+    asked = {name: fields[name] for name in NOTIFIED_EVENTS + SILENT_EVENTS if name in fields}
+    if any(_bitmask(value) is None for value in asked.values()):
+        return problem(400, 'invalid_request', 'Each setting is 0 to 3 (1: the web, 2: email)')
+    current = notification_settings(g.oauth_user)
+    emails = set()
+    for name, value in ((name, _bitmask(value)) for name, value in asked.items()):
+        if value & WEB != current[name] & WEB:
+            return problem(422, 'unprocessable_entity', f'{name}: PieFed has no switch for whether this notifies')
+        if not value & WEB and value & EMAIL:
+            return problem(422, 'unprocessable_entity', f'{name}: PieFed makes no such notification to email')
+        if value & WEB:
+            emails.add(bool(value & EMAIL))
+    if len(emails) > 1:
+        return problem(422, 'unprocessable_entity', 'Every notification is emailed or none is: one switch, the unread '
+                                                    'digest, decides it for all of them')
+    if emails:
+        g.oauth_user.email_unread = emails.pop()
+        db.session.commit()
+    return '', 204
 
 
 @bp.route('/api/v1/users/me/video-quota-used')

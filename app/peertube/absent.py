@@ -87,8 +87,6 @@ TABLE = [
     ('/api/v1/users/<int:user_id>/exports/request', ['POST'], REFUSED, PERSON,
      "An account's data is exported from its settings on the web", None),
     ('/api/v1/users/me', ['DELETE'], REFUSED, PERSON, 'An account is deleted on the web, with its password', None),
-    ('/api/v1/users/me/notification-settings', ['PUT'], REFUSED, PERSON,
-     'Notification settings are changed on the web here', None),
     ('/api/v1/videos/<video_id>/give-ownership', ['POST'], REFUSED, PERSON, "A video's author cannot be changed",
      None),
     ('/api/v1/video-channels/<handle>/give-ownership', ['POST'], REFUSED, PERSON,
