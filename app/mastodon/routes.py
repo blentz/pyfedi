@@ -8,6 +8,7 @@ from werkzeug.exceptions import BadRequest
 
 from app.mastodon import bp, entities
 from app.models import User, UserExtraField
+from app.oauth_server.admin_scopes import admin_permissions
 from app.oauth_server.protect import require_oauth
 from app.reads import users as reads_users
 from app.user.profile_images import replace_avatar, replace_cover
@@ -27,7 +28,12 @@ def _viewer_id() -> int | None:
 @bp.route('/api/v1/accounts/verify_credentials')
 @require_oauth('read:accounts')
 def verify_credentials():
-    return jsonify(entities.account(g.oauth_user, g.oauth_user.id, with_source=True))
+    entity = entities.account(g.oauth_user, g.oauth_user.id, with_source=True)
+    if request.args.get('_pe') == '1':
+        # Pixelfed's app opens its admin screens to an admin: here, a token that reaches the admin API at all
+        # (app.mastodon.pixelfed_admin)
+        entity['is_admin'] = bool(admin_permissions(g.oauth_token.scope, g.oauth_user, False))
+    return jsonify(entity)
 
 
 @bp.route('/api/v1/accounts/lookup')

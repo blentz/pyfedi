@@ -130,10 +130,9 @@ def admin_account(person: User) -> dict:
     details', which shows the accounts sharing it). Otherwise '' and null, as Mastodon's schema has them."""
     actor = g.oauth_user
     application = UserRegistration.query.filter_by(user_id=person.id).order_by(UserRegistration.id.desc()).first()
-    administers = person.is_local() and _may('administer all users', False) and \
-        user_access('administer all users', actor.id, on=person)
-    shows_ip = person.is_local() and bool(person.ip_address) and _may('view user details', False) and \
-        user_access('view user details', actor.id, on=person)
+    held = admin_permissions(g.oauth_token.scope, actor, False)
+    administers = shared_admin.shows_email(actor, person, held)
+    shows_ip = shared_admin.shows_address(actor, person, held)
     return {
         'id': str(person.id), 'username': person.user_name,
         'domain': None if person.is_local() else person.ap_domain, 'created_at': timestamp(person.created),
@@ -431,11 +430,7 @@ def admin_reports():
         query = query.filter(Report.reporter_id == reporter.id) if reporter is not None else query.filter(false())
     if request.args.get('target_account_id'):
         target = shared_admin.account_named(request.args['target_account_id'])
-        target_id = target.id if target is not None else 0
-        query = query.filter(or_(Report.suspect_user_id == target_id,
-                                 Report.suspect_post_id.in_(select(Post.id).where(Post.user_id == target_id)),
-                                 Report.suspect_post_reply_id.in_(
-                                     select(PostReply.id).where(PostReply.user_id == target_id))))
+        query = query.filter(shared_admin.about_account(target.id if target is not None else 0))
     return _paged(query, Report.id, admin_report)
 
 

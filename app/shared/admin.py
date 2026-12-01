@@ -5,14 +5,14 @@ Each function takes the acting person (`actor`) instead of reading the session, 
 signed-in admin does. Each list is what the web's admin page lists the person: the RBAC permission the page asks
 (app/permissions.py), narrowed to the domains they hold it on, with nothing hidden on this storefront
 (app/local_only.py)."""
-from sqlalchemy import desc
+from sqlalchemy import desc, or_, select
 
 from app import db
 from app.admin.audit import allowlist_text, blocklist_text, parse_list, sync_allowlist, sync_blocklist
 from app.admin.scope import Scope
 from app.constants import REPORT_STATUS_FILTERS
 from app.local_only import found_here, reporter_hidden_here, without_hidden_reports, without_local_only_actors
-from app.models import AllowedInstances, BannedInstances, Report, User, UserRegistration
+from app.models import AllowedInstances, BannedInstances, Post, PostReply, Report, User, UserRegistration
 from app.permissions import domains_for, may_act_on_user, user_access
 
 
@@ -59,6 +59,22 @@ def may_administer(actor: User, person: User) -> bool:
     return may_act_on_user(actor, person, 'administer all users')
 
 
+def shows_email(actor: User, person: User, held: set[str]) -> bool:
+    """Whether an admin view shows `actor` the e-mail address of `person` and the answer of their application, as
+    the web's admin pages do: to whoever administers the account ('administer all users' on the person's home domain:
+    the users page and its edit page), among `held`, the permissions the asking token may use. A report's reporter
+    may be homed where the actor administers nobody, so it is asked of each person shown."""
+    return person.is_local() and 'administer all users' in held and \
+        user_access('administer all users', actor.id, on=person)
+
+
+def shows_address(actor: User, person: User, held: set[str]) -> bool:
+    """Whether an admin view shows `actor` the address `person` signed in from: to whoever may see account details
+    on the person's home domain ('view user details', the page listing the accounts sharing it), among `held`."""
+    return person.is_local() and bool(person.ip_address) and 'view user details' in held and \
+        user_access('view user details', actor.id, on=person)
+
+
 def may_delete_account(actor: User, person: User) -> bool:
     """The users page's delete: never the first account, and only by someone who administers this one."""
     return person.id != 1 and may_administer(actor, person)
@@ -99,6 +115,14 @@ def account_named(raw) -> User | None:
     if not raw.isdigit() or int(raw) > 2 ** 31 - 1:
         return None
     return found_here(User, int(raw))
+
+
+def about_account(account_id: int):
+    """A report about the account `account_id`: of the account itself, or of a post or comment of theirs (0 for
+    nobody's, which no report is about)."""
+    return or_(Report.suspect_user_id == account_id,
+               Report.suspect_post_id.in_(select(Post.id).where(Post.user_id == account_id)),
+               Report.suspect_post_reply_id.in_(select(PostReply.id).where(PostReply.user_id == account_id)))
 
 
 def shown_reporter(report: Report) -> User | None:

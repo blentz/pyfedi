@@ -154,7 +154,7 @@ operations as `/api/v1.1/*`: each served one is registered under both.
 - `POST /api/v1.2/stories/publish`: served (2026-11-30, §4.3). S4's condition, an app that uses it, is met by pixelfed-rn
   2.0.1.
 - Sign-up in the app (`/api/auth/app-code-verify`, `/api/auth/onboarding`): refused (§7 O6).
-- `/api/admin/*`: 403 for everyone (§4.3, O4 as revised).
+- `/api/admin/*`: mapped onto the admin pages where they do the same (§11.4); the rest 403 for everyone.
 - The older chat API (`/api/v1.1/direct/thread*`), which the public 2.0.1 source calls: `thread` reads a conversation
   with one person, `send` sends to one, `message` deletes the person's own message, `read`, `mute` and `unmute` act on
   the conversation, through the same functions as `/api/v1.1/direct/conversations` (`app.mastodon.direct`). `media`
@@ -470,14 +470,47 @@ words and automatic tags (PieFed's blocked phrases block content; PeerTube's wat
 
 Mastodon's admin API is mapped in spec 2026-11-07-mastodon-client-api-design §8.4.
 
-### 11.4 Pixelfed
+### 11.4 Pixelfed (`app/mastodon/pixelfed_admin.py`, `feat/pixelfed-admin`)
 
-`/api/admin/*` stays refused: Pixelfed's admin API has shapes of its own (AdminUser, cursor pages, autospam, its user
-actions `unlisted`, `cw`, `no_autolink`, `verify_email`) that were not built in this step. Candidates for the next:
-`mod-reports/list` and `handle` (`ignore` onto the queue's ignore; `cw` and `unlist` have no PieFed form),
-`users/list`, `users/get`, `users/action` (`delete` onto the users page's delete), `instances/list`, `get` and
-`moderate` (the federation page's blocklist), `stats` (the admin home's counts). `/api/v1/admin/domain_blocks` is
-Mastodon's admin API, now served (§11.3).
+Pixelfed's app (pixelfed-rn v2.0.1) opens its admin screens to an account whose extended account (`verify_credentials`
+with `_pe=1`) says `is_admin`: here, a token that reaches the admin API at all (the admin scopes, held by a person in
+the role they map to). It calls `stats`, `mod-reports/list` and `handle`, `autospam/list` and `handle`, `users/list`,
+`get` and `action`, `instances/list` and `get`, and `config` and `config/update`. Pixelfed (v0.15.2) answers anyone
+who is no admin, or a token without `admin:read` or `admin:write`, 404; so do these routes, for a token without the
+admin scopes, a person outside the role, and a person whose role lacks the page's permission alike. Ids come in the
+query string or the body, never the path, so each is looked up through what the page lists the person (no new
+`app/hidden_routes.py` argument): an id hidden here, out of their reach or held by nobody answers the same 404.
+
+| Endpoint | Served as | Permission |
+|---|---|---|
+| `GET supported` | `{"supported": true}` | any of the role's |
+| `GET stats` | open reports and the month's (the queue), local accounts and all accounts (the users page), instances (the instances page), each 0 where the person may not see the page; posts as NodeInfo publishes them; contact and autospam 0 (PieFed has neither) | each page's |
+| `GET mod-reports/list` | the queue's open reports of a profile or a status, newest first, six a page by `page` (clamped); reporter hidden here left out, as Pixelfed has a report with none | 'administer all users' |
+| `POST mod-reports/handle` | `ignore` is the queue's ignore (`app.shared.report.ignore_report`) of an open report; `cw`, `unlist` 422; any other action 403 (Pixelfed's) | 'administer all users' |
+| `GET users/list`, `users/get` | the users page's local accounts, `q`, `sort`, ten a page by `cursor` (a position); AdminUser; `get`'s meta counts the queue's reports about the account | 'administer all users' |
+| `POST users/action` | `delete` is the users page's delete (never the first account, RB6: 400 "Cannot moderate admin accounts"); `unlisted`, `cw`, `no_autolink`, `refresh_stats`, `verify_email` 422 | 'administer all users' |
+| `GET profiles/list`, `profiles/get` | every account the users page lists, remote too, none banned (Pixelfed lists no suspended profile), twenty a page | 'administer all users' |
+| `POST profiles/moderate` | 422: PieFed has none of Pixelfed's limits on a profile | 'administer all users' |
+| `GET instances/list`, `instances/get` | the instances page, none hidden on this storefront (`hidden_instance_ids`), `q`, `filter` (`banned`: the federation page's blocklist; `unlisted`, `auto_cw`: none), `sort_by` (`id`, `domain`; the counts PieFed keeps none of, so by them every row is alike and they come by id), ten a page | 'change instance settings' |
+| `POST instances/moderate` | `banned` true or false is the federation page's blocklist (`block_instance`, `unblock_instance`); a domain of this site 422; `unlisted`, `auto_cw` 422 | 'change instance settings' |
+| `GET autospam/list`, `POST autospam/handle` | none is ever held: `[]`, and any entry 404 (Pixelfed's `findOrFail`) | 'administer all users' |
+| `GET config`, `POST config/update` | 400, as a Pixelfed with its config cache off answers: PieFed is configured on its admin pages | 'change instance settings' |
+
+Personal data follows `app.shared.admin.shows_email` and `shows_address`, which Mastodon's admin account entity now asks
+too: an AdminUser's `email`, `email_verified_at` and `two_factor_enabled` only to whoever administers the account on its
+home domain, `app_register_ip` only to whoever may see account details there; otherwise blank (`''`, null, false).
+Every list carries the per-domain clause of its page; the only text filters are a name and an instance's domain.
+
+Still refused (403, `app.mastodon.pixelfed_more`): `posts/list`, `posts/get` and `moderate/post/{id}` (no admin page
+lists every post; a post's moderation would be the content removal, a candidate for the next step, while its
+content-warning, visibility and spammer marks have no PieFed form), `instance/stats` (seven days of sign-ups, posts and
+instances, which no admin page shows) and `instances/refresh-stats` (PieFed counts no instance's accounts or posts).
+
+Gates (`feat/pixelfed-admin`, local runner, full suite with branch coverage): 39,081 passed, 6 skipped, no warnings;
+one failure, `test_lemmy_v4_account::test_the_password_is_reset_and_changed` (§9.3's token checked in the second its
+password changed), which passes alone. Every added line and branch covered (`check_changed_line_coverage.py`); all 305
+floors met, `app/mastodon/pixelfed_admin.py` at 100; `ruff check .` clean; 17 new `routes_mastodon` seeds, one per
+route, replaying within the oracle; `KEPT` unchanged at 84.
 
 `POST /api/v1.2/stories/publish` is served: pixelfed-rn's one-request story is S5's upload (the media upload) and
 publish (a post of the photo to the author's microblog with no words) in one. Text drawn over the photo (`overlays`) is
@@ -521,7 +554,7 @@ password ends every token, the asking app's too (O15).
 Pixelfed's and Lemmy's forms carry no code field. The names above are each protocol's own word for a second factor
 (Pixelfed's two-factor step's `code`, Lemmy's login's `totp_2fa_token`), read when sent; an app that sends none gets
 the "code required" refusal on an account with two-factor login, whose owner changes these on the web (conservative
-choice, §11.7 O20). Pixelfed's `revoke_other_sessions` is read as always true (O15). Pixelfed refuses an admin's
+choice, §11.7 O25). Pixelfed's `revoke_other_sessions` is read as always true (O15). Pixelfed refuses an admin's
 deletion; PieFed's rule (the first account only) is kept, as on the web.
 
 ### 11.6 New-feature candidates (no PieFed home; not built)
@@ -557,11 +590,27 @@ deletion; PieFed's rule (the first account only) is kept, as on the web.
   refused, as is any severity but `suspend`.
 - **O18.** Report reopening and assignment, account disable/silence/sensitive and warnings are refused: PieFed has none.
 - **O19.** A Mastodon report about a community (no account to name) is not listed in Mastodon's admin reports.
-- **O20.** (R1, conservative.) A code is read under each protocol's own second-factor name where its form has no code
+- **O20.** Pixelfed's admin API answers 404 to anyone it does not serve (Pixelfed's own answer), not Mastodon's 403.
+- **O21.** Pixelfed's app shows its admin screens when `is_admin` is true in the person's own extended account; it is
+  true when the token reaches the admin API at all, whatever the role's permissions, so a narrow role sees screens
+  whose lists answer 404. Other accounts carry no `is_admin` (Pixelfed badges admins publicly; PieFed does not).
+- **O22.** PieFed keeps no time an address was checked: an AdminUser's `email_verified_at` is the account's creation
+  time when it was checked, null when not.
+- **O23.** Instance unlisting is not mapped onto PieFed's silencing: silencing hides an instance's new communities from
+  All and Popular, while Pixelfed's unlisting takes its posts off the timelines. Mapping it would move the instance
+  edit page's silencing write into a shared function first.
+- **O24.** Reports about a conversation or a community have no Pixelfed form and are not listed, counted or handled
+  there (as O19).
+- **O25.** (R1, conservative.) A code is read under each protocol's own second-factor name where its form has no code
   field (Pixelfed `code`, Lemmy `totp_2fa_token`, PeerTube's `x-peertube-otp` header); without one a two-factor
   account's request is refused, not let through on the password alone.
-- **O21.** (R1, conservative.) Lemmy's `totp/generate` and `totp/update`/`edit` are now refused: they carry no password,
+- **O26.** (R1, conservative.) Lemmy's `totp/generate` and `totp/update`/`edit` are now refused: they carry no password,
   so serving them would let a token alone change two-factor login. Lemmy's apps set it up on the web.
+
+Found while mapping it (not fixed; Pixelfed's app, v2.0.1): the reports screen's actions never reach the server, as
+the mutation reads an undeclared `account`; were it fixed, a profile report's actions would post the report's id to
+`users/action` as an account id. The server cannot tell the two apart, so `users/action` takes an account id, as
+Pixelfed does.
 
 ### 11.8 Bugs found and fixed (`feat/inapp-features`)
 
