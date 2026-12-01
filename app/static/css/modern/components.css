@@ -497,3 +497,7 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 .m-featured-heading h3 { margin: 0.25rem 0 0; font-size: 0.9375rem; }
 .m-pinned { display: flex; flex-direction: column; gap: 0.5rem; }
 .m-ordered li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+
+/* The plain-form token editor (P5): a colour per role and scheme */
+.m-colour-table td { text-align: start; }
+.m-colour-input { inline-size: 3rem; block-size: var(--m-target); padding: 0.125rem; border: var(--m-border, 1px) solid var(--m-color-control-border); border-radius: 0.5rem; background: var(--m-color-surface-raised); }

@@ -50,3 +50,4 @@ import app.timeline_routes  # noqa: E402,F401  (Microblog mode's pages, on this 
 import app.tube_routes  # noqa: E402,F401  (Tube mode's pages, on this blueprint: modern UI P3)
 
 import app.profile_routes  # noqa: E402,F401  (profile customization's routes, on this blueprint: modern UI P4)
+import app.theme_routes  # noqa: E402,F401  (the plain-form token editor, on this blueprint: modern UI P5)

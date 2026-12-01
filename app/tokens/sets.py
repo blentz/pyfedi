@@ -44,9 +44,12 @@ def may_edit(kind: str, owner_id, user) -> bool:
         user_access('change instance settings', user.id)
 
 
-def row_of(kind: str, owner_id: int, create: bool = False):
+def row_of(kind: str, owner_id: int, create: bool = False, lock: bool = False):
+    """The owner's row; made when `create`; locked until the transaction ends when `lock`, so two people publishing
+    at once take turns (each version number is used once)."""
     db.session.flush()   # this project's sessions do not autoflush: a row made earlier in the request is found
-    row = db.session.query(models.TokenSet).filter_by(owner_kind=kind, owner_id=owner_id).first()
+    query = db.session.query(models.TokenSet).filter_by(owner_kind=kind, owner_id=owner_id)
+    row = (query.with_for_update() if lock else query).first()
     if row is None and create:
         row = models.TokenSet(owner_kind=kind, owner_id=owner_id, published=None, version=0, updated_at=utcnow())
         db.session.add(row)
@@ -64,13 +67,13 @@ def save_draft(kind: str, owner_id: int, data) -> list[str]:
     tokens, failures = parse(data, contrast=False)
     if tokens is None:
         return failures
-    row = row_of(kind, owner_id, create=True)
+    row = row_of(kind, owner_id, create=True, lock=True)
     row.draft, row.draft_updated_at = data, utcnow()
     return []
 
 
 def discard_draft(kind: str, owner_id: int) -> None:
-    row = row_of(kind, owner_id)
+    row = row_of(kind, owner_id, lock=True)
     if row is None:
         return
     if row.published is None:   # nothing else was kept
@@ -107,14 +110,18 @@ def _logged(row, by, action: str) -> None:
 def publish(kind: str, owner_id: int, by, data=None) -> list[str]:
     """Publish `data`, or the owner's draft when `data` is None, checked whole; the failures, and nothing changed,
     when it does not pass. A published draft is gone."""
-    row = row_of(kind, owner_id, create=data is not None)
+    if data is not None:   # checked before anything is made
+        tokens, failures = parse(data)
+        if tokens is None:
+            return failures
+    row = row_of(kind, owner_id, create=data is not None, lock=True)
     if data is None:
         if row is None or row.draft is None:
             return ['there is no draft to publish']
         data = row.draft
-    tokens, failures = parse(data)
-    if tokens is None:
-        return failures
+        tokens, failures = parse(data)
+        if tokens is None:
+            return failures
     row.draft, row.draft_updated_at = None, None
     _published(row, data, by, 'publish')
     return []
@@ -131,7 +138,7 @@ def history(kind: str, owner_id: int) -> list:
 
 def rollback(kind: str, owner_id: int, version: int, by) -> list[str]:
     """Publish kept version `version` again, checked as any publish is."""
-    row = row_of(kind, owner_id)
+    row = row_of(kind, owner_id, lock=True)
     kept = db.session.query(models.TokenSetVersion).filter_by(token_set_id=row.id, version=version).first() \
         if row is not None and isinstance(version, int) else None
     if kept is None:
@@ -145,7 +152,7 @@ def rollback(kind: str, owner_id: int, version: int, by) -> list[str]:
 
 def remove(kind: str, owner_id: int, by) -> bool:
     """Remove the owner's set, its draft and history: its pages go back to the layers beneath. Whether one existed."""
-    row = row_of(kind, owner_id)
+    row = row_of(kind, owner_id, lock=True)
     if row is None:
         return False
     _logged(row, by, 'remove')

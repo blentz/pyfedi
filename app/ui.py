@@ -459,6 +459,13 @@ def my_profile_items() -> dict:
     return {'pins': pins, 'features': features}
 
 
+def may_edit_theme(kind: str, owner_id) -> bool:
+    """Whether the viewer may edit owner (`kind`, `owner_id`)'s token set: links to the editor show only then (the
+    editor asks again)."""
+    from app.tokens.sets import may_edit
+    return has_request_context() and may_edit(kind, owner_id, current_user)
+
+
 def profile_view(owner) -> dict:
     """What the profile page shows of its owner's customization, for the viewer: style, layout, pins, featured."""
     from app.profiles import features_for, layout_for, pinned_posts_for, style_of
@@ -496,7 +503,8 @@ def register_template_globals(app) -> None:
                                  viewer_caption=viewer_caption, transcript_of=transcript_of, tube_up_next=tube_up_next,
                                  media_chapters=media_chapters, is_tube_community=is_tube_community,
                                  pinned_by_me=pinned_by_me, post_pinnable=post_pinnable,
-                                 my_profile_items=my_profile_items, profile_view=profile_view)
+                                 my_profile_items=my_profile_items, profile_view=profile_view,
+                                 may_edit_theme=may_edit_theme)
     app.jinja_env.filters['field_html'] = lambda value: _field_html(value)
     app.jinja_env.filters['timestamps'] = link_timestamps
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts
