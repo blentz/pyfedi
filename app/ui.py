@@ -492,7 +492,7 @@ def community_look(community) -> dict:
     from app.community_look import DEFAULT_LOOK, SIDEBAR_BOXES, default_mode, look_of, shown_boxes
     if not community.is_local():
         return dict(DEFAULT_LOOK, boxes=list(SIDEBAR_BOXES), mode=None)
-    return dict(look_of(community), boxes=shown_boxes(community), mode=default_mode(community))
+    return dict(look_of(community), boxes=shown_boxes(community, current_user), mode=default_mode(community))
 
 
 def _merged_theme_owner(community, members):

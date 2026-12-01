@@ -199,6 +199,7 @@
         {%- if is_moderator or is_owner or is_admin %}<a href="/community/{{ community.link() }}/moderate">{{ _('Moderate') }}</a>{% endif -%}
         {%- if current_user.is_authenticated and can_moderate(community, current_user) %}<a href="{{ url_for('community.community_edit', community_id=community.id) }}">{{ _('Settings') }}</a>{% endif -%}
         {%- if may_edit_theme('community', community.id) %}<a href="{{ url_for('ui.community_appearance', community_id=community.id) }}" id="appearance-link">{{ _('Appearance') }}</a>{% endif -%}
+        {%- if current_user.is_authenticated %}<a href="{{ url_for('user.user_settings_sidebar') }}#sidebar-community" id="arrange-sidebar-link">{{ _('Arrange this sidebar') }}</a>{% endif -%}
         {%- if community.can_invite() %}<a href="/community/{{ community.link() }}/invite" rel="nofollow">{{ _('Invite others') }}</a>{% endif -%}
       </p>
     </section>

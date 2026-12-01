@@ -227,3 +227,26 @@ class TestFlairPalette:
             chips = {chip.get_text(): chip for chip in page(client.get(url)).find_all('a', class_='m-flair')}
             assert f'm-flair-{faint.id % 8 + 1}' in chips['Faint']['class'] and not chips['Faint'].get('style')
             assert chips['Strong']['style'] == 'color: #000000; background-color: #ffffff'
+
+
+class TestAViewersOwnOrder:
+    """P8 task 1: a viewer's own arrangement of the community sidebar orders the modern page's boxes."""
+
+    def test_their_order_and_either_ones_hiding(self, world):
+        community, member = world['community'], world['member']
+        community.appearance = {'sidebar': 'related_communities,-upcoming_events'}
+        assert look.shown_boxes(community, None)[0] == 'related_communities'
+        assert look.shown_boxes(community, member)[0] == 'related_communities'   # no arrangement of their own
+        member.community_sidebar = 'community_feeds,actions,-about_community,live_feed'
+        boxes = look.shown_boxes(community, member)
+        assert boxes[0] == 'community_feeds' and 'about_community' not in boxes and 'upcoming_events' not in boxes
+        assert set(boxes) <= set(look.SIDEBAR_BOXES)
+
+    def test_the_page_follows_it_and_links_the_settings(self, app, world):
+        community, member = world['community'], world['member']
+        member.community_sidebar = '-about_community'
+        db.session.commit()
+        client, _token = signed_in(app, member)
+        shown = page(client.get(f'/c/{community.name}'))
+        assert shown.find(id='about_community') is None
+        assert shown.find(id='arrange-sidebar-link')['href'] == '/user/settings/sidebar#sidebar-community'

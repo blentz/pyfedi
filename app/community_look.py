@@ -88,8 +88,18 @@ def sidebar_changed(community, op: str, name: str) -> str | None:
     return sidebar.stored(boxes) if boxes is not None else None
 
 
-def shown_boxes(community) -> list[str]:
-    return [name for name, shown in sidebar_of(community) if shown]
+def shown_boxes(community, viewer=None) -> list[str]:
+    """The boxes the community page shows, in order: the community's, or, for a viewer with their own arrangement of
+    the community sidebar (/user/settings/sidebar), theirs (P8). A box hidden by either stays hidden."""
+    ours = sidebar_of(community)
+    hidden = {name for name, shown in ours if not shown}
+    own = sidebar.own_value(viewer, sidebar.COMMUNITY) if viewer is not None else None
+    if own is None:
+        return [name for name, shown in ours if shown]
+    theirs = [(name, shown) for name, shown in sidebar.layout(own, sidebar.COMMUNITY) if name in SIDEBAR_BOXES]
+    hidden |= {name for name, shown in theirs if not shown}
+    order = [name for name, _shown in theirs] + [name for name, _shown in ours if name not in dict(theirs)]
+    return [name for name in order if name not in hidden]
 
 
 def default_sort(community) -> str | None:
