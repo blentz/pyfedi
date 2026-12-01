@@ -868,6 +868,10 @@ run the streaming process and tell apps where it is (design: `docs/superpowers/s
        --ws-ping-interval 20 --ws-ping-timeout 20 --ws-max-size 4096 --no-access-log
    ```
 
+   Bind it to `127.0.0.1` (the entrypoint's default; `STREAMING_HOST` changes it) or a private interface: only the
+   reverse proxy may reach it. It believes `X-Forwarded-For` (or `TRUSTED_CLIENT_IP_HEADER`) only from
+   `STREAMING_TRUSTED_PROXIES` (default `127.0.0.1,::1`; compose's service sets the private ranges its network uses),
+   taking the right-most address that is not one of them; from any other peer it counts the peer's own address.
    It holds every app's connection in one event loop and runs PieFed's own checks in `STREAMING_THREADS` threads (4),
    each with its own database connection: count them in Postgres's `max_connections`. Gunicorn's workers are not used.
 2. **The reverse proxy.** `/api/v1/streaming` and everything under it go to that process, with WebSocket upgrade and no
@@ -890,8 +894,7 @@ run the streaming process and tell apps where it is (design: `docs/superpowers/s
    ```
 
    The proxy must pass the Host header (tokens belong to the domain they were issued on) and append the client's
-   address to `X-Forwarded-For` (connections are capped per address, read as the web app reads it, including
-   `TRUSTED_CLIENT_IP_HEADER`).
+   address to `X-Forwarded-For` (connections are capped per address).
 3. **Turn it on.** Set `STREAMING_URL` in `.env` and restart the web app: `wss://your-domain.tld`, or `wss://{domain}`
    on a site with several domains (each names its own). The instance documents then give apps the URL; onion domains
    never do. Leave it empty (the default) and apps poll as before; the process then answers 404.

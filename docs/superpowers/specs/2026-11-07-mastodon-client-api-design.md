@@ -443,9 +443,10 @@ Every queue is bounded and every wait has an end:
 
 - **Per address, per person, in all:** at most `STREAMING_MAX_PER_IP` connections from one client address (default
   16), `STREAMING_MAX_PER_USER` for one person (default 8), and `STREAMING_MAX_CONNECTIONS` in all (default 2000);
-  over the first two 429, over the total 503, and no connection. The address is the web app's (`app.get_ip_address`):
-  `TRUSTED_CLIENT_IP_HEADER` when set, else the last `X-Forwarded-For` entry, the one the proxy appended (never the
-  first, which a client writes), else the peer. So one client cannot fill the total and leave every account a 503,
+  over the first two 429, over the total 503, and no connection. The address is the peer's own unless the peer is a
+  trusted proxy (`STREAMING_TRUSTED_PROXIES`, loopback by default): then `TRUSTED_CLIENT_IP_HEADER` when set (as the
+  web app's `app.get_ip_address`), else the right-most `X-Forwarded-For` entry that is not itself a trusted proxy.
+  The process listens on 127.0.0.1 unless `STREAMING_HOST` says otherwise, for the proxy alone. So one client cannot fill the total and leave every account a 503,
   whatever accounts it holds; and with a person's token required for every stream there are no anonymous
   connections to cap separately or to give a lifetime (S2).
 - **Per connection:** an outbound queue of `STREAMING_QUEUE` messages (default 100). A consumer that falls that far
@@ -495,6 +496,10 @@ consumers and event order without real time or a real Redis.
 - Security (review, 2026-11-30): anonymous public streams were capped only by `STREAMING_MAX_CONNECTIONS`, so one
   client could open them until the total was full and every signed-in person was refused 503. Every stream now
   needs a person's token (S2, Mastodon's rule), and connections are capped per client address
-  (`STREAMING_MAX_PER_IP`, the address resolved as the web app's rate limiter resolves it) as well as per person.
+  (`STREAMING_MAX_PER_IP`) as well as per person.
+- Security (review, 2026-11-30): that address was read from `X-Forwarded-For` whoever sent it, so a client reaching
+  the port directly could name any address and step round the cap. The header is now believed only from a trusted
+  proxy (`STREAMING_TRUSTED_PROXIES`, loopback by default), through a chain its right-most untrusted hop, and the
+  process binds to 127.0.0.1 by default.
 - The tag timeline ignored `local` and `remote` (`/api/v1/timelines/tag/:tag?local=true` listed every server's
   posts); it now narrows as the public timeline does, which `hashtag:local` needs.
