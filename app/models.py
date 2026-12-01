@@ -6090,6 +6090,9 @@ class Report(db.Model):
     updated = db.Column(db.DateTime, default=utcnow)
     targets = db.Column(db.JSON)
     ap_id = db.Column(db.String(255), index=True)   # the inbound Flag's id, so its Undo can find this report
+    # the admin who took it on (app.shared.report.assign_report); None while nobody has
+    assigned_account_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL', name='fk_report_assigned_account'),
+                                    index=True)
 
     # textual representation of self.type
     def type_text(self):
@@ -6315,6 +6318,9 @@ class ModLog(db.Model):
         'sensitize_user': _l('Marked media sensitive'),
         'unsensitize_user': _l('Stopped marking media sensitive'),
         'warn_user': _l('Warned account'),
+        'reopen_report': _l('Reopened report'),
+        'assign_report': _l('Took on report'),
+        'unassign_report': _l('Gave up report'),
     }
 
     # Actions recorded for admins only, whatever the public_modlog setting (D942). Role changes are among them: a
@@ -6332,7 +6338,7 @@ class ModLog(db.Model):
                           'add_cms_page', 'edit_cms_page', 'delete_cms_page',
                           # an admin's states short of a ban, and their warnings (app.shared.account_state)
                           'disable_user', 'enable_user', 'silence_user', 'unsilence_user', 'sensitize_user',
-                          'unsensitize_user', 'warn_user'}
+                          'unsensitize_user', 'warn_user', 'reopen_report', 'assign_report', 'unassign_report'}
 
     def action_to_str(self):
         if self.action in self.action_map:

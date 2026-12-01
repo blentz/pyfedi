@@ -41,7 +41,7 @@ from app.shared import account_state
 from app.shared import admin as shared_admin
 from app.shared import user as shared_user
 from app.shared.registration import approve_registration, deny_registration
-from app.shared.report import resolve_report
+from app.shared.report import assign_report, reopen_report, resolve_report
 from app.storefront import domain_for_host
 from app.utils import Authorised
 
@@ -186,6 +186,14 @@ def _suspect(report: Report) -> tuple[User | None, list]:
     return person, [row] if row is not None else []
 
 
+def _assignee(report: Report) -> dict | None:
+    """The admin who took `report` on, as the queue names them; none when nobody has, or they are gone or hidden here."""
+    if report.assigned_account_id is None:
+        return None
+    person = found_here(User, report.assigned_account_id)
+    return admin_account(person) if person is not None and not person.deleted else None
+
+
 def admin_report(report: Report) -> dict | None:
     """Mastodon's Admin::Report, or None for one with no account to name (its suspect gone). A reporter hidden here,
     or none, is `nobody()`, as alpha's report views name a neutral person."""
@@ -201,7 +209,7 @@ def admin_report(report: Report) -> dict | None:
         'category': _category(report), 'comment': report.description or '', 'forwarded': False,
         'created_at': timestamp(report.created_at), 'updated_at': timestamp(report.updated or report.created_at),
         'account': admin_account(reporter) if reporter is not None else nobody(),
-        'target_account': admin_account(target), 'assigned_account': None,
+        'target_account': admin_account(target), 'assigned_account': _assignee(report),
         'action_taken_by_account': None,
         'statuses': Page(g.oauth_user, readable_rows).statuses(readable_rows) if readable_rows else [], 'rules': [],
     }
@@ -492,13 +500,18 @@ def admin_report_resolve(report_id):
 
 @bp.route('/api/v1/admin/reports/<int:report_id>/<any(reopen, assign_to_self, unassign):change>', methods=['POST'])
 @require_oauth('admin:write:reports')
-def admin_report_unkept(report_id, change):
-    """PieFed never reopens a report, and keeps no one assigned to it."""
-    _report_row, refusal = _report(report_id)
+def admin_report_change(report_id, change):
+    """The queue's reopen (of a closed report) and its assignment to the person asking, or to nobody
+    (app.shared.report)."""
+    report, refusal = _report(report_id, 'closed' if change == 'reopen' else 'any')
     if refusal:
-        return refusal
-    return _refused('Validation failed: PieFed never reopens a report' if change == 'reopen' else
-                    'Validation failed: PieFed assigns no report to anyone')
+        return _refused('Validation failed: the report is open') if change == 'reopen' and \
+            _report(report_id, 'any')[0] is not None else refusal
+    if change == 'reopen':
+        reopen_report(report, g.oauth_user)
+    else:
+        assign_report(report, g.oauth_user, g.oauth_user if change == 'assign_to_self' else None)
+    return jsonify(admin_report(report))
 
 
 # Domain blocks and allows: the federation page's lists -------------------------------------------------------------

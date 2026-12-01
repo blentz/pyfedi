@@ -329,9 +329,7 @@ def test_resolving_is_the_queues_resolve(world):
 
 
 @pytest.mark.parametrize('change', ['reopen', 'assign_to_self', 'unassign'])
-def test_what_piefed_never_does_to_a_report_is_refused(world, change):
-    report = _report(world)
-    assert _post(world, f'/api/v1/admin/reports/{report.id}/{change}').status_code == 422
+def test_a_report_nobody_may_see_is_not_found(world, change):
     assert _post(world, f'/api/v1/admin/reports/2147483000/{change}').status_code == 404
 
 

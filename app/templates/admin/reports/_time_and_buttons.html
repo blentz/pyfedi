@@ -21,5 +21,29 @@
             </form>
         </div>
         {%- endif %}
+        {% if open_states is defined -%}
+        <div class="my-2 d-flex flex-column gap-1">
+            {% if report.assigned_account_id -%}
+            <span class="small">{{ _('Taken on by %(name)s', name=(report_assignees.get(report.assigned_account_id) or '')) }}</span>
+            {%- endif %}
+            {% if report.assigned_account_id == current_user.id -%}
+            <form method="post" action="{{ url_for('admin.admin_report_assign', report_id=report.id, change='unassign') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-secondary w-100">{{ _('Give up') }}</button>
+            </form>
+            {%- else %}
+            <form method="post" action="{{ url_for('admin.admin_report_assign', report_id=report.id, change='assign') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-secondary w-100">{{ _('Take on') }}</button>
+            </form>
+            {%- endif %}
+            {% if report.status not in open_states -%}
+            <form method="post" action="{{ url_for('admin.admin_report_reopen', report_id=report.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-secondary w-100">{{ _('Reopen') }}</button>
+            </form>
+            {%- endif %}
+        </div>
+        {%- endif %}
     </div>
 </td>

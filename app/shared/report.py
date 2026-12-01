@@ -7,7 +7,7 @@ cannot drift apart, and both write the modlog entry neither wrote before.
 from sqlalchemy import text
 
 from app import db
-from app.constants import REPORT_STATE_DISCARDED, REPORT_STATE_RESOLVED
+from app.constants import REPORT_STATE_DISCARDED, REPORT_STATE_NEW, REPORT_STATE_RESOLVED
 from app.models import Community, Post, PostReply, Report, User
 from app.utils import add_to_modlog
 
@@ -74,4 +74,30 @@ def ignore_report(report: Report, actor: User):
     _log('ignore_report', report, actor, '')
     db.session.commit()
     _mark_others(report, REPORT_STATE_DISCARDED)
+    db.session.commit()
+
+
+def reopen_report(report: Report, actor: User) -> bool:
+    """Put a closed (resolved or ignored) `report` back in the open queue, as new. Reopening an ignored report also
+    lifts the ignore it put on its suspect (`reports` -1, which ignored their future reports). Its siblings stay as
+    they are. False when it was open already."""
+    if report.status not in (REPORT_STATE_RESOLVED, REPORT_STATE_DISCARDED):
+        return False
+    if report.status == REPORT_STATE_DISCARDED:
+        suspect = _suspect(report)
+        if suspect is not None and suspect.reports == -1:
+            suspect.reports = 0
+    report.status = REPORT_STATE_NEW
+    _log('reopen_report', report, actor, '')
+    db.session.commit()
+    return True
+
+
+def assign_report(report: Report, actor: User, assignee: User | None) -> None:
+    """`assignee` takes `report` on (None: nobody has it). Only who is assigned changes."""
+    new_id = assignee.id if assignee is not None else None
+    if report.assigned_account_id == new_id:
+        return
+    report.assigned_account_id = new_id
+    _log('assign_report' if new_id is not None else 'unassign_report', report, actor, '')
     db.session.commit()

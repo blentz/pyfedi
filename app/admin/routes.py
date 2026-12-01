@@ -88,7 +88,7 @@ from app.onion_media import DEFAULT_CACHE_BYTES
 from app.onion_guard import POW_DIFFICULTY_SETTING, pow_difficulty
 from app.shared.community import hold_community_text
 from app.shared.registration import approve_registration, deny_registration
-from app.shared.report import ignore_report, resolve_report
+from app.shared.report import assign_report, ignore_report, reopen_report, resolve_report
 from app.shared.tasks import task_selector
 from app.shared.upload import process_file_delete
 from app.shared.user import ban_user
@@ -3358,7 +3358,15 @@ def admin_reports():
                            reports=reports, local_remote=local_remote, search=search, report_types=report_types,
                            report_types_list=ReportTypes.get_choices(), status=status, sort=sort,
                            open_states=REPORT_STATUS_FILTERS['open'],
+                           report_assignees=_assignee_names(reports.items),
                            roles_with=roles_with('administer all users'))
+
+
+def _assignee_names(reports) -> dict:
+    """The display names of the admins these reports are assigned to, by id, none hidden here."""
+    ids = {report.assigned_account_id for report in reports if report.assigned_account_id}
+    people = without_local_only_actors(User.query.filter(User.id.in_(ids)), User, True).all() if ids else []
+    return {person.id: person.display_name() for person in people}
 
 
 def _open_report_in_scope(report_id: int, scope) -> Report:
@@ -3391,6 +3399,37 @@ def admin_report_ignore(report_id):
     report = _open_report_in_scope(report_id, scope_for('administer all users'))
     ignore_report(report, current_user)
     flash(_('Report ignored. New reports about the same thing will be ignored too.'))
+    return redirect(referrer(url_for('admin.admin_reports')))
+
+
+def _report_in_scope(report_id: int, scope, states) -> Report:
+    report = Report.query.filter(Report.id == report_id, Report.status.in_(states), scope.report_clause()).first()
+    if report is None:
+        abort(404)
+    return report
+
+
+@bp.route('/report/<int:report_id>/reopen', methods=['POST'])
+@login_required
+@permission_held_anywhere('administer all users')
+def admin_report_reopen(report_id):
+    """A resolved or ignored report back in the open queue (app.shared.report.reopen_report)."""
+    report = _report_in_scope(report_id, scope_for('administer all users'),
+                              REPORT_STATUS_FILTERS['resolved'] + REPORT_STATUS_FILTERS['ignored'])
+    reopen_report(report, current_user)
+    flash(_('Report reopened.'))
+    return redirect(referrer(url_for('admin.admin_reports')))
+
+
+@bp.route('/report/<int:report_id>/<any(assign, unassign):change>', methods=['POST'])
+@login_required
+@permission_held_anywhere('administer all users')
+def admin_report_assign(report_id, change):
+    """Take a report on, or give it up (app.shared.report.assign_report)."""
+    report = _report_in_scope(report_id, scope_for('administer all users'),
+                              REPORT_STATUS_FILTERS['open'] + REPORT_STATUS_FILTERS['resolved']
+                              + REPORT_STATUS_FILTERS['ignored'])
+    assign_report(report, current_user, current_user if change == 'assign' else None)
     return redirect(referrer(url_for('admin.admin_reports')))
 
 
