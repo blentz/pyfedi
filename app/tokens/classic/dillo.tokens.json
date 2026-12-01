@@ -1,0 +1,22 @@
+{
+ "$description": "Token counterpart of the shipped classic theme \"Dillo\" (modern UI spec \u00a77.2), for a remote community whose federated theme names it. Generated from the theme's palette, each pair raised to WCAG AA.",
+ "type": {
+  "body": {
+   "$type": "fontFamily",
+   "$value": "system-sans"
+  },
+  "heading": {
+   "$type": "fontFamily",
+   "$value": "system-sans"
+  }
+ },
+ "shape": {
+  "radius": {
+   "$type": "dimension",
+   "$value": {
+    "value": 0,
+    "unit": "px"
+   }
+  }
+ }
+}

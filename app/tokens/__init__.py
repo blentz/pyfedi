@@ -34,6 +34,9 @@ KINDS = ('domain', 'community', 'profile', 'user')
 _MEMO = 'pyfedi.token_sets'   # in the request's environ, one lookup per owner per request
 CONTEXT_KINDS = ('community', 'profile')
 DEFAULT_PATH = os.path.join(os.path.dirname(__file__), 'default.tokens.json')
+# Counterparts of the shipped classic themes (spec §7.2, plan P5 task 6): a remote community whose federated `theme`
+# names one is shown in it when the admin allows remote communities' themes (MU9, MU18)
+CLASSIC_DIR = os.path.join(os.path.dirname(__file__), 'classic')
 DEFAULT_CSS_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static', 'css', 'modern',
                                 'tokens.default.css')
 
@@ -45,6 +48,45 @@ def default_tokens() -> ParsedTokens:
     if failures:   # the shipped defaults are checked by the suite; a broken file must never serve
         raise ValueError('default token set: ' + '; '.join(failures))
     return tokens
+
+
+@lru_cache(maxsize=1)
+def classic_names() -> frozenset[str]:
+    return frozenset(name.removesuffix('.tokens.json') for name in os.listdir(CLASSIC_DIR)
+                     if name.endswith('.tokens.json'))
+
+
+@lru_cache(maxsize=32)
+def classic_set(name: str) -> tuple[ParsedTokens | None, str]:
+    """Shipped counterpart `name` parsed, and a version (its content's digest, the stylesheet URL's cache key). One
+    that does not pass publication's checks is None: the suite keeps every one passing, and a broken file never
+    serves."""
+    import hashlib
+    if name not in classic_names():
+        return None, ''
+    with open(os.path.join(CLASSIC_DIR, f'{name}.tokens.json'), 'rb') as handle:
+        raw = handle.read()
+    tokens, _failures = parse(json.loads(raw))
+    return tokens, hashlib.sha256(raw).hexdigest()[:12]
+
+
+def remote_theme(community_id: int) -> str | None:
+    """The shipped counterpart a remote community's page takes (§5.3 layer 3 for a remote community; MU9, MU18): only
+    when the admin allows remote communities' themes, for a community this request could open, whose federated theme
+    names a shipped one."""
+    from app.custom_themes import received_theme
+    from app.local_only import hidden_here
+    from app.utils import community_membership_private, get_setting
+    if not get_setting('remote_community_themes', False):
+        return None
+    community = db.session.get(models.Community, community_id)
+    if community is None or community.is_local() or community.banned or hidden_here(community):
+        return None
+    if community.private and not (current_user.is_authenticated and
+                                  community.id in community_membership_private(current_user.id)):
+        return None
+    name = received_theme(community.theme)
+    return name if name in classic_names() and classic_set(name)[0] is not None else None
 
 
 def default_css() -> str:
@@ -115,11 +157,20 @@ def token_stylesheets(context=None) -> list[str]:
     """The URLs of the token stylesheets this page links after the defaults, in precedence order. `context` is the
     page's (kind, owner id): a community's or a profile's, or None. Whether the owner may be seen at all is the
     `app.tokens.access`'s to decide, so a link here never shows what the stylesheet would refuse."""
-    rows = [find('domain', storefront.current_storefront().instance_id)]
+    hrefs = [_href(row) for row in [find('domain', storefront.current_storefront().instance_id)] if _shown(row)]
     if isinstance(context, (tuple, list)) and len(context) == 2 and context[0] in CONTEXT_KINDS:
         kind, owner_id = context
-        if isinstance(owner_id, int) and context_allowed(kind, owner_id) and owner_visible(kind, owner_id):
-            rows.append(find(kind, owner_id))
+        if isinstance(owner_id, int) and not isinstance(owner_id, bool) and context_allowed(kind, owner_id):
+            if owner_visible(kind, owner_id):
+                row = find(kind, owner_id)
+                hrefs += [_href(row)] if _shown(row) else []
+            elif kind == 'community' and (name := remote_theme(owner_id)) is not None:
+                hrefs.append(url_for('tokens.classic', name=name, v=classic_set(name)[1]))
     if current_user.is_authenticated:
-        rows.append(find('user', current_user.id))
-    return [_href(row) for row in rows if row is not None and row.published is not None]   # a draft alone is unseen
+        row = find('user', current_user.id)
+        hrefs += [_href(row)] if _shown(row) else []
+    return hrefs
+
+
+def _shown(row) -> bool:
+    return row is not None and row.published is not None   # a draft alone is never linked

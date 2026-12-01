@@ -1,5 +1,4 @@
-"""community theming (modern UI P5): token set drafts and history, a community's appearance, default sort and mode,
-and the admin setting for remote communities' themes
+"""community theming (modern UI P5): token set drafts and history, a community's appearance, default sort and mode
 
 Revision ID: b3d5f7a9c2e4
 Revises: a2c4e6b8d1f3
@@ -40,11 +39,9 @@ def upgrade():
     op.add_column('community', sa.Column('appearance', postgresql.JSONB(astext_type=sa.Text()), nullable=True))
     op.add_column('community', sa.Column('default_sort', sa.String(length=25), nullable=True))
     op.add_column('community', sa.Column('default_mode', sa.String(length=12), nullable=True))
-    op.add_column('site', sa.Column('remote_community_themes', sa.Boolean(), server_default='false', nullable=False))
 
 
 def downgrade():
-    op.drop_column('site', 'remote_community_themes')
     op.drop_column('community', 'default_mode')
     op.drop_column('community', 'default_sort')
     op.drop_column('community', 'appearance')

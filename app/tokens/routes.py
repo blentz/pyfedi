@@ -10,7 +10,8 @@ such owner" from "not for you".
 from __future__ import annotations
 
 from flask import Blueprint, Response, abort, jsonify, redirect, request, url_for
-from app.tokens import KINDS, find, stylesheet as compiled
+from app.tokens import KINDS, classic_names, classic_set, find, stylesheet as compiled
+from app.tokens.compile import compile_css
 from app.tokens.access import owner_visible
 from app.tokens.schema import SCHEMA_VERSION, json_schema
 
@@ -38,6 +39,21 @@ def stylesheet(kind, owner_id):
     else:
         response.headers['Cache-Control'] = PRIVATE_CACHE
         response.vary.add('Cookie')
+    return response
+
+
+@bp.route('/tokens/classic/<name>.css', methods=['GET'])
+def classic(name):
+    """A shipped classic theme's counterpart (spec §7.2): shipped content, the same for everyone, so cached for good
+    under its digest. Which pages link it is token_stylesheets' to decide."""
+    tokens, version = classic_set(name) if name in classic_names() else (None, '')
+    if tokens is None:
+        abort(404)
+    if request.args.get('v') != version:
+        return redirect(url_for('tokens.classic', name=name, v=version))
+    response = Response(compile_css(tokens, 'context'), mimetype='text/css')
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Cache-Control'] = LONG_CACHE
     return response
 
 

@@ -6359,8 +6359,6 @@ class Site(db.Model):
     public_key = db.Column(db.Text)
     private_key = db.Column(db.Text)
     remote_image_cache_days = db.Column(db.Integer, default=30)
-    # modern UI P5 (MU9, MU18): a remote community whose federated theme is a shipped one takes its token set
-    remote_community_themes = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
     allow_or_block_list = db.Column(db.Integer, default=2)  # 1 = allow list, 2 = block list
     allowlist = db.Column(db.Text, default='')
     blocklist = db.Column(db.Text, default='')
