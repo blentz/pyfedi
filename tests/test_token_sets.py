@@ -198,3 +198,49 @@ def test_a_deep_copy_of_the_defaults_is_what_is_kept(app, world):
         db.session.expire_all()
         assert 'density' not in sets.row_of('user', world['member'].id).draft or \
             sets.row_of('user', world['member'].id).draft['density'] != data['density']
+
+
+class TestSecurityReviewP5:
+    """The P5 security review (2026-12-01)."""
+
+    def test_two_first_saves_make_one_row(self, app, world):
+        with app.test_request_context():
+            first = sets.row_of('user', world['member'].id, create=True)
+            again = sets.row_of('user', world['member'].id, create=True)
+            assert first is again and db.session.query(TokenSet).count() == 1
+
+    def test_a_locked_row_is_read_afresh(self, app, world):
+        from sqlalchemy import text
+        with app.test_request_context():
+            store('community', world['community'].id, {})
+            db.session.commit()
+            row = sets.row_of('community', world['community'].id)
+            db.session.execute(text('UPDATE token_set SET version = 7 WHERE id = :id'), {'id': row.id})
+            assert sets.row_of('community', world['community'].id, lock=True).version == 7
+
+    def test_removal_is_logged_after_it_is_done(self, app, world):
+        from unittest.mock import patch
+        import app.utils as utils
+        real = utils.add_to_modlog
+        seen = []
+
+        def logging(*args, **kwargs):
+            db.session.flush()
+            seen.append(db.session.query(TokenSet).count())
+            return real(*args, **kwargs)
+        with app.test_request_context():
+            store('community', world['community'].id, {})
+            db.session.commit()
+            with patch.object(utils, 'add_to_modlog', side_effect=logging):
+                assert sets.remove('community', world['community'].id, world['mod'])
+        assert seen == [0]
+
+    def test_a_private_communitys_theme_stays_out_of_a_public_modlog(self, app, world):
+        from app.utils import set_setting
+        set_setting('public_modlog', True)
+        with app.test_request_context():
+            sets.publish('community', world['community'].id, world['mod'], data={})
+            world['community'].private = True
+            sets.publish('community', world['community'].id, world['mod'], data={})
+            db.session.commit()
+        assert [entry.public for entry in ModLog.query.order_by(ModLog.id)] == [True, False]

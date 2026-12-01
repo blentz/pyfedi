@@ -208,3 +208,26 @@ def test_may_edit_theme_outside_a_request(app):
     from app.ui import may_edit_theme
     with app.app_context():
         assert may_edit_theme('user', 1) is False
+
+
+def test_an_admin_publisher_is_named_to_admins_only(app, world):
+    admin = db.session.get(type(world['mod']), 1)
+    admin.verified = True
+    cid = world['community'].id
+    with app.test_request_context():
+        sets.publish('community', cid, admin, data={})
+        sets.publish('community', cid, world['mod'], data={})
+        db.session.commit()
+    url = f'/community/{cid}/appearance/theme'
+    client, _token = signed_in(app, world['mod'])
+    names = [item.get_text(' ', strip=True) for item in page(client.get(url)).find(id='theme-history').find_all('li')]
+    assert world['mod'].display_name() in names[0] and 'An admin' in names[1]
+    client, _token = signed_in(app, admin)
+    names = [item.get_text(' ', strip=True) for item in page(client.get(url)).find(id='theme-history').find_all('li')]
+    assert admin.display_name() in names[1]
+    world['mod'].delete_dependencies()   # a version whose publisher is gone names nobody
+    from app.models import TokenSetVersion
+    db.session.query(TokenSetVersion).update({'published_by_id': None})
+    db.session.commit()
+    names = [item.get_text(' ', strip=True) for item in page(client.get(url)).find(id='theme-history').find_all('li')]
+    assert all('·' not in name for name in names)

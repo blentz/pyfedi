@@ -73,7 +73,7 @@
       <h2 id="history-heading" class="m-section-title">{{ _('Earlier versions') }}</h2>
       <ol class="m-list">
         {%- for version in kept %}
-        <li class="m-row"><span>{{ _('Version %(version)d, %(when)s', version=version.version, when=version.published_at.strftime('%Y-%m-%d %H:%M UTC')) }}{% if version.published_by %} · {{ version.published_by.display_name() }}{% endif %}</span>
+        <li class="m-row"><span>{{ _('Version %(version)d, %(when)s', version=version.version, when=version.published_at.strftime('%Y-%m-%d %H:%M UTC')) }}{% set by = publisher(version) %}{% if by %} · {{ by }}{% endif %}</span>
           {%- if row and version.version == row.version %} <span class="m-mark">{{ _('Published') }}</span>
           {%- else %}<form method="post" class="m-inline-form">{{ csrf() }}<input type="hidden" name="version" value="{{ version.version }}"><button type="submit" class="m-link-button" name="action" value="restore">{{ _('Restore') }}<span class="m-visually-hidden">: {{ _('version %(version)d', version=version.version) }}</span></button></form>{% endif %}
         </li>

@@ -39,6 +39,18 @@ def readable(failure: str) -> str:
     return _ROLE.sub(lambda match: str(ROLE_LABELS[match.group(0)]), failure)
 
 
+def _publisher(version, kind: str, owner_id: int) -> str:
+    """Who published a kept version, as the editor names them: an admin acting on a community is named to admins
+    only, as the modlog names actors (security review)."""
+    person = version.published_by
+    if person is None:
+        return ''
+    if kind != 'community' or current_user.is_admin():
+        return person.display_name()
+    community = db.session.get(Community, owner_id)
+    return person.display_name() if community is not None and community.is_moderator(person) else _('An admin')
+
+
 def _beneath(kind: str):
     """What the layers under the set show: the defaults, and for any set but a domain's, the domain's set."""
     tokens = default_tokens()
@@ -91,7 +103,8 @@ def _editor(kind: str, owner_id: int, heading: str, back: str):
                            kept=history(kind, owner_id), roles=ROLES, schemes=SCHEMES, role_labels=ROLE_LABELS,
                            scheme_labels=SCHEME_LABELS, colour_name=colour_name, field_name=name,
                            field_labels=FIELD_LABELS, families=FAMILIES, numbers=NUMBERS, dimensions=DIMENSIONS,
-                           flags=FLAGS, fonts=font_choices())
+                           flags=FLAGS, fonts=font_choices(),
+                           publisher=lambda version: _publisher(version, kind, owner_id))
 
 
 @bp.route('/community/<int:community_id>/appearance/theme', methods=['GET', 'POST'])

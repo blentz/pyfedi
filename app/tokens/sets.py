@@ -47,14 +47,15 @@ def may_edit(kind: str, owner_id, user) -> bool:
 def row_of(kind: str, owner_id: int, create: bool = False, lock: bool = False):
     """The owner's row; made when `create`; locked until the transaction ends when `lock`, so two people publishing
     at once take turns (each version number is used once)."""
+    from sqlalchemy.dialects.postgresql import insert
     db.session.flush()   # this project's sessions do not autoflush: a row made earlier in the request is found
+    if create:   # two first saves at once: one inserts, the other finds it (security review), never a 500
+        db.session.execute(insert(models.TokenSet).values(owner_kind=kind, owner_id=owner_id, published=None, version=0,
+                                                          updated_at=utcnow())
+                           .on_conflict_do_nothing(constraint='uq_token_set_owner'))
     query = db.session.query(models.TokenSet).filter_by(owner_kind=kind, owner_id=owner_id)
-    row = (query.with_for_update() if lock else query).first()
-    if row is None and create:
-        row = models.TokenSet(owner_kind=kind, owner_id=owner_id, published=None, version=0, updated_at=utcnow())
-        db.session.add(row)
-        db.session.flush()
-    return row
+    # locked, and read afresh: a copy loaded earlier in the request could hold an old version number
+    return (query.with_for_update().populate_existing() if lock or create else query).first()
 
 
 def _forget() -> None:
@@ -103,8 +104,9 @@ def _logged(row, by, action: str) -> None:
     from app.utils import add_to_modlog
     community = db.session.get(models.Community, row.owner_id)
     if community is not None:
+        # a private community's name and changes stay out of a public modlog (security review)
         add_to_modlog(MODLOG[action], actor=by, community=community, link=f'c/{community.link()}',
-                      link_text=community.display_name())
+                      link_text=community.display_name(), public=not community.private)
 
 
 def publish(kind: str, owner_id: int, by, data=None) -> list[str]:
@@ -155,8 +157,9 @@ def remove(kind: str, owner_id: int, by) -> bool:
     row = row_of(kind, owner_id, lock=True)
     if row is None:
         return False
-    _logged(row, by, 'remove')
     db.session.query(models.TokenSetVersion).filter_by(token_set_id=row.id).delete(synchronize_session=False)
     db.session.delete(row)
+    # logged last: add_to_modlog commits, which would release the lock before the removal (security review)
+    _logged(row, by, 'remove')
     _forget()
     return True
