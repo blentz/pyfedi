@@ -139,6 +139,12 @@ NOTE: Major version updates may require extra steps. Check [PieFed Meta](https:/
 
 Run `git update-index --assume-unchanged compose.yaml` to make git ignore your custom compose.yaml and not try to update it if anything changes upstream.
 
+#### MASTODON STREAMING (OPTIONAL)
+
+The `streaming` service gives Mastodon and Pixelfed apps live updates. It starts with the others but stays off until
+`STREAMING_URL` is set in `.env.docker` (e.g. `STREAMING_URL='wss://your-domain.tld'`); the reverse proxy must send
+`/api/v1/streaming` to it with WebSocket upgrade (the repo's `Caddyfile` does). See "Mastodon streaming" in INSTALL.md.
+
 #### VIEW LOGS
 ```bash
 sudo docker logs -f piefed_app1
