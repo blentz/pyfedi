@@ -82,7 +82,7 @@ from app.models import FIRST_DEFAULTS, AllowedInstances, CommunityDeletion, Bann
     User, Instance, File, Report, Topic, UserRegistration, Role, Post, PostReply, Language, Domain, \
     Tag, DefederationSubscription, BlockedImage, CmsPage, Notification, Emoji, user_file, InstanceRole, Conversation, SiteDomain, instance_row_referenced, DomainConfig, Referral, CustomTheme, CustomThemeTemplate
 from app.referral import GENERATOR_CHOICES
-from app.storefront import clear_domain_cache, home_storefront, current_storefront, default_domain, storefront_url, canonicalise_text, domain_by_id, hosted_instance_ids, instance_id_of, domain_authority, domain_base_url, acting_as_default, federating_base, is_hosted_uri, registration_mode_of
+from app.storefront import clear_domain_cache, home_storefront, current_storefront, default_domain, storefront_url, canonicalise_text, domain_by_id, hosted_instance_ids, instance_id_of, domain_authority, domain_base_url, acting_as_default, federating_base, is_hosted_uri, registration_mode_of, hidden_instance_ids
 from app.onion_media import DEFAULT_CACHE_BYTES
 from app.onion_guard import POW_DIFFICULTY_SETTING, pow_difficulty
 from app.shared.community import hold_community_text
@@ -3374,7 +3374,8 @@ def admin_instances():
     sort_by = request.args.get('sort_by', 'domain ASC')
     low_bandwidth = request.cookies.get('low_bandwidth', '0') == '1'
 
-    instances = Instance.query
+    # off its own domain a local-only domain's row is invisible, to admins too (F6), as the admin APIs list them
+    instances = Instance.query.filter(Instance.id.not_in(hidden_instance_ids()))
 
     if search:
         instances = instances.filter(Instance.domain.ilike(f"%{search}%"))

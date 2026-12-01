@@ -571,6 +571,18 @@ deletion; PieFed's rule (the first account only) is kept, as on the web.
 - PeerTube's account-security routes caught every exception, the limiter's 429 too, and answered it as a 400 "not
   right": a client over the bucket was told its password or code was wrong. The 429 now passes through (R1's tests
   `test_codes_share_the_logins_bucket`, `test_password_guesses_share_one_bucket_across_the_apis`).
+- A password change ended a JWT (alpha's, Lemmy's) only if it was issued in an earlier whole second: `iat` is whole
+  seconds and the stamp was cut to them, so a token issued earlier in the second of the change kept working, and
+  which of two tokens a change ended depended on where a second boundary fell (the intermittent
+  `test_lemmy_v4_account::test_the_password_is_reset_and_changed`, which used the pre-reset token after the reset and
+  passed only when both fell in one second). A JWT now also carries `iat_us`, its issue time to the microsecond, and
+  `authorise_api_user` compares that with the stamp (read as UTC, which `utcnow` writes): every token issued before
+  the change ends, none after it does (O15 exactly). A token from before `iat_us` is still compared in whole seconds.
+  OAuth tokens compared their stored `created_at` already. The test now logs in again after the reset.
+- `/admin/instances` listed a local-only domain's instance row on every other domain, to admins, linking an edit page
+  the hidden routes' gate answers 404; F6 (spec 2026-11-20-multitenant-domain-config MT4) keeps it invisible off its
+  own domain, to admins too, as Pixelfed's admin instances list does. It now filters with `hidden_instance_ids`
+  (`tests/test_instance_visible_here.py`, whose C2-era test had pinned the old list).
 
 ## 12. In-app features (rulings R3 to R7, 2026-11-30, `feat/inapp-features`)
 

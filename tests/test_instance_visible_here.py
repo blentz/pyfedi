@@ -1,7 +1,7 @@
 """A local-only domain's instance row stays off every other storefront (plan C2, task 6). Owner ruling: on the first domain
 the onion's row is hidden, so the lists leave it out and `/instance/<onion>` answers 404; on the onion it is shown as a
 sister. A federating sister (shop.example, from `twins`) is listed like any row, but never as "federated". The admin
-instance list shows every row to an admin."""
+instance list leaves it out too (F6)."""
 from types import SimpleNamespace
 
 import pytest
@@ -131,9 +131,14 @@ def test_the_onions_modlog_names_its_own_instance(app, instance_visible_here_sce
 
 # --- the admin instance list --------------------------------------------------------------------------------------
 
-def test_first_domains_admin_instance_list_still_shows_the_onion(app, instance_visible_here_scene):
+def test_first_domains_admin_instance_list_names_no_onion(app, instance_visible_here_scene):
+    """Off the onion its row is invisible to admins too (F6; spec 2026-11-20-multitenant-domain-config MT4), as the
+    admin APIs (Pixelfed's instances list) and the instance pages' own gate already answer: the list showed it, and
+    linked an edit page the gate answers 404. Fixed 2026-11-30; C2 had kept the admin list's every row."""
     grant_permission(instance_visible_here_scene.first_bob, 'change instance settings')
     g.admin_ids = []
-    response = get(app, '/admin/instances', user=instance_visible_here_scene.first_bob)
-    assert response.status_code == 200
-    assert ONION in response.get_data(as_text=True)
+    for query in ('', '?search=onion', '?filter=online'):
+        response = get(app, f'/admin/instances{query}', user=instance_visible_here_scene.first_bob)
+        assert response.status_code == 200
+        assert ONION not in response.get_data(as_text=True), query
+    assert PEER in get(app, '/admin/instances', user=instance_visible_here_scene.first_bob).get_data(as_text=True)
