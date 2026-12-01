@@ -50,3 +50,8 @@ def deny_registration(applicant: User, actor: User) -> bool:
     db.session.delete(applicant)
     db.session.commit()
     return True
+
+
+def pending_application(applicant: User) -> bool:
+    """Whether `applicant`'s registration application still waits for a decision."""
+    return UserRegistration.query.filter_by(status=0, user_id=applicant.id).first() is not None

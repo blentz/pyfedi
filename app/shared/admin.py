@@ -10,16 +10,19 @@ from urllib.parse import urlsplit
 from sqlalchemy import desc, or_, select
 
 from app import db
-from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes, parse_list, settings_snapshot, \
-    sync_allowlist, sync_blocklist
+from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes, parse_list, row_changes, \
+    row_snapshot, settings_snapshot, sync_allowlist, sync_blocklist
+from app.admin.util import switch_to_silenced, switch_to_unsilenced
 from app.admin.scope import Scope
 from app.auth.util import random_token
-from app.constants import REPORT_STATUS_FILTERS
-from app.local_only import found_here, reporter_hidden_here, without_hidden_reports, without_local_only_actors
-from app.models import AllowedInstances, BannedInstances, DefederationSubscription, Post, PostReply, Report, User, UserRegistration
+from app.constants import POST_STATUS_PUBLISHED, REPORT_STATUS_FILTERS
+from app.local_only import found_here, reporter_hidden_here, without_hidden_reports, without_local_only, \
+    without_local_only_actors
+from app.visibility import visible_to_clause
+from app.models import AllowedInstances, BannedInstances, DefederationSubscription, Instance, Post, PostReply, Report, User, UserRegistration
 from app.permissions import domains_for, may_act_on_user, user_access
 from app.storefront import canonicalise_text, default_domain, domain_by_id, federating_base, instance_id_of
-from app.utils import download_defeds, finalize_user_setup, markdown_to_html
+from app.utils import add_to_modlog, download_defeds, finalize_user_setup, markdown_to_html
 
 
 
@@ -308,3 +311,50 @@ def sync_defederation_subscriptions(text: str) -> list[str]:
     for row in added:
         download_defeds(row.id, row.domain)
     return refused
+
+
+# An instance silenced, and an address marked checked: the instance and user edit pages' writes ----------------------
+
+def set_instance_silenced(instance: Instance, silenced: bool, trusted: bool | None = None) -> None:
+    """The instance edit page's silencing, uncommitted: silenced, its communities leave All and Popular (and their
+    topic); lifted, they come back to All, and to Popular when the instance is trusted (`trusted`, by default its
+    own)."""
+    trusted = instance.trusted if trusted is None else trusted
+    if silenced and not instance.silenced:
+        switch_to_silenced(instance.id)
+    elif not silenced and instance.silenced:
+        switch_to_unsilenced(instance.id, trusted)
+    instance.silenced = silenced
+
+
+def silence_instance(actor: User, instance: Instance, silenced: bool) -> None:
+    """`set_instance_silenced`, committed, with the edit page's modlog entry for what changed."""
+    before = row_snapshot(instance)
+    set_instance_silenced(instance, silenced)
+    db.session.commit()
+    changes = row_changes(before, instance)
+    if changes:
+        add_to_modlog('edit_instance', actor=actor, reason='; '.join(changes),
+                      link=f'admin/instance/{instance.id}/edit', link_text=instance.domain)
+
+
+def set_verified(person: User, verified: bool) -> None:
+    """The user edit page's "Email address is verified", uncommitted: an account checked for the first time is set up
+    as a confirmed sign-up is (`finalize_user_setup`)."""
+    if verified and not person.verified:
+        finalize_user_setup(person)
+    person.verified = verified
+
+
+# Posts: what the content page reads ('administer communities pages', on the posts' communities' domains) ----------
+
+def content_posts(actor: User):
+    """The posts the content page could list `actor`: published, not deleted, open to anyone (followers-only and
+    direct ones are their readers' alone, as the page leaves them out), none hidden here, in the communities of the
+    domains they hold the page's permission on; None when they hold it nowhere."""
+    scope = scope_of('administer communities pages', actor)
+    if scope is None:
+        return None
+    posts = Post.query.filter(Post.deleted.is_(False), Post.status == POST_STATUS_PUBLISHED,
+                              visible_to_clause(Post, None), scope.community_clause(Post.community_id))
+    return without_local_only(posts, Post, True)

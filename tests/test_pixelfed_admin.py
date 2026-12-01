@@ -11,7 +11,7 @@ from app.constants import REPORT_STATE_DISCARDED, REPORT_STATE_NEW, REPORT_STATE
     REPORT_TYPE_POST, REPORT_TYPE_REPLY, REPORT_TYPE_USER
 from app.mastodon import ids
 from app.models import BannedInstances, Instance, ModLog, Report, Role, RolePermission, RolePermissionDomain, \
-    SiteDomain, User, UserTotpSecret
+    SiteDomain, User, UserRegistration, UserTotpSecret
 from app.oauth_server import admin_scopes, tokens
 from app.storefront import clear_domain_cache
 from app.utils import set_setting
@@ -254,11 +254,49 @@ def test_ignoring_is_the_queues_ignore(world):
 
 
 @pytest.mark.parametrize('action', ['cw', 'unlist'])
-def test_a_warning_or_unlisting_has_no_piefed_form(world, action):
-    report = _report(world)
+def test_a_warning_or_unlisting_needs_a_post(world, action):
+    report = _report(world)   # about a profile
     response = _post(world, '/api/admin/mod-reports/handle', {'action': action, 'id': report.id})
-    assert response.status_code == 422 and 'PieFed' in response.get_json()['error']
+    assert response.status_code == 422 and 'post' in response.get_json()['error']
     assert db.session.get(Report, report.id).status == REPORT_STATE_NEW
+
+
+def _reported_post(world, author=None):
+    post = make_post(make_community('pfreported'), author or world['member'],
+                     ap_id='https://test.piefed.local/post/pfrep', title='Reported')
+    return post, _report(world, type=REPORT_TYPE_POST, suspect_post_id=post.id, suspect_user_id=post.user_id,
+                         in_community_id=post.community_id)
+
+
+def test_a_reports_warning_marks_its_post_sensitive_and_resolves_it(world):
+    grant_role(world['staffer'], _role('Mods', 'moderate all communities'))
+    post, report = _reported_post(world)
+    assert _post(world, '/api/admin/mod-reports/handle', {'action': 'cw', 'id': report.id}).get_json() == \
+        {'success': True}
+    assert post.nsfw is True and db.session.get(Report, report.id).status == REPORT_STATE_RESOLVED
+    assert ModLog.query.filter_by(action='edit_post_labels').count() == 1
+
+
+def test_a_reports_unlisting_unlists_its_post(world):
+    grant_role(world['staffer'], _role('Mods', 'moderate all communities'))
+    post, report = _reported_post(world)
+    assert _post(world, '/api/admin/mod-reports/handle', {'action': 'unlist', 'id': report.id}).status_code == 200
+    assert post.visibility == 'unlisted' and db.session.get(Report, report.id).status == REPORT_STATE_RESOLVED
+
+
+def test_a_reports_post_needs_the_moderation_permission_and_is_never_an_admins(world):
+    post, report = _reported_post(world)   # the role holds no 'moderate all communities'
+    assert _post(world, '/api/admin/mod-reports/handle', {'action': 'cw', 'id': report.id}).status_code == 403
+    grant_role(world['staffer'], _role('Mods', 'moderate all communities'))
+    admin = make_admin(make_user(None, 'pfadminauthor', local=True))
+    theirs = make_post(post.community, admin, ap_id='https://test.piefed.local/post/pfadm', title='x')
+    on_admin = _report(world, type=REPORT_TYPE_POST, suspect_post_id=theirs.id, suspect_user_id=world['member'].id,
+                       in_community_id=post.community_id)
+    response = _post(world, '/api/admin/mod-reports/handle', {'action': 'cw', 'id': on_admin.id})
+    assert response.status_code == 400 and theirs.nsfw is not True
+    post.deleted = True
+    db.session.commit()
+    assert _post(world, '/api/admin/mod-reports/handle', {'action': 'cw', 'id': report.id}).status_code == 422
 
 
 @pytest.mark.parametrize('body, status', [({'action': 'delete', 'id': 1}, 403), ({'action': 'ignore'}, 422),
@@ -362,10 +400,49 @@ def test_the_first_account_and_an_admin_are_not_deleted(world):
     assert db.session.get(User, 1).banned is not True
 
 
-@pytest.mark.parametrize('action', ['unlisted', 'cw', 'no_autolink', 'refresh_stats', 'verify_email'])
+@pytest.mark.parametrize('action', ['no_autolink', 'refresh_stats'])
 def test_moderation_piefed_has_no_form_of_is_refused(world, action):
     response = _post(world, '/api/admin/users/action', {'action': action, 'id': world['member'].id, 'value': True})
     assert response.status_code == 422 and 'PieFed' in response.get_json()['error']
+
+
+@pytest.mark.parametrize('action, column, logged', [('unlisted', 'ban_posts', 'silence_user'),
+                                                    ('cw', 'sensitized', 'sensitize_user')])
+def test_unlisting_and_warning_an_account_toggle_its_states(world, action, column, logged):
+    member = world['member']
+    body = _post(world, '/api/admin/users/action', {'action': action, 'id': member.id}).get_json()
+    assert getattr(member, column) is True and body['meta']['moderation'][action] is True
+    assert set(body['data']) == ADMIN_USER_FIELDS and ModLog.query.filter_by(action=logged).count() == 1
+    again = _post(world, '/api/admin/users/action', {'action': action, 'id': member.id}).get_json()
+    assert getattr(member, column) is False and again['meta']['moderation'][action] is False
+    assert _get(world, f'/api/admin/users/get?user_id={member.id}').get_json()['meta']['moderation'][action] is False
+
+
+def test_checking_an_address_is_the_edit_pages(world):
+    member = world['member']
+    member.verified = False
+    db.session.commit()
+    with patch('app.shared.admin.finalize_user_setup') as finalize:
+        response = _post(world, '/api/admin/users/action', {'action': 'verify_email', 'id': member.id})
+    assert response.status_code == 200 and member.verified is True and finalize.call_count == 1
+
+
+def test_an_address_waiting_on_its_application_is_not_checked_here(world):
+    member = world['member']
+    member.verified = False
+    db.session.add(UserRegistration(user_id=member.id, answer='hi', status=0))
+    db.session.commit()
+    response = _post(world, '/api/admin/users/action', {'action': 'verify_email', 'id': member.id})
+    assert response.status_code == 422 and member.verified is False
+
+
+def test_no_state_is_set_on_an_admin_or_oneself(world):
+    admin = make_admin(make_user(None, 'pfanotheradmin', local=True))
+    for action in ('unlisted', 'cw', 'verify_email'):
+        response = _post(world, '/api/admin/users/action', {'action': action, 'id': admin.id})
+        assert response.status_code == 400 and response.get_json()['error'] == 'Cannot moderate admin accounts'
+    response = _post(world, '/api/admin/users/action', {'action': 'cw', 'id': world['staffer'].id})
+    assert response.status_code == 400 and world['staffer'].sensitized is not True
 
 
 @pytest.mark.parametrize('body', [{'action': 'bogus', 'id': 1}, {'action': 'delete'}])
@@ -378,7 +455,7 @@ def test_an_action_on_nobody_is_not_found(world):
 
 
 def test_an_action_reads_a_form_too(world):
-    response = world['client'].post('/api/admin/users/action', data={'action': 'cw', 'id': world['member'].id},
+    response = world['client'].post('/api/admin/users/action', data={'action': 'no_autolink', 'id': world['member'].id},
                                     headers={'Authorization': f"Bearer {world['admin_token']}"})
     assert response.status_code == 422
 
@@ -420,10 +497,25 @@ def test_one_profile_and_its_reports(world):
     assert _get(world, '/api/admin/profiles/get?id=2147483000').status_code == 404
 
 
-def test_a_profiles_limits_have_no_piefed_form(world):
-    for key in ('unlisted', 'cw', 'no_autolink'):
-        response = _post(world, '/api/admin/profiles/moderate', {'id': world['member'].id, 'key': key, 'value': True})
-        assert response.status_code == 422 and 'PieFed' in response.get_json()['error']
+def test_a_profiles_limits_are_its_states(world):
+    far = make_user(make_instance('far.example.test'), 'pfremote')
+    for person in (world['member'], far):
+        response = _post(world, '/api/admin/profiles/moderate', {'id': person.id, 'key': 'unlisted', 'value': True})
+        assert response.status_code == 200 and response.get_json()['limits']['unlisted'] is True
+        response = _post(world, '/api/admin/profiles/moderate', {'id': person.id, 'key': 'cw', 'value': 'true'})
+        assert response.get_json()['limits'] == {'exist': True, 'autocw': True, 'unlisted': True,
+                                                 'no_autolink': False, 'banned': False}
+        response = _post(world, '/api/admin/profiles/moderate', {'id': person.id, 'key': 'cw', 'value': 0})
+        assert response.get_json()['limits']['autocw'] is False and person.sensitized is False
+    response = _post(world, '/api/admin/profiles/moderate', {'id': world['member'].id, 'key': 'no_autolink',
+                                                             'value': True})
+    assert response.status_code == 422 and 'PieFed' in response.get_json()['error']
+    assert _post(world, '/api/admin/profiles/moderate', {'id': world['member'].id, 'key': 'cw', 'value': 'maybe'}
+                 ).status_code == 422
+    admin = make_admin(make_user(None, 'pfprofileadmin', local=True))
+    assert _post(world, '/api/admin/profiles/moderate', {'id': admin.id, 'key': 'cw', 'value': 1}).status_code == 400
+    assert _post(world, '/api/admin/profiles/moderate', {'id': world['staffer'].id, 'key': 'cw', 'value': 1}
+                 ).status_code == 400
     assert _post(world, '/api/admin/profiles/moderate', {'id': world['member'].id, 'key': 'banned', 'value': 1}
                  ).status_code == 422
     assert _post(world, '/api/admin/profiles/moderate', {'id': world['member'].id, 'key': 'cw'}).status_code == 422
@@ -440,7 +532,7 @@ def test_the_instances_are_the_instances_pages(world):
     body = _get(world, '/api/admin/instances/list').get_json()
     entry = next(row for row in body['data'] if row['domain'] == 'far.example.test')
     assert set(entry) == ADMIN_INSTANCE_FIELDS and entry['software'] == 'pixelfed' and entry['notes'] == 'noisy'
-    assert entry['banned'] is False and entry['user_count'] is None
+    assert entry['banned'] is False and entry['user_count'] == 0 and entry['status_count'] == 0
     assert _get(world, f'/api/admin/instances/get?id={far.id}').get_json()['domain'] == 'far.example.test'
     for raw in ('2147483000', 'x', ''):
         assert _get(world, f'/api/admin/instances/get?id={raw}').status_code == 404
@@ -464,6 +556,12 @@ def test_the_instances_filter_sort_and_page(world):
     banned = _get(world, '/api/admin/instances/list?filter=banned').get_json()['data']
     assert [row['domain'] for row in banned] == ['i03.example.test'] and banned[0]['banned'] is True
     assert _get(world, '/api/admin/instances/list?filter=unlisted').get_json()['data'] == []
+    silenced = Instance.query.filter_by(domain='i05.example.test').one()
+    silenced.silenced = True
+    db.session.commit()
+    assert [row['domain'] for row in _get(world, '/api/admin/instances/list?filter=unlisted').get_json()['data']] \
+        == ['i05.example.test']
+    assert _get(world, '/api/admin/instances/list?filter=auto_cw').get_json()['data'] == []
     assert [row['domain'] for row in _get(world, '/api/admin/instances/list?q=i1').get_json()['data']] == \
         ['i11.example.test', 'i10.example.test']
     first = _get(world, '/api/admin/instances/list?sort_by=domain&sort=asc&q=example.test').get_json()
@@ -504,11 +602,39 @@ def test_banning_is_the_federation_pages_blocklist(world):
     assert still.get_json()['banned'] is False
 
 
-@pytest.mark.parametrize('key', ['unlisted', 'auto_cw'])
-def test_unlisting_and_warning_an_instance_have_no_piefed_form(world, key):
+def test_warning_an_instance_has_no_piefed_form(world):
     far = make_instance('far.example.test')
-    response = _post(world, '/api/admin/instances/moderate', {'id': far.id, 'key': key, 'value': True})
+    response = _post(world, '/api/admin/instances/moderate', {'id': far.id, 'key': 'auto_cw', 'value': True})
     assert response.status_code == 422 and 'PieFed' in response.get_json()['error']
+
+
+def test_unlisting_an_instance_is_the_edit_pages_silencing(world):
+    far = make_instance('far.example.test')
+    community = make_community('pfsilenced')
+    community.instance_id, community.show_all, community.show_popular = far.id, True, True
+    far.trusted = False
+    db.session.commit()
+    response = _post(world, '/api/admin/instances/moderate', {'id': far.id, 'key': 'unlisted', 'value': True})
+    assert response.status_code == 200 and response.get_json()['unlisted'] is True
+    db.session.refresh(community)
+    assert far.silenced is True and community.show_all is False and community.show_popular is False
+    assert ModLog.query.filter_by(action='edit_instance').count() == 1
+    _post(world, '/api/admin/instances/moderate', {'id': far.id, 'key': 'unlisted', 'value': True})
+    assert ModLog.query.filter_by(action='edit_instance').count() == 1   # nothing changed: nothing logged
+    lifted = _post(world, '/api/admin/instances/moderate', {'id': far.id, 'key': 'unlisted', 'value': False})
+    db.session.refresh(community)
+    assert lifted.get_json()['unlisted'] is False and community.show_all is True and community.show_popular is False
+
+
+def test_unlisting_an_instance_needs_the_edit_pages_permission(world):
+    narrow = _role('NoInstances', 'change instance settings')
+    set_setting(admin_scopes.SETTING, narrow.id)
+    holder = make_user(None, 'pfnoinstances', local=True)
+    grant_role(holder, narrow)
+    far = make_instance('far.example.test')
+    response = _post(world, '/api/admin/instances/moderate', {'id': far.id, 'key': 'unlisted', 'value': True},
+                     world['token'](holder))
+    assert response.status_code == 403 and far.silenced is not True
 
 
 @pytest.mark.parametrize('body', [{'key': 'banned', 'value': True}, {'id': 1, 'key': 'odd', 'value': True},
@@ -635,8 +761,6 @@ def test_a_report_id_out_of_reach_answers_as_none(world):
     assert db.session.get(Report, theirs.id).status == REPORT_STATE_NEW
 
 
-def test_the_rest_of_pixelfeds_admin_api_stays_refused(world):
-    for path in ('/api/admin/instance/stats', '/api/admin/posts/list', '/api/admin/posts/get?id=1'):
-        assert _get(world, path).status_code == 403
-    for path in ('/api/admin/instances/refresh-stats', '/api/admin/moderate/post/1'):
-        assert _post(world, path).status_code == 403
+def test_a_path_pixelfed_has_not_got_stays_refused(world):
+    assert _get(world, '/api/admin/nothing/here').status_code == 403
+    assert _post(world, '/api/admin/nothing/here').status_code == 403

@@ -841,8 +841,8 @@ Left for the next step, each still answered as before (refused or empty), in the
 
 - ~~PeerTube: the video blacklist, server watched words and automatic tags, blocklist subscriptions, and read-only
   jobs, logs and config~~: built, §14.
-- Pixelfed admin: `posts/list`, `posts/get`, `moderate/post`, `instance/stats`, `instances/refresh-stats`, instance
-  unlisting (O23), `profiles/moderate`, `users/action` beyond delete.
+- ~~Pixelfed admin: `posts/list`, `posts/get`, `moderate/post`, `instance/stats`, `instances/refresh-stats`, instance
+  unlisting (O23), `profiles/moderate`, `users/action` beyond delete~~: built, §14.5.
 - Featured tags and endorsements federated as `featured`/`featuredTags` collections, their web pages, and followed
   hashtags in PieFed's own home feed.
 - PeerTube `DELETE /users/me` (re-auth): kept refused.
@@ -911,3 +911,25 @@ own), `DELETE {id}`. A subscription mutes servers only (`mutedAccountsCount` 0);
 - Plugins: none installed; `GET /plugins` and `/plugins/available` are empty, one named is 404, installing is refused.
 
 Each needs the admin scopes and its web page's permission ('change instance settings' for jobs, logs and config).
+
+A security review of the first build found that a grant scoped to one domain reached the server's watched words,
+automatic tags, jobs and logs (all instance-wide); each now asks the permission held instance-wide, and the custom
+config asks it of this storefront's domain (`tests/test_peertube_admin_rest.py`, the scoped admin's refusals).
+
+### 14.5 Pixelfed's admin API, the rest (`app/mastodon/pixelfed_admin.py`)
+
+| Endpoint | Served as | Permission |
+|---|---|---|
+| `GET posts/list` | the posts the content page could list the person (`app.shared.admin.content_posts`: published, open to anyone, none hidden here, their domains' communities), by `q` (a status id, `@name`, words), `filter` (`private` lists none: followers-only posts are their readers' alone), `profile_id`, `sort`, thirty a page by a position cursor | 'administer communities pages' |
+| `GET posts/get` | one of them, with the queue's reports about it and its author's limits | the same |
+| `POST moderate/post/{id}` | `delete` the moderators' removal (kept as evidence); `cw` toggles the sensitive label through the label form's write (`app.shared.post.apply_post_labels`, which the web's form now calls too); `mark-unlisted` unlists a public post (`unlist_post`); `mark-spammer` silences the author and marks what they post sensitive; `mark-public` and `mark-private` refused (403) | 'remove and restore content' for delete, 'moderate all communities' for the rest, on the post (`may_act_on_content`: never an admin's post); a spammer as the users page ('administer all users') |
+| `POST mod-reports/handle` `cw`, `unlist` | the same on the reported post, then the report resolved; a profile's report 422 | as above |
+| `POST users/action` | `unlisted` and `cw` toggle silenced and sensitized (`app.shared.account_state`); `verify_email` is the edit page's checkbox (`app.shared.admin.set_verified`), refused while the account's application waits; `no_autolink`, `refresh_stats` 422 | 'administer all users', never on an admin or oneself |
+| `POST profiles/moderate` | `unlisted` and `cw` set as above, remote accounts too | the same |
+| `instances/*` | `unlisted` is the instance edit page's silencing (O23; its write moved to `app.shared.admin.set_instance_silenced`), needing that page's 'manage remote instances'; `user_count` and `status_count` the accounts and posts held from it, counted on each read; `refresh-stats` answers them afresh | 'change instance settings' |
+| `GET instance/stats` | the week before today: local sign-ups the users page lists, local posts the content page lists, instances the instances page lists; each 0 where the page is out of reach | each page's |
+
+Decisions (conservative): nothing widens who may see a post; a moderator does not make a post followers-only; a
+spammer's posts keep their visibility (the account states are reversible, a mass change of visibility is not);
+checking an address never skips a waiting application; counts sort as before (by id), as sorting by a count read on
+each row would need a cursor that is no position.

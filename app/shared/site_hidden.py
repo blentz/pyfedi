@@ -14,7 +14,7 @@ from sqlalchemy import desc
 
 from app import cache, db
 from app.models import Community, Post, User, utcnow
-from app.permissions import domain_clause, may_act_on_user, user_access
+from app.permissions import domain_clause, may_act_on_content
 from app.utils import add_to_modlog, instance_sticky_post_ids, instance_sticky_posts
 
 PERMISSION = 'remove and restore content'
@@ -24,10 +24,7 @@ REASON_LIMIT = 300
 def may_hide(actor: User | None, post: Post | None) -> bool:
     """Whether `actor` may hide `post`, or show it again: the permission on the post's community's domain, and, for a
     local author, the hierarchy over that account (a scoped moderator never hides an admin's post)."""
-    if actor is None or post is None or not actor.id or not user_access(PERMISSION, actor.id, on=post):
-        return False
-    author = db.session.get(User, post.user_id) if post.user_id else None
-    return author is None or not author.is_local() or author.id == actor.id or may_act_on_user(actor, author, PERMISSION)
+    return may_act_on_content(actor, post, PERMISSION)
 
 
 def hide(post: Post, actor: User, reason: str = '') -> None:

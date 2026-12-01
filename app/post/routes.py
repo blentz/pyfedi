@@ -2132,26 +2132,10 @@ def post_set_flair(post_id):
             comm_flair = CommunityFlair.query.filter(CommunityFlair.community_id == post.community_id).\
                 order_by(CommunityFlair.flair).all()
 
-            labels_before = post_labels(post)
-            post.nsfw = request.form.get('nsfw') == '1'
-            post.nsfl = request.form.get('nsfl') == '1'
-            post.ai_generated = request.form.get('ai_generated') == '1'
-
-            # Reset flair for the post
-            post.flair = []
-
-            for flair in flair_objs:
-                if flair not in comm_flair:
-                    # Flair from wrong community, ignore
-                    continue
-                else:
-                    # Add flair to post
-                    post.flair.append(flair)
-
-            db.session.commit()
-            record_label_change(post, labels_before, current_user)
-            if post.status == POST_STATUS_PUBLISHED:
-                task_selector('edit_post', post_id=post.id)
+            # flair from another community is ignored (app.shared.post.apply_post_labels writes and records it)
+            shared_post.apply_post_labels(post, current_user, request.form.get('nsfw') == '1',
+                                          request.form.get('nsfl') == '1', request.form.get('ai_generated') == '1',
+                                          [flair for flair in flair_objs if flair in comm_flair])
 
             if "/c/" in curr_url and "/p/" not in curr_url:
                 show_post_community = False
@@ -2171,16 +2155,8 @@ def post_set_flair(post_id):
             form.flair.choices = select_choices(flair_choices)
 
         if form.validate_on_submit():
-            labels_before = post_labels(post)
-            post.flair.clear()
-            post.flair = flair_from_form(form.flair.data)
-            post.nsfw = form.nsfw.data
-            post.nsfl = form.nsfl.data
-            post.ai_generated = form.ai_generated.data
-            db.session.commit()
-            record_label_change(post, labels_before, current_user)
-            if post.status == POST_STATUS_PUBLISHED:
-                task_selector('edit_post', post_id=post.id)
+            shared_post.apply_post_labels(post, current_user, form.nsfw.data, form.nsfl.data, form.ai_generated.data,
+                                          flair_from_form(form.flair.data))
             return redirect(url_for('activitypub.community_profile', actor=post.community.link()))
         form.referrer.data = referrer()
         form.flair.data = [flair.id for flair in post.flair]

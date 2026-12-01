@@ -571,7 +571,7 @@ def test_marking_a_user_verified_finalizes_their_account(users_admin):
     target.verified = False
     db.session.commit()
 
-    with patch('app.admin.routes.finalize_user_setup') as finalize:
+    with patch('app.shared.admin.finalize_user_setup') as finalize:
         _edit(client, token, target.id, verified='y')
 
     assert finalize.call_args.args[0].id == target.id
@@ -587,7 +587,7 @@ def test_an_already_verified_user_is_not_finalized_again(users_admin):
     target.verified = True
     db.session.commit()
 
-    with patch('app.admin.routes.finalize_user_setup') as finalize:
+    with patch('app.shared.admin.finalize_user_setup') as finalize:
         _edit(client, token, target.id, verified='y')
 
     assert finalize.call_args_list == []

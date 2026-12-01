@@ -408,8 +408,8 @@ def groups(_rest=''):
 @bp.route('/api/admin/<path:_rest>')
 @require_oauth('read')
 def administration(**kwargs):
-    """What of Pixelfed's administration is not mapped (spec §11.4): its posts screens and a post's moderation, the
-    instance graphs and an instance's recount."""
+    """What of Pixelfed's administration is not mapped (spec §11.4, §14.5): none of the app's own screens; any other
+    path Pixelfed's admin API does not have."""
     return _refused(ADMINISTERED, 403)
 
 

@@ -40,7 +40,7 @@ from app.shared.tasks import task_selector
 import app.shared.tasks.boosts as boosts_task   # the module: it reaches this one through app.activitypub (cycle)
 from app.shared.upload import open_uploaded_image
 from app.visibility import is_open, post_title_for
-from app.utils import recipients_for, user_banned_from_community, microblog_title
+from app.utils import post_labels, recipients_for, record_label_change, user_banned_from_community, microblog_title
 from app.utils import build_gallery_thumbnail, render_template, mark_site_active, authorise_api_user, shorten_string, gibberish, ensure_directory_exists, \
     max_album_images, \
     piefed_markdown_to_lemmy_markdown, markdown_to_html, fixup_url, domain_from_url, \
@@ -1620,6 +1620,35 @@ def hide_post(post_id: int, hidden: bool, src: int, auth=None):
     db.session.commit()
 
     return user.id, post
+
+
+def apply_post_labels(post: Post, actor, nsfw: bool, nsfl: bool, ai_generated: bool, flair: list | None = None) -> None:
+    """A post's labels set by `actor` (its author or a moderator: the caller has asked who may), as the post's flair
+    and label form sets them: the change recorded for someone else's post (modlog, and a note to a local author), and a
+    published post's edit federated. `flair` None keeps the flair."""
+    labels_before = post_labels(post)
+    if flair is not None:
+        post.flair = flair
+    post.nsfw, post.nsfl, post.ai_generated = nsfw, nsfl, ai_generated
+    db.session.commit()
+    record_label_change(post, labels_before, actor)
+    if post.status == POST_STATUS_PUBLISHED:
+        task_selector('edit_post', post_id=post.id)
+
+
+def unlist_post(post: Post, actor) -> None:
+    """A public post taken off the public timelines and lists (unlisted) by a moderator; one already narrower is left
+    as it is, as nothing here ever widens who may see a post. Recorded as a change of its labels, and a published
+    local post's edit federated."""
+    if post.visibility != VISIBILITY_PUBLIC:
+        return
+    post.visibility = VISIBILITY_UNLISTED
+    db.session.commit()
+    if actor.id != post.user_id:
+        add_to_modlog('edit_post_labels', actor=actor, target_user=post.author, reason='unlisted',
+                      community=post.community, post=post, link_text=shorten_string(post.title), link=f'post/{post.id}')
+    if post.status == POST_STATUS_PUBLISHED:
+        task_selector('edit_post', post_id=post.id)
 
 
 def can_mod_post(post, user, permission: str = 'moderate all communities') -> bool:

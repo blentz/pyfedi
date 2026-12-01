@@ -3015,9 +3015,7 @@ def admin_user_edit(user_id):
         user.hide_nsfl = form.hide_nsfl.data
         user.can_send_pm = form.can_send_pm.data
         user.admin_note = form.admin_note.data
-        if form.verified.data and not user.verified:
-            finalize_user_setup(user)
-        user.verified = form.verified.data
+        shared_admin.set_verified(user, form.verified.data)   # Pixelfed's users/action verify_email too
         if form.remove_avatar.data and user.avatar_id:
             file = db.session.get(File, user.avatar_id)
             file.delete_from_disk(purge=True)   # an admin purge
@@ -3539,14 +3537,10 @@ def admin_instance_edit(instance_id):
         del form.hide
     if form.validate_on_submit():
         before = row_snapshot(instance)
-        if form.silenced.data and not instance.silenced:
-            switch_to_silenced(instance_id)
-        if not form.silenced.data and instance.silenced:
-            switch_to_unsilenced(instance_id, form.trusted.data)
+        shared_admin.set_instance_silenced(instance, form.silenced.data, form.trusted.data)   # Pixelfed's too
         instance.dormant = form.dormant.data
         instance.gone_forever = form.gone_forever.data
         instance.trusted = form.trusted.data
-        instance.silenced = form.silenced.data
         instance.posting_warning = sanitise_posting_warning(form.posting_warning.data)  # D1377
         instance.popular = form.popular.data
         instance.admin_note = form.admin_note.data

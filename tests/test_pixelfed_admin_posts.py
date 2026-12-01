@@ -1,0 +1,281 @@
+"""Pixelfed's admin API, the rest (spec 2026-11-30-peertube-pixelfed-completion §14.5): the posts screens (the content
+page's posts), a post's moderation (the removal, the label form, unlisting, and a spammer's account states), the
+instance graphs and an instance's counts."""
+from datetime import timedelta
+from unittest.mock import patch
+
+import pytest
+
+from app import db
+from app.constants import REPORT_STATE_NEW, REPORT_TYPE_POST
+from app.mastodon import ids
+from app.models import Instance, ModLog, Post, Report, SiteDomain, User, utcnow
+from app.oauth_server import admin_scopes
+from app.storefront import clear_domain_cache
+from app.utils import set_setting
+from tests.factories import grant_role, limit_role, make_admin, make_community, make_instance, make_post, \
+    make_post_reply, make_user
+from app.models import RolePermission
+from app.oauth_server import tokens
+from tests.test_pixelfed_admin import ADMIN_SCOPES, EVERYTHING, _get, _post, _role
+
+CONTENT = ('administer communities pages', 'moderate all communities', 'remove and restore content')
+
+
+@pytest.fixture
+def world(app, api_baseline):
+    """tests.test_pixelfed_admin's, the mapped role holding the content page's permissions too."""
+    staff = _role('Staff', *EVERYTHING, *CONTENT)
+    set_setting(admin_scopes.SETTING, staff.id)
+    registered, _secret = tokens.register_app('Pixelfed', ['https://app.example/cb'], ADMIN_SCOPES, None)
+    staffer = make_user(None, 'staffer', local=True)
+    grant_role(staffer, staff)
+    nobody = make_user(None, 'plainperson', local=True)
+    member = make_user(None, 'member', local=True)
+
+    def token(person, scope=ADMIN_SCOPES):
+        return tokens.issue_token(registered, person, scope)[0]
+
+    return {'staff': staff, 'staffer': staffer, 'nobody': nobody, 'member': member, 'token': token,
+            'admin_token': token(staffer), 'client': app.test_client()}
+
+
+@pytest.fixture
+def posts(world):
+    community = make_community('pfposts')
+    rows = [make_post(community, world['member'], ap_id=f'https://test.piefed.local/post/pfp{n}', title=f'Pic {n}')
+            for n in range(33)]
+    for post in rows:
+        post.instance_id = 1
+    rows[3].nsfw = True
+    rows[4].visibility = 'unlisted'
+    rows[5].body = 'a sunset over the sea'
+    far = make_instance('far.example.test')
+    remote = make_user(far, 'pfremoteauthor')
+    stranger = make_post(community, remote, ap_id='https://far.example.test/p/1', title='From afar')
+    stranger.instance_id = far.id
+    followers = make_post(community, world['member'], ap_id='https://test.piefed.local/post/pff', title='Secret')
+    followers.visibility = 'followers'
+    db.session.commit()
+    return {'community': community, 'rows': rows, 'remote': stranger, 'followers': followers}
+
+
+def _ids(body) -> list:
+    return [status['id'] for status in body['data']]
+
+
+def test_the_posts_list_pages_by_position(world, posts):
+    first = _get(world, '/api/admin/posts/list').get_json()
+    assert len(first['data']) == 30 and first['meta']['per_page'] == 30
+    rows = posts['rows']
+    assert _ids(first)[0] == ids.status_id(rows[-1])   # newest first
+    second = _get(world, f"/api/admin/posts/list?cursor={first['meta']['next_cursor']}").get_json()
+    assert _ids(second)[:3] == [ids.status_id(row) for row in reversed(rows[:3])]
+    assert not set(_ids(first)) & set(_ids(second))
+    oldest = _get(world, '/api/admin/posts/list?sort=asc').get_json()
+    row_ids = [int(status) & (2 ** 31 - 1) for status in _ids(oldest)]   # a status id's low bits are its row's
+    assert row_ids == sorted(row_ids) and rows[0].id in row_ids
+    assert _get(world, '/api/admin/posts/list?cursor=junk').status_code == 400
+
+
+@pytest.mark.parametrize('query, expected', [
+    ('filter=nsfw', [3]), ('filter=unlisted', [4]), ('filter=private', []), ('q=sunset', [5]), ('q=Pic%2032', [32])])
+def test_the_posts_list_filters(world, posts, query, expected):
+    body = _get(world, f'/api/admin/posts/list?{query}').get_json()
+    assert _ids(body) == [ids.status_id(posts['rows'][n]) for n in expected]
+
+
+def test_the_posts_list_by_place_author_and_id(world, posts):
+    remote = posts['remote']
+    assert _ids(_get(world, '/api/admin/posts/list?filter=remote').get_json()) == [ids.status_id(remote)]
+    assert ids.status_id(remote) in _ids(_get(world, '/api/admin/posts/list?filter=all').get_json())
+    assert ids.status_id(remote) not in _ids(_get(world, '/api/admin/posts/list').get_json())
+    assert _ids(_get(world, f'/api/admin/posts/list?q={ids.status_id(posts["rows"][7])}').get_json()) == \
+        [ids.status_id(posts['rows'][7])]
+    assert _ids(_get(world, '/api/admin/posts/list?q=99999999999').get_json()) == []
+    assert len(_ids(_get(world, '/api/admin/posts/list?q=@member').get_json())) == 30
+    assert _ids(_get(world, '/api/admin/posts/list?q=@nobodyhere').get_json()) == []
+    assert len(_ids(_get(world, f"/api/admin/posts/list?profile_id={world['member'].id}").get_json())) == 30
+    assert _ids(_get(world, '/api/admin/posts/list?profile_id=x').get_json()) == []
+    for bad in ('filter=odd', 'sort=up', 'q=' + 'x' * 121):
+        assert _get(world, f'/api/admin/posts/list?{bad}').status_code == 422
+    assert ids.status_id(posts['followers']) not in _ids(_get(world, '/api/admin/posts/list?q=Secret').get_json())
+
+
+def test_one_post_with_its_reports_and_its_authors_limits(world, posts):
+    post = posts['rows'][3]
+    db.session.add(Report(reasons='Spam', type=REPORT_TYPE_POST, reporter_id=world['nobody'].id,
+                          suspect_post_id=post.id, suspect_user_id=post.user_id, status=REPORT_STATE_NEW,
+                          in_community_id=post.community_id))
+    db.session.commit()
+    body = _get(world, f'/api/admin/posts/get?id={ids.status_id(post)}').get_json()
+    assert body['data']['id'] == ids.status_id(post)
+    meta = body['meta']
+    assert meta['is_nsfw'] is True and meta['report_count'] == meta['open_report_count'] == 1
+    assert meta['scope'] == 'public' and meta['type'] == 'text' and meta['autospam'] is False
+    assert meta['profile']['username'] == 'member' and meta['profile']['moderation']['cw'] is False
+    unlisted = _get(world, f'/api/admin/posts/get?id={ids.status_id(posts["rows"][4])}').get_json()
+    assert unlisted['meta']['scope'] == 'unlisted'
+    remote = _get(world, f'/api/admin/posts/get?id={ids.status_id(posts["remote"])}').get_json()
+    assert remote['meta']['profile']['user_id'] is None and remote['meta']['is_local'] is False
+
+
+def test_a_post_out_of_reach_is_not_found(world, posts):
+    reply = make_post_reply(posts['rows'][0], world['member'])
+    for raw in (ids.status_id(posts['followers']), ids.status_id(reply), 'x', '', '999999999999999'):
+        assert _get(world, f'/api/admin/posts/get?id={raw}').status_code == 404
+    with patch('app.mastodon.pixelfed_admin.readable', return_value=False):
+        assert _get(world, f'/api/admin/posts/get?id={ids.status_id(posts["rows"][0])}').status_code == 404
+        assert _get(world, '/api/admin/posts/list').get_json()['data'] == []
+
+
+def _without(world, *permissions) -> str:
+    """A token of someone holding the mapped role, which lacks `permissions`."""
+    narrow = _role('Narrower', *(name for name in EVERYTHING + CONTENT if name not in permissions))
+    set_setting(admin_scopes.SETTING, narrow.id)
+    holder = make_user(None, 'pfnarrower', local=True)
+    grant_role(holder, narrow)
+    return world['token'](holder)
+
+
+def test_the_posts_screens_need_the_content_pages_permission(world, posts):
+    token = _without(world, 'administer communities pages')
+    assert _get(world, '/api/admin/posts/list', token).status_code == 404
+    assert _get(world, f'/api/admin/posts/get?id={ids.status_id(posts["rows"][0])}', token).status_code == 404
+
+
+def test_a_domain_scoped_content_admin_sees_their_domains_posts_alone(world):
+    x = SiteDomain(domain='x.pfposts.example.test', scheme='https', federates=True)
+    db.session.add(x)
+    db.session.commit()
+    clear_domain_cache()
+    scoped = limit_role(_role('XContent', *CONTENT), x)
+    set_setting(admin_scopes.SETTING, scoped.id)
+    holder = make_user(None, 'pfxcontent', local=True)
+    holder.site_domain_id = x.id
+    grant_role(holder, scoped)
+    theirs = make_community('pfxplace')
+    theirs.site_domain_id = x.id
+    ours = make_community('pfdefaultplace')
+    in_x = make_post(theirs, world['member'], ap_id='https://test.piefed.local/post/pfx', title='X')
+    elsewhere = make_post(ours, world['member'], ap_id='https://test.piefed.local/post/pfo', title='O')
+    for post in (in_x, elsewhere):
+        post.instance_id = 1
+    db.session.commit()
+    token = world['token'](holder)
+    listed = _get(world, '/api/admin/posts/list?filter=all', token).get_json()
+    assert _ids(listed) == [ids.status_id(in_x)]
+    assert _get(world, f'/api/admin/posts/get?id={ids.status_id(elsewhere)}', token).status_code == 404
+    response = _post(world, f'/api/admin/moderate/post/{ids.status_id(elsewhere)}', {'action': 'cw'}, token)
+    assert response.status_code == 403 and elsewhere.nsfw is not True
+
+
+# A post's moderation -------------------------------------------------------------------------------------------------
+
+def _moderate(world, post, action, token=None):
+    return _post(world, f'/api/admin/moderate/post/{ids.status_id(post)}', {'action': action}, token)
+
+
+def test_a_warning_toggles_the_posts_sensitive_label(world, posts):
+    post = posts['rows'][0]
+    with patch('app.shared.post.task_selector') as federated:
+        assert _moderate(world, post, 'cw').get_json()['sensitive'] is True
+        assert post.nsfw is True and federated.call_args.args == ('edit_post',)
+        assert _moderate(world, post, 'cw').get_json()['sensitive'] is False
+    assert ModLog.query.filter_by(action='edit_post_labels').count() == 2
+
+
+def test_unlisting_narrows_and_nothing_widens(world, posts):
+    post = posts['rows'][0]
+    with patch('app.shared.post.task_selector'):
+        assert _moderate(world, post, 'mark-unlisted').status_code == 200
+    assert post.visibility == 'unlisted'
+    with patch('app.shared.post.task_selector') as federated:
+        _moderate(world, post, 'mark-unlisted')   # already narrower: left as it is
+        assert federated.call_count == 0
+    assert _moderate(world, post, 'mark-public').status_code == 403 and post.visibility == 'unlisted'
+    assert _moderate(world, post, 'mark-private').status_code == 403 and post.visibility == 'unlisted'
+
+
+def test_deleting_is_the_moderators_removal(world, posts):
+    post = posts['rows'][0]
+    with patch('app.shared.post.task_selector'):
+        response = _moderate(world, post, 'delete')
+    assert response.status_code == 200 and response.get_json() == []
+    assert post.deleted is True and post.deleted_by == world['staffer'].id
+    assert db.session.get(Post, post.id) is not None   # kept as evidence
+    assert _moderate(world, post, 'delete').status_code == 400   # gone: not found to act on
+
+
+def test_a_spammer_is_silenced_and_sensitized(world, posts):
+    response = _moderate(world, posts['rows'][0], 'mark-spammer')
+    member = world['member']
+    assert response.status_code == 200 and member.ban_posts and member.ban_comments and member.sensitized
+    assert {'silence_user', 'sensitize_user'} <= {entry.action for entry in ModLog.query}
+
+
+def test_no_post_of_an_admin_or_their_account_is_moderated(world, posts):
+    admin = make_admin(make_user(None, 'pfadminposter', local=True))
+    theirs = make_post(posts['community'], admin, ap_id='https://test.piefed.local/post/pfadmin', title='Mine')
+    for action in ('cw', 'mark-unlisted', 'delete', 'mark-spammer'):
+        response = _moderate(world, theirs, action)
+        assert response.status_code == 400 and response.get_json()['error'] == 'Cannot moderate admin accounts'
+    assert theirs.nsfw is not True and theirs.deleted is not True and admin.sensitized is not True
+
+
+def test_the_moderation_answers_as_pixelfed(world, posts):
+    assert _post(world, f'/api/admin/moderate/post/{ids.status_id(posts["rows"][0])}', {'action': 'odd'}
+                 ).status_code == 422
+    assert _post(world, '/api/admin/moderate/post/99999999999', {'action': 'cw'}).status_code == 400
+    nobody = world['token'](world['nobody'])
+    assert _moderate(world, posts['rows'][0], 'cw', nobody).status_code == 403
+
+
+@pytest.mark.parametrize('action, permission', [('cw', 'moderate all communities'),
+                                                ('mark-unlisted', 'moderate all communities'),
+                                                ('delete', 'remove and restore content')])
+def test_each_action_needs_its_web_permission(world, posts, action, permission):
+    post = posts['rows'][0]
+    assert _moderate(world, post, action, _without(world, permission)).status_code == 403
+    assert post.nsfw is not True and post.visibility == 'public' and post.deleted is not True
+
+
+# Instances: their counts and the week's graphs -----------------------------------------------------------------------
+
+def test_an_instances_counts_are_read_afresh(world):
+    far = make_instance('far.example.test')
+    author = make_user(far, 'pfcounted')
+    make_post(make_community('pfcounts'), author, ap_id='https://far.example.test/p/2', title='x').instance_id = far.id
+    db.session.commit()
+    body = _post(world, '/api/admin/instances/refresh-stats', {'id': far.id}).get_json()
+    assert body['user_count'] == 1 and body['status_count'] == 1
+    assert _get(world, f'/api/admin/instances/get?id={far.id}').get_json()['user_count'] == 1
+    assert _post(world, '/api/admin/instances/refresh-stats', {}).status_code == 422
+    assert _post(world, '/api/admin/instances/refresh-stats', {'id': 2147483000}).status_code == 404
+    nobody = world['token'](world['nobody'])
+    assert _post(world, '/api/admin/instances/refresh-stats', {'id': far.id}, nobody).status_code == 404
+
+
+def test_the_weeks_graphs(world, posts):
+    yesterday = utcnow().replace(hour=12) - timedelta(days=1)
+    world['member'].created = yesterday
+    posts['rows'][0].posted_at = yesterday
+    Instance.query.filter_by(domain='far.example.test').one().created_at = yesterday
+    db.session.commit()
+    body = _get(world, '/api/admin/instance/stats').get_json()
+    for key in ('users', 'posts', 'instances'):
+        assert len(body[key]['days']) == 7 and body[key]['days'][0]['count'] >= 1, key
+        assert body[key]['change'] == sum(day['count'] for day in body[key]['days'])
+        assert body[key]['min'] <= body[key]['max'] <= body[key]['total']
+    assert body['users']['days'][0]['label'] == body['users']['days'][0]['label_full'][0]
+
+
+def test_the_graphs_show_only_what_the_person_may_see(world):
+    narrow = _role('Narrow', 'ban users')
+    set_setting(admin_scopes.SETTING, narrow.id)
+    holder = make_user(None, 'pfnarrow', local=True)
+    grant_role(holder, narrow)
+    body = _get(world, '/api/admin/instance/stats', world['token'](holder)).get_json()
+    assert body['users']['total'] == body['posts']['total'] == body['instances']['total'] == 0
+    assert _get(world, '/api/admin/instance/stats', world['token'](world['nobody'])).status_code == 404
+    assert User.query.count() and EVERYTHING

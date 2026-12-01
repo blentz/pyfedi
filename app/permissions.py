@@ -326,6 +326,17 @@ def may_act_on_user(actor, target, permission: str) -> bool:
     return not holds_any_grant(target.id)
 
 
+def may_act_on_content(actor, content, permission: str) -> bool:
+    """An admin action on a post or comment (hiding it from the site, removing it, marking it): `permission` on its
+    community's home domain, and, for a local author other than the actor, the RB6 hierarchy over that account (a
+    scoped holder never acts on an admin's content). A remote author has no domain of ours to rank by."""
+    if actor is None or content is None or not actor.id or not user_access(permission, actor.id, on=content):
+        return False
+    author = content.author
+    return author is None or not author.is_local() or author.id == actor.id or \
+        may_act_on_user(actor, author, permission)
+
+
 def may_ban(actor, target) -> bool:
     """An instance ban: `ban users`, or `manage users`, which may purge and so may ban (RB6 through may_act_on_user)."""
     return may_act_on_user(actor, target, 'ban users') or may_act_on_user(actor, target, 'manage users')
