@@ -5849,6 +5849,18 @@ class TokenSet(db.Model):
     published_by_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'))
 
 
+class MergedViewTheme(db.Model):
+    """Which theme a merged community page shows (modern UI spec §7.1, plan P7): per domain (its instance row) and
+    name (`plain_names.name_key`), a member community's, or none. No row: the representative's."""
+    __tablename__ = 'merged_view_theme'
+    __table_args__ = (db.UniqueConstraint('instance_id', 'name_key', name='uq_merged_view_theme'),)
+    id = db.Column(db.Integer, primary_key=True)
+    instance_id = db.Column(db.Integer, nullable=False)
+    name_key = db.Column(db.String(255), nullable=False)
+    community_id = db.Column(db.Integer, db.ForeignKey('community.id', ondelete='CASCADE'))
+    shows_none = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
+
+
 class TokenSetVersion(db.Model):
     """A published version of a token set, kept for rollback (modern UI spec §5.4; the last HISTORY_KEPT)."""
     __tablename__ = 'token_set_version'

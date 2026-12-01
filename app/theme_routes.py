@@ -207,3 +207,20 @@ def community_sidebar(community_id: int):
     community.appearance = with_look(community, sidebar=order)
     db.session.commit()
     return redirect(url_for('ui.community_appearance', community_id=community.id) + '#sidebar')
+
+
+# --- a merged community page's theme (plan P7; spec §7.1, MU18)
+
+@bp.route('/community/<actor>/merged_theme', methods=['POST'])
+@login_required
+def merged_theme(actor):
+    from app.merged_theme import choose, may_choose
+    from app.plain_names import community_href, merged_view_members
+    members = merged_view_members(actor)
+    if not may_choose(current_user) or len(members) < 2:
+        abort(404)
+    if not choose(members, request.form.get('choice', '')):
+        abort(400)
+    db.session.commit()
+    flash(_('The page\'s theme was saved.'))
+    return redirect('/c/' + community_href(members[0]))

@@ -614,3 +614,14 @@ def test_the_community_theming_migration(app, monkeypatch):
                                                                                            ('alter_column', False)]
     # drafts alone go before published is required again
     assert [name for name, a, k in other][-2:] == ['execute', 'alter_column']
+
+
+def test_the_merged_view_theme_migration(app, monkeypatch):
+    """P7 task 1: which theme a merged community page shows."""
+    migration = load_migration('c4e6a8b0d2f5_merged_view_theme.py')
+    assert (migration.revision, migration.down_revision) == ('c4e6a8b0d2f5', 'b3d5f7a9c2e4')
+    ddl = record(monkeypatch, migration)
+    migration.upgrade()
+    migration.downgrade()
+    assert [(kind, args[0]) for kind, args in ddl] == [('create_table', 'merged_view_theme'),
+                                                      ('drop_table', 'merged_view_theme')]

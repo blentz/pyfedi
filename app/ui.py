@@ -495,6 +495,24 @@ def community_look(community) -> dict:
     return dict(look_of(community), boxes=shown_boxes(community), mode=default_mode(community))
 
 
+def _merged_theme_owner(community, members):
+    from app.merged_theme import theme_owner
+    return theme_owner(community, members)
+
+
+def _merged_theme_form(members) -> dict | None:
+    """For the merged page's members disclosure: the choice and the options, for those who may set it."""
+    from app.merged_theme import current_choice, may_choose
+    if len(members or []) < 2 or not may_choose(current_user):
+        return None
+    return {'choice': current_choice(members)}
+
+
+def _postable_members(members):
+    from app.merged_theme import postable
+    return postable(members or [], current_user)
+
+
 def _token_preview_bridge() -> dict | None:
     from app.tokens.preview import bridge
     return bridge()
@@ -552,7 +570,9 @@ def register_template_globals(app) -> None:
                                  my_profile_items=my_profile_items, profile_view=profile_view,
                                  may_edit_theme=may_edit_theme, community_look=community_look,
                                  flair_look=flair_look, customize_link=_customize_link,
-                                 token_preview_bridge=_token_preview_bridge)
+                                 token_preview_bridge=_token_preview_bridge,
+                                 merged_theme_owner=_merged_theme_owner, merged_theme_form=_merged_theme_form,
+                                 postable_members=_postable_members)
     app.jinja_env.filters['field_html'] = lambda value: _field_html(value)
     app.jinja_env.filters['timestamps'] = link_timestamps
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts

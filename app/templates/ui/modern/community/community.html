@@ -4,7 +4,7 @@
 {% extends 'ui/modern/base.html' %}
 {% from 'ui/modern/_components/layout.html' import side_card, pager, tabs, sorts with context %}
 {% from 'ui/modern/_components/people.html' import avatar, username, community_link with context %}
-{% set context_tokens = ('community', community.id) %}
+{% set context_tokens = ('community', merged_theme_owner(community, merged_members)) %}   {#- P7: a merged page's chosen theme #}
 {% set card_layout = 'card' %}
 {% set microblog = community.kind == 'microblogs' %}   {#- P2 task 9: the microblogs community and its server views are timelines #}
 {% set look = community_look(community) %}   {#- P5 task 4: the moderators' header, banner, sidebar and default mode #}
@@ -68,6 +68,19 @@
       <details class="m-merged" id="merged_members">
         <summary>{{ ngettext('This page shows posts from %(num)d community called %(name)s.', 'This page shows posts from %(num)d communities called %(name)s.', merged_members | length, name=community.title) }} <span class="m-link-like">{{ _('Which ones') }}</span></summary>
         <ul class="m-list">{% for member in merged_members %}<li><a href="/c/{{ member.link() }}">{{ member.lemmy_link() }}</a></li>{% endfor %}</ul>
+        {% set theme_form = merged_theme_form(merged_members) -%}
+        {% if theme_form -%}
+        <form method="post" action="{{ url_for('ui.merged_theme', actor=community_href(community)) }}" class="m-stack" id="merged_theme">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="m-field"><label class="m-label" for="merged_theme_choice">{{ _('This page\'s theme') }}</label>
+            <select class="m-input" id="merged_theme_choice" name="choice">
+              <option value="representative"{{ ' selected' if theme_form.choice == 'representative' }}>{{ _('The first community\'s (%(name)s)', name=merged_members[0].lemmy_link()) }}</option>
+              {%- for member in merged_members[1:] %}<option value="{{ member.id }}"{{ ' selected' if theme_form.choice == member.id|string }}>{{ member.lemmy_link() }}</option>{% endfor %}
+              <option value="none"{{ ' selected' if theme_form.choice == 'none' }}>{{ _('None: the site\'s theme') }}</option>
+            </select></div>
+          <p><button type="submit" class="m-button m-button-secondary">{{ _('Save the theme') }}</button></p>
+        </form>
+        {% endif -%}
         {% if merged_others_to_join and current_user.is_authenticated -%}
         <form method="post" action="{{ url_for('community.join_all', actor=community_href(community)) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="m-button m-button-secondary">{{ ngettext('Join the other %(num)d', 'Join the other %(num)d', merged_others_to_join) }}</button></form>
         {% endif -%}
@@ -90,7 +103,14 @@
       {%- set top = [] -%}
       {%- for key, text in [('top_12h', _('12 hours')), ('top', _('Day')), ('top_1w', _('Week')), ('top_1m', _('Month')), ('top_1y', _('Year')), ('top_all', _('All time'))] %}{% set appended = top.append(('?sort=' ~ key ~ here, text, current_sort == key)) %}{% endfor -%}
       {{ sorts(_('Sort posts by'), main_sorts, top, _('Top')) }}
-      {%- if not view_actor and may_post %}
+      {%- set post_targets = postable_members(merged_members) if merged_members|length > 1 else [] %}
+      {%- if not view_actor and may_post and post_targets|length > 1 %}
+      <details class="m-more-options m-post-to" id="post_to">{#- P7: a merged page asks which community #}
+        <summary class="m-button">{{ _('New post') }}</summary>
+        <p class="m-hint">{{ _('Post to which community called %(name)s?', name=community.title) }}</p>
+        <ul class="m-list">{% for member in post_targets %}<li><a href="/community/{{ member.link() }}/submit" rel="nofollow">{{ member.lemmy_link() }}</a></li>{% endfor %}</ul>
+      </details>
+      {%- elif not view_actor and may_post %}
       <a class="m-button" href="/community/{{ community.link() }}/submit" rel="nofollow">{{ _('New post') }}</a>
       {%- endif %}
     </div>
