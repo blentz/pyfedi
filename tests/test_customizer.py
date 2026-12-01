@@ -84,3 +84,81 @@ def test_the_links_show_only_with_a_customizer(app, world):
     set_setting('customizer_url', 'https://customizer.example')
     for url in (f'/community/{cid}/appearance', f'/community/{cid}/appearance/theme'):
         assert page(client.get(url)).find(id='customize-link')['href'].startswith('https://customizer.example/?site=')
+
+
+# --- the token set API (task 2)
+
+def bearer(app, user, scope='tokens'):
+    from app.oauth_server import tokens
+    with app.test_request_context('/'):
+        registered, _secret = tokens.register_app('Customizer', ['urn:ietf:wg:oauth:2.0:oob'], scope, None)
+        access, _refresh = tokens.issue_token(registered, user, scope)
+    return {'Authorization': f'Bearer {access}'}
+
+
+def api(app, method, path, user, scope='tokens', **kwargs):
+    from tests.conftest import forget_login
+    forget_login()
+    return getattr(app.test_client(), method)(f'/api/tokens/v1{path}', headers=bearer(app, user, scope), **kwargs)
+
+
+class TestTheAPI:
+    def test_the_owners_a_person_may_edit(self, app, world):
+        owners = api(app, 'get', '/owners', world['mod']).get_json()
+        assert [(owner['kind'], owner['owner']) for owner in owners] == [
+            ('profile', world['mod'].id), ('user', world['mod'].id), ('community', world['community'].id)]
+        admin = db.session.get(type(world['mod']), 1)
+        kinds = [owner['kind'] for owner in api(app, 'get', '/owners', admin).get_json()]
+        assert kinds[-1] == 'domain'
+
+    def test_scopes(self, app, world):
+        path = f"/sets/community/{world['community'].id}"
+        assert api(app, 'get', path, world['mod'], scope='read write').status_code == 403
+        assert api(app, 'get', path, world['mod'], scope='tokens:read').status_code == 200
+        assert api(app, 'put', path + '/draft', world['mod'], scope='tokens:read', json={}).status_code == 403
+        assert app.test_client().get(f'/api/tokens/v1{path}').status_code == 401
+
+    def test_others_sets_are_not_found(self, app, world):
+        member = world['member']
+        for path in (f"/sets/community/{world['community'].id}", f"/sets/user/{world['mod'].id}", '/sets/team/1',
+                     '/sets/community/99999999999', '/sets/domain/1'):
+            assert api(app, 'get', path, member).status_code == 404, path
+
+    def test_draft_check_publish_rollback_remove(self, app, world):
+        from tests.test_modern_ui_tokens import default_data
+        from tests.test_token_sets import failing_contrast
+        mod, path = world['mod'], f"/sets/community/{world['community'].id}"
+        empty = api(app, 'get', path, mod).get_json()
+        assert empty['published'] is None and empty['draft'] is None and empty['history'] == []
+        saved = api(app, 'put', path + '/draft', mod, json=failing_contrast())
+        assert saved.status_code == 200 and saved.get_json()['draft'] and saved.get_json()['draft_updated_at']
+        assert api(app, 'put', path + '/draft', mod, json={'colour': 1}).get_json() == {
+            'failures': ['colour: unknown group']}
+        checked = api(app, 'post', path + '/check', mod, json=failing_contrast()).get_json()['failures']
+        assert checked and all('needs 4.5:1' in failure for failure in checked)
+        assert api(app, 'post', path + '/check', mod, json=default_data()).get_json() == {'failures': []}
+        refused = api(app, 'post', path + '/publish', mod)
+        assert refused.status_code == 422 and refused.get_json()['failures'] == checked
+        assert api(app, 'post', path + '/publish', mod, json=default_data()).get_json()['version'] == 1
+        published = api(app, 'post', path + '/publish', mod, json={}).get_json()
+        assert published['version'] == 2 and [kept['version'] for kept in published['history']] == [2, 1]
+        restored = api(app, 'post', path + '/rollback', mod, json={'version': 1}).get_json()
+        assert restored['version'] == 3 and restored['published'] == default_data()
+        for bad in ({'version': 'one'}, {'version': True}, {'version': 0}, [], {'version': 2 ** 40}):
+            assert api(app, 'post', path + '/rollback', mod, json=bad).get_json() == {
+                'failures': ['version must be a version number']}
+        assert api(app, 'post', path + '/rollback', mod, json={'version': 77}).get_json() == {
+            'failures': ['there is no such version']}
+        assert api(app, 'delete', path + '/draft', mod).get_json()['draft'] is None
+        assert api(app, 'delete', path, mod).get_json()['published'] is None
+
+    def test_bodies_that_are_not_sets(self, app, world):
+        mod, path = world['mod'], f"/sets/user/{world['mod'].id}"
+        from app.tokens.validate import MAX_BYTES
+        assert api(app, 'put', path + '/draft', mod, data=b'{').get_json() == {'failures': ['not JSON']}
+        big = api(app, 'put', path + '/draft', mod, data=b' ' * (MAX_BYTES + 1))
+        assert big.status_code == 422 and big.get_json()['failures'][0].startswith('a token set is at most')
+        assert api(app, 'post', path + '/check', mod, data=b'[').status_code == 422
+        assert api(app, 'post', path + '/publish', mod, data=b'nope').status_code == 422
+        assert api(app, 'post', path + '/rollback', mod, data=b'nope').status_code == 422
+        assert api(app, 'put', path + '/draft', mod).get_json() == {'failures': ['the set must be a JSON object']}

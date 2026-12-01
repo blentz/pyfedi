@@ -62,3 +62,5 @@ def schema():
     response = jsonify(json_schema())
     response.headers['Cache-Control'] = 'public, max-age=86400'
     return response
+
+import app.tokens.api  # noqa: E402,F401  (the token set API, on this blueprint: modern UI P6)

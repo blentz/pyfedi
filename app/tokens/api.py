@@ -1,0 +1,164 @@
+"""The token set API (modern UI spec §8, plan P6 task 2), on the tokens blueprint: what the customizer reads and writes.
+
+Every route needs an OAuth token acting for a person, with `tokens:read` or `tokens:write` (the `tokens` scope covers
+both, `read` and `write` neither), and asks `app.tokens.sets.may_edit` for that person on every call. An owner the
+person may not edit is the same 404 as one that does not exist. Every set is validated by the server: a draft for
+types and bounds, a publish and a check for contrast too. Failures come back as 422 with `failures`.
+"""
+from __future__ import annotations
+
+import json
+
+from flask import abort, g, jsonify, request
+
+from app import db
+import app.models as models
+import app.storefront as storefront
+from app.oauth_server.protect import require_oauth
+from app.tokens import KINDS
+from app.tokens import sets
+from app.tokens.routes import bp
+from app.tokens.validate import MAX_BYTES, parse
+
+PREFIX = '/api/tokens/v1'
+_INT_MAX = 2 ** 31 - 1
+
+
+def _owner(kind: str, owner_id: int) -> tuple[str, int]:
+    if kind not in KINDS or not 0 < owner_id <= _INT_MAX or not sets.may_edit(kind, owner_id, g.oauth_user):
+        abort(404)
+    return kind, owner_id
+
+
+def _body():
+    """The request's JSON object, at most MAX_BYTES; a 422 answer otherwise."""
+    raw = request.get_data(cache=False)
+    if len(raw) > MAX_BYTES:
+        return None, _failed([f'a token set is at most {MAX_BYTES // 1024} KB'])
+    try:
+        data = json.loads(raw or b'null')
+    except (ValueError, RecursionError):
+        return None, _failed(['not JSON'])
+    return data, None
+
+
+def _failed(failures: list[str]):
+    return jsonify({'failures': failures}), 422
+
+
+def _time(value) -> str | None:
+    return value.isoformat() + 'Z' if value is not None else None
+
+
+def describe(kind: str, owner_id: int) -> dict:
+    row = sets.row_of(kind, owner_id)
+    return {'kind': kind, 'owner': owner_id,
+            'published': row.published if row is not None else None,
+            'version': row.version if row is not None and row.published is not None else None,
+            'updated_at': _time(row.updated_at) if row is not None and row.published is not None else None,
+            'draft': row.draft if row is not None else None,
+            'draft_updated_at': _time(row.draft_updated_at) if row is not None else None,
+            'history': [{'version': kept.version, 'published_at': _time(kept.published_at)}
+                        for kept in sets.history(kind, owner_id)]}
+
+
+@bp.route(f'{PREFIX}/owners', methods=['GET'])
+@require_oauth('tokens:read')
+def api_owners():
+    """The sets this person may edit: their profile's and own, their local communities', and the domain's."""
+    person = g.oauth_user
+    owners = [{'kind': 'profile', 'owner': person.id, 'name': person.display_name()},
+              {'kind': 'user', 'owner': person.id, 'name': person.display_name()}]
+    moderated = db.session.query(models.Community).join(
+        models.CommunityMember, models.CommunityMember.community_id == models.Community.id).filter(
+        models.CommunityMember.user_id == person.id, models.CommunityMember.is_moderator.is_(True),
+        models.Community.ap_id.is_(None)).order_by(models.Community.id).limit(500).all()
+    owners += [{'kind': 'community', 'owner': community.id, 'name': community.display_name()}
+               for community in moderated]
+    domain = storefront.current_storefront().instance_id
+    if sets.may_edit('domain', domain, person):
+        owners.append({'kind': 'domain', 'owner': domain, 'name': storefront.current_storefront().domain})
+    return jsonify([owner for owner in owners if sets.may_edit(owner['kind'], owner['owner'], person)])
+
+
+@bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>', methods=['GET'])
+@require_oauth('tokens:read')
+def api_set(kind, owner_id):
+    return jsonify(describe(*_owner(kind, owner_id)))
+
+
+@bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>/draft', methods=['PUT'])
+@require_oauth('tokens:write')
+def api_save_draft(kind, owner_id):
+    kind, owner_id = _owner(kind, owner_id)
+    data, refused = _body()
+    if refused is not None:
+        return refused
+    failures = sets.save_draft(kind, owner_id, data)
+    if failures:
+        return _failed(failures)
+    db.session.commit()
+    return jsonify(describe(kind, owner_id))
+
+
+@bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>/draft', methods=['DELETE'])
+@require_oauth('tokens:write')
+def api_discard_draft(kind, owner_id):
+    kind, owner_id = _owner(kind, owner_id)
+    sets.discard_draft(kind, owner_id)
+    db.session.commit()
+    return jsonify(describe(kind, owner_id))
+
+
+@bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>/check', methods=['POST'])
+@require_oauth('tokens:read')
+def api_check(kind, owner_id):
+    """The server's check of a set as publishing would make it (§5.2), without storing anything."""
+    _owner(kind, owner_id)
+    data, refused = _body()
+    if refused is not None:
+        return refused
+    return jsonify({'failures': parse(data)[1]})
+
+
+@bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>/publish', methods=['POST'])
+@require_oauth('tokens:write')
+def api_publish(kind, owner_id):
+    """Publish the draft, or the body's set when there is one."""
+    kind, owner_id = _owner(kind, owner_id)
+    data = None
+    if request.content_length:
+        data, refused = _body()
+        if refused is not None:
+            return refused
+    failures = sets.publish(kind, owner_id, g.oauth_user, data=data)
+    if failures:
+        return _failed(failures)
+    db.session.commit()
+    return jsonify(describe(kind, owner_id))
+
+
+@bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>/rollback', methods=['POST'])
+@require_oauth('tokens:write')
+def api_rollback(kind, owner_id):
+    kind, owner_id = _owner(kind, owner_id)
+    data, refused = _body()
+    if refused is not None:
+        return refused
+    version = data.get('version') if isinstance(data, dict) else None
+    if not isinstance(version, int) or isinstance(version, bool) or not 0 < version <= _INT_MAX:
+        return _failed(['version must be a version number'])
+    failures = sets.rollback(kind, owner_id, version, g.oauth_user)
+    if failures:
+        return _failed(failures)
+    db.session.commit()
+    return jsonify(describe(kind, owner_id))
+
+
+@bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>', methods=['DELETE'])
+@require_oauth('tokens:write')
+def api_remove(kind, owner_id):
+    kind, owner_id = _owner(kind, owner_id)
+    sets.remove(kind, owner_id, g.oauth_user)
+    db.session.commit()
+    return jsonify(describe(kind, owner_id))
