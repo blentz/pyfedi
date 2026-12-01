@@ -15,7 +15,9 @@ from app.storefront import clear_domain_cache
 from app.utils import set_setting
 from tests.factories import grant_role, limit_role, make_admin, make_community, make_instance, make_post, \
     make_post_reply, make_user
-from app.models import RolePermission
+from app.models import RolePermission, RolePermissionDomain
+from app.shared import admin as shared_admin
+from app.shared.post import unlist_post
 from app.oauth_server import tokens
 from tests.test_pixelfed_admin import ADMIN_SCOPES, EVERYTHING, _get, _post, _role
 
@@ -95,6 +97,7 @@ def test_the_posts_list_by_place_author_and_id(world, posts):
     assert _ids(_get(world, '/api/admin/posts/list?q=99999999999').get_json()) == []
     assert len(_ids(_get(world, '/api/admin/posts/list?q=@member').get_json())) == 30
     assert _ids(_get(world, '/api/admin/posts/list?q=@nobodyhere').get_json()) == []
+    assert _ids(_get(world, '/api/admin/posts/list?q=@').get_json()) == []
     assert len(_ids(_get(world, f"/api/admin/posts/list?profile_id={world['member'].id}").get_json())) == 30
     assert _ids(_get(world, '/api/admin/posts/list?profile_id=x').get_json()) == []
     for bad in ('filter=odd', 'sort=up', 'q=' + 'x' * 121):
@@ -340,3 +343,43 @@ def test_a_domain_scoped_admin_moderates_nothing_outside_their_domain(world, act
     assert response.status_code in (400, 403), response.get_data(as_text=True)
     assert post.nsfw is not True and post.visibility == 'public' and post.deleted is not True
     assert not world['member'].sensitized and not world['member'].ban_posts
+
+
+def test_a_spammer_out_of_the_profiles_or_oneself_is_refused(world, posts):
+    banned = make_user(None, 'pfbannedauthor', local=True)
+    theirs = make_post(posts['community'], banned, ap_id='https://test.piefed.local/post/pfban', title='Banned')
+    theirs.instance_id = 1
+    banned.banned = True   # Pixelfed lists no suspended profile
+    mine = make_post(posts['community'], world['staffer'], ap_id='https://test.piefed.local/post/pfmine', title='Me')
+    mine.instance_id = 1
+    db.session.commit()
+    assert _moderate(world, theirs, 'mark-spammer').status_code == 403 and not banned.sensitized
+    response = _moderate(world, mine, 'mark-spammer')
+    assert response.status_code == 400 and not world['staffer'].sensitized
+
+
+def test_a_permission_held_on_another_domain_alone_moderates_no_post_here(world, posts):
+    x = SiteDomain(domain='x.pfheld.example.test', scheme='https', federates=True)
+    db.session.add(x)
+    db.session.commit()
+    clear_domain_cache()
+    row = RolePermission.query.filter_by(role_id=world['staff'].id, permission='moderate all communities').one()
+    row.all_domains = False
+    row.domains = [RolePermissionDomain(role_id=world['staff'].id, permission=row.permission, site_domain_id=x.id)]
+    db.session.commit()
+    post = posts['rows'][0]
+    assert _moderate(world, post, 'cw').status_code == 403 and post.nsfw is not True
+
+
+def test_content_posts_are_none_for_someone_who_holds_the_page_nowhere(world):
+    assert shared_admin.content_posts(world['nobody']) is None
+
+
+def test_unlisting_ones_own_post_or_a_draft_logs_and_federates_nothing(world, posts):
+    post = posts['rows'][0]
+    post.status = 0
+    db.session.commit()
+    with patch('app.shared.post.task_selector') as federated:
+        unlist_post(post, world['member'])
+    assert post.visibility == 'unlisted' and federated.call_count == 0
+    assert ModLog.query.filter_by(action='edit_post_labels').count() == 0

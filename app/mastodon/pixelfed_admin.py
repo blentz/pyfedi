@@ -34,6 +34,7 @@ from app.admin.routes import delete_user_account
 from app.community.server_view_list import like_pattern
 from app.constants import REPORT_TYPE_POST, REPORT_TYPE_REPLY, REPORT_TYPE_USER, SRC_API, VISIBILITY_PUBLIC, \
     VISIBILITY_UNLISTED
+from app.local_names import local_clause
 from app.mastodon import bp
 from app.mastodon.entities import account, timestamp
 from app.mastodon.ids import find_status
@@ -759,7 +760,7 @@ def pixelfed_admin_posts():
         found = find_status(q)
         posts = posts.filter(Post.id == found.id if isinstance(found, Post) else false())
     elif q.startswith('@'):
-        author = User.query.filter(func.lower(User.user_name) == q[1:].lower(), User.ap_id.is_(None)).first()
+        author = User.query.filter(local_clause(User, q[1:])).first() if q[1:] else None
         posts = posts.filter(Post.user_id == author.id if author is not None else false())
     elif q:
         posts = posts.filter(or_(Post.title.ilike(like_pattern(q), escape='\\'),

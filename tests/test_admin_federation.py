@@ -1183,3 +1183,11 @@ def test_the_form_shows_the_hosted_inbox_platforms_in_force(admin_client):
         client.get('/admin/federation')
 
     assert render.call_args.kwargs['form'].hosted_inbox_hosts.data == 'micro.blog\npublic-api.wordpress.com'
+
+
+def test_a_subscription_line_that_names_no_server_is_named_and_not_kept(admin_client):
+    client, token = admin_client
+    with patch('app.shared.admin.download_defeds'), patch('app.admin.routes.flash') as flashed:
+        _post(client, token, defederation_subscription='good.example\nnot a server')
+    assert [row.domain for row in DefederationSubscription.query.all()] == ['good.example']
+    assert any('not a server' in str(call.args[0]) for call in flashed.call_args_list)

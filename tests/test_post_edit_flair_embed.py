@@ -352,7 +352,7 @@ def test_the_htmx_post_sets_the_flair(app, env):
     client = as_user(app, author)
     token = csrf(app, client)
 
-    with patch('app.post.routes.task_selector') as task:
+    with patch('app.shared.post.task_selector') as task:
         response = client.post(
             f'/post/{post.id}/set_flair',
             data={f'flair-{flair.id}': 'on', 'nsfw': '1',
@@ -376,7 +376,7 @@ def test_flair_from_another_community_is_ignored(app, env):
     client = as_user(app, author)
     token = csrf(app, client)
 
-    with patch('app.post.routes.task_selector'):
+    with patch('app.shared.post.task_selector'):
         client.post(f'/post/{post.id}/set_flair',
                     data={f'flair-{theirs.id}': 'on', 'csrf_token': token},
                     headers={'HX-Request': 'true',
@@ -396,7 +396,7 @@ def test_an_unpublished_post_is_not_federated_on_a_flair_change(app, env):
     client = as_user(app, author)
     token = csrf(app, client)
 
-    with patch('app.post.routes.task_selector') as task:
+    with patch('app.shared.post.task_selector') as task:
         client.post(f'/post/{post.id}/set_flair',
                     data={'csrf_token': token},
                     headers={'HX-Request': 'true',
@@ -410,7 +410,7 @@ def test_setting_flair_from_a_post_page_redirects_back_to_it(app, env):
     client = as_user(app, author)
     token = csrf(app, client)
 
-    with patch('app.post.routes.task_selector'):
+    with patch('app.shared.post.task_selector'):
         response = client.post(
             f'/post/{post.id}/set_flair', data={'csrf_token': token},
             headers={'HX-Request': 'true',
@@ -427,7 +427,7 @@ def test_setting_flair_from_a_listing_returns_the_teaser(app, env):
     client = as_user(app, author)
     token = csrf(app, client)
 
-    with patch('app.post.routes.task_selector'):
+    with patch('app.shared.post.task_selector'):
         with patch('app.post.routes.render_template',
                    return_value='rendered') as render:
             response = client.post(
@@ -444,7 +444,7 @@ def test_setting_flair_from_the_home_page_keeps_the_community_name(app, env):
     client = as_user(app, author)
     token = csrf(app, client)
 
-    with patch('app.post.routes.task_selector'):
+    with patch('app.shared.post.task_selector'):
         with patch('app.post.routes.render_template',
                    return_value='rendered') as render:
             client.post(f'/post/{post.id}/set_flair',
@@ -462,7 +462,7 @@ def test_the_flair_form_survives_a_missing_hx_current_url(app, env):
     client = as_user(app, author)
     token = csrf(app, client)
 
-    with patch('app.post.routes.task_selector'):
+    with patch('app.shared.post.task_selector'):
         response = client.post(f'/post/{post.id}/set_flair',
                                data={'csrf_token': token},
                                headers={'HX-Request': 'true'})
@@ -551,7 +551,7 @@ def test_the_plain_form_saves_the_flair(app, env):
     client = as_user(app, author)
     token = csrf(app, client)
 
-    with patch('app.post.routes.task_selector') as task:
+    with patch('app.shared.post.task_selector') as task:
         response = client.post(
             f'/post/{post.id}/set_flair',
             data={'flair': [str(flair.id)], 'nsfw': 'y', 'submit': 'Save',
@@ -662,7 +662,7 @@ def test_an_inline_reply_remembers_the_language_chosen(app, env):
     client = as_user(app, author)
     token = csrf(app, client)
 
-    with patch('app.post.routes.task_selector'):
+    with patch('app.shared.post.task_selector'):
         client.post(f'/post/{post.id}/comment/{parent.id}/reply_inline/abc',
                     data={'body': 'the answer',
                           'language_id': str(english().id),
@@ -683,7 +683,7 @@ def test_an_inline_reply_with_no_language_falls_back(app, env):
     client = as_user(app, author)
     token = csrf(app, client)
 
-    with patch('app.post.routes.task_selector'):
+    with patch('app.shared.post.task_selector'):
         response = client.post(
             f'/post/{post.id}/comment/{parent.id}/reply_inline/abc',
             data={'body': 'the answer', 'csrf_token': token})
@@ -701,7 +701,7 @@ def test_an_inline_reply_with_a_junk_language_falls_back(app, env):
     client = as_user(app, author)
     token = csrf(app, client)
 
-    with patch('app.post.routes.task_selector'):
+    with patch('app.shared.post.task_selector'):
         response = client.post(
             f'/post/{post.id}/comment/{parent.id}/reply_inline/abc',
             data={'body': 'the answer', 'language_id': 'banana',
@@ -890,7 +890,7 @@ def test_an_inline_reply_carries_the_authors_flair(app, env):
     client = as_user(app, author)
     token = csrf(app, client)
 
-    with patch('app.post.routes.task_selector'):
+    with patch('app.shared.post.task_selector'):
         with patch('app.post.routes.render_template',
                    return_value='rendered') as render:
             client.post(
