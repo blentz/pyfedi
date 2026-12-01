@@ -36,10 +36,10 @@ def _source_fields(user: User) -> list[dict]:
 
 def _fields(user: User) -> list[dict]:
     """Mastodon's fields: the value as HTML (a link as Mastodon writes one), and when this site verified its link
-    (modern UI P4); a remote person's fields are never verified here on their server's word."""
+    (modern UI P4); a remote person's are verified by this site too (P8), never on their server's word."""
     from app.profiles import field_html
     return [{'name': field.label, 'value': str(field_html(field.text)),
-             'verified_at': timestamp(field.verified_at) if field.verified_at and user.is_local() else None}
+             'verified_at': timestamp(field.verified_at) if field.verified_at else None}
             for field in user.extra_fields]
 
 

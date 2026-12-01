@@ -60,8 +60,9 @@ from app.storefront import hosted_instance_ids   # noqa: E402
 from app.utils import PAGE_MAX_BYTES, get_request   # noqa: E402
 
 RECHECK_AFTER = timedelta(days=7)
-RECHECK_DAILY = 500
+RECHECK_DAILY = 500   # local people a day, and as many remote people (P8)
 QUEUE_GAP_SECONDS = 60
+REMOTE_GAP_SECONDS = 24 * 60 * 60   # a remote person's links, checked at most once a day whatever their server sends
 
 
 def _normal(url: str) -> str | None:
@@ -78,7 +79,9 @@ def _normal(url: str) -> str | None:
 
 def profile_urls(user) -> set[str]:
     """Every address of the person's profile a page may link back to: their actor id, and /u/<name> and /@<name> on
-    each of this site's domains."""
+    each of this site's domains; for a remote person (P8), their actor id and the profile page their server names."""
+    if not user.is_local():
+        return {normal for normal in (_normal(url) for url in (user.ap_profile_id, user.ap_public_url)) if normal}
     hosts = {row[0] for row in Instance.query.with_entities(Instance.domain).filter(
         Instance.id.in_(sorted(hosted_instance_ids())))}
     urls = {user.public_url()} | {f'https://{host}/{prefix}{user.user_name}' for host in hosts for prefix in ('u/', '@')}
@@ -113,16 +116,19 @@ def check_link(url: str, targets: set[str]) -> bool:
 
 @celery.task
 def verify_links(send_async, user_id):
-    """Check each of a local person's field links, setting or clearing when it was verified."""
+    """Check each of a person's field links, setting or clearing when it was verified: a local person's, and since
+    P8 a remote person's, against the addresses `profile_urls` gives."""
     from app.profiles import field_link, shows_its_address
     with current_app.app_context():
         session = get_task_session()
         try:
             with patch_db_session(session):
                 user = session.get(User, user_id)
-                if user is None or not user.is_local() or user.deleted:
+                if user is None or user.deleted or user.banned:
                     return
                 targets = profile_urls(user)
+                if not targets:
+                    return
                 results = []
                 checking = [(field.id, field.text) for field in user.extra_fields]   # the text as it was checked
                 for field_id, text in checking:   # each on its own: one field's trouble never stops the others
@@ -167,13 +173,13 @@ def queue_person_update(user) -> bool:
 
 
 def queue_link_check(user) -> bool:
-    """Queue a check of the person's links, at most once a minute for each person (a Redis key): editing fields
-    ten times starts one check. Answers whether one was queued."""
+    """Queue a check of the person's links, at most once a minute for a local person and once a day for a remote one
+    (a Redis key): editing fields ten times, or a remote server sending the actor ten times, starts one check.
+    Answers whether one was queued."""
     from app import redis_client
     from app.shared.tasks import task_selector
-    if not user.is_local():
-        return False
-    if redis_client is not None and not redis_client.set(f'profile-links:{user.id}', 1, nx=True, ex=QUEUE_GAP_SECONDS):
+    gap = QUEUE_GAP_SECONDS if user.is_local() else REMOTE_GAP_SECONDS
+    if redis_client is not None and not redis_client.set(f'profile-links:{user.id}', 1, nx=True, ex=gap):
         return False
     task_selector('verify_links', user_id=user.id)
     return True
@@ -181,19 +187,21 @@ def queue_link_check(user) -> bool:
 
 @celery.task
 def recheck_profile_links():
-    """Daily: the local people whose field links were last checked a week ago or never, at most RECHECK_DAILY."""
+    """Daily: the people whose field links were last checked a week ago or never, at most RECHECK_DAILY local people
+    and as many remote ones (P8), so neither can crowd out the other."""
     from app.shared.tasks import task_selector
     with current_app.app_context():
         due = utcnow() - RECHECK_AFTER
-        rows = (db.session.query(UserExtraField.user_id)
-                .join(User, User.id == UserExtraField.user_id)
-                .filter(User.ap_id.is_(None), User.deleted.is_(False), User.banned.is_(False),
-                        UserExtraField.text.ilike('%http%'),
-                        or_(UserExtraField.checked_at.is_(None), UserExtraField.checked_at < due))
-                .group_by(UserExtraField.user_id)
-                # the longest unchecked first, so the same few people cannot take every day's places
-                .order_by(func.min(func.coalesce(UserExtraField.checked_at, datetime(1970, 1, 1))))
-                .limit(RECHECK_DAILY).all())
-        for (user_id,) in rows:
-            task_selector('verify_links', user_id=user_id)
+        for where in (User.ap_id.is_(None), User.ap_id.isnot(None)):
+            rows = (db.session.query(UserExtraField.user_id)
+                    .join(User, User.id == UserExtraField.user_id)
+                    .filter(where, User.deleted.is_(False), User.banned.is_(False),
+                            UserExtraField.text.ilike('%http%'),
+                            or_(UserExtraField.checked_at.is_(None), UserExtraField.checked_at < due))
+                    .group_by(UserExtraField.user_id)
+                    # the longest unchecked first, so the same few people cannot take every day's places
+                    .order_by(func.min(func.coalesce(UserExtraField.checked_at, datetime(1970, 1, 1))))
+                    .limit(RECHECK_DAILY).all())
+            for (user_id,) in rows:
+                task_selector('verify_links', user_id=user_id)
 

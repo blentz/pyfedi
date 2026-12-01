@@ -3,6 +3,8 @@
 from itertools import count
 from unittest.mock import patch
 
+from datetime import datetime
+
 import pytest
 
 import app.shared.tasks.people as people
@@ -500,9 +502,7 @@ class TestLinkVerification:
             app_package.redis_client.delete(f"profile-links:{world['owner'].id}")
             assert people.queue_link_check(world['owner']) is True
             assert people.queue_link_check(world['owner']) is False
-            remote = make_user(world['far'], 'remotefields')
-            assert people.queue_link_check(remote) is False
-        assert select.call_count == 1
+        assert select.call_count == 1   # a remote person's, once a day: TestRemotePeoplesLinks (P8)
 
     def test_queued_without_redis_too(self, world, monkeypatch):
         import app as app_package
@@ -524,7 +524,8 @@ class TestLinkVerification:
         db.session.commit()
         with patch('app.shared.tasks.task_selector') as select:
             people.recheck_profile_links()
-        assert [call.kwargs['user_id'] for call in select.call_args_list] == [owner.id]
+        # a remote person's links are rechecked too since P8, in a budget of their own
+        assert [call.kwargs['user_id'] for call in select.call_args_list] == [owner.id, remote.id]
         monkeypatch.setattr(people, 'RECHECK_DAILY', 0)
         with patch('app.shared.tasks.task_selector') as select:
             people.recheck_profile_links()
@@ -811,3 +812,94 @@ class TestSecurityReviewP4:
         client.post('/user/features', data={'csrf_token': token, 'kind': 'link', 'value': '[shop](https://shop.example)',
                                             'title': 'Shop'})
         assert profiles.features_of(world['owner'])[0].url == 'https://shop.example'
+
+
+class TestRemotePeoplesLinks:
+    """P8 task 3: a remote person's field links are checked by this site too."""
+
+    def remote(self, world):
+        person = make_user(world['far'], 'farauthor')
+        person.ap_profile_id = 'https://far.example/users/farauthor'
+        person.ap_public_url = 'https://far.example/@farauthor'
+        db.session.commit()
+        return person
+
+    def test_their_addresses_and_the_check(self, world):
+        person = self.remote(world)
+        assert people.profile_urls(person) == {'https://far.example/users/farauthor', 'https://far.example/@farauthor'}
+        person.extra_fields.append(UserExtraField(label='Site', text='https://their.example'))
+        db.session.commit()
+        with patch.object(people, 'check_link', return_value=True) as check:
+            people.verify_links(send_async=False, user_id=person.id)
+        assert check.call_args.args[1] == people.profile_urls(person)
+        db.session.expire_all()
+        assert person.extra_fields.first().verified_at is not None
+
+    def test_one_with_no_address_or_banned_is_not_checked(self, world):
+        person = self.remote(world)
+        person.ap_profile_id = person.ap_public_url = None
+        person.extra_fields.append(UserExtraField(label='Site', text='https://their.example'))
+        db.session.commit()
+        with patch.object(people, 'check_link') as check:
+            people.verify_links(send_async=False, user_id=person.id)
+            person.ap_profile_id, person.banned = 'https://far.example/users/farauthor', True
+            db.session.commit()
+            people.verify_links(send_async=False, user_id=person.id)
+        assert not check.called
+
+    def test_a_refresh_keeps_an_unchanged_fields_check(self, world):
+        person = self.remote(world)
+        kept = UserExtraField(label='Site', text='https://their.example', verified_at=datetime(2026, 1, 1))
+        person.extra_fields.append(kept)
+        db.session.commit()
+        assert profiles.received_fields(person, [('Website', 'https://their.example'), ('Pronouns', 'they/them')]) \
+            is False   # the one link is unchanged: no check needed
+        db.session.commit()
+        fields = person.extra_fields.all()
+        assert [(f.label, f.position) for f in fields] == [('Website', 0), ('Pronouns', 1)]
+        assert fields[0].id == kept.id and fields[0].verified_at == datetime(2026, 1, 1)
+        assert profiles.received_fields(person, [('Site', 'https://new.example')]) is True
+        db.session.commit()
+        assert person.extra_fields.one().verified_at is None
+        assert profiles.received_fields(person, [('Note', 'plain text')]) is False   # changed, but nothing to check
+
+    def test_a_remote_person_is_queued_once_a_day(self, world, app):
+        import app as app_package
+        person = self.remote(world)
+        app_package.redis_client.delete(f'profile-links:{person.id}')
+        with patch('app.shared.tasks.task_selector') as select:
+            assert people.queue_link_check(person) is True
+            assert people.queue_link_check(person) is False
+        assert select.call_args.kwargs == {'user_id': person.id}
+        assert 0 < app_package.redis_client.ttl(f'profile-links:{person.id}') <= people.REMOTE_GAP_SECONDS
+
+    def test_the_daily_recheck_has_a_budget_for_each(self, world, monkeypatch):
+        from datetime import timedelta
+        from app.models import utcnow
+        person = self.remote(world)
+        local = make_user(None, 'localchecked', local=True)
+        for who in (person, local):
+            who.extra_fields.append(UserExtraField(label='a', text='https://x.example',
+                                                   checked_at=utcnow() - timedelta(days=9)))
+        db.session.commit()
+        monkeypatch.setattr(people, 'RECHECK_DAILY', 1)
+        with patch('app.shared.tasks.task_selector') as select:
+            people.recheck_profile_links()
+        assert sorted(call.kwargs['user_id'] for call in select.call_args_list) == sorted([person.id, local.id])
+
+    def test_the_mark_shows_for_them_and_in_the_api(self, world):
+        from app.mastodon.entities import _fields
+        person = self.remote(world)
+        person.extra_fields.append(UserExtraField(label='Site', text='https://their.example',
+                                                  verified_at=datetime(2026, 1, 1)))
+        db.session.commit()
+        assert _fields(person)[0]['verified_at'] is not None
+
+
+class TestRemoteFieldsOnIngest:
+    def test_a_refreshed_actor_with_a_new_link_is_queued(self, world, app):
+        from app.activitypub import util as ap_util
+        person = TestRemotePeoplesLinks().remote(world)
+        with patch.object(ap_util, 'queue_link_check') as queued:
+            changed = ap_util.received_fields(person, [('Site', 'https://their.example')])
+        assert changed is True and not queued.called   # received_fields only answers; the ingest queues

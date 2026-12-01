@@ -243,6 +243,26 @@ PROFILE_KEYS = ('display_name', 'bio', 'avatar', 'cover', 'extra_fields', 'bot',
                 'accept_private_messages')   # the alpha API's names for what the actor document carries
 
 
+def received_fields(user, pairs) -> bool:
+    """A remote person's fields as their server sent them (`pairs` of label and text, in order), kept where a field's
+    text is unchanged so its check stands; answers whether a new field holds a link, which asks for a check (P8)."""
+    from app.models import UserExtraField
+    kept = {}
+    for field in list(user.extra_fields):
+        kept.setdefault(field.text, []).append(field)
+    fields, changed = [], False
+    for position, (label, text) in enumerate(pairs):
+        if kept.get(text):
+            field = kept[text].pop(0)
+            field.label, field.position = label, position
+        else:
+            field = UserExtraField(label=label, text=text, position=position)
+            changed = changed or field_link(text) is not None
+        fields.append(field)
+    user.extra_fields = fields
+    return changed
+
+
 def federate_profile(user) -> None:
     """Send the person's profile out again (an `Update` of the Person, app/shared/tasks/people.py): after an edit of
     what the actor document carries. A remote or not-yet-federating account sends nothing; the task checks."""

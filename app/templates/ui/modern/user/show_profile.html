@@ -85,7 +85,7 @@
       {% if shows_bio and user.extra_fields and trusted -%}
       <dl class="m-fields">
         {% for field in user.extra_fields -%}
-        <div><dt>{{ field.label }}</dt><dd>{{ field.text | field_html }}{% if field.verified_at and user.is_local() %} <span class="m-mark m-mark-verified">{{ _('Checked by this site') }}</span>{% endif %}</dd></div>
+        <div><dt>{{ field.label }}</dt><dd>{{ field.text | field_html }}{% if field.verified_at %} <span class="m-mark m-mark-verified">{{ _('Checked by this site') }}</span>{% endif %}</dd></div>
         {% endfor -%}
       </dl>
       {% endif -%}

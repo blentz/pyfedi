@@ -45,6 +45,8 @@ from app.federation_urls import MissingInstanceKey, activity_id, domain_site_nam
     instance_actor_signing, is_federating_url, local_object_for_url, object_base, owner_base, owner_domain
 from app.storefront import DomainInfo, acting_domain, default_domain, domain_authority, domain_by_id, domain_base_url, \
     hosted_instance_ids, instance_id_of, is_hosted_uri, link_on, registration_mode_on
+from app.profiles import received_fields   # modern UI P8
+from app.shared.tasks.people import queue_link_check   # modern UI P8
 from app.models import User, Post, Community, File, PostReply, Instance, utcnow, vote_lock, \
     PostVote, PostReplyVote, ActivityPubLog, Notification, Site, CommunityMember, InstanceRole, Report, Conversation, \
     Language, Tag, Poll, PollChoice, CommunityBan, CommunityJoinRequest, NotificationSubscription, \
@@ -1601,10 +1603,9 @@ def refresh_user_profile_task(user_id, activity_json=None):
                         # D1354. One reading of these entries, which skips an entry
                         # it cannot use rather than raising out of this task and
                         # leaving the actor unrefreshable.
-                        user.extra_fields = [
-                            UserExtraField(label=label, text=text, position=position)   # in the order sent (P4)
-                            for position, (label, text) in enumerate(property_value_fields(
-                                activity_json['attachment']))]
+                        # in the order sent (P4); an unchanged field keeps its check, a new link is checked (P8)
+                        if received_fields(user, property_value_fields(activity_json['attachment'])):
+                            queue_link_check(user)
                     if isinstance(activity_json.get('featured'), str):   # modern UI P4: their pinned posts (MU19)
                         refresh_person_pins(user, activity_json['featured'], session)
                     if 'type' in activity_json:
@@ -2494,9 +2495,10 @@ def actor_json_to_model(activity_json, address, server):
             # D1354, the second copy. `shorten_string` stays: this site shortens the
             # LABEL for display, which the refresh task does not, and that
             # difference is deliberate rather than a second reading of the key.
-            user.extra_fields = [
-                UserExtraField(label=shorten_string(label), text=text)
-                for label, text in property_value_fields(activity_json['attachment'])]
+            check_links = received_fields(user, [(shorten_string(label), text)
+                                                 for label, text in property_value_fields(activity_json['attachment'])])
+        else:
+            check_links = False
 
         if 'reposter' in activity_json:
             user.reposter = activity_json['reposter']
@@ -2506,6 +2508,8 @@ def actor_json_to_model(activity_json, address, server):
         except IntegrityError:
             db.session.rollback()
             return db.session.query(User).filter_by(ap_profile_id=activity_json['id'].lower()).one()
+        if check_links:   # now the person has an id (P8)
+            queue_link_check(user)
         if user.avatar_id and get_setting('cache_remote_images_locally', True):
             make_image_sizes(user.avatar_id, 40, 250, 'users')
         if user.cover_id and get_setting('cache_remote_images_locally', True):
