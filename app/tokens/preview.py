@@ -137,9 +137,22 @@ def framed_policy(existing: str | None, nonce: str, origin: str) -> str:
     return f"{policy.rstrip('; ')}; frame-ancestors {origin}"
 
 
+def _first_use(signed: str) -> bool:
+    """On a site that requires login to read, a preview's page renders once: the link is a credential for what the
+    page shows, so one copied out of the customizer (a log, a history) reads nothing (security review). The customizer
+    asks for a new link to show it again. Without Redis to remember a use, it is refused."""
+    import hashlib
+    from app import redis_client
+    if redis_client is None:
+        return False
+    key = 'token-preview-used:' + hashlib.sha256(signed.encode()).hexdigest()[:32]
+    return bool(redis_client.set(key, 1, nx=True, ex=LIFETIME + 60))
+
+
 def render(signed: str):
+    from app.utils import login_required_here
     row = grant_for(signed)
-    if row is None:
+    if row is None or (login_required_here() and not _first_use(signed)):
         abort(404)
     path = _target(row)
     if path is None:

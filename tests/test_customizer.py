@@ -402,3 +402,33 @@ class TestPreviewsOnAPrivateInstance:
         from app.login_gate import _previewing
         with app.test_request_context('/', headers={'pyfedi.token_preview': '1'}):
             assert not _previewing()
+
+
+class TestPrivatePreviewsAreSingleUse:
+    """The automated review of P8 task 2: on a site that requires login, a preview link renders its page once."""
+
+    def test_a_second_render_is_refused(self, app, world):
+        path = previewed(app, world)
+        TestPreviewsOnAPrivateInstance().make_private()
+        client = app.test_client()
+        assert client.get(path).status_code == 200
+        assert client.get(path).status_code == 404
+        assert client.get(path + '/draft.css').status_code == 200   # its stylesheets stay usable for the bridge
+
+    def test_without_redis_it_is_refused(self, app, world, monkeypatch):
+        import app as app_package
+        path = previewed(app, world)
+        TestPreviewsOnAPrivateInstance().make_private()
+        monkeypatch.setattr(app_package, 'redis_client', None)
+        assert app.test_client().get(path).status_code == 404
+
+    def test_a_public_site_lets_the_customizer_reload_it(self, app, world):
+        path = previewed(app, world)
+        client = app.test_client()
+        assert client.get(path).status_code == 200 and client.get(path).status_code == 200
+
+    def test_a_content_warning_still_stands(self, app, world, monkeypatch):
+        path = previewed(app, world)
+        TestPreviewsOnAPrivateInstance().make_private()
+        monkeypatch.setitem(app.config, 'CONTENT_WARNING', True)
+        assert app.test_client().get(path).status_code == 404
