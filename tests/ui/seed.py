@@ -144,6 +144,10 @@ def seed() -> None:
     themed['type']['heading']['$value'] = 'fraunces'
     assert token_sets.publish('community', channel.id, ana, data=themed) == []
     assert token_sets.save_draft('community', channel.id, {'density': {'$type': 'number', '$value': 1.1}}) == []
+    themed_row = token_sets.row_of('community', channel.id)   # dates the editor shows: the same on every run
+    themed_row.updated_at = themed_row.draft_updated_at = FIXED
+    for kept in token_sets.history('community', channel.id):
+        kept.published_at = FIXED
     channel.appearance = {'header': 'compact', 'banner_alt': '', 'banner_decorative': True,
                           'banner_focus': [50, 30], 'sidebar': 'related_communities,about_community'}
     channel.default_sort = 'new'

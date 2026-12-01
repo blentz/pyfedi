@@ -7,7 +7,12 @@ header or a link unless it is a plain origin.
 """
 from __future__ import annotations
 
+import re
 from urllib.parse import urlencode, urlsplit
+
+# A host name: dot-separated labels of letters, digits and hyphens (no wildcard, no other character a CSP source would
+# read differently)
+_HOST = re.compile(r'(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*')
 
 SETTING = 'customizer_url'
 
@@ -24,7 +29,10 @@ def origin_of(value) -> str | None:
     if parts.scheme != 'https' or not parts.hostname or parts.username or parts.password or \
             parts.path not in ('', '/') or parts.query or parts.fragment:
         return None
-    return f'https://{parts.hostname.lower()}{f":{port}" if port else ""}'
+    host = parts.hostname.lower()
+    if not _HOST.fullmatch(host):
+        return None
+    return f'https://{host}{f":{port}" if port and port != 443 else ""}'   # as a browser names the origin
 
 
 def customizer_origin() -> str | None:

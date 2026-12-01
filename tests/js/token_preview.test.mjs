@@ -24,7 +24,11 @@ function documentWith({ link = true, live = null, all = [] } = {}) {
     const nodes = { 'm-token-preview': preview, [LIVE_ID]: live };
     const document = {
         nodes, created, listeners,
-        getElementById: id => nodes[id] || null,
+        querySelector: selector => {
+            const [tag, id] = selector.split('#');
+            assert.ok(['link', 'style', 'script'].includes(tag), selector);
+            return nodes[id] || null;
+        },
         querySelectorAll: selector => {
             if (selector === '.m-token-selected') {
                 return all.filter(node => node.classList.contains('m-token-selected'));

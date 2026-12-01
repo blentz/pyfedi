@@ -8,6 +8,8 @@
 //      {type: 'select', index}     select one of the listed elements
 //      {type: 'audit'}             run axe-core in the page
 // Out: ready, applied, failed, selected, elements, audit, audit-failed.
+// Its own elements are found by tag and id together: a post may carry an id (sanitised HTML keeps them), and one
+// named like these must not stand in for them.
 export const LIVE_ID = 'm-token-live';
 export const LIST_MAX = 200;
 // Roles for elements the templates did not mark with data-token-role, by class
@@ -57,7 +59,7 @@ export function label(element) {
 }
 
 export function compileUrl(document) {
-    const link = document.getElementById('m-token-preview');
+    const link = document.querySelector('link#m-token-preview');
     return link ? link.getAttribute('href').replace(/\/draft\.css$/, '/compile') : null;
 }
 
@@ -79,8 +81,8 @@ export async function applySet(document, fetch, set) {
         return { type: 'failed', failures: Array.isArray(answer.failures) ? answer.failures : ['refused'] };
     }
     const css = await response.text();
-    const link = document.getElementById('m-token-preview');
-    let live = document.getElementById(LIVE_ID);
+    const link = document.querySelector('link#m-token-preview');
+    let live = document.querySelector(`style#${LIVE_ID}`);
     if (!live) {
         live = document.createElement('style');
         live.id = LIVE_ID;
@@ -120,7 +122,7 @@ export function audit(window, document, axeUrl) {
 }
 
 export function setupBridge(window, document, fetch) {
-    const script = document.getElementById('m-token-bridge');
+    const script = document.querySelector('script#m-token-bridge');
     if (!script || window.parent === window) {
         return null;
     }

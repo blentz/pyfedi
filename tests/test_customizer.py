@@ -189,7 +189,8 @@ class TestThePreview:
         response = client.get(path)
         assert response.status_code == 200
         headers = response.headers
-        assert headers['Content-Security-Policy'].startswith('frame-ancestors https://customizer.example; script-src')
+        assert headers['Content-Security-Policy'].startswith("script-src 'self' 'nonce-")
+        assert headers['Content-Security-Policy'].endswith('; frame-ancestors https://customizer.example')
         assert 'X-Frame-Options' not in headers and 'Set-Cookie' not in headers
         assert headers['Referrer-Policy'] == 'no-referrer' and headers['X-Robots-Tag'] == 'noindex'
         assert headers['Cache-Control'] == 'no-store'
@@ -323,3 +324,38 @@ class TestThePreview:
                 lambda status, h, exc=None: headers.append(h))
         assert seen == ['session=1', None]
         assert headers == [[('Set-Cookie', 'a=b'), ('X-Kept', '1')], [('X-Kept', '1')]]
+
+
+
+class TestSecurityReviewP6:
+    """The P6 security review (2026-12-01)."""
+
+    def test_the_pages_own_policy_is_kept(self):
+        from app.request_hooks import ONION_POLICY
+        from app.tokens.preview import framed_policy
+        onion = ONION_POLICY.format(nonce='n1')
+        assert framed_policy(onion, 'n1', 'https://c.example') == onion.rstrip('; ') + '; frame-ancestors https://c.example'
+        assert framed_policy(None, 'n2', 'https://c.example').startswith("script-src 'self' 'nonce-n2'")
+
+    def test_only_a_shown_preview_may_be_framed(self, app, world):
+        path = previewed(app, world)
+        client = app.test_client()
+        assert 'X-Frame-Options' not in client.get(path).headers
+        for other in (path + 'x', '/tokens/preview/x/foo', path + '?post=nope'):
+            assert client.get(other).headers.get('X-Frame-Options') == 'DENY', other
+
+    def test_a_post_number_in_other_digits_is_no_post(self, app, world):
+        path = previewed(app, world)
+        assert app.test_client().get(f'{path}?post=²').status_code == 404
+
+    @pytest.mark.parametrize('value, origin', [
+        ('https://*', None), ('https://*.example', None), ('https://a$b.example', None), ('https://a_b.example', None),
+        ('https://-a.example', None), ('https://x.example:443', 'https://x.example'),
+        ('https://x.example:8443', 'https://x.example:8443'), ('https://' + 'a' * 64 + '.example', None),
+    ])
+    def test_the_customizer_is_a_host_name(self, value, origin):
+        assert origin_of(value) == origin
+
+    def test_the_tokens_label_names_the_sites_theme(self):
+        from app.oauth_server.routes import SCOPE_LABELS
+        assert "the site's" in str(SCOPE_LABELS['tokens'])

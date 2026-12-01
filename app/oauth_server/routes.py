@@ -115,7 +115,8 @@ SCOPE_LABELS = {
     'security:write': _l("Change your account's security settings (not given to apps here)"),
     GPODDER_SCOPE: _l('Sync your podcast subscriptions and listening (an app password)'),
     # modern UI P6: the theme customizer's
-    'tokens': _l('Read and change the themes you may edit: your own, your profile\'s, and your communities\''),
+    'tokens': _l('Read and change the themes you may edit: your own, your profile\'s, your communities\', and, '
+                 'for an admin, the site\'s'),
     'tokens:read': _l('Read the themes you may edit'),
     'tokens:write': _l('Change, publish and preview the themes you may edit'),
 }

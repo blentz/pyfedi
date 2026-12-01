@@ -100,8 +100,8 @@ def _target(row) -> str | None:
             return None
         post_id = request.args.get('post', '')
         if post_id:
-            post = db.session.get(models.Post, int(post_id)) if post_id.isdigit() and int(post_id) <= _INT_MAX \
-                else None
+            post = db.session.get(models.Post, int(post_id)) \
+                if post_id.isascii() and post_id.isdigit() and int(post_id) <= _INT_MAX else None
             return f'/post/{post.id}' if post is not None and post.community_id == community.id else None
         return f'/c/{community.link()}'
     if row.owner_kind == 'profile':
@@ -128,6 +128,13 @@ def stylesheet_for(context, domain: list[str]) -> list[str] | None:
     return hrefs
 
 
+def framed_policy(existing: str | None, nonce: str, origin: str) -> str:
+    """The preview's policy: the page's own kept whole (an onion's backstop above all), framing by the customizer
+    added; a script policy when the page had none (security review)."""
+    policy = existing or f"script-src 'self' 'nonce-{nonce}' 'strict-dynamic'; object-src 'none'; base-uri 'none'"
+    return f"{policy.rstrip('; ')}; frame-ancestors {origin}"
+
+
 def render(signed: str):
     row = grant_for(signed)
     if row is None:
@@ -147,8 +154,8 @@ def render(signed: str):
     nonce = g.get('nonce') or ''
     inner.headers.pop('Set-Cookie', None)
     inner.headers.pop('X-Frame-Options', None)
-    inner.headers['Content-Security-Policy'] = (f"frame-ancestors {origin}; script-src 'self' 'nonce-{nonce}' "
-                                                "'strict-dynamic'; object-src 'none'; base-uri 'none'")
+    inner.headers['Content-Security-Policy'] = framed_policy(inner.headers.get('Content-Security-Policy'), nonce,
+                                                             origin)
     inner.headers['Referrer-Policy'] = 'no-referrer'
     inner.headers['X-Robots-Tag'] = 'noindex'
     inner.headers['Cache-Control'] = 'no-store'

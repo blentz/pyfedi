@@ -381,7 +381,10 @@ def register_request_hooks(app):
                     response.headers['Strict-Transport-Security'] = 'max-age=63072000; includeSubDomains; preload'
                 response.headers['X-Content-Type-Options'] = 'nosniff'
                 # a customizer's preview is framed by the customizer alone: its own frame-ancestors says so (P6)
-                if '/embed' not in request.path and not request.path.startswith('/tokens/preview/'):
+                # (its error pages, and every other path under it, are not: security review)
+                previewed = request.endpoint == 'tokens.preview' and \
+                    'frame-ancestors' in response.headers.get('Content-Security-Policy', '')
+                if '/embed' not in request.path and not previewed:
                     response.headers['X-Frame-Options'] = 'DENY'
 
         # API responses must never be cached by proxies

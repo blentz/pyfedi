@@ -9,6 +9,7 @@ such owner" from "not for you".
 """
 from __future__ import annotations
 
+from app import limiter
 from flask import Blueprint, Response, abort, jsonify, redirect, request, url_for
 from app.tokens import KINDS, classic_names, classic_set, find, stylesheet as compiled
 from app.tokens.compile import compile_css
@@ -58,6 +59,7 @@ def classic(name):
 
 
 @bp.route('/tokens/preview/<signed>', methods=['GET'])
+@limiter.limit('120 per 5 minutes')   # a full page render each, never cached
 def preview(signed):
     """The customizer's preview of a draft (P6; app.tokens.preview)."""
     from app.tokens.preview import render
@@ -74,6 +76,7 @@ def preview_css(signed):
 
 
 @bp.route('/tokens/preview/<signed>/compile', methods=['POST'])
+@limiter.limit('300 per 5 minutes')   # each live patch a parse and compile
 def preview_compile(signed):
     """A live patch from the bridge, compiled (P6). The signature is the authority: no cookie is read here."""
     from app.tokens.preview import compiled
