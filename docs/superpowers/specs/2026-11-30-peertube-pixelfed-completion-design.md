@@ -848,7 +848,7 @@ Left for the next step, each still answered as before (refused or empty), in the
 - ~~Pixelfed collections, places, archive, and its per-user timeline, web and app settings~~: mapped where they align,
   §14.10; collections and places stay refused there.
 - ~~PeerTube view counting and per-video player settings~~: built, §14.11.
-- The rest of the specs' refused or empty answers.
+- ~~The rest of the specs' refused or empty answers~~: read again, §14.12; three mapped, the rest recorded there.
 
 ## 14. API gaps, the next step (owner instruction 2026-12-01, `feat/api-gaps`)
 
@@ -1068,3 +1068,41 @@ taken and lost.
 Decisions (conservative): views are counted for signed-in viewers alone (PeerTube also counts signed-out viewers, by
 address or `sessionId`, which an inflating client controls); a view is this server's (other servers' counts are not
 taken, and none are sent); the web's post page counts none (the instruction named PeerTube's API).
+
+### 14.12 The remaining refused and empty answers
+
+Each API's refused and empty answers were read again against what PieFed now has (this branch built warnings, report
+reopening, trends and followed hashtags). Mapped:
+
+| API | Endpoint | Before | Now |
+|---|---|---|---|
+| Lemmy 1.0 (`/api/v4`) | `post/warn`, `comment/warn` | `not_supported` | the admins' account warning (`app.shared.account_state.warn`, as Mastodon's admin `action` `none` with a text): told to the author and kept on their warnings page, by who administers the author's account (`may_administer`); a community's moderator who is not that gets `not_an_admin`; a remote author, oneself or the first account `not_supported`; a post or comment the person may not read `not_found`. `PostResponse`, `CommentResponse` |
+| Lemmy 1.0 | `community/report/resolve` with `resolved: false` | `not_supported` | the queue's Reopen (`app.shared.report.reopen_report`, logged); one open already is answered as it is |
+| Pixelfed | `discover/posts/hashtags` (both paths) | `[]` | the week's trending hashtags (`app.reads.trends.tags`, Mastodon's `/api/v1/trends/tags`), twenty, as `TrendingHashtagService` shapes them (`id`, `total` uses, `name` `#Tag`, `hashtag`, `url`) |
+
+Left refused or empty, each with its reason (beyond the tables of §3.4, §4, Mastodon spec §8.3 and Lemmy v4 §7, whose
+reasons still hold):
+
+- Lemmy: a site ban with `expires_at` (the web's site ban has no end; `banned_until` is a remote instance's), invites,
+  taglines, pending follows, `remove_children`, a report to the admins alone, a resolve's `conclusion`: unchanged, no
+  PieFed form. v3 and v4's post and comment report resolve with `resolved: false` were already served (alpha's).
+- Pixelfed: `discover/accounts/popular` (PieFed ranks no accounts by followers; its people page lists those who opted
+  in, newest first, served as the landing directory), collections and places (§14.10).
+- Mastodon: lists as communities (M2), a status pinned to a profile, suggestions, notification requests, collections,
+  annual reports, filter statuses, quote revoke and policy, announcement reactions: unchanged, no PieFed form (spec
+  2026-11-07 §8.3).
+- PeerTube: playlists, captions, live, imports, studio, ownership changes, runners, plugins, instance follows,
+  redundancy, password-protected videos, embed privacy, account imports and exports (the web's export is a download
+  of its own), client logs, the contact form, `reset-password` (the web's emailed link resets it), and PeerTube's RSS
+  feeds (`/feeds/videos.xml` and the like: PieFed's community and person feeds are its own URLs, and mapping PeerTube's
+  query of channel and account ids onto them is a feature of its own, not a refusal to lift here).
+
+Decisions (conservative): a Lemmy warning is given only by who may warn on the web (the admins of the author's
+account), not by every community moderator, as PieFed's warnings are the admins'; it carries the moderator's words
+alone, not a link to the post (`account_warning` names no post); Pixelfed's trending hashtags are open to a reader
+signed out, as Mastodon's public trends are here (Pixelfed asks a sign-in).
+
+Found, not changed (for the owner): alpha's post and comment report resolve (which Lemmy v3 and v4 call) sets the
+report's status directly, so it writes no modlog entry, and reopening an ignored report there does not lift the
+ignore it put on the suspect, as the queue's `reopen_report` does. Routing them through `app.shared.report` would
+change alpha's own API, which upstream owns.

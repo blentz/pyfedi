@@ -28,7 +28,7 @@ from app.local_only import found_here
 from app.models import Community, CommunityFlair, Report, User
 from app.permissions import domains_for
 from app.shared.community import report_community
-from app.shared.report import resolve_report
+from app.shared.report import reopen_report, resolve_report
 from app.utils import authorise_api_user, can_moderate, community_membership_private
 
 LISTINGS = {'all': 'All', 'local': 'Local', 'subscribed': 'Subscribed', 'moderator_view': 'ModeratorView',
@@ -382,8 +382,8 @@ def report_a_community():
 
 @bp.route('/community/report/resolve', methods=['PUT'])
 def resolve_community_report():
-    """A community's report resolved as the admin reports queue resolves one ('administer all users', within its
-    scope); PieFed does not reopen a report."""
+    """A community's report resolved, or reopened, as the admin reports queue resolves and reopens one ('administer
+    all users', within its scope); one already as asked is answered as it is."""
     user = authorise_api_user(arguments.auth(), return_type='model')
     fields = arguments.fields()
     report_id = _integer(fields, 'report_id')
@@ -397,7 +397,7 @@ def resolve_community_report():
     if report is None:
         raise Exception('not_found')
     if not fields['resolved']:
-        raise Exception('not_supported')
-    if report.status in (REPORT_STATE_NEW, REPORT_STATE_ESCALATED):   # one already closed is answered as it is
+        reopen_report(report, user)   # the queue's Reopen (spec 2026-11-30-peertube-pixelfed-completion §14.12)
+    elif report.status in (REPORT_STATE_NEW, REPORT_STATE_ESCALATED):   # one already closed is answered as it is
         resolve_report(report, also_resolve_others=False, actor=user, note=fields.get('conclusion') or '')
     return answer({'community_report_view': community_report_view(report)})

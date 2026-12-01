@@ -51,7 +51,7 @@ ALIASES = [
     ('/api/pixelfed/v1/compose/settings', ['GET'], pixelfed.compose_settings),
     ('/api/pixelfed/v1/direct/lookup', ['POST'], direct_lookup),
     ('/api/pixelfed/v1/discover/accounts/popular', ['GET'], pixelfed.nothing_listed),
-    ('/api/pixelfed/v1/discover/posts/hashtags', ['GET'], pixelfed.nothing_listed),
+    ('/api/pixelfed/v1/discover/posts/hashtags', ['GET'], pixelfed.trending_hashtags),
     ('/api/pixelfed/v1/discover/posts/trending', ['GET'], pixelfed.trending_posts),
     ('/api/v1/discover/posts', ['GET'], pixelfed.trending_posts),
     # StoryApiV1Controller's carousel answers its selfCarousel's shape: the older apps' (PixelDroid's) read

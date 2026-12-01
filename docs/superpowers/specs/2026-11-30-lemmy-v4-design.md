@@ -77,7 +77,8 @@ v4 is a second adapter over the same handlers v3 uses. Nothing is forked:
 | `GET custom_emoji/list`, `POST/PUT/DELETE custom_emoji` | v3's (the list from the site document's emoji) |
 | admin: `add`, `ban`, `purge/*`, `registration_application*`, `users` | v3's; `admin/users` is the admin users page's list |
 | `POST admin/instance/block`, `admin/instance/allow` | the federation page's `sync_blocklist` and `sync_allowlist` ('change instance settings'), so the modlog is written as the page writes it |
-| taglines, OAuth providers, `POST oauth/authenticate`, `post/warn`, `comment/warn` | refused or empty (§7) |
+| taglines, OAuth providers, `POST oauth/authenticate` | refused or empty (§7) |
+| `post/warn`, `comment/warn` | the admins' account warning (completion spec §14.12) |
 | `POST image`, `GET image/list`, `DELETE image`, `GET image/health` | v3's upload, the admin media list and deletion |
 
 ## 4. Paging
@@ -155,7 +156,6 @@ v3's (§7 of its spec) apply where the endpoint is the same. New in v4:
 | `post/remove`, `comment/remove` with `remove_children` | `not_supported` | PieFed's removal leaves the replies. |
 | `post/report`, `comment/report` with `violates_instance_rules` | `not_supported` | A report goes to the community's moderators; PieFed cannot send one to the admins alone. |
 | a report resolve with `conclusion` | `not_supported` | PieFed keeps none. |
-| `community/report/resolve` with `resolved: false` | `not_supported` | PieFed never reopens a report. |
 | `post/lock`'s and `comment/lock`'s `reason` | not kept | alpha's lock takes none (as v3). |
 | `post/mod_edit` with neither `nsfw` nor `tags` | `invalid_request` | nothing to do. |
 | `account/liked` `disliked_only` | `not_supported` | PieFed lists upvotes only. |
@@ -168,7 +168,6 @@ v3's (§7 of its spec) apply where the endpoint is the same. New in v4:
 | `person/list` `community_id` | `not_supported` | PieFed cannot list a community's people. |
 | modlog kinds PieFed never records (purges, instance allow and block, transfers, warnings, comment locks) | empty | as v3's empty lists. |
 | `PUT site`, site icon and banner (upload, delete) | `not_supported` | The site profile is each domain's, edited on the admin site page (v3). |
-| `post/warn`, `comment/warn` | `not_supported` | PieFed has no moderator warnings. |
 | `community/pending_follows/list` | empty | PieFed asks no approval of a follow from a Lemmy client. |
 | `community/pending_follows/approve` | `not_supported` | (the same) |
 | `PUT community/notifications` `mute`, `replies_and_mentions` | `not_supported` / unsubscribe | `replies_and_mentions` is PieFed's default (unsubscribed); `mute` has no match. |
@@ -266,3 +265,9 @@ Each was built as written, the conservative way where it touches security or pol
   apart here.
 - An admin's Lemmy lists were already scoped as the web's (`domains_for`, `domain_clause`), with reporters hidden here
   named as a neutral person; the security review of this branch found nothing to change there.
+
+## 12. Since (completion spec 2026-11-30-peertube-pixelfed-completion §14.12)
+
+- `post/warn`, `comment/warn` are PieFed's account warnings, given by who administers the author's account
+  (`not_an_admin` for anyone else, a community moderator included; `not_supported` for a remote author).
+- `community/report/resolve` with `resolved: false` reopens the report, as the admin queue's Reopen.

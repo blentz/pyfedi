@@ -5,12 +5,14 @@ Pixelfed's push relay, collections, computed trends."""
 import uuid
 from datetime import datetime
 
+from unittest.mock import patch
+
 import pytest
 
 from app import db
 from app.constants import POST_TYPE_IMAGE, REPORT_TYPE_USER
 from app.mastodon import ids
-from app.models import File, Report, UserFollower
+from app.models import File, Report, Tag, UserFollower
 from app.oauth_server import tokens
 from tests.factories import make_community, make_file, make_instance, make_post, make_post_reply, make_user
 from tests import test_login_gate as gate_tests
@@ -71,11 +73,26 @@ def test_trending_is_the_most_voted_photos_as_pixelfeds_statuses(world, path, qu
     assert [status['pf_type'] for status in listed] == ['photo']
 
 
-@pytest.mark.parametrize('path', ['/api/v1.1/discover/posts/hashtags', '/api/v1.1/discover/accounts/popular',
+@pytest.mark.parametrize('path', ['/api/v1.1/discover/accounts/popular',
                                   '/api/v1.2/discover/accounts/popular',   # the app's release (2.0.1) reads v1.2
                                   '/api/v1.1/collections/self'])
 def test_what_is_not_kept_here_is_an_empty_list(world, path):
     assert _get(world, path).get_json() == []
+
+
+@pytest.mark.parametrize('path', ['/api/v1.1/discover/posts/hashtags', '/api/pixelfed/v1/discover/posts/hashtags'])
+def test_the_trending_hashtags_are_the_weeks(world, path):
+    """DiscoverController::trendingHashtags over app.reads.trends' hashtags, which Mastodon's trends read (spec
+    2026-11-30-peertube-pixelfed-completion §14.12): the twenty the most authors used, as the reader may read them."""
+    pie = Tag(name='pie', display_as='Pie')
+    db.session.add(pie)
+    db.session.commit()
+    history = [{'day': '1', 'uses': '2', 'accounts': '2'}, {'day': '0', 'uses': '1', 'accounts': '1'}]
+    with patch('app.mastodon.pixelfed.trends.tags', return_value=[(pie, history)]) as read:
+        body = _get(world, path).get_json()
+    assert read.call_args.args[0].id == world['me'].id and read.call_args.args[1:] == (0, 20)
+    assert body == [{'id': pie.id, 'total': 3, 'name': '#Pie', 'hashtag': 'Pie', 'url': body[0]['url']}]
+    assert body[0]['url'].endswith('/tag/pie')
 
 
 def test_no_stories_and_no_pixelfed_push(world):

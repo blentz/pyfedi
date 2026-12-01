@@ -10,9 +10,9 @@ import pytest
 
 from app.models import utcnow
 from app import db, limiter
-from app.constants import DOWNVOTE_ACCEPT_INSTANCE, DOWNVOTE_ACCEPT_TRUSTED, REPORT_STATE_RESOLVED
+from app.constants import DOWNVOTE_ACCEPT_INSTANCE, DOWNVOTE_ACCEPT_TRUSTED, REPORT_STATE_NEW, REPORT_STATE_RESOLVED
 from app.models import Community, CommunityDeletion, CommunityFlair, CommunityMember, NotificationSubscription, \
-    Report
+    ModLog, Report
 from tests.factories import a_keypair, grant_permission, make_community, make_community_flair, make_feed_item, make_local_feed, make_user
 from tests.lemmy_v4_client import bearer, call, refused
 
@@ -250,8 +250,9 @@ def test_a_community_is_reported_to_the_admins_and_resolved(world, api_baseline)
     assert refused(world, 'put', '/community/report/resolve', {'report_id': report.id, 'resolved': True}) == \
         'not_an_admin'
     admin = bearer(api_baseline.user1)
-    assert refused(world, 'put', '/community/report/resolve', {'report_id': report.id, 'resolved': False},
-                   headers=admin) == 'not_supported'
+    reopened = call(world, 'put', '/community/report/resolve', {'report_id': report.id, 'resolved': False},
+                    'CommunityReportResponse', headers=admin)   # open already: answered as it is
+    assert reopened['community_report_view']['community_report']['resolved'] is False
     resolved = call(world, 'put', '/community/report/resolve', {'report_id': report.id, 'resolved': True,
                                                                 'conclusion': 'Gone'},
                     'CommunityReportResponse', headers=admin)
@@ -259,6 +260,11 @@ def test_a_community_is_reported_to_the_admins_and_resolved(world, api_baseline)
     assert report.status == REPORT_STATE_RESOLVED
     call(world, 'put', '/community/report/resolve', {'report_id': report.id, 'resolved': True},
          'CommunityReportResponse', headers=admin)   # already closed: answered as it is
+    reopened = call(world, 'put', '/community/report/resolve', {'report_id': report.id, 'resolved': False},
+                    'CommunityReportResponse', headers=admin)   # the queue's Reopen (§14.12)
+    assert reopened['community_report_view']['community_report']['resolved'] is False
+    assert report.status == REPORT_STATE_NEW
+    assert ModLog.query.filter_by(action='reopen_report').count() == 1
     assert refused(world, 'put', '/community/report/resolve', {'report_id': 999999, 'resolved': True},
                    headers=admin, status=404) == 'not_found'
     assert refused(world, 'put', '/community/report/resolve', {'report_id': report.id}, headers=admin) == \

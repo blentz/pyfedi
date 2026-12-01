@@ -8,11 +8,13 @@ import pytest
 
 from app import db
 from app.lemmy.v4 import moderation
-from app.models import ChatMessage, CommunityBan, CommunityMember, Conversation, ModLog, PostReplyVote, \
+from app.models import AccountWarning, ChatMessage, CommunityBan, CommunityMember, Conversation, ModLog, PostReplyVote, \
     PostVote, Report, User
 from app.shared.community import report_community
 from app.utils import set_setting
-from tests.factories import grant_permission, make_admin, make_community, make_post, make_post_reply, make_user
+from app.models import utcnow
+from tests.factories import grant_permission, make_admin, make_community, make_instance, make_post, make_post_reply, \
+    make_user
 from tests.lemmy_v4_client import bearer, call, refused
 
 
@@ -183,10 +185,49 @@ def test_a_message_report_is_resolved_by_an_admin(moderated):
     assert view['creator_is_admin'] is False
 
 
-@pytest.mark.parametrize('path', ['/post/warn', '/comment/warn'])
-def test_what_piefed_has_no_such_thing_for_is_refused(moderated, path):
-    assert refused(moderated, 'post', path, {'reason': 'x'}) == 'not_supported'
-    assert refused(moderated, 'post', path, {'reason': 'x'}, headers={}, status=401) == 'incorrect_login'
+WARNED = {'/post/warn': ('post_id', 'post', 'PostResponse'), '/comment/warn': ('comment_id', 'reply', 'CommentResponse')}
+
+
+@pytest.mark.parametrize('path', list(WARNED))
+def test_a_warning_is_the_admins_account_warning(moderated, path):
+    """Lemmy 1.0's warning of a post's or comment's author is PieFed's account warning (spec
+    2026-11-30-peertube-pixelfed-completion §14.12): told to the author, kept on their warnings page, by who
+    administers the author's account; a community's moderator alone has none to give."""
+    field, target, model = WARNED[path]
+    body = {field: moderated[target].id, 'reason': 'Mind the rules'}
+    assert refused(moderated, 'post', path, body) == 'not_an_admin'   # a moderator, not an admin
+    assert AccountWarning.query.count() == 0
+    admin = make_admin(make_user(None, 'lemmyfourwarner', local=True))
+    answered = call(moderated, 'post', path, body, model, headers=bearer(admin))
+    assert answered[f"{'post' if target == 'post' else 'comment'}_view"]['creator']['id'] == moderated['author'].id
+    warning = AccountWarning.query.one()
+    assert (warning.target_user_id, warning.account_id, warning.action, warning.text) == \
+        (moderated['author'].id, admin.id, 'none', 'Mind the rules')
+    assert db.session.get(User, moderated['author'].id).unread_notifications >= 1
+    assert refused(moderated, 'post', path, {field: moderated[target].id, 'reason': '  '},
+                   headers=bearer(admin)) == 'invalid_request'
+    assert refused(moderated, 'post', path, {field: 999999, 'reason': 'x'}, headers=bearer(admin),
+                   status=404) == 'not_found'
+    assert refused(moderated, 'post', path, {'reason': 'x'}, headers=bearer(admin)) == 'invalid_request'
+    assert refused(moderated, 'post', path, body, headers={}, status=401) == 'incorrect_login'
+
+
+@pytest.mark.parametrize('path', list(WARNED))
+def test_a_warning_reaches_no_remote_author_and_nothing_unreadable(moderated, path):
+    field, target, _model = WARNED[path]
+    admin = make_admin(make_user(None, 'lemmyfourwarnremote', local=True))
+    author = moderated['author']
+    author.instance_id = make_instance('lemmyfourwarn.example').id
+    author.ap_id = 'lemmyfourmodded@lemmyfourwarn.example'
+    db.session.commit()
+    assert refused(moderated, 'post', path, {field: moderated[target].id, 'reason': 'x'},
+                   headers=bearer(admin)) == 'not_supported'
+    hidden = moderated['post']
+    hidden.site_hidden_at = utcnow()
+    db.session.commit()
+    assert refused(moderated, 'post', path, {field: moderated[target].id, 'reason': 'x'}, headers=bearer(admin),
+                   status=404) == 'not_found'
+    assert AccountWarning.query.count() == 0
 
 
 def test_a_community_s_reports_are_listed_to_who_administers_users(moderated):
