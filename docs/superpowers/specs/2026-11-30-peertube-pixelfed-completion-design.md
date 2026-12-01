@@ -1027,9 +1027,9 @@ Pixelfed v0.15.2's `ApiV1Dot1Controller` and `UserAppSettingsController`, mapped
 | `POST archive/remove/{id}` | the author's restore (`restore_post`, the web's Restore); `[200]`, and `[200]` for one not archived. A post its moderators removed is not the author's to restore (D421): 404 |
 | `GET archive/list` | the person's own posts they deleted themselves, newest first, ten a page by `cursor` in Laravel's cursor page; read through `app.mastodon.readable.archived_readable` (hidden here, unpublished and private-community refusals hold as for any post) |
 | `GET app/settings` | Pixelfed's shape (`id`, `username`, `updated_at` null, `common`): its defaults, but `media.always_show_cw`, which is the NSFW filter's Show (`user.hide_nsfw` 0). It answered `[]` before, which is not Pixelfed's shape for none stored |
-| `POST app/settings` | StoreUserAppSettings' rules (Laravel's 422); `always_show_cw` true sets the filter to Show, refused where the law hides NSFW (as the filters page); false turns a Show into Blur, the filter's own "behind a warning", and leaves Hide as it is. Any other setting must stay at Pixelfed's default (422 otherwise): the app's own screens, which PieFed keeps none of |
+| `POST app/settings` | StoreUserAppSettings' rules (Laravel's 422); `always_show_cw` true sets the filter to Show, refused where the law hides NSFW (as the filters page); false turns a Show into Blur, the filter's own "behind a warning", and leaves Hide as it is. Any other setting (the app's own screens, which PieFed keeps none of) is taken and ignored when valid, and answered at Pixelfed's default (§14.13) |
 | `GET web/settings` | `{"enable_reblogs": false}`: the home timeline shows no boosts, as the timeline settings already say |
-| `POST web/settings` | `enable_reblogs` false taken (`[200]`); anything else 422 |
+| `POST web/settings` | `field` (`enable_reblogs`, `hide_reblog_banner`) and a boolean `value`, taken and ignored (`[200]`): PieFed keeps neither (§14.13). An unknown field, or a value missing or not a boolean, 422 |
 
 The archive's routes take a status id, as every other Mastodon path does; the route gate (`app.hidden_routes`) knows
 the argument as one each view answers itself.
@@ -1040,8 +1040,8 @@ communities, its bookmarks have no names), places and the location search (no po
 Decisions (conservative): archiving is a delete that federates (other servers drop their copy, and a restore sends it
 again), where Pixelfed's archive only hides it at home: the more private reading, and PieFed's only restorable hiding;
 the archive lists every post the person deleted themselves, by any app or the web, as the web's own restore offers
-each; no setting PieFed does not keep is stored for an app to read back, so a change to one is refused rather than
-taken and lost.
+each; no setting PieFed does not keep is stored for an app to read back. (A change to one was refused here at first;
+the owner's decision of 2026-12-01, §14.13, takes and ignores it instead.)
 
 ### 14.11 PeerTube's views and player settings (`app/shared/views.py`, `app/peertube/player.py`)
 
@@ -1106,3 +1106,23 @@ Found, not changed (for the owner): alpha's post and comment report resolve (whi
 report's status directly, so it writes no modlog entry, and reopening an ignored report there does not lift the
 ignore it put on the suspect, as the queue's `reopen_report` does. Routing them through `app.shared.report` would
 change alpha's own API, which upstream owns.
+
+### 14.13 Pixelfed's settings PieFed does not keep: taken and ignored (owner decision 2026-12-01)
+
+§14.10 refused (422) any change to a setting PieFed does not keep. The Pixelfed app sends its whole settings object on
+every save, so one changed toggle among the app's own screens also refused the NSFW filter's change beside it. The
+owner decided:
+
+- **App settings** (`POST app/settings`). A setting PieFed keeps none of (every one but `media.always_show_cw`) is
+  accepted and ignored: nothing is stored for it, and the answer, like any later `GET`, shows Pixelfed's default for
+  it, so the app sees its change did not hold. `media.always_show_cw` in the same request is still applied, as the NSFW
+  filter's Show, refused (422) where the law hides NSFW.
+- **Web settings** (`POST web/settings`). `enable_reblogs` and `hide_reblog_banner` are accepted and ignored
+  (`[200]`); `GET` still answers `enable_reblogs` false.
+- **Still refused (422), as input errors rather than unsupported settings:** a body that is not StoreUserAppSettings'
+  shape (no `common` object, a setting missing), a value of the wrong type (a setting that is not a boolean, a
+  `theme` outside `light`, `dark`, `system`), and for web settings an unknown `field` or a `value` missing or not a
+  boolean.
+
+Decision (conservative): a web setting's `value` must be a boolean (Laravel's boolean words), where Pixelfed casts
+any value; a value that is no boolean is a malformed request, not an unsupported setting.

@@ -1,7 +1,8 @@
 """Pixelfed's archive, and its app and web settings, mapped where PieFed has the same (spec
 2026-11-30-peertube-pixelfed-completion §14.10): archiving a post is its author's own delete, which PieFed keeps
 restorable; the archive is the person's own posts so deleted; unarchiving is the author's restore. The app's settings
-carry the one PieFed keeps (`media.always_show_cw`, the NSFW filter's Show), the web's the home timeline's boosts."""
+carry the one PieFed keeps (`media.always_show_cw`, the NSFW filter's Show), the web's the home timeline's boosts; a
+setting PieFed keeps none of is taken and left at Pixelfed's default (§14.13)."""
 import uuid
 from unittest.mock import patch
 
@@ -185,14 +186,48 @@ def test_sensitive_media_stays_hidden_where_the_law_hides_it(world):
     assert _fresh(User, world['me'].id).hide_nsfw == 1
 
 
-@pytest.mark.parametrize('change', [{'timelines': {'show_public': True}}, {'media': {'show_alt_text': 'true'}},
-                                    {'appearance': {'theme': 'dark'}}])
-def test_a_setting_no_part_of_piefed_keeps_stays_at_its_default(world, change):
-    common = _settings()
+UNSUPPORTED = [{'timelines': {'show_public': True}}, {'media': {'show_alt_text': 'true'}},
+               {'appearance': {'theme': 'dark'}},
+               {'timelines': {'show_network': 1, 'hide_likes_shares': 'on'},
+                'media': {'hide_public_behind_cw': False}, 'appearance': {'links_use_in_app_browser': '0'}}]
+
+
+def _changed(change, **media):
+    common = _settings(**media)
     for section, values in change.items():
         common[section].update(values)
-    refused = _call(world, 'post', '/api/pixelfed/v1/app/settings', json={'common': common})
-    assert refused.status_code == 422 and refused.get_json()['message']
+    return common
+
+
+@pytest.mark.parametrize('change', UNSUPPORTED)
+def test_a_setting_piefed_does_not_keep_is_taken_and_left_at_its_default(world, change):
+    """The app sends every setting on each save: one PieFed keeps none of is accepted and ignored, and the answer
+    (as a later read) shows Pixelfed's default for it, so the app sees the change did not hold (§14.13)."""
+    taken = _call(world, 'post', '/api/pixelfed/v1/app/settings', json={'common': _changed(change)})
+    assert taken.status_code == 200 and taken.get_json()['common'] == DEFAULTS
+    assert _call(world, 'get', '/api/pixelfed/v1/app/settings').get_json()['common'] == DEFAULTS
+    assert _fresh(User, world['me'].id).hide_nsfw == 1
+
+
+@pytest.mark.parametrize('change', UNSUPPORTED)
+def test_the_nsfw_filter_is_taken_beside_a_setting_piefed_does_not_keep(world, change):
+    taken = _call(world, 'post', '/api/pixelfed/v1/app/settings',
+                  json={'common': _changed(change, always_show_cw=True)})
+    assert taken.status_code == 200
+    assert taken.get_json()['common'] == _settings(always_show_cw=True)
+    assert _fresh(User, world['me'].id).hide_nsfw == 0
+    assert _call(world, 'get', '/api/pixelfed/v1/app/settings').get_json()['common'] == _settings(always_show_cw=True)
+    hidden = _call(world, 'post', '/api/pixelfed/v1/app/settings',
+                   json={'common': _changed(change, always_show_cw=False)})
+    assert hidden.status_code == 200 and hidden.get_json()['common'] == DEFAULTS
+    assert _fresh(User, world['me'].id).hide_nsfw == 2
+
+
+def test_the_law_still_refuses_the_nsfw_filter_beside_a_setting_piefed_does_not_keep(world):
+    with patch('app.mastodon.pixelfed_own.user_in_restricted_country', return_value=True):
+        refused = _call(world, 'post', '/api/pixelfed/v1/app/settings',
+                        json={'common': _changed(UNSUPPORTED[0], always_show_cw=True)})
+    assert refused.status_code == 422 and 'common.media.always_show_cw' in refused.get_json()['errors']
     assert _fresh(User, world['me'].id).hide_nsfw == 1
 
 
@@ -200,7 +235,9 @@ def test_a_setting_no_part_of_piefed_keeps_stays_at_its_default(world, change):
                                   {'common': {**DEFAULTS, 'media': {'always_show_cw': 'maybe'}}},
                                   {'common': _settings(always_show_cw='maybe')}, {'common': _settings(always_show_cw=2)},
                                   {'common': {**DEFAULTS, 'appearance': {'links_use_in_app_browser': True,
-                                                                         'theme': 'neon'}}}])
+                                                                         'theme': 'neon'}}},
+                                  {'common': _changed({'timelines': {'show_public': 'maybe'}})},
+                                  {'common': _changed({'media': {'show_alt_text': None}}, always_show_cw=True)}])
 def test_app_settings_pixelfed_would_not_take_are_refused(world, body):
     refused = _call(world, 'post', '/api/pixelfed/v1/app/settings', json=body)
     assert refused.status_code == 422 and refused.get_json()['errors']
@@ -223,7 +260,18 @@ def test_the_web_settings_say_the_home_timeline_shows_no_boosts(world):
 
 
 @pytest.mark.parametrize('body', [{'field': 'enable_reblogs', 'value': True},
+                                  {'field': 'enable_reblogs', 'value': 'on'},
                                   {'field': 'hide_reblog_banner', 'value': True},
-                                  {'field': 'nonsense', 'value': True}, {'field': 'enable_reblogs'}])
-def test_web_settings_piefed_does_not_keep_are_refused(world, body):
-    assert _call(world, 'post', '/api/pixelfed/v1/web/settings', json=body).status_code == 422
+                                  {'field': 'hide_reblog_banner', 'value': False}])
+def test_a_web_setting_piefed_does_not_keep_is_taken_and_left_as_it_is(world, body):
+    assert _call(world, 'post', '/api/pixelfed/v1/web/settings', json=body).get_json() == [200]
+    assert _call(world, 'get', '/api/pixelfed/v1/web/settings').get_json() == {'enable_reblogs': False}
+
+
+@pytest.mark.parametrize('body', [{'field': 'nonsense', 'value': True}, {'field': 'enable_reblogs'},
+                                  {'value': True}, {'field': 'enable_reblogs', 'value': 'maybe'},
+                                  {'field': 'hide_reblog_banner', 'value': 2},
+                                  {'field': 'enable_reblogs', 'value': [True]}])
+def test_web_settings_pixelfed_would_not_take_are_refused(world, body):
+    refused = _call(world, 'post', '/api/pixelfed/v1/web/settings', json=body)
+    assert refused.status_code == 422 and refused.get_json()['errors']

@@ -1,5 +1,5 @@
 """Pixelfed's archive and its app and web settings, mapped onto what PieFed has (spec
-2026-11-30-peertube-pixelfed-completion §14.10).
+2026-11-30-peertube-pixelfed-completion §14.10, §14.13).
 
 - **The archive** (ApiV1Dot1Controller::archive, unarchive, archivedPosts) hides one's own post and keeps it to bring
   back. PieFed's own delete does the same: an author's deleted post stays, restorable by its author
@@ -9,10 +9,10 @@
   moderators removed is neither listed nor restored (D421), and a post hidden from the whole site is none (§14.1).
 - **The app's settings** (UserAppSettingsController): Pixelfed's defaults, but `media.always_show_cw`, which is the NSFW
   filter's Show (`user.hide_nsfw` 0); turned off, a shown filter becomes Blur, the filter's own "behind a warning". The
-  rest are the app's own screens, which PieFed keeps none of: each stays at Pixelfed's default, a change refused, as
-  the timeline settings refuse theirs (app.mastodon.pixelfed_more).
+  rest are the app's own screens, which PieFed keeps none of: each stays at Pixelfed's default, a change taken and
+  ignored (§14.13), since the app sends every setting on each save and the NSFW filter's change must still hold.
 - **The web's settings** (getWebSettings, setWebSettings): `enable_reblogs` is false, as the home timeline shows no
-  boosts; that is all that is taken."""
+  boosts; a change to it or to `hide_reblog_banner` is taken and ignored (§14.13)."""
 from flask import g, jsonify, request
 from sqlalchemy import desc
 
@@ -37,7 +37,6 @@ APP_DEFAULTS = {'timelines': {'show_public': False, 'show_network': False, 'hide
                 'appearance': {'links_use_in_app_browser': True, 'theme': 'system'}}
 THEMES = ('light', 'dark', 'system')
 KEPT = ('media', 'always_show_cw')
-NOT_KEPT = 'The app keeps this setting itself here: it cannot be changed on this server'
 WEB_FIELDS = ('enable_reblogs', 'hide_reblog_banner')
 TRUE_WORDS, FALSE_WORDS = ('1', 'true', 'on', 'yes'), ('0', 'false', 'off', 'no', '')
 
@@ -186,13 +185,12 @@ def _asked_settings(common) -> tuple[dict | None, tuple | None]:
 @require_oauth('write')
 def store_app_settings():
     """UserAppSettingsController::store: the NSFW filter's Show taken, through the rule the settings page keeps (hidden
-    where the law hides it); any other setting at its default."""
+    where the law hides it). Every other setting is the app's own screen, which PieFed keeps none of: a valid change
+    to one is taken and ignored, not stored, and the answer shows it at Pixelfed's default, so the app sees it did not
+    hold. The app sends every setting on each save, so refusing one would also refuse the NSFW filter beside it."""
     asked, refusal = _asked_settings(_fields().get('common'))
     if refusal:
         return _laravel(*refusal)
-    for (section, name), value in asked.items():
-        if (section, name) != KEPT and value != APP_DEFAULTS[section][name]:
-            return _laravel(f'common.{section}.{name}', NOT_KEPT)
     user = g.oauth_user
     if asked[KEPT] and user.hide_nsfw != NSFW_SHOW:
         if user_in_restricted_country(user):
@@ -216,13 +214,15 @@ def web_settings():
 @bp.route('/api/pixelfed/v1/web/settings', methods=['POST'])
 @require_oauth('write')
 def store_web_settings():
-    """ApiV1Dot1Controller::setWebSettings: `field` and `value`; only what already holds is taken."""
+    """ApiV1Dot1Controller::setWebSettings: `field` and `value`, a boolean. Neither is a setting PieFed keeps (its home
+    timeline shows no boosts, and so no boost banner), so a change is taken and ignored, not stored: `GET` still
+    answers `enable_reblogs` false."""
     fields = _fields()
     field, value = fields.get('field'), fields.get('value')
     if field not in WEB_FIELDS:
         return _laravel('field', 'The selected field is invalid.')
     if value is None:
         return _laravel('value', 'The value field is required.')
-    if field != 'enable_reblogs' or _boolean(value) is not False:
-        return _laravel('value', 'The home timeline here shows no boosts; this cannot be changed')
+    if _boolean(value) is None:
+        return _laravel('value', 'The value field must be true or false.')
     return jsonify([200])
