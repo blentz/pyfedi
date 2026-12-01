@@ -22,14 +22,15 @@ from app import db
 from app.admin import bp
 from app.admin.community_deletion import GRACE_DAYS, schedule_deletion
 from app.admin.routes import REPORT_STATUS_FILTERS, _open_report_in_scope, delete_user_account
-from app.shared.registration import approve_registration, deny_registration
+from app.shared.registration import approve_registration, deny_registration, pending_application
+import app.shared.admin as shared_admin
 from app.admin.scope import scope_for
 from app.constants import SRC_WEB
 from app.models import Community, CommunityDeletion, Report, User, UserRegistration
 from app.permissions import may_act_on_user, may_ban, user_access
 from app.shared.report import ignore_report, resolve_report
 from app.shared.user import ban_user
-from app.utils import finalize_user_setup, login_required, permission_held_anywhere, render_template
+from app.utils import login_required, permission_held_anywhere, render_template
 
 MAX_ROWS = 500       # more than any page lists; a longer list is refused rather than cut short
 SHOWN_NAMES = 50     # the confirmation names this many, then says how many more
@@ -204,8 +205,7 @@ def _ban(user) -> None:
 
 
 def _verify(user) -> None:
-    finalize_user_setup(user)   # as the Edit user page does when its box is ticked
-    user.verified = True
+    shared_admin.set_verified(user, True)   # as the Edit user page does when its box is ticked
     db.session.commit()
 
 
@@ -220,7 +220,7 @@ USER_ACTIONS = {
             lambda n: ngettext('%(num)d account banned.', '%(num)d accounts banned.', n),
             lambda n: ngettext('Ban %(num)d account', 'Ban %(num)d accounts', n), True,
             lambda: _('Reason, for the modlog (their posts and comments stay, and no IP address is banned)')),
-    'verify': (lambda user: _listed(user) and not user.verified, _verify,
+    'verify': (lambda user: _listed(user) and not user.verified and not pending_application(user), _verify,
                lambda n: ngettext("Mark %(num)d account's email address verified?",
                                   "Mark %(num)d accounts' email addresses verified?", n),
                lambda n: ngettext('%(num)d account marked verified.', '%(num)d accounts marked verified.', n),

@@ -3015,7 +3015,10 @@ def admin_user_edit(user_id):
         user.hide_nsfl = form.hide_nsfl.data
         user.can_send_pm = form.can_send_pm.data
         user.admin_note = form.admin_note.data
-        shared_admin.set_verified(user, form.verified.data)   # Pixelfed's users/action verify_email too
+        try:   # Pixelfed's users/action verify_email and PeerTube's user edit too
+            shared_admin.set_verified(user, form.verified.data)
+        except shared_admin.VerifyRefused as why:
+            flash(str(why), 'warning')
         if form.remove_avatar.data and user.avatar_id:
             file = db.session.get(File, user.avatar_id)
             file.delete_from_disk(purge=True)   # an admin purge

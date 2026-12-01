@@ -1003,3 +1003,15 @@ sign-up here checks the address unless the admin turned that off; the older link
 code sign-up covers the same app and mails no link a person could forward; sign-up on the onion and with the
 proof-of-work stays the web form's own step (§12.3); the in-app code sign-up stays off in referral-code mode, as the
 app sends no code with it.
+
+### 14.9 Bug: an applicant's address checked by an admin skipped the registration queue
+
+PeerTube's user edit (`PUT /api/v1/users/{id}`, `emailVerified: true`) set an account up (`finalize_user_setup`, which
+also marks its registration notifications read) while its registration application still waited, so the applicant
+dropped out of the admins' view of the queue unreviewed. The web's edit page and its bulk "Mark verified" did the same;
+only Pixelfed's `users/action verify_email` refused it. It predates this branch's later steps (PeerTube's user edit
+came with §13). The check now lives in the one write every admin path takes, `app.shared.admin.set_verified`, which
+refuses while `pending_application` holds (`VerifyRefused`): PeerTube answers 409 `conflict`, the edit page keeps the
+box unticked and says why, the bulk bar skips the account (`tests/test_peertube_admin_more.py`,
+`tests/test_admin_user_administration.py`, `tests/test_admin_bulk.py`). A sign-up's own address check, a payment and
+the approval itself still set an account up through their own paths, as before.

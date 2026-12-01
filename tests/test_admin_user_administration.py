@@ -579,6 +579,26 @@ def test_marking_a_user_verified_finalizes_their_account(users_admin):
     assert db.session.get(User, target.id).verified is True
 
 
+def test_the_address_of_an_application_still_waiting_is_not_marked_verified(users_admin):
+    """Ticking the box for an account whose application waits would set it up and skip the registration queue: the
+    page keeps it unchecked and says why (§14.9)."""
+    from tests.factories import make_user_registration
+    client, token, roles, admin = users_admin
+    target = _target()
+    target.verified = False
+    db.session.commit()
+    make_user_registration(target, status=0)
+
+    with patch('app.shared.admin.finalize_user_setup') as finalize:
+        with patch('app.admin.routes.flash') as flashed:
+            _edit(client, token, target.id, verified='y')
+
+    assert finalize.call_args_list == []
+    assert any('still waiting' in call.args[0] for call in flashed.call_args_list)
+    db.session.expire_all()
+    assert db.session.get(User, target.id).verified is False
+
+
 def test_an_already_verified_user_is_not_finalized_again(users_admin):
     """The `and not user.verified` half. Running the setup twice would replace
     a working keypair on an account that is already federating."""
