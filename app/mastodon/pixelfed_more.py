@@ -390,11 +390,11 @@ def never_kept_write(**kwargs):
 
 
 @bp.route('/api/v1.1/auth/<any(iar, iarc):_kind>', methods=['POST'])
-@bp.route('/api/v1.1/auth/<any(iarpfc, iarer):_kind>')
-@bp.route('/api/v1.1/auth/invite/admin/<any(verify, uc, ec):_kind>', methods=['POST'])
+@bp.route('/api/v1.1/auth/iarer')
 def in_app_registration(_kind=None):
-    """Pixelfed's older in-app sign-up (a link mailed, iar/iarc) and admin invites, which a Pixelfed with them off
-    answers 404. Its code sign-up is served (R5, app.mastodon.pixelfed_signup)."""
+    """Pixelfed's older in-app sign-up (a link mailed, iar/iarc/iarer), which a Pixelfed with it off answers 404 (and
+    whose pre-flight, iarpfc, says is off). Its code sign-up, and admin invites as referral codes, are served
+    (app.mastodon.pixelfed_signup)."""
     return _refused('Signing up in the app is not offered here: sign up on the web', 404)
 
 

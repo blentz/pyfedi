@@ -743,7 +743,7 @@ instance offers it as it offers its sign-up page (the login gate's open list). A
 is told so only at step 3, by the web form's own refusal: a code is mailed regardless, so step 1 says nothing of who has
 an account.
 
-Still refused (404): the older link sign-up (`iar`, `iarc`, `iarpfc`, `iarer`) and admin invites.
+Still refused (404): the older link sign-up (`iar`, `iarc`, `iarer`). Its pre-flight and admin invites: §14.8.
 
 ### 12.4 Notification settings, mapped (R6)
 
@@ -843,8 +843,8 @@ Left for the next step, each still answered as before (refused or empty), in the
 - ~~Featured tags and endorsements federated as `featured`/`featuredTags` collections, their web pages, and followed
   hashtags in PieFed's own home feed~~: built, §14.6.
 - ~~PeerTube `DELETE /users/me` (re-auth)~~: built, §14.7.
-- Pixelfed's older invite sign-up flows and admin invites; sign-up in referral-code mode, with the proof-of-work and on
-  the onion.
+- ~~Pixelfed's older invite sign-up flows and admin invites; sign-up in referral-code mode, with the proof-of-work and
+  on the onion~~: mapped where they align, §14.8; the rest recorded there.
 - Pixelfed collections, places, archive, and its per-user timeline, web and app settings.
 - PeerTube view counting and per-video player settings.
 - The rest of the specs' refused or empty answers.
@@ -977,3 +977,29 @@ password is counted in the deletion's own bucket, shared with the other APIs.
 
 Decision (conservative): PeerTube's own client sends no password with its deletion, so it is refused rather than
 trusted on its token alone (R1 holds for every app).
+
+### 14.8 Pixelfed's sign-up modes mapped onto PieFed's (`app/mastodon/pixelfed_signup.py`)
+
+Pixelfed v0.15.2 has three ways in besides the web: the code sign-up (`app-code-verify`, `onboarding`; R5, §12.3), the
+older link sign-up (`iarpfc`, `iar`, `iarer`, `iarc`, in its ApiV1Dot1Controller) and admin invites
+(`invite/admin/verify`, `uc`, `ec`; its `re` is not routed, so an invite is spent on the web).
+
+| Pixelfed | Here |
+|---|---|
+| `GET iarpfc` (`open`: open_registration, `iara`: allow_app_registration) | served: `open` when anyone may sign up on this domain without a code (`public_registration_open`, an application mode included, not referral-code mode); `iara` false |
+| `POST iar`, `POST iarc`, `GET iarer` | refused (404), as a Pixelfed with `iara` off |
+| admin invites (`instance.admin_invites.enabled`) | PieFed's referral codes: offered only in referral-code mode, on a domain that takes a code (`takes_referral_codes`) |
+| `POST invite/admin/verify` (`token`) | a code `referrer_for` accepts now: `{"message": null, "max_uses": <the cap per code, or null>, "sev": false}`; any other token 404 (one answer for none, used up, refused here) |
+| `POST invite/admin/uc` (`token`, `username`) | the web form's name rules on this domain (characters, not taken by an account, community or feed): `[]`, else 400 `{"username": [...]}` |
+| `POST invite/admin/ec` (`token`, `email`) | the web form's address field and the sign-up blocks (`email_refused`): `[]`, else 400 `{"email": [...]}` |
+
+Limits per IP, as Pixelfed's: 20 in 120 minutes for verify and uc, 10 a day for ec. A signed-in request is refused as
+having nothing to sign up, and so is the onion (its sign-up is the web form's, with its proof-of-work and wait). On a
+private instance the pre-flight and the invite checks are open, as its register page is.
+
+Decisions (conservative): `ec` does not say whether an account has the address (Pixelfed's does; the code sign-up
+here does not either, §12.3), so an address taken is refused only when the account is made; `sev` is false, as every
+sign-up here checks the address unless the admin turned that off; the older link sign-up is not offered, since the
+code sign-up covers the same app and mails no link a person could forward; sign-up on the onion and with the
+proof-of-work stays the web form's own step (§12.3); the in-app code sign-up stays off in referral-code mode, as the
+app sends no code with it.

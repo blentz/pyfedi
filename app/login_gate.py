@@ -61,6 +61,9 @@ OPEN = frozenset({
     'mastodon.terms_of_service_on', 'mastodon.register', 'mastodon.resend_confirmation',
     # Pixelfed's in-app sign-up, its web step and its API (R5): open where the web's sign-up form is
     'main.app_signup_code', 'mastodon.app_code_verify', 'mastodon.onboarding',
+    # its pre-flight and admin invite checks (referral codes), as the web's register page is open
+    'mastodon.in_app_preflight', 'mastodon.invite_verify', 'mastodon.invite_username_check',
+    'mastodon.invite_email_check',
 })
 
 # Open where the storefront federates, as other servers read them with no account. Each view that also serves a browser

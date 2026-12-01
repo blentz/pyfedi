@@ -16,19 +16,22 @@ Not offered (404, as a Pixelfed with it off) where the web's form takes no sign-
 someone signed in. The display name is set after the account is made, as the profile page sets it."""
 import time
 
-from flask import jsonify, request
+from flask import g, jsonify, request
 from werkzeug.exceptions import HTTPException
 
 from app import db, limiter
 from app.api.alpha.routes import is_trusted_request
+from app.auth.forms import RegistrationForm
 from app.auth.util import register_user_from_api
 from app.mastodon import bp
 from app.mastodon.entities import account
-from app.models import OAuthApp
+from app.models import OAuthApp, email_refused
+from app.onion import is_onion_request
 from app.oauth_scopes import ADMIN_SCOPES, SCOPES
 from app.oauth_server import tokens
 from app.shared import signup_code
-from app.storefront import current_storefront
+from app.referral import caps as referral_caps, referral_mode_on, referrer_for, takes_referral_codes
+from app.storefront import current_storefront, public_registration_open
 from app.user.profile_text import set_profile_text
 
 DEFAULT_SCOPES = ('read', 'write', 'follow', 'push')   # Pixelfed's
@@ -150,3 +153,80 @@ def onboarding():
     answer.update(access_token=access, refresh_token=refresh, client_id=registered.client_id,
                   created_at=int(time.time()), account=account(user, user.id, with_source=True))
     return jsonify(answer)
+
+
+# Pixelfed's pre-flight and admin invites (spec 2026-11-30-peertube-pixelfed-completion §14.8) ------------------------
+
+INVITE_LIMIT = '20 per 120 minutes'   # per IP: Pixelfed's throttle on verify and uc
+EMAIL_CHECK_LIMIT = '10 per day'      # per IP: Pixelfed's on ec
+NO_INVITES = 'Invites are not offered here'
+
+
+@bp.route('/api/v1.1/auth/iarpfc')
+def in_app_preflight():
+    """ApiV1Dot1Controller::inAppRegistrationPreFlightCheck: `open` when anyone may sign up on this domain without a
+    referral code (the web form's registration, an application included), `iara` false: Pixelfed's older in-app
+    sign-up (iar, a link mailed) is not offered; its code sign-up is (R5, /api/v2.1/config's mobile_registration)."""
+    storefront = current_storefront()
+    return jsonify({'open': public_registration_open(storefront) and not referral_mode_on(g.site), 'iara': False})
+
+
+def _invite_referrer():
+    """The account whose referral code the request's `token` is, usable to sign up here now; else None. Pixelfed's
+    admin invites are PieFed's referral codes: offered only in referral-code mode, on a domain that takes a code."""
+    if not referral_mode_on(g.site) or not takes_referral_codes(current_storefront()) or _signed_in() or \
+            current_storefront().is_onion or is_onion_request():   # the onion's sign-up is the web form's (§12.3)
+        return None
+    token = _fields().get('token')
+    referrer = referrer_for(token if isinstance(token, str) else None, current_storefront())
+    db.session.rollback()   # referrer_for locks the referrer's row for a sign-up; nothing is signed up here
+    return referrer
+
+
+def _form_refusal(field_name: str, value: str, extra=()):
+    """The web form's own validators for one field, as Pixelfed's 400 error bag ({field: [messages]}), or None."""
+    form = RegistrationForm(formdata=None, data={field_name: value}, meta={'csrf': False})
+    field = getattr(form, field_name)
+    if field.validate(form, extra_validators=list(extra)):
+        return None
+    return jsonify({INVITE_FIELDS[field_name]: [str(error) for error in field.errors]}), 400
+
+
+INVITE_FIELDS = {'user_name': 'username', 'real_email': 'email'}
+
+
+@bp.route('/api/v1.1/auth/invite/admin/verify', methods=['POST'])
+@limiter.limit(INVITE_LIMIT, exempt_when=is_trusted_request)
+def invite_verify():
+    """AdminInviteController::apiVerifyCheck: a referral code that may be used now. `max_uses` is the site's cap per
+    code (None: none); `sev` false, as the address is checked as the web form checks it. A code that is not one, is
+    used up or is refused here is 404, one answer for each."""
+    if _invite_referrer() is None:
+        return jsonify({'error': NO_INVITES}), 404
+    per_code, _per_user = referral_caps()
+    return jsonify({'message': None, 'max_uses': per_code or None, 'sev': False})
+
+
+@bp.route('/api/v1.1/auth/invite/admin/uc', methods=['POST'])
+@limiter.limit(INVITE_LIMIT, exempt_when=is_trusted_request)
+def invite_username_check():
+    """apiUsernameCheck: the web form's rules for a name on this domain (its characters, and not taken by an account,
+    community or feed: names are public). `[]` when it may be used, else 400 with the reasons."""
+    if _invite_referrer() is None:
+        return jsonify({'error': NO_INVITES}), 404
+    return _form_refusal('user_name', _text(_fields(), 'username'), [RegistrationForm.validate_user_name]) or \
+        jsonify([])
+
+
+@bp.route('/api/v1.1/auth/invite/admin/ec', methods=['POST'])
+@limiter.limit(EMAIL_CHECK_LIMIT, exempt_when=is_trusted_request)
+def invite_email_check():
+    """apiEmailCheck: an address the web form takes (its form, and not refused by a sign-up block). Whether an account
+    has it is not said here, as the code sign-up does not (R5): the web form says so when the account is made."""
+    if _invite_referrer() is None:
+        return jsonify({'error': NO_INVITES}), 404
+    address = _text(_fields(), 'email')
+    refusal = _form_refusal('real_email', address)
+    if refusal is None and email_refused(address):
+        refusal = jsonify({'email': ['Email is invalid.']}), 400
+    return refusal or jsonify([])

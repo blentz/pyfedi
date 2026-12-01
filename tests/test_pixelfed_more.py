@@ -239,7 +239,7 @@ def test_the_landing_directory_pages_by_position(world, monkeypatch):
     ('post', '/api/v1.1/collections/remove', 404), ('post', '/api/pixelfed/v1/archive/remove/1', 404),
     ('get', '/api/v1.1/directory/listing', 404), ('get', '/api/pixelfed/v1/directory/listing', 404),
     ('post', '/api/auth/app-code-verify', 404), ('post', '/api/auth/onboarding', 404),
-    ('post', '/api/v1.1/auth/iar', 404), ('get', '/api/v1.1/auth/iarpfc', 404),
+    ('post', '/api/v1.1/auth/iar', 404), ('get', '/api/v1.1/auth/iarer', 404),
     ('post', '/api/v1.1/auth/invite/admin/verify', 404),
     ('get', '/api/v0/groups', 404), ('get', '/api/v0/groups/config', 404), ('post', '/api/v0/groups/create', 404),
     ('get', '/api/admin/stats', 404), ('post', '/api/admin/users/action', 404),   # served to admins alone
