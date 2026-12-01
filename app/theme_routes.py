@@ -104,7 +104,7 @@ def _editor(kind: str, owner_id: int, heading: str, back: str):
                            scheme_labels=SCHEME_LABELS, colour_name=colour_name, field_name=name,
                            field_labels=FIELD_LABELS, families=FAMILIES, numbers=NUMBERS, dimensions=DIMENSIONS,
                            flags=FLAGS, fonts=font_choices(),
-                           publisher=lambda version: _publisher(version, kind, owner_id))
+                           publisher=lambda version: _publisher(version, kind, owner_id), kind=kind, owner_id=owner_id)
 
 
 @bp.route('/community/<int:community_id>/appearance/theme', methods=['GET', 'POST'])

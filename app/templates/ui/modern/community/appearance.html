@@ -16,7 +16,8 @@
 <div class="m-page">
   <div class="m-column m-stack">
     <h1>{{ _('Appearance of %(name)s', name=community.display_name()) }}</h1>
-    <p><a href="/c/{{ community.link() }}">{{ _('Back to the community') }}</a> · <a href="{{ url_for('ui.community_theme', community_id=community.id) }}" id="theme-link">{{ _('Colours, type and spacing') }}</a></p>
+    <p><a href="/c/{{ community.link() }}">{{ _('Back to the community') }}</a> · <a href="{{ url_for('ui.community_theme', community_id=community.id) }}" id="theme-link">{{ _('Colours, type and spacing') }}</a>
+      {%- set customize = customize_link('community', community.id) %}{% if customize %} · <a href="{{ customize }}" id="customize-link">{{ _('Edit with a live preview') }}</a>{% endif %}</p>
     {% if errors -%}
     <div class="m-notice m-notice-error m-error-summary" role="alert" tabindex="-1">
       <h2>{{ ngettext('There is %(num)d problem with this form', 'There are %(num)d problems with this form', errors|length) }}</h2>

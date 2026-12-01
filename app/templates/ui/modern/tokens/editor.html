@@ -8,7 +8,8 @@
 <div class="m-page">
   <div class="m-column m-stack">
     <h1>{{ heading }}</h1>
-    <p><a href="{{ back }}">{{ _('Back') }}</a></p>
+    {% set customize = customize_link(kind, owner_id) -%}
+    <p><a href="{{ back }}">{{ _('Back') }}</a>{% if customize %} · <a href="{{ customize }}" id="customize-link">{{ _('Edit with a live preview') }}</a>{% endif %}</p>
     <p class="m-hint" id="theme-status">
       {%- if row and row.published is not none %}{{ _('Published: version %(version)d, %(when)s.', version=row.version, when=row.updated_at.strftime('%Y-%m-%d %H:%M UTC')) }}{% else %}{{ _('Nothing published yet: these pages show the site\'s theme.') }}{% endif %}
       {%- if row and row.draft is not none %} {{ _('A draft was saved %(when)s.', when=row.draft_updated_at.strftime('%Y-%m-%d %H:%M UTC')) }}{% endif -%}

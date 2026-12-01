@@ -1087,7 +1087,7 @@ JOINING_SETTINGS = [Setting('registration_mode'), Setting('private_instance')]
 JOINING = tuple(setting.field for setting in JOINING_SETTINGS)
 INSTANCE_WIDE = ('oauth_admin_role', 'log_activitypub_json', 'honeypot', 'ban_check_servers',
                  'cache_remote_images_locally', 'read_posts_cutoff', 'onion_pow_difficulty', 'remote_image_cache_days',
-                 'remote_community_themes', 'onion_media_cache_mb', 'onion_media_image_max_mb', 'onion_media_av_max_mb')
+                 'remote_community_themes', 'customizer_url', 'onion_media_cache_mb', 'onion_media_image_max_mb', 'onion_media_av_max_mb')
 # Whether and how a sister's members pay: its own, never the first domain's
 DOMAIN_JOINING = ('paid_membership', 'referral_codes', 'registration_offer_id', 'lapse_grace_days')
 
@@ -1114,6 +1114,7 @@ def _load_instance_wide(form, site) -> None:
     form.honeypot.data = site.honeypot
     form.remote_image_cache_days.data = site.remote_image_cache_days
     form.remote_community_themes.data = get_setting('remote_community_themes', False)
+    form.customizer_url.data = get_setting('customizer_url', '')
     form.ban_check_servers.data = get_setting('ban_check_servers', '')
     form.cache_remote_images_locally.data = get_setting('cache_remote_images_locally', True)
     form.read_posts_cutoff.data = get_setting('read_posts_cutoff', 180)
@@ -1134,6 +1135,8 @@ def _save_instance_wide(form, site) -> None:
         site.remote_image_cache_days = form.remote_image_cache_days.data
     set_setting('ban_check_servers', form.ban_check_servers.data)
     set_setting('remote_community_themes', bool(form.remote_community_themes.data))
+    from app.tokens.customizer import origin_of
+    set_setting('customizer_url', origin_of(form.customizer_url.data) or '')   # kept as the bare origin
     set_setting('cache_remote_images_locally', form.cache_remote_images_locally.data)
     set_setting('read_posts_cutoff', int(form.read_posts_cutoff.data))
     if form.onion_pow_difficulty.data is not None:
