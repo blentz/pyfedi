@@ -1102,10 +1102,35 @@ account), not by every community moderator, as PieFed's warnings are the admins'
 alone, not a link to the post (`account_warning` names no post); Pixelfed's trending hashtags are open to a reader
 signed out, as Mastodon's public trends are here (Pixelfed asks a sign-in).
 
-Found, not changed (for the owner): alpha's post and comment report resolve (which Lemmy v3 and v4 call) sets the
-report's status directly, so it writes no modlog entry, and reopening an ignored report there does not lift the
-ignore it put on the suspect, as the queue's `reopen_report` does. Routing them through `app.shared.report` would
-change alpha's own API, which upstream owns.
+Found at first, not changed then: alpha's post and comment report resolve wrote no modlog entry and did not lift
+an ignore on reopening (below, now fixed).
+
+Fixed (owner instruction 2026-12-01, `feat/settings-report-resolve`): alpha's post, comment and private-message report
+resolve, and its conversation report resolve (Lemmy v3 and v4 call the first three), set the report's status directly,
+so they wrote no modlog entry, and reopening an ignored report there did not lift the ignore the queue's Ignore put on
+its suspect. They now act as the web's queues, through `app.shared.report`:
+
+- **Resolve** (`resolved: true`) is the queue's Resolve (`resolve_report`): the suspect's report counter reset and the
+  modlog's "Resolved report" entry written, as the community queue's. A report resolved already is answered as it is
+  (no second entry); an ignored one is resolved, as the community queue resolves any.
+- **Reopen** (`resolved: false`) is the queue's Reopen (`reopen_report`): an ignored report's suspect has its ignore
+  (`reports` -1) lifted, and "Reopened report" is logged. A report still open (new, or escalated to the admins) is
+  answered as it is, where alpha set an escalated one back to new.
+- **Who.** Alpha's permission gates are unchanged (a post's or comment's: the community's moderators and holders of
+  'moderate all communities' that reach it; a message's: 'administer all users' instance-wide). Beside them, the
+  hierarchy: a post or comment report goes through `app.shared.report.moderator_refusal`, which the web community
+  queue's Resolve and Ignore now ask too (403 there; `not_higher_mod` in the APIs). Nobody acts on a report about
+  themselves; an admin's is another admin's alone (D1178); a holder of 'moderate all communities' or 'administer all
+  communities' who may act on the suspect's account (`may_act_on_user`, RB6) ranks above every community role;
+  otherwise a report about anyone holding a grant (site staff) is above a moderator, and one about a community's owner
+  is above its other moderators. A message report
+  goes through the admin queue's `admin_refusal` (`not_higher_admin`).
+
+Decisions (conservative): the community queue on the web now refuses a moderator a report about themselves or someone
+above them, which it did not before, so web and API cannot drift; alpha's own permission gate ('moderate all
+communities') is kept rather than changed to the web queue's ('administer all communities'), since either change
+would widen or narrow who reaches a queue; a message report about a conversation an admin is part of is still theirs
+to resolve (chat reports name no suspect account, as on the web's admin queue).
 
 ### 14.13 Pixelfed's settings PieFed does not keep: taken and ignored (owner decision 2026-12-01)
 

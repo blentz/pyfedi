@@ -4,7 +4,7 @@ from sqlalchemy import desc, or_, text, Integer
 
 from app import db, current_app
 from app.api.alpha.views import private_message_view, conversation_report_view
-from app.constants import NOTIF_MESSAGE, NOTIF_REPORT, REPORT_TYPE_MESSAGE, REPORT_STATE_RESOLVED, REPORT_STATE_NEW
+from app.constants import NOTIF_MESSAGE, NOTIF_REPORT, REPORT_TYPE_MESSAGE, REPORT_STATE_RESOLVED
 # The module, not the names: app.chat.util reaches this file through
 # app.activitypub.signature before they are defined (import cycle: chat.util)
 import app.chat.membership as membership
@@ -16,6 +16,7 @@ from app.utils import recipients_for
 from app.utils import authorise_api_user, markdown_to_html, user_access
 from app.local_only import REMOTE_CONTACT_REFUSAL, found_here, one_here, prime_reporters, \
     refuses_remote_contact, without_hidden_conversations, without_hidden_reports, without_local_only_actors
+from app.shared.report import admin_refusal, resolve_or_reopen
 from app.shared.tasks import task_selector
 
 
@@ -446,12 +447,10 @@ def put_private_message_report_resolve(auth, data):
     if report is None or "suspect_message_id" not in report.targets:
         raise Exception("invalid target of resolution")
     
-    if resolved:
-        report.status = REPORT_STATE_RESOLVED
-    else:
-        report.status = REPORT_STATE_NEW
-    
-    db.session.commit()
+    # the admin queue's Resolve and Reopen (app.shared.report): logged, and never one about oneself or one above
+    if admin_refusal(user, report) is not None:
+        raise Exception("not_higher_admin")
+    resolve_or_reopen(report, resolved, user)
 
     private_message = db.session.get(ChatMessage, report.targets["suspect_message_id"])
 
@@ -472,11 +471,9 @@ def put_private_message_conversation_report_resolve(auth, data):
     if report is None or not report.suspect_conversation_id:
         raise Exception("invalid target of resolution")
     
-    if resolved:
-        report.status = REPORT_STATE_RESOLVED
-    else:
-        report.status = REPORT_STATE_NEW
-    
-    db.session.commit()
+    # the admin queue's Resolve and Reopen (app.shared.report): logged, and never one about oneself or one above
+    if admin_refusal(user, report) is not None:
+        raise Exception("not_higher_admin")
+    resolve_or_reopen(report, resolved, user)
 
     return

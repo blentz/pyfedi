@@ -5,6 +5,7 @@ from app import db
 from app.api.alpha.views import reply_view, reply_stub_view, reply_removal_ack_view, reply_report_view, post_view, community_view, user_view
 from app.constants import *
 from app.models import Notification, PostReply, Post, PostReplyVote, Report, Community, User
+from app.shared.report import moderator_refusal, resolve_or_reopen
 from app.shared.reply import vote_for_reply, bookmark_reply, remove_bookmark_reply, subscribe_reply, make_reply, \
     edit_reply, \
     delete_reply, restore_reply, report_reply, mod_remove_reply, mod_restore_reply, lock_post_reply, choose_answer, \
@@ -439,12 +440,10 @@ def put_reply_report_resolve(auth, data):
     mod_ids = [mod.user_id for mod in mods]
 
     if user.id in mod_ids or user_access('moderate all communities', user.id, on=community):
-        if resolved:
-            report.status = REPORT_STATE_RESOLVED
-        else:
-            report.status = REPORT_STATE_NEW
-
-        db.session.commit()
+        # the community queue's Resolve and Reopen (app.shared.report): logged, and a reopened ignore lifted
+        if moderator_refusal(user, report, community) is not None:   # oneself, or someone above them
+            raise Exception("not_higher_mod")
+        resolve_or_reopen(report, resolved, user)
     else:
         raise Exception("incorrect login")
     

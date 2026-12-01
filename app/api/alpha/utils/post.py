@@ -21,6 +21,7 @@ from app.utils import post_labels, record_label_change, can_moderate_at_all, aut
     in_sorted_list, instance_sticky_posts, instance_sticky_post_ids, \
     communities_banned_from_all_users, moderating_communities_ids_all_users, SqlKeysetPagination, \
     paginate_post_ids, post_ids_to_models, user_access, moderating_communities_ids, reachable_community_ids
+from app.shared.report import moderator_refusal, resolve_or_reopen
 from app.shared.tasks import task_selector
 from app.local_only import hidden_here, prime_reporters, without_hidden_here, without_hidden_reports, \
     without_local_only_actors
@@ -1078,12 +1079,10 @@ def put_post_report_resolve(auth, data):
     mod_ids = [mod.user_id for mod in mods]
 
     if user.id in mod_ids or user_access('moderate all communities', user.id, on=community):
-        if resolved:
-            report.status = REPORT_STATE_RESOLVED
-        else:
-            report.status = REPORT_STATE_NEW
-
-        db.session.commit()
+        # the community queue's Resolve and Reopen (app.shared.report): logged, and a reopened ignore lifted
+        if moderator_refusal(user, report, community) is not None:   # oneself, or someone above them
+            raise Exception("not_higher_mod")
+        resolve_or_reopen(report, resolved, user)
     else:
         raise Exception("incorrect login")
     

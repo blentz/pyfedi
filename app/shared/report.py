@@ -2,14 +2,16 @@
 
 The community moderation queue and the admin report queue both act on reports. The effects lived inline in the
 community routes, so the admin queue could only show reports, never close them. They are here now, so the two queues
-cannot drift apart, and both write the modlog entry neither wrote before.
+cannot drift apart, and both write the modlog entry neither wrote before. The APIs' report resolve (alpha's, which
+Lemmy v3 and v4 call) acts through the same functions (`resolve_or_reopen`), with the queues' hierarchy
+(`moderator_refusal`, `admin_refusal`).
 """
 from sqlalchemy import text
 
 from app import db
 from app.constants import REPORT_STATE_DISCARDED, REPORT_STATE_NEW, REPORT_STATE_RESOLVED
 from app.models import Community, Post, PostReply, Report, User, utcnow
-from app.permissions import may_act_on_user, user_access
+from app.permissions import holds_any_grant, may_act_on_user, user_access
 from app.utils import add_to_modlog
 
 
@@ -119,6 +121,43 @@ def admin_refusal(actor: User, report: Report) -> str | None:
     if suspect is not None and not may_act_on_user(actor, suspect, 'administer all users'):
         return 'You may not act on the account this report is about'
     return None
+
+
+SELF_REFUSAL = 'A report about yourself is for someone else to handle'
+ABOVE_REFUSAL = 'You may not act on a report about someone above you'
+
+
+def moderator_refusal(actor: User, report: Report, community: Community) -> str | None:
+    """Why `actor` may not act on `report` from `community`'s moderation queue (resolve, ignore, reopen; the web's and
+    the APIs'), or None. The caller has found them a moderator of it or a holder of a permission that reaches it.
+    Never a report about themselves, nor about someone above them: an admin is above everyone but another admin
+    (D1178); a holder of 'moderate all communities' or 'administer all communities' who may act on the suspect's
+    account (RB6: instance-wide, or on its domain when it holds no grant) ranks above every community role; otherwise
+    anyone holding a grant (site staff) is above them, and an owner of the community is above its other moderators. A report about no account is the queue's alone."""
+    if report.suspect_user_id is None:
+        return None
+    if report.suspect_user_id == actor.id:
+        return SELF_REFUSAL
+    suspect = db.session.get(User, report.suspect_user_id)
+    if suspect.is_admin():
+        return None if actor.is_admin() else ABOVE_REFUSAL
+    if any(may_act_on_user(actor, suspect, permission)
+           for permission in ('moderate all communities', 'administer all communities')):
+        return None   # site staff over this account (RB6) rank above every community role
+    if holds_any_grant(suspect.id) or (community.is_owner(suspect) and not community.is_owner(actor)):
+        return ABOVE_REFUSAL
+    return None
+
+
+def resolve_or_reopen(report: Report, resolved: bool, actor: User) -> None:
+    """An API's report resolve (Lemmy's `resolved`), as the queues act: resolved, the queue's Resolve
+    (`resolve_report`) of a report not resolved already, an ignored one included, as the community queue resolves any;
+    not resolved, the queue's Reopen (`reopen_report`), which lifts an ignore and leaves an open report as it is. The
+    caller has asked `moderator_refusal` or `admin_refusal`."""
+    if not resolved:
+        reopen_report(report, actor)
+    elif report.status != REPORT_STATE_RESOLVED:
+        resolve_report(report, also_resolve_others=False, actor=actor)
 
 
 def may_delete(actor: User) -> bool:

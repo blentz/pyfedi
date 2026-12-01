@@ -85,7 +85,7 @@ import app.shared.post as shared_post
 from app.shared.media import MediaRefused, can_upload_media, episode_form_wanted, media_kind_for, upload_byte_limit, \
     uploaded_size
 from app.connections.dispatch import offered_connections
-from app.shared.report import ignore_report, resolve_report
+from app.shared.report import ignore_report, moderator_refusal, resolve_report
 from app.shared.tasks import task_selector
 # The module, not the names: app.shared.feed reaches this file through a blueprint
 # package before they are defined (import cycle: app.shared.feed)
@@ -2996,6 +2996,8 @@ def community_moderate_report_resolve(community_id, report_id):
     if community.is_moderator() or user_access('administer all communities', current_user.get_id(), on=community):
         report = Report.query.filter_by(in_community_id=community.id, id=report_id).first()
         if report:
+            if moderator_refusal(current_user, report, community) is not None:   # oneself, or someone above them
+                abort(403)
             form = ResolveReportForm()
             if form.validate_on_submit():
                 resolve_report(report, form.also_resolve_others.data, current_user, form.note.data)   # app/shared/report.py
@@ -3029,6 +3031,8 @@ def community_moderate_report_ignore(community_id, report_id):
     if community.is_moderator() or user_access('administer all communities', current_user.get_id(), on=community):
         report = Report.query.filter_by(in_community_id=community.id, id=report_id).first()
         if report:
+            if moderator_refusal(current_user, report, community) is not None:   # oneself, or someone above them
+                abort(403)
             ignore_report(report, current_user)   # app/shared/report.py; it marks this report first, then its siblings
             flash(_('Report ignored.'))
             return redirect(url_for('community.community_moderate', actor=community.link()))
