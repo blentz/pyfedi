@@ -127,7 +127,18 @@ NON_OBJECT_ARGUMENTS = {
     # secrets and one-time values: a token, a nonce, a signature
     'token': None, 'nonce': None, 'sig': None, 'key': None, 'uuid': None,
     # rows that are not an account, community, feed, post or reply
-    'offer_id': None, 'subscription_id': None, 'kind': ('/payments/webhook/',),
+    'offer_id': None, 'subscription_id': None,
+    # a payment webhook's provider; or a token set's owner kind (modern UI P6), whose API answers an owner the token's
+    # person may not edit, hidden or not, with the same 404 (app.tokens.api._owner)
+    'kind': ('/payments/webhook/', '/api/tokens/v1/sets/'),
+    'owner_id': ('/api/tokens/v1/sets/',),
+    # modern UI P4-P8: the signed-in person's own pins and featured items, and which way one moves; a caption of a
+    # post its post_id names (gated); a Tube kiosk by name; a token set's upload, file type and preview signature,
+    # each route deciding itself who may see the owner, with one 404 for every refusal (app.tokens.routes)
+    'pin_id': ('/user/pins/',), 'feature_id': ('/user/features/',), 'direction': ('/user/pins/', '/user/features/'),
+    'caption_id': ('/post/',), 'kiosk': ('/tube/',),
+    'asset_id': ('/tokens/assets/', '/tokens/preview/', '/api/tokens/v1/sets/'), 'extension': ('/tokens/',),
+    'signed': ('/tokens/preview/',),
     'tag': None, 'tag_id': None, 'topic_id': None, 'topic_path': None, 'topic_name': None, 'flair_id': None,
     'emoji_id': None, 'filter_id': None, 'rss_feed_id': None,   # an RssFeed: its community_id is gated
     'image_id': None, 'file_id': None, 'passkey_id': None,
@@ -186,7 +197,8 @@ NON_OBJECT_ARGUMENTS = {
     'id': ('/activity_result/', '/activities/'),
     'filename': ('/static/', '/bootstrap/static/', '/theme/'),   # a static file, or a custom theme's image or font
     # a domain's custom themes (custom themes spec): a theme, a shipped theme's name and what to do to one
-    'theme_id': ('/admin/domains/', '/theme/'), 'name': ('/admin/domains/', '/api/v1/tags/'), 'change': ('/admin/domains/',),
+    'theme_id': ('/admin/domains/', '/theme/'), 'change': ('/admin/domains/',),
+    'name': ('/admin/domains/', '/api/v1/tags/', '/tokens/classic/'),   # and a shipped theme's token counterpart (P5)
 }
 
 # Routes that answer every id alike, so they tell nothing, and that an onion account must still reach wherever the link

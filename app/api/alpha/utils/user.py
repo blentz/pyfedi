@@ -1,6 +1,7 @@
 from collections import Counter
 
-from app.profiles import PROFILE_KEYS, federate_profile
+from app.profiles import PROFILE_KEYS
+from app.shared.tasks.people import federate_profile
 from flask import current_app, abort
 from flask_smorest import abort as api_abort
 from flask_login import current_user

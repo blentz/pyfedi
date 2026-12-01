@@ -15,6 +15,8 @@ for the customizer to frame.
 """
 from __future__ import annotations
 
+import app as app_pkg
+
 from flask import abort, current_app, g, has_request_context, jsonify, request, url_for
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from werkzeug.test import EnvironBuilder
@@ -22,34 +24,21 @@ from werkzeug.test import EnvironBuilder
 from app import db
 import app.models as models
 import app.storefront as storefront
-from app.tokens import CONTEXT_KINDS
+import app.tokens as tokens_pkg
 from app.tokens.compile import compile_css
 from app.tokens.customizer import customizer_origin
+from app.preview_cookies import ENVIRON, PREFIX, DropPreviewCookies  # noqa: F401 (DropPreviewCookies: create_app's)
 from app.tokens.validate import parse
+import secrets
+from app.tokens.sets import may_edit
+import hashlib
+from app.utils import login_required_here
+from app.tokens.assets import asset_kinds, asset_urls
+from app.tokens.bodies import _body
 
-PREFIX = '/tokens/preview/'
 LIFETIME = 15 * 60
-ENVIRON = 'pyfedi.token_preview'   # the grant, in a preview's nested request
 _SALT = 'modern-ui-token-preview'
 _INT_MAX = 2 ** 31 - 1
-
-
-class DropPreviewCookies:
-    """WSGI middleware: a preview request comes in with no cookies, so nothing of the visitor (their session, their
-    UI or mode choices) is read; its response sets none."""
-
-    def __init__(self, app):
-        self.app = app
-
-    def __call__(self, environ, start_response):
-        if not environ.get('PATH_INFO', '').startswith(PREFIX):
-            return self.app(environ, start_response)
-        environ.pop('HTTP_COOKIE', None)
-
-        def without_cookies(status, headers, exc_info=None):
-            return start_response(status, [(name, value) for name, value in headers if name.lower() != 'set-cookie'],
-                                  exc_info)
-        return self.app(environ, without_cookies)
 
 
 def _serializer() -> URLSafeTimedSerializer:
@@ -62,7 +51,6 @@ def _stamp(row) -> str:
 
 def sign(row, signer=None) -> str:
     """A preview link's signature for `row`'s current draft on this domain, made for `signer` (who may edit it)."""
-    import secrets
     # 'n': a nonce, so a use is remembered by what was signed, never by how the link happens to be spelt
     return _serializer().dumps({'s': row.id, 'k': row.owner_kind, 'o': row.owner_id, 'd': _stamp(row),
                                 'h': storefront.current_storefront().instance_id, 'n': secrets.token_hex(16),
@@ -98,7 +86,6 @@ def _grant(signed: str, same_draft: bool = True):
 
 
 def _signer_may_edit(user_id, row) -> bool:
-    from app.tokens.sets import may_edit
     signer = db.session.get(models.User, user_id) if isinstance(user_id, int) and not isinstance(user_id, bool) \
         else None
     return signer is not None and not signer.access_has_lapsed() and \
@@ -110,7 +97,7 @@ def preview_url(row, signer=None) -> str:
 
 
 def _layer(kind: str) -> str:
-    return 'context' if kind in CONTEXT_KINDS else kind
+    return 'context' if kind in tokens_pkg.CONTEXT_KINDS else kind
 
 
 def _target(row) -> str | None:
@@ -143,7 +130,7 @@ def stylesheet_for(context, domain: list[str]) -> list[str] | None:
     # the domain's published layer by the signature too, so a private instance's gate lets the framed page load it
     hrefs = [draft] if row.owner_kind == 'domain' else \
         [url_for('tokens.preview_domain_css', signed=signed)] if domain else []
-    if row.owner_kind in CONTEXT_KINDS and isinstance(context, (tuple, list)) and \
+    if row.owner_kind in tokens_pkg.CONTEXT_KINDS and isinstance(context, (tuple, list)) and \
             tuple(context) == (row.owner_kind, row.owner_id):
         hrefs.append(draft)
     if row.owner_kind == 'user':
@@ -162,8 +149,7 @@ def _first_use(nonce: str) -> bool:
     """On a site that requires login to read, a preview's page renders once: the link is a credential for what the
     page shows, so one copied out of the customizer (a log, a history) reads nothing (security review). The customizer
     asks for a new link to show it again. Without Redis to remember a use, it is refused."""
-    import hashlib
-    from app import redis_client
+    redis_client = app_pkg.redis_client   # read when called: create_app rebinds it
     if redis_client is None:
         return False
     key = 'token-preview-used:' + hashlib.sha256(nonce.encode()).hexdigest()[:32]
@@ -171,7 +157,6 @@ def _first_use(nonce: str) -> bool:
 
 
 def render(signed: str):
-    from app.utils import login_required_here
     row, nonce = _grant(signed)
     if row is None or (login_required_here() and not _first_use(nonce)):
         abort(404)
@@ -202,7 +187,6 @@ def draft_css(signed: str) -> str:
     row = grant_for(signed, same_draft=False)
     if row is None:
         abort(404)
-    from app.tokens.assets import asset_kinds, asset_urls
     tokens, _failures = parse(row.draft, contrast=False, assets=asset_kinds(row.owner_kind, row.owner_id))
     return compile_css(tokens, _layer(row.owner_kind), asset_urls(row.owner_kind, row.owner_id, signed)) \
         if tokens is not None else \
@@ -211,26 +195,23 @@ def draft_css(signed: str) -> str:
 
 def domain_css(signed: str) -> str:
     """The domain's published layer, for a preview of another owner's set (P8: a private instance's gate)."""
-    from app.tokens import find, stylesheet
     row = grant_for(signed, same_draft=False)
     if row is None or row.owner_kind == 'domain':
         abort(404)
-    published = find('domain', storefront.current_storefront().instance_id)
+    published = tokens_pkg.find('domain', storefront.current_storefront().instance_id)
     if published is None or published.published is None:
         abort(404)
-    return stylesheet(published)
+    return tokens_pkg.stylesheet(published)
 
 
 def compiled(signed: str):
     """CSS for a set the bridge sends (a live patch), checked for types and bounds; 422 with the failures."""
-    from app.tokens.api import _body
     row = grant_for(signed, same_draft=False)
     if row is None:
         abort(404)
     data, refused = _body()
     if refused is not None:
         return refused
-    from app.tokens.assets import asset_kinds, asset_urls
     tokens, failures = parse(data, contrast=False, assets=asset_kinds(row.owner_kind, row.owner_id))
     if tokens is None:
         return jsonify({'failures': failures}), 422

@@ -1,7 +1,7 @@
 """Mastodon's client API routes (plan W1; spec docs/superpowers/specs/2026-11-07-mastodon-client-api-design.md)."""
 import re
 
-from app.profiles import federate_profile
+from app.shared.tasks.people import federate_profile
 from flask import g, jsonify, request
 from sqlalchemy import and_, func
 from sqlalchemy.orm.exc import NoResultFound

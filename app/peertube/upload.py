@@ -25,6 +25,7 @@ from app.shared import video_uploads
 from app.shared.media import MediaRefused, can_upload_media
 from app.shared.video_uploads import Refused
 from app.utils import Authorised
+from app.tube_routes import media_editor_in_good_standing
 
 UPLOAD_PATH = '/api/v1/videos/upload-resumable'
 DETAILS = ('name', 'description', 'privacy', 'nsfw', 'tags')   # what PieFed keeps; PeerTube's others it has no use for
@@ -177,7 +178,6 @@ def update_chapters(video_id):
     post = _owned(video_id)
     if post is None:
         return _no_video()
-    from app.tube_routes import media_editor_in_good_standing   # the web's rule for who may edit chapters
     if not media_editor_in_good_standing(g.oauth_user, post):
         return problem(403, 'forbidden', 'You cannot edit this video')
     try:

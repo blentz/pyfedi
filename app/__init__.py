@@ -38,6 +38,7 @@ from app.onion import is_onion_request, onion_rate_key
 from app.onion_store import OnionRoutedStorage, RefusedOnionStore, check_onion_store  # noqa: F401 -- OnionRoutedStorage registers the onion-routed scheme RATELIMIT_STORAGE_URI names
 import sentry_sdk
 from app.plugins import load_plugins
+from app.preview_cookies import DropPreviewCookies
 
 
 def get_locale():
@@ -284,7 +285,6 @@ def create_app(config_class=Config):
     app.session_interface = StorefrontSessionInterface()
     app.after_request(secure_set_cookies)
     app.wsgi_app = StripCookieVaryForAnonymous(ProxyFix(app.wsgi_app, x_for=1))
-    from app.tokens.preview import DropPreviewCookies   # a customizer's preview reads no cookie and sets none (P6)
     app.wsgi_app = DropPreviewCookies(app.wsgi_app)
 
     app.config["API_TITLE"] = "PieFed 1.8 Alpha API"

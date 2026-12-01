@@ -22,6 +22,7 @@ from app.reads.viewer import Restrictions
 from app.storefront import hosted_instance_ids
 from app.local_only import hidden_here
 from app.visibility import can_view, visible_to_clause
+from app.shared.user import muted_ids
 
 PAGE = 20
 KINDS = {'post': 0, 'reply': 1, 'boost': 2}
@@ -105,7 +106,6 @@ def _posts(user, restrictions, listing: Listing):
 
 
 def _muted(user) -> list[int]:
-    from app.shared.user import muted_ids   # app.shared imports the reads
     return muted_ids(user.id) if user else []
 
 

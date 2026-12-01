@@ -205,7 +205,7 @@ def test_the_profile_and_settings_pages_link_the_editors(app, world):
 
 
 def test_may_edit_theme_outside_a_request(app):
-    from app.ui import may_edit_theme
+    from app.modern_globals import may_edit_theme
     with app.app_context():
         assert may_edit_theme('user', 1) is False
 

@@ -104,6 +104,7 @@ import app as app_pkg
 import time
 from app.plugins import get_loaded_plugins, get_plugin_hooks
 from app.form_choices import select_choices
+from app.tokens.customizer import origin_of
 
 
 @cache.memoize(timeout=3600, cache_none=True)
@@ -1135,7 +1136,6 @@ def _save_instance_wide(form, site) -> None:
         site.remote_image_cache_days = form.remote_image_cache_days.data
     set_setting('ban_check_servers', form.ban_check_servers.data)
     set_setting('remote_community_themes', bool(form.remote_community_themes.data))
-    from app.tokens.customizer import origin_of
     set_setting('customizer_url', origin_of(form.customizer_url.data) or '')   # kept as the bare origin
     set_setting('cache_remote_images_locally', form.cache_remote_images_locally.data)
     set_setting('read_posts_cutoff', int(form.read_posts_cutoff.data))

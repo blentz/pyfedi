@@ -76,6 +76,7 @@ from captcha.audio import AudioCaptcha
 from captcha.image import ImageCaptcha
 
 from app.complimentary import grant_to_new_account
+from app.preview_cookies import ENVIRON as PREVIEW_ENVIRON   # no imports of its own: safe at the top
 from app.models import SETTING_COLUMNS, CronJobLog, Settings, first_config, Domain, Instance, BannedInstances, User, Community, DomainBlock, IpBan, \
     Site, Post, utcnow, Filter, CommunityMember, InstanceBlock, CommunityBan, Topic, UserBlock, Language, \
     File, ModLog, CommunityBlock, Feed, FeedMember, CommunityFlair, CommunityJoinRequest, Notification, UserNote, \
@@ -3666,8 +3667,7 @@ def login_required_if_private_instance(func):
             return redirect(url_for('main.content_warning', next=request.path))   # a preview too: it shows nothing
         if current_user.is_authenticated or not login_required_here():
             return func(*args, **kwargs)
-        from app.login_gate import _previewing   # cycle: app.login_gate imports this module
-        if _previewing():   # a customizer's signed preview, as nobody, single-use here (modern UI P8)
+        if request.environ.get(PREVIEW_ENVIRON) is not None:   # a customizer's signed preview, as nobody (P8)
             return func(*args, **kwargs)
         return login_redirect()
 

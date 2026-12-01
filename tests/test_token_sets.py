@@ -220,7 +220,7 @@ class TestSecurityReviewP5:
 
     def test_removal_is_logged_after_it_is_done(self, app, world):
         from unittest.mock import patch
-        import app.utils as utils
+        import app.tokens.sets as utils   # where sets reads add_to_modlog from
         real = utils.add_to_modlog
         seen = []
 

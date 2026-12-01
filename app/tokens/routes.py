@@ -15,6 +15,18 @@ from app.tokens import KINDS, classic_names, classic_set, find, stylesheet as co
 from app.tokens.compile import compile_css
 from app.tokens.access import owner_visible
 from app.tokens.schema import SCHEMA_VERSION, json_schema
+from app.models import TokenAsset
+from app.tokens.assets import EXTENSIONS
+from flask_login import current_user
+from app.tokens.assets import used_by_published
+from app.tokens.sets import may_edit
+from app.tokens.assets import read
+from app.tokens.assets import referenced
+from app.tokens.preview import grant_for
+from app.tokens.preview import render
+from app.tokens.preview import draft_css
+from app.tokens.preview import domain_css
+from app.tokens.preview import compiled as compiled_patch
 
 bp = Blueprint('tokens', __name__)
 
@@ -62,11 +74,6 @@ def classic(name):
 def asset(asset_id, extension):
     """An uploaded font or image of a token set's owner (P8), with its checked type and the owner's visibility: the
     same 404 for one this reader may not see as for none. Cached as the owner's stylesheet is."""
-    from app.models import TokenAsset
-    from app.tokens.assets import EXTENSIONS
-    from flask_login import current_user
-    from app.tokens.assets import used_by_published
-    from app.tokens.sets import may_edit
     row = db.session.get(TokenAsset, asset_id) if 0 < asset_id < 2 ** 31 else None
     if row is None or EXTENSIONS.get(row.kind) != extension or request.args.get('v') != row.digest[:12]:
         abort(404)   # a wrong version is no hint to the right one (security review)
@@ -79,7 +86,6 @@ def asset(asset_id, extension):
 
 
 def _asset_response(row, cached: bool) -> Response:
-    from app.tokens.assets import read
     response = Response(read(row), mimetype=row.mime_type)
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Content-Security-Policy'] = "default-src 'none'"
@@ -97,9 +103,6 @@ def _asset_response(row, cached: bool) -> Response:
 def preview_asset(signed, asset_id, extension):
     """An upload the preview's draft names, by the preview's signature (P8): only those, and only for an owner a
     visitor could see, as the preview's page itself (security review)."""
-    from app.models import TokenAsset
-    from app.tokens.assets import EXTENSIONS, referenced
-    from app.tokens.preview import grant_for
     grant = grant_for(signed, same_draft=False)
     row = db.session.get(TokenAsset, asset_id) if grant is not None and 0 < asset_id < 2 ** 31 else None
     if row is None or (row.owner_kind, row.owner_id) != (grant.owner_kind, grant.owner_id) or \
@@ -113,13 +116,11 @@ def preview_asset(signed, asset_id, extension):
 @limiter.limit('120 per 5 minutes')   # a full page render each, never cached
 def preview(signed):
     """The customizer's preview of a draft (P6; app.tokens.preview)."""
-    from app.tokens.preview import render
     return render(signed)
 
 
 @bp.route('/tokens/preview/<signed>/draft.css', methods=['GET'])
 def preview_css(signed):
-    from app.tokens.preview import draft_css
     response = Response(draft_css(signed), mimetype='text/css')
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Cache-Control'] = 'no-store'
@@ -128,7 +129,6 @@ def preview_css(signed):
 
 @bp.route('/tokens/preview/<signed>/domain.css', methods=['GET'])
 def preview_domain_css(signed):
-    from app.tokens.preview import domain_css
     response = Response(domain_css(signed), mimetype='text/css')
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Cache-Control'] = 'no-store'
@@ -139,8 +139,7 @@ def preview_domain_css(signed):
 @limiter.limit('300 per 5 minutes')   # each live patch a parse and compile
 def preview_compile(signed):
     """A live patch from the bridge, compiled (P6). The signature is the authority: no cookie is read here."""
-    from app.tokens.preview import compiled
-    answer = compiled(signed)
+    answer = compiled_patch(signed)
     if isinstance(answer, str):
         answer = Response(answer, mimetype='text/css')
         answer.headers['X-Content-Type-Options'] = 'nosniff'

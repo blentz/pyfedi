@@ -136,7 +136,7 @@ def parse_chapters(text: str) -> list[dict]:
     for line in (text or '').splitlines():
         if not line.strip():
             continue
-        match = _CHAPTER.match(line.strip()) if len(line) <= MAX_LINE else None
+        match = _CHAPTER.fullmatch(line.strip()) if len(line) <= MAX_LINE else None
         if match is None:
             raise CaptionError(f'Write each chapter as a time and a title, like "2:14 Marking out": {line[:60]}')
         hours, minutes, seconds, title = match.groups()

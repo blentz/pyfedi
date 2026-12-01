@@ -25,7 +25,6 @@ from flask_login import current_user
 
 from app import storefront
 import app.custom_themes as custom_themes
-import app.tokens as tokens
 import app.utils as utils   # app.utils imports this module: its names are looked up when called
 from app.constants import COMMUNITY_KIND_MICROBLOGS, MICROBLOGS_COMMUNITY_NAME
 from app.domain_config import effective
@@ -279,11 +278,6 @@ def viewer_font_scale() -> float | None:
     return round(value * 100, 2)
 
 
-def _field_html(value):
-    from app.profiles import field_html
-    return field_html(value)
-
-
 def page_language() -> str:
     """Every page's <html lang>: the member's interface language, else the request's locale, else English. A member who
     never chose one used to get lang="None", which screen readers take as a language code."""
@@ -294,12 +288,6 @@ def page_language() -> str:
 def is_microblog_post(post) -> bool:
     """Whether a post's home mode is Microblog (spec §4.1, §4.3): it is in a microblogs community."""
     return post.community is not None and post.community.kind == COMMUNITY_KIND_MICROBLOGS
-
-
-def viewer_reply_ancestors(reply) -> list:
-    """The replies above `reply` the viewer may see, top-down (app.reads.timeline.reply_ancestors)."""
-    from app.reads.timeline import reply_ancestors   # the reads import app.utils, which imports this module
-    return reply_ancestors(reply, current_user.get_id() if has_request_context() else None)
 
 
 def sees_deleted(item) -> bool:
@@ -343,24 +331,6 @@ def duration_label(seconds) -> str:
     return f'{hours}:{minutes:02d}:{secs:02d}' if hours else f'{minutes}:{secs:02d}'
 
 
-def _tube():
-    import app.reads.tube as tube   # the reads import app.utils, which imports this module
-    return tube
-
-
-def is_tube_post(post) -> bool:
-    return _tube().is_tube_post(post)
-
-
-def is_audio_post(post) -> bool:
-    return _tube().is_audio(post)
-
-
-def watch_page(post) -> bool:
-    """Whether a post's page is a watch page: it is in the lens and Tube is its home mode (Q5)."""
-    return _tube().is_tube_post(post) and _tube().home_mode_tube(post)
-
-
 _STAMP = re.compile(r'(?<![\w:/.])(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)(?![\w:])')
 _PIECES = re.compile(r'(<[^>]*>)')
 
@@ -395,26 +365,6 @@ def start_time() -> int | None:
     return int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 6 and int(raw) <= 360000 else None
 
 
-def video_sources(post) -> list[tuple[str, str]]:
-    """The files a player may choose between, as (url, mime): an upload's own file then its smaller renditions, or a
-    remote file's URL. Embeds have none."""
-    from app.models import media_of, rendition_name, renditions_of   # app.models imports app.utils, which imports this
-    media = media_of(post) or {}
-    url = post.url or ''
-    if media.get('status') == 'ready':
-        mime = media.get('mime') if str(media.get('mime') or '').startswith('video/') else 'video/mp4'
-        return [(url, mime)] + [(rendition_name(url, copy['side']), 'video/mp4') for copy in renditions_of(post)]
-    lowered = url.lower().split('?')[0]
-    if lowered.endswith(('.mp4', '.webm', '.mov', '.m4v')):
-        return [(url, 'video/webm' if lowered.endswith('.webm') else 'video/mp4')]
-    return []
-
-
-def post_captions(post) -> list:
-    from app.models import MediaCaption
-    return MediaCaption.query.filter_by(post_id=post.id).order_by(MediaCaption.label, MediaCaption.id).all()
-
-
 def viewer_caption(captions):
     """The caption track in the viewer's language, else the first: the default track and the transcript's source."""
     if not captions:
@@ -423,162 +373,15 @@ def viewer_caption(captions):
     return next((c for c in captions if c.language.split('-')[0].lower() == language), captions[0])
 
 
-def transcript_of(caption) -> list:
-    from app.media_captions import CaptionError, transcript
-    try:
-        return transcript(caption.vtt)
-    except CaptionError:   # stored cleaned, so only a row edited by hand reaches here
-        return []
-
-
-def is_tube_community(community) -> bool:
-    return _tube().is_tube_community(community)
-
-
-def pinned_by_me(post) -> bool:
-    from app.models import ProfilePin
-    return ProfilePin.query.filter_by(user_id=current_user.id, post_id=post.id).first() is not None
-
-
-def post_pinnable(post) -> bool:
-    from app.profiles import pinnable
-    return pinnable(post, current_user)
-
-
-def my_profile_items() -> dict:
-    """The signed-in person's pins (with their posts) and featured items, for their edit page."""
-    from app.models import Community, Feed, Post
-    from app.profiles import features_of, pins_of, visible_target
-    pins = [(pin, utils.db.session.get(Post, pin.post_id)) for pin in pins_of(current_user)]
-    features = []
-    for item in features_of(current_user):
-        model = {'post': Post, 'community': Community, 'feed': Feed}.get(item.kind)
-        target = utils.db.session.get(model, item.target_id) if model and item.target_id else None
-        # a target the owner may no longer see (a community gone private) is named no more, even to them
-        features.append((item, target if visible_target(item.kind, target, current_user) else None))
-    return {'pins': pins, 'features': features}
-
-
-_FLAIR_HEX = re.compile(r'#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})')
-PALETTE_SLOTS = 8
-
-
-def _rgb(value) -> tuple | None:
-    if not isinstance(value, str) or not _FLAIR_HEX.fullmatch(value.strip()):
-        return None
-    digits = value.strip()[1:]
-    if len(digits) == 3:
-        digits = ''.join(digit * 2 for digit in digits)
-    return tuple(int(digits[index:index + 2], 16) for index in (0, 2, 4))
-
-
-def flair_look(flair) -> dict:
-    """How a flair chip is coloured (plan P5 task 5; spec §7): its own text and background colours when both are
-    colours and meet 4.5:1; otherwise a slot of the community's flair palette (`m-flair-<n>`, by the flair's id),
-    whose contrast with text every published token set has passed. A stored colour is never written into the page
-    unless it is a plain hex colour, so nothing else reaches the style attribute."""
-    from app.tokens.validate import ratio
-    text, background = _rgb(flair.text_color), _rgb(flair.background_color)
-    if text is not None and background is not None and ratio(text, background) >= 4.5:
-        return {'class': '', 'style': f'color: {flair.text_color.strip()}; background-color: '
-                                      f'{flair.background_color.strip()}'}
-    return {'class': f' m-flair-{(flair.id or 0) % PALETTE_SLOTS + 1}', 'style': ''}
-
-
-def community_look(community) -> dict:
-    """What the modern community page takes from its moderators' appearance choices (plan P5 task 4): the header
-    style, the banner's description and focal point, the sidebar's shown boxes in order, and the default mode. A remote
-    community has none (MU9)."""
-    from app.community_look import DEFAULT_LOOK, SIDEBAR_BOXES, default_mode, look_of, shown_boxes
-    if not community.is_local():
-        return dict(DEFAULT_LOOK, boxes=list(SIDEBAR_BOXES), mode=None)
-    return dict(look_of(community), boxes=shown_boxes(community, current_user), mode=default_mode(community))
-
-
-def _merged_theme_owner(community, members):
-    from app.merged_theme import theme_owner
-    return theme_owner(community, members)
-
-
-def _merged_theme_form(members) -> dict | None:
-    """For the merged page's members disclosure: the choice and the options, for those who may set it."""
-    from app.merged_theme import current_choice, may_choose
-    if len(members or []) < 2 or not may_choose(current_user):
-        return None
-    return {'choice': current_choice(members)}
-
-
-def _postable_members(members):
-    from app.merged_theme import postable
-    return postable(members or [], current_user)
-
-
-def _context_banner(context):
-    from app.tokens import context_banner
-    return context_banner(context)
-
-
-def _token_preview_bridge() -> dict | None:
-    from app.tokens.preview import bridge
-    return bridge()
-
-
-def _customize_link(kind: str, owner_id) -> str | None:
-    from app.tokens.customizer import customize_link
-    return customize_link(kind, owner_id)
-
-
-def may_edit_theme(kind: str, owner_id) -> bool:
-    """Whether the viewer may edit owner (`kind`, `owner_id`)'s token set: links to the editor show only then (the
-    editor asks again)."""
-    from app.tokens.sets import may_edit
-    return has_request_context() and may_edit(kind, owner_id, current_user)
-
-
-def profile_view(owner) -> dict:
-    """What the profile page shows of its owner's customization, for the viewer: style, layout, pins, featured."""
-    from app.profiles import features_for, layout_for, pinned_posts_for, style_of
-    viewer = current_user if has_request_context() and current_user.is_authenticated else None
-    return {'style': style_of(owner), 'layout': layout_for(owner, viewer),
-            'pins': pinned_posts_for(owner, viewer), 'features': features_for(owner, viewer)}
-
-
-def tube_up_next(post) -> list:
-    return _tube().up_next(current_user if has_request_context() and current_user.is_authenticated else None, post)
-
-
-def media_chapters(post) -> list:
-    from app.media_captions import chapters_of
-    return chapters_of(post)
-
-
-def boostable(post) -> bool:
-    """Whether the post's boost can reach other servers (app.shared.tasks.boosts.boostable), for the boost control."""
-    from app.shared.tasks.boosts import boostable as can_reach   # the tasks import app.ui's importers
-    return can_reach(post)
-
-
 def register_template_globals(app) -> None:
-    """The names the modern templates read, set once by register_request_hooks."""
+    """The names the modern templates read, set once by register_request_hooks; those that read the app's higher
+    layers are app.modern_globals', registered by app.ui_routes once the app's modules are loaded."""
     app.jinja_env.globals.update(ui=current_ui, ui_mode=current_mode, viewer_font_scale=viewer_font_scale,
-                                 token_stylesheets=tokens.token_stylesheets, microblogs_name=MICROBLOGS_COMMUNITY_NAME,
-                                 modern_offered=modern_offered, score_visible=score_visible,
-                                 page_language=page_language, claim_mode=claim_mode,
-                                 boostable=boostable, is_microblog_post=is_microblog_post,
-                                 reply_ancestors=viewer_reply_ancestors, sees_deleted=sees_deleted, shows_bio=shows_bio,
+                                 microblogs_name=MICROBLOGS_COMMUNITY_NAME, modern_offered=modern_offered,
+                                 score_visible=score_visible, page_language=page_language, claim_mode=claim_mode,
+                                 is_microblog_post=is_microblog_post, sees_deleted=sees_deleted, shows_bio=shows_bio,
                                  viewer_content_filters=viewer_content_filters, duration_label=duration_label,
-                                 is_tube_post=is_tube_post, is_audio_post=is_audio_post, watch_page=watch_page,
-                                 start_time=start_time, video_sources=video_sources, post_captions=post_captions,
-                                 viewer_caption=viewer_caption, transcript_of=transcript_of, tube_up_next=tube_up_next,
-                                 media_chapters=media_chapters, is_tube_community=is_tube_community,
-                                 pinned_by_me=pinned_by_me, post_pinnable=post_pinnable,
-                                 my_profile_items=my_profile_items, profile_view=profile_view,
-                                 may_edit_theme=may_edit_theme, community_look=community_look,
-                                 flair_look=flair_look, customize_link=_customize_link,
-                                 token_preview_bridge=_token_preview_bridge,
-                                 merged_theme_owner=_merged_theme_owner, merged_theme_form=_merged_theme_form,
-                                 postable_members=_postable_members, context_banner=_context_banner)
-    app.jinja_env.filters['field_html'] = lambda value: _field_html(value)
+                                 start_time=start_time, viewer_caption=viewer_caption)
     app.jinja_env.filters['timestamps'] = link_timestamps
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts
     app.after_request(vary_on_page)

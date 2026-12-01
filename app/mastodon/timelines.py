@@ -34,6 +34,7 @@ from app.reads.viewer import Restrictions
 from app.shared import user as shared_user
 from app.storefront import hosted_instance_ids
 from app.visibility import can_view
+from app.profiles import pinned_posts_for
 
 _PG_INT_MAX = 2 ** 31 - 1
 _MEDIA = (POST_TYPE_IMAGE, POST_TYPE_GALLERY)
@@ -161,7 +162,6 @@ def account_statuses(account_id):
     except NoResultFound:
         return _not_found()
     if _truthy('pinned'):   # modern UI P4: the person's pinned posts the viewer may see, in their order
-        from app.profiles import pinned_posts_for
         rows = pinned_posts_for(person, g.oauth_user)
         return jsonify(Page(g.oauth_user, rows).statuses(rows))
     posts = _posts(Listing(sort='', person_id=person.id, ignore_sticky=True)).filter(feed_posts_clause())

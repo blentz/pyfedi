@@ -12,6 +12,10 @@ from __future__ import annotations
 from app import db
 from app.models import MergedViewTheme
 import app.storefront as storefront
+from app.plain_names import name_key
+from app.utils import user_access
+from app.models import CommunityBan
+from app.utils import banned_instances, communities_banned_from
 
 REPRESENTATIVE = 'representative'
 NONE = 'none'
@@ -19,7 +23,6 @@ KEEP = 'keep'   # the form's value for a choice another admin made that this one
 
 
 def _row(name: str):
-    from app.plain_names import name_key
     return db.session.query(MergedViewTheme).filter_by(instance_id=storefront.current_storefront().instance_id,
                                                        name_key=name_key(name)).first()
 
@@ -46,7 +49,6 @@ def current_choice(members) -> str:
 
 
 def may_choose(user) -> bool:
-    from app.utils import user_access
     return bool(user is not None and user.is_authenticated and not user.banned and
                 user_access('change instance settings', user.id))
 
@@ -54,7 +56,6 @@ def may_choose(user) -> bool:
 def choose(members, choice: str) -> bool:
     """Store `choice` (REPRESENTATIVE, NONE, or one of `members`' ids as text) for the page `members` make up; False,
     with nothing stored, for anything else. The caller commits."""
-    from app.plain_names import name_key
     if len(members or []) < 2:
         return False
     if choice == KEEP:
@@ -78,8 +79,6 @@ def choose(members, choice: str) -> bool:
 def postable(members, user) -> list:
     """The members of a merged page `user` may post in, the representative first: not banned from it, its instance
     not banned by them, and not restricted to its moderators unless they moderate it (the page's own `may_post`)."""
-    from app.models import CommunityBan
-    from app.utils import banned_instances, communities_banned_from
     if user is None or not user.is_authenticated:
         return []
     refused = set(banned_instances(user.id))

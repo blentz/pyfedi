@@ -23,6 +23,7 @@ from app.storefront import REFERRAL_MODE, default_domain, domain_rows, domain_by
 from app.local_names import local_named
 from app.onion_guard import MAX_POW_DIFFICULTY
 from app.form_choices import select_choices
+from app.tokens.customizer import origin_of
 
 
 def web_url_or_blank(form, field):
@@ -197,7 +198,6 @@ class SiteMiscForm(FlaskForm):
                                  render_kw={'placeholder': 'https://customizer.example'})
 
     def validate_customizer_url(self, field):
-        from app.tokens.customizer import origin_of
         if field.data and origin_of(field.data) is None:
             raise ValidationError(_l('An https address with no path, such as https://customizer.example.'))
     remote_image_cache_days = IntegerField(_l("Keep local copies of remote posts' images for this many days (0 = forever)"),

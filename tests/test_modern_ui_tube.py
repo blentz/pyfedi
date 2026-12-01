@@ -460,3 +460,13 @@ class TestCaptionTrackGates:
         client, _token = signed_in(app, world['member'])
         response = client.get(path)
         assert response.status_code == 200 and response.headers['Cache-Control'] == 'private, no-store'
+
+
+def test_a_video_url_with_an_unsafe_scheme_is_no_source():
+    """The URL-predicate sweep: a link is classified by its extension only after its scheme is checked."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from app.modern_globals import video_sources
+    with patch('app.modern_globals.media_of', return_value=None):
+        assert video_sources(SimpleNamespace(url='javascript:alert(1)//x.mp4')) == []
+        assert video_sources(SimpleNamespace(url='https://cdn.example/x.webm')) == [('https://cdn.example/x.webm', 'video/webm')]

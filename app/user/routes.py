@@ -15,7 +15,8 @@ from sqlalchemy import desc, or_, text, asc
 
 from app import db, cache, celery
 from app.connections.bluesky_hosted import profile_changed as bluesky_profile_changed
-from app.profiles import federate_profile, style_of, with_style
+from app.profiles import style_of, with_style
+from app.shared.tasks.people import federate_profile
 from app.payments.core import end_subscriptions_of
 from app.branding import current_branding
 from app.activitypub.signature import default_context, send_post_request

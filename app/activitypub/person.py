@@ -9,6 +9,7 @@ from app.activitypub.signature import default_context
 from app.federation_urls import owner_domain
 from app.storefront import domain_authority, domain_base_url
 from app.utils import ap_datetime
+from app.profiles import field_html
 
 
 def _image(url: str, base: str) -> dict:
@@ -16,7 +17,6 @@ def _image(url: str, base: str) -> dict:
 
 
 def person_document(user) -> dict:
-    from app.profiles import field_html   # app.profiles imports app.models, which this module's importers load first
     home = owner_domain(user)   # a sister domain's account names none of the first domain's URLs
     base = domain_base_url(home)
     actor = {'@context': default_context(),

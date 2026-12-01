@@ -12,6 +12,8 @@
 """
 from __future__ import annotations
 
+import app as app_pkg
+
 import hashlib
 import io
 import os
@@ -23,6 +25,12 @@ from PIL import Image
 
 from app import db
 import app.models as models
+import subprocess
+import sys
+from sqlalchemy import text
+import app.tokens as tokens_pkg
+from sqlalchemy import event
+from sqlalchemy.orm import Session, object_session
 
 MEDIA = 'app/static/media/tokens'
 _STORED = re.compile(r'/static/media/tokens/[0-9a-f]{32}\.bin')
@@ -79,8 +87,6 @@ def _child_code() -> str:
 def font_bytes(data: bytes) -> bytes:
     """`data`, a WOFF2 font, parsed and written again as WOFF2 by fontTools in a limited child process; AssetError
     when it is not one, declares more than SFNT_MAX once decompressed, or will not parse within the limits."""
-    import subprocess
-    import sys
     if not data.startswith(b'wOF2') or len(data) < 48:
         raise AssetError('A font must be a WOFF2 file.')
     if data[4:8] == b'ttcf':
@@ -132,7 +138,7 @@ def assets_of(kind: str, owner_id: int) -> list:
 def _count_attempt(kind: str, owner_id: int) -> None:
     """At most UPLOADS_PER_WINDOW upload attempts per owner: each costs a parse in a child process or a decode.
     Without Redis to count them, uploads are refused."""
-    from app import redis_client
+    redis_client = app_pkg.redis_client   # read when called: create_app rebinds it
     if redis_client is None:
         raise AssetError('Uploads are not possible on this site just now.')
     limit, window = UPLOADS_PER_WINDOW
@@ -188,7 +194,6 @@ def add(kind: str, owner_id: int, upload_name: str, data: bytes):
             raise AssetError(f'An image is at most {IMAGE_BYTES // (1024 * 1024)} MB.')
         asset_kind = 'image'
         stored, width, height = image_bytes(data)
-    from sqlalchemy import text
     db.session.execute(text('SELECT pg_advisory_xact_lock(hashtext(:key))'), {'key': f'token-asset:{kind}:{owner_id}'})
     existing = assets_of(kind, owner_id)   # counted once this owner's other uploads have finished (review)
     if len(existing) >= ASSETS_MAX:
@@ -206,8 +211,7 @@ def add(kind: str, owner_id: int, upload_name: str, data: bytes):
 
 def used_by_published(asset) -> bool:
     """Whether the owner's published set names `asset` (a font family or the banner)."""
-    from app.tokens import find
-    row = find(asset.owner_kind, asset.owner_id)
+    row = tokens_pkg.find(asset.owner_kind, asset.owner_id)
     return row is not None and row.published is not None and asset.id in referenced(row.published)
 
 
@@ -232,38 +236,34 @@ def remove(asset) -> None:
     """Remove `asset` and its stored file (the caller commits). AssetError when the published set uses it."""
     if used_by_published(asset):
         raise AssetError('The published theme uses this upload. Publish one that does not first.')
-    _unlink_after_commit(asset.path)
-    db.session.delete(asset)
+    db.session.delete(asset)   # its file goes once this commits (_deleted, below)
 
 
 def remove_owner(kind: str, owner_id: int) -> None:
     """Every asset of an owner that is being removed, files and all."""
     for asset in assets_of(kind, owner_id):
-        _unlink_after_commit(asset.path)
         db.session.delete(asset)
 
 
 _PENDING = 'token_asset_unlink'
 
 
-def _unlink_after_commit(path: str) -> None:
-    """Unlink a stored file once the removal of its row is committed, never before: a rolled-back removal keeps a
-    file its row still names (review)."""
-    session = db.session()
-    pending = session.info.setdefault(_PENDING, [])
-    if not pending:
-        from sqlalchemy import event
-        if not event.contains(session, 'after_commit', _committed):
-            event.listen(session, 'after_commit', _committed)
-            event.listen(session, 'after_rollback', _rolled_back)
-    pending.append(path)
+@event.listens_for(models.TokenAsset, 'after_delete')
+def _deleted(_mapper, _connection, target) -> None:
+    """Whoever deletes an upload's row (a removal, its owner's deletion in app.models), its stored file is unlinked
+    once that commits, never before: a rolled-back removal keeps a file its row still names (review)."""
+    session = object_session(target)
+    if session is not None:
+        session.info.setdefault(_PENDING, []).append(target.path)
 
 
+@event.listens_for(Session, 'after_commit')
 def _committed(session) -> None:
     for path in session.info.pop(_PENDING, []):
         _unlink(path)
 
 
+@event.listens_for(Session, 'after_rollback')
 def _rolled_back(session) -> None:
     session.info.pop(_PENDING, None)
 

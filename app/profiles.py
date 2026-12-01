@@ -15,6 +15,10 @@ from app import db
 from app.constants import POST_STATUS_PUBLISHED, VISIBILITY_PUBLIC
 from app.models import Community, Feed, Post, ProfileFeature, ProfilePin
 from app.visibility import can_view, post_withheld_from_peers
+from app.models import User
+import app.utils as utils_mod
+import app.local_only as local_only
+from app.models import UserExtraField
 
 PINS_MAX = 5         # Q7: Mastodon's
 FIELDS_MAX = 4       # Q7: Mastodon's
@@ -96,9 +100,9 @@ def field_link(value: str | None):
     """A field's link as (href, text): a Markdown link, or a bare http(s) URL that is plainly what it looks like;
     None for text."""
     value = (value or '').strip()
-    if (match := _MARKDOWN_LINK.match(value)) is not None:
+    if (match := _MARKDOWN_LINK.fullmatch(value)) is not None:
         return (match.group(2), match.group(1)) if _plain_url(match.group(2)) else None
-    if _BARE_LINK.match(value) and _plain_url(value):
+    if _BARE_LINK.fullmatch(value) and _plain_url(value):
         return value, value.split('://', 1)[1].rstrip('/')
     return None
 
@@ -149,7 +153,6 @@ def pinnable(post, user) -> bool:
 def lock_person(user) -> None:
     """Lock the person's row until the transaction ends, so two requests counting their pins or featured items
     against a cap take turns."""
-    from app.models import User
     db.session.query(User.id).filter(User.id == user.id).with_for_update().one()
 
 
@@ -160,12 +163,11 @@ def pins_of(user) -> list[ProfilePin]:
 def shown_to(post, viewer) -> bool:
     """Whether a post a profile names (a pin, a featured post) may be shown to the viewer: published, not deleted,
     visible to them, not hidden on this domain, and not a private community's unless they are a member."""
-    from app.local_only import hidden_here
     viewer_id = viewer.get_id() if viewer is not None and viewer.is_authenticated else None
     community = post.community if post is not None else None
     return (post is not None and community is not None and not post.deleted and
             post.status >= POST_STATUS_PUBLISHED and not community.banned and can_view(post, viewer_id) and
-            not hidden_here(post, viewer_id is not None) and
+            not local_only.hidden_here(post, viewer_id is not None) and
             not (community.private and not (viewer_id and community.is_member(viewer))))
 
 
@@ -201,18 +203,16 @@ def visible_target(kind: str, target, viewer) -> bool:
     """Whether a featured post, community or feed may be named to the viewer: the one test for adding an item, for
     listing it on its owner's edit page and for showing it on the profile, so none of them reveals a private
     community or feed by its name or title (security review)."""
-    from app.local_only import hidden_here
-    from app.utils import feed_readable_by
     viewer_id = viewer.get_id() if viewer is not None and viewer.is_authenticated else None
     if target is None:
         return False
     if kind == 'post':
         return shown_to(target, viewer)
     if kind == 'community':
-        return not (target.banned or hidden_here(target, viewer_id is not None) or
+        return not (target.banned or local_only.hidden_here(target, viewer_id is not None) or
                     (target.private and not (viewer_id and target.is_member(viewer))))   # as moderates_hidden_from
     if kind == 'feed':
-        return feed_readable_by(target, viewer_id) and not hidden_here(target, viewer_id is not None)
+        return utils_mod.feed_readable_by(target, viewer_id) and not local_only.hidden_here(target, viewer_id is not None)
     return False
 
 
@@ -246,7 +246,6 @@ PROFILE_KEYS = ('display_name', 'bio', 'avatar', 'cover', 'extra_fields', 'bot',
 def received_fields(user, pairs) -> bool:
     """A remote person's fields as their server sent them (`pairs` of label and text, in order), kept where a field's
     text is unchanged so its check stands; answers whether a new field holds a link, which asks for a check (P8)."""
-    from app.models import UserExtraField
     kept = {}
     for field in list(user.extra_fields):
         kept.setdefault(field.text, []).append(field)
@@ -261,12 +260,3 @@ def received_fields(user, pairs) -> bool:
         fields.append(field)
     user.extra_fields = fields
     return changed
-
-
-def federate_profile(user) -> None:
-    """Send the person's profile out again (an `Update` of the Person, app/shared/tasks/people.py): after an edit of
-    what the actor document carries. A remote or not-yet-federating account sends nothing; the task checks."""
-    from app.shared.tasks.people import queue_link_check, queue_person_update   # they import app.models, as this
-    if user.is_local():
-        queue_person_update(user)   # at most one every 30 seconds, with the latest state
-        queue_link_check(user)   # its links may have changed: checked again, at most once a minute

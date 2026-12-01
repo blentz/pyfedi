@@ -18,7 +18,17 @@ from app.oauth_server.protect import require_oauth
 from app.tokens import KINDS
 from app.tokens import sets
 from app.tokens.routes import bp
-from app.tokens.validate import MAX_BYTES, parse
+from app.tokens.bodies import _body, _failed
+from app.tokens.validate import MAX_BYTES, parse  # noqa: F401 (MAX_BYTES: callers read it here)
+from app.tokens.assets import asset_kinds
+from datetime import timedelta
+from app.clock import utcnow
+from app.tokens.customizer import customizer_origin
+from app.tokens.preview import LIFETIME, preview_url
+from app.tokens.assets import assets_of
+from app.tokens.assets import asset_url
+from app.tokens.assets import IMAGE_BYTES, AssetError, add
+from app.tokens.assets import remove
 
 PREFIX = '/api/tokens/v1'
 _INT_MAX = 2 ** 31 - 1
@@ -30,22 +40,6 @@ def _owner(kind: str, owner_id: int) -> tuple[str, int]:
     if g.oauth_user.access_has_lapsed():   # a lapsed member reads and writes no theme, nor mints a preview (review)
         abort(403)
     return kind, owner_id
-
-
-def _body():
-    """The request's JSON object, at most MAX_BYTES; a 422 answer otherwise."""
-    raw = request.get_data(cache=False)
-    if len(raw) > MAX_BYTES:
-        return None, _failed([f'a token set is at most {MAX_BYTES // 1024} KB'])
-    try:
-        data = json.loads(raw or b'null')
-    except (ValueError, RecursionError):
-        return None, _failed(['not JSON'])
-    return data, None
-
-
-def _failed(failures: list[str]):
-    return jsonify({'failures': failures}), 422
 
 
 def _time(value) -> str | None:
@@ -116,7 +110,6 @@ def api_discard_draft(kind, owner_id):
 @require_oauth('tokens:read')
 def api_check(kind, owner_id):
     """The server's check of a set as publishing would make it (§5.2), without storing anything."""
-    from app.tokens.assets import asset_kinds
     kind, owner_id = _owner(kind, owner_id)
     data, refused = _body()
     if refused is not None:
@@ -162,10 +155,6 @@ def api_rollback(kind, owner_id):
 @require_oauth('tokens:write')
 def api_preview(kind, owner_id):
     """A signed link to the owner's page with its current draft applied, for the customizer to frame (P6 task 3)."""
-    from datetime import timedelta
-    from app.clock import utcnow
-    from app.tokens.customizer import customizer_origin
-    from app.tokens.preview import LIFETIME, preview_url
     kind, owner_id = _owner(kind, owner_id)
     row = sets.row_of(kind, owner_id)
     if customizer_origin() is None:
@@ -178,13 +167,11 @@ def api_preview(kind, owner_id):
 @bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>/assets', methods=['GET'])
 @require_oauth('tokens:read')
 def api_assets(kind, owner_id):
-    from app.tokens.assets import assets_of
     kind, owner_id = _owner(kind, owner_id)
     return jsonify([describe_asset(row) for row in assets_of(kind, owner_id)])
 
 
 def describe_asset(row) -> dict:
-    from app.tokens.assets import asset_url
     return {'id': row.id, 'kind': row.kind, 'name': row.name, 'url': asset_url(row), 'size': row.size,
             'width': row.width, 'height': row.height, 'reference': f'asset:{row.id}' if row.kind == 'font' else row.id}
 
@@ -193,7 +180,6 @@ def describe_asset(row) -> dict:
 @require_oauth('tokens:write')
 def api_upload_asset(kind, owner_id):
     """One file, as the multipart field `file`: a WOFF2 font or a PNG, JPEG or WebP image (P8)."""
-    from app.tokens.assets import IMAGE_BYTES, AssetError, add
     kind, owner_id = _owner(kind, owner_id)
     request.max_content_length = IMAGE_BYTES + 64 * 1024   # refused before it is spooled (review)
     upload = request.files.get('file')
@@ -211,7 +197,6 @@ def api_upload_asset(kind, owner_id):
 @bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>/assets/<int:asset_id>', methods=['DELETE'])
 @require_oauth('tokens:write')
 def api_remove_asset(kind, owner_id, asset_id):
-    from app.tokens.assets import AssetError, remove
     kind, owner_id = _owner(kind, owner_id)
     row = db.session.get(models.TokenAsset, asset_id) if 0 < asset_id <= _INT_MAX else None
     if row is None or (row.owner_kind, row.owner_id) != (kind, owner_id):

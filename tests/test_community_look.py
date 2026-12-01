@@ -177,7 +177,7 @@ class TestTheCommunityPage:
         assert post.id
 
     def test_a_remote_community_keeps_the_plain_look(self, app, world):
-        from app.ui import community_look
+        from app.modern_globals import community_look
         world['remote'].appearance = {'header': 'plain'}
         world['remote'].default_mode = 'tube'
         assert community_look(world['remote'])['header'] == 'banner' and community_look(world['remote'])['mode'] is None
@@ -202,7 +202,7 @@ class TestFlairPalette:
     ])
     def test_own_colours_or_a_palette_slot(self, text, background, kept):
         from app.models import CommunityFlair
-        from app.ui import flair_look
+        from app.modern_globals import flair_look
         flair = CommunityFlair(id=11, flair='Help', text_color=text, background_color=background)
         colours = flair_look(flair)
         if kept:

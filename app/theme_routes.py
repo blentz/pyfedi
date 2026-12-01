@@ -28,6 +28,13 @@ from app.tokens.sets import (discard_draft, history, may_edit, publish, remove, 
 from app.tokens.validate import parse
 from app.ui_routes import bp
 from app.utils import login_required, render_template
+from app.models import TokenAsset
+from app.tokens.assets import IMAGE_BYTES, AssetError, add, remove as remove_asset
+from app.tokens.assets import ASSETS_MAX, FONT_BYTES, asset_kinds, asset_url, assets_of
+from app.community_look import ALT_MAX, HEADER_STYLES, LAYOUTS, MODES, SORTS, look_of, sidebar_of, with_look
+from app.community_look import sidebar_changed
+from app.merged_theme import choose, may_choose
+from app.plain_names import community_href, merged_view_members
 
 ACTIONS = ('save', 'publish', 'discard', 'remove', 'restore', 'upload', 'delete_asset')
 _ROLE = re.compile('|'.join(sorted((re.escape(role) for role in ROLES), key=len, reverse=True)))
@@ -53,8 +60,6 @@ def _publisher(version, kind: str, owner_id: int) -> str:
 
 def _asset_action(kind: str, owner_id: int, action: str) -> tuple[list[str], str]:
     """Upload one file, or remove one upload (P8); the failures and the message for success."""
-    from app.models import TokenAsset
-    from app.tokens.assets import IMAGE_BYTES, AssetError, add, remove as remove_asset
     try:
         if action == 'upload':
             upload = request.files.get('file')
@@ -90,7 +95,6 @@ EDITORS = frozenset({'ui.community_theme', 'ui.profile_theme', 'ui.own_theme', '
 def _small_bodies():
     """The editors' posts are at most an upload's size, refused before the body is read: login_required reads the
     form for its CSRF check before the view runs (review)."""
-    from app.tokens.assets import IMAGE_BYTES
     if request.endpoint in EDITORS:
         request.max_content_length = IMAGE_BYTES + 64 * 1024
 
@@ -134,7 +138,6 @@ def _editor(kind: str, owner_id: int, heading: str, back: str):
     row = row_of(kind, owner_id)
     current = posted if posted is not None else (row.draft if row is not None and row.draft is not None
                                                  else row.published if row is not None else None)
-    from app.tokens.assets import ASSETS_MAX, FONT_BYTES, IMAGE_BYTES, asset_kinds, asset_url, assets_of
     uploads = assets_of(kind, owner_id)
     return render_template('ui/modern/tokens/editor.html', title=heading, heading=heading, back=back, row=row,
                            values=form_values(current, _beneath(kind), asset_kinds(kind, owner_id)),
@@ -196,8 +199,6 @@ def _int(raw, low: int, high: int):
 @bp.route('/community/<int:community_id>/appearance', methods=['GET', 'POST'])
 @login_required
 def community_appearance(community_id: int):
-    from app.community_look import (ALT_MAX, HEADER_STYLES, LAYOUTS, MODES, SORTS, look_of, sidebar_of,
-                                    with_look)
     community = _editable_community(community_id)
     errors = {}
     look = look_of(community)
@@ -240,7 +241,6 @@ def community_appearance(community_id: int):
 @bp.route('/community/<int:community_id>/appearance/sidebar', methods=['POST'])
 @login_required
 def community_sidebar(community_id: int):
-    from app.community_look import sidebar_changed, with_look
     community = _editable_community(community_id)
     order = sidebar_changed(community, request.form.get('op', ''), request.form.get('box', ''))
     if order is None:
@@ -255,8 +255,6 @@ def community_sidebar(community_id: int):
 @bp.route('/community/<actor>/merged_theme', methods=['POST'])
 @login_required
 def merged_theme(actor):
-    from app.merged_theme import choose, may_choose
-    from app.plain_names import community_href, merged_view_members
     members = merged_view_members(actor)
     if not may_choose(current_user) or len(members) < 2:
         abort(404)

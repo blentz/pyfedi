@@ -3,6 +3,7 @@
 Until P4 nothing was sent when a person edited their profile: other servers saw it only when they next fetched the
 actor. Now an `Update` of the Person (app.activitypub.person) goes to the instances of their accepted followers, which
 is where Mastodon sends one, and which carries the fields and the `featured` collection of pinned posts."""
+import app as app_pkg
 from flask import current_app
 
 from app import celery, db
@@ -13,6 +14,8 @@ from app.local_only import refused_outbound
 from app.models import User
 from app.utils import ap_datetime, get_task_session, patch_db_session, utcnow
 from app.visibility import follower_instances
+from app.profiles import FIELDS_MAX, field_link, shows_its_address
+import app.shared.tasks as tasks_pkg
 
 PUBLIC = 'https://www.w3.org/ns/activitystreams#Public'
 
@@ -124,7 +127,6 @@ def check_link(url: str, targets: set[str]) -> bool:
 def verify_links(send_async, user_id):
     """Check each of a person's field links, setting or clearing when it was verified: a local person's, and since
     P8 a remote person's, against the addresses `profile_urls` gives."""
-    from app.profiles import FIELDS_MAX, field_link, shows_its_address
     with current_app.app_context():
         session = get_task_session()
         try:
@@ -168,14 +170,13 @@ def queue_person_update(user) -> bool:
     """Queue the Person Update, at most once every UPDATE_GAP_SECONDS for each person (a Redis key), sent after the
     gap so it carries the latest state: pinning and unpinning in a loop sends one Update, not one each (security
     review: a profile change fans out to every follower's instance). Answers whether one was queued."""
-    from app import redis_client
-    from app.shared.tasks import task_selector
+    redis_client = app_pkg.redis_client   # read when called: create_app rebinds it
     if not user.is_local():
         return False
     if redis_client is not None and not redis_client.set(f'profile-update:{user.id}', 1, nx=True, ex=UPDATE_GAP_SECONDS):
         return False
     if current_app.debug or redis_client is None:
-        task_selector('update_person', user_id=user.id)
+        tasks_pkg.task_selector('update_person', user_id=user.id)
     else:
         update_person.apply_async(kwargs={'send_async': True, 'user_id': user.id}, countdown=UPDATE_GAP_SECONDS)
     return True
@@ -194,8 +195,7 @@ def queue_link_check(user) -> bool:
     """Queue a check of the person's links, at most once a minute for a local person and once a day for a remote one
     (a Redis key): editing fields ten times, or a remote server sending the actor ten times, starts one check.
     Answers whether one was queued."""
-    from app import redis_client
-    from app.shared.tasks import task_selector
+    redis_client = app_pkg.redis_client   # read when called: create_app rebinds it
     gap = QUEUE_GAP_SECONDS if user.is_local() else REMOTE_GAP_SECONDS
     if not user.is_local() and redis_client is None:
         return False   # without Redis to count, a remote person's links wait for the daily recheck
@@ -203,7 +203,7 @@ def queue_link_check(user) -> bool:
         return False
     if not user.is_local() and not _remote_budget(redis_client, user):
         return False   # their server's day's budget is spent: the daily recheck comes to them
-    task_selector('verify_links', user_id=user.id)
+    tasks_pkg.task_selector('verify_links', user_id=user.id)
     return True
 
 
@@ -211,7 +211,6 @@ def queue_link_check(user) -> bool:
 def recheck_profile_links():
     """Daily: the people whose field links were last checked a week ago or never, at most RECHECK_DAILY local people
     and as many remote ones (P8), so neither can crowd out the other."""
-    from app.shared.tasks import task_selector
     with current_app.app_context():
         due = utcnow() - RECHECK_AFTER
         for where in (User.ap_id.is_(None), User.ap_id.isnot(None)):
@@ -225,5 +224,12 @@ def recheck_profile_links():
                     .order_by(func.min(func.coalesce(UserExtraField.checked_at, datetime(1970, 1, 1))))
                     .limit(RECHECK_DAILY).all())
             for (user_id,) in rows:
-                task_selector('verify_links', user_id=user_id)
+                tasks_pkg.task_selector('verify_links', user_id=user_id)
 
+
+def federate_profile(user) -> None:
+    """(Here, beside the tasks it queues, since modern UI P8: app.profiles loads before the tasks.) Send the person's profile out again (an `Update` of the Person, app/shared/tasks/people.py): after an edit of
+    what the actor document carries. A remote or not-yet-federating account sends nothing; the task checks."""
+    if user.is_local():
+        queue_person_update(user)   # at most one every 30 seconds, with the latest state
+        queue_link_check(user)   # its links may have changed: checked again, at most once a minute

@@ -16,6 +16,8 @@ other key, path or type is refused. P0's groups:
 Imagery and layout come with P4 and P5.
 """
 from __future__ import annotations
+import json
+import os
 
 SCHEMA_VERSION = 1
 
@@ -57,8 +59,6 @@ FLAGS = (('motion', 'reduce'),)
 
 
 def _defaults() -> dict:
-    import json
-    import os
     with open(os.path.join(os.path.dirname(__file__), 'default.tokens.json'), encoding='utf-8') as handle:
         data = json.load(handle)
     data.pop('$description', None)

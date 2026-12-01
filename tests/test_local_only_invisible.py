@@ -356,7 +356,8 @@ def _snapshot_world(app, world):
 
 ALICE_ACTOR = (b'{"@context":["https://www.w3.org/ns/activitystreams","https://w3id.org/security/v1"],"acceptPrivateMessages":3'
     b',"attributionDomains":["test.piefed.local"],"discoverable":true,"endpoints":{"sharedInbox":"https://test.piefe'
-    b'd.local/inbox"},"followers":"https://test.piefed.local/u/alice/followers","following":"https://test.piefed.loc'
+    b'd.local/inbox"},"featured":"https://test.piefed.local/u/alice/featured"'   # modern UI P4: the pinned posts
+    b',"followers":"https://test.piefed.local/u/alice/followers","following":"https://test.piefed.loc'
     b'al/u/alice/following","id":"https://test.piefed.local/u/alice","inbox":"https://test.piefed.local/u/alice/inbo'
     b'x","indexable":true,"liked":"https://test.piefed.local/u/alice/liked","manuallyApprovesFollowers":false,"name"'
     b':"Alice","outbox":"https://test.piefed.local/u/alice/outbox","preferredUsername":"alice","publicKey":{"id":"ht'

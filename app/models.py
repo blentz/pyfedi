@@ -2202,8 +2202,8 @@ class Community(db.Model):
         # its token set and history go with it (modern UI P5; the owner columns name no foreign key), and its
         # uploads, files and all (P8)
         db.session.query(TokenSet).filter_by(owner_kind='community', owner_id=self.id).delete()
-        from app.tokens.assets import remove_owner
-        remove_owner('community', self.id)
+        for asset in db.session.query(TokenAsset).filter_by(owner_kind='community', owner_id=self.id):
+            db.session.delete(asset)   # its file goes once this commits (app.tokens.assets, a delete event)
         cache_urls = []
         for rss_feed in self.rss_feeds:
             rss_feed.delete_dependencies()
@@ -3034,9 +3034,9 @@ class User(UserMixin, db.Model):
         # their profile's and own token sets go with them (modern UI P5)
         db.session.query(TokenSet).filter(TokenSet.owner_kind.in_(('profile', 'user')),
                                           TokenSet.owner_id == self.id).delete(synchronize_session=False)
-        from app.tokens.assets import remove_owner
-        remove_owner('profile', self.id)
-        remove_owner('user', self.id)
+        for asset in db.session.query(TokenAsset).filter(TokenAsset.owner_kind.in_(('profile', 'user')),
+                                                          TokenAsset.owner_id == self.id):
+            db.session.delete(asset)   # its file goes once this commits (app.tokens.assets, a delete event)
         # Get cover and avatar file IDs before clearing references
         cover_file_id = self.cover_id
         avatar_file_id = self.avatar_id

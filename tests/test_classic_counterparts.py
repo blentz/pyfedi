@@ -94,7 +94,7 @@ class TestWhereItIsLinked:
         db.session.commit()
         from flask_login import login_user
         with app.test_request_context('/'), \
-                patch('app.utils.community_membership_private', return_value={world['remote'].id}):
+                patch('app.tokens.community_membership_private', return_value={world['remote'].id}):
             login_user(world['member'])
             assert remote_theme(world['remote'].id) == 'forest'
 

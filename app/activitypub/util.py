@@ -86,6 +86,8 @@ from app.mentions import stored_mentioned_users
 from app.discovery.podcast import ensure_podcast_community, podcast_twin_named_by_other
 from app.interop.workarounds import is_castopod_podcast
 import app as app_pkg
+from app.models import ProfilePin
+from app.profiles import PINS_MAX
 
 
 def community_members(community_id):
@@ -1484,8 +1486,6 @@ def refresh_person_pins(user, featured_url: str, session) -> None:
     of the posts this site already holds that are theirs, in their order. Nothing is fetched for a post we lack. The
     collection must be on the person's own host; an answer of any other shape changes nothing, and a failure never
     stops the refresh."""
-    from app.models import ProfilePin
-    from app.profiles import PINS_MAX
     try:
         if urlparse(featured_url).hostname != urlparse(user.ap_profile_id or '').hostname:
             return

@@ -6,6 +6,7 @@ from app.models import User
 import app.profile_privacy as profile_privacy
 from app.reads.users import listable_counts
 from app.storefront import current_storefront, domain_base_url
+from app.profiles import field_html
 
 BLANK_IMAGE = '/static/images/1px.gif'   # what an account without an avatar or header shows: nothing, not our logo
 
@@ -37,7 +38,6 @@ def _source_fields(user: User) -> list[dict]:
 def _fields(user: User) -> list[dict]:
     """Mastodon's fields: the value as HTML (a link as Mastodon writes one), and when this site verified its link
     (modern UI P4); a remote person's are verified by this site too (P8), never on their server's word."""
-    from app.profiles import field_html
     return [{'name': field.label, 'value': str(field_html(field.text)),
              'verified_at': timestamp(field.verified_at) if field.verified_at else None}
             for field in user.extra_fields]

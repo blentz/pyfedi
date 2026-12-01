@@ -112,6 +112,7 @@ from app.permissions import user_access
 import urllib.parse
 import app as app_pkg
 import app.shared.blocklist as shared_blocklist   # the module: it reaches this one through app.activitypub
+from app.profiles import pinnable, pins_of
 
 # D160/D180/D195 (owner ruling): one Cache-Control policy for every ActivityPub document served here, by kind.
 # A miss (404 or 410) is never cached, so a peer asking before an object exists does not keep the answer.
@@ -739,7 +740,6 @@ def user_featured(actor):
     Mastodon serves and reads one. Only posts still open to anyone are named, whatever was pinned."""
     if not is_activitypub_request():
         return redirect(url_for('activitypub.user_profile', actor=actor))
-    from app.profiles import pinnable, pins_of
     user = local_actor_user(actor)
     posts = [post for post in (db.session.get(Post, pin.post_id) for pin in pins_of(user)) if pinnable(post, user)]
     collection = {'@context': default_context(), 'type': 'OrderedCollection', 'id': f'{user.public_url()}/featured',

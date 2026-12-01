@@ -17,7 +17,7 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.orm.exc import NoResultFound
 from ics import Calendar, Event, DisplayAlarm
 
-from app import db, cache, celery, limiter, plugins
+from app import db, cache, celery, limiter, plugins, ui
 from app.branding import current_branding
 from app.activitypub.signature import RsaKeys, send_post_request
 from app.activitypub.util import extract_domain_and_actor, find_actor_or_create, find_microblogging_community
@@ -103,6 +103,7 @@ from app.form_choices import select_choices
 
 
 from app.permissions import here, user_access
+from app.community_look import default_sort
 def _forget_sidebar_new_communities(user_id):
     from app.main.util import sidebar_new_communities  # cycle: importing app.main runs app.main.routes, which reaches app.activitypub.routes, which imports this module
     cache.delete_memoized(sidebar_new_communities, user_id)
@@ -112,9 +113,7 @@ def _forget_sidebar_new_communities(user_id):
 def _community_sort(community) -> str | None:
     """The sort a local community's moderators chose for its modern page when the URL names none (modern UI P5 task 4,
     MU8); the classic page keeps the viewer's own default."""
-    from app.community_look import default_sort
-    from app.ui import is_modern, page_is_modern   # cycle: app.ui imports app.utils, which imports this package
-    return default_sort(community) if community.is_local() and is_modern() and page_is_modern() else None
+    return default_sort(community) if community.is_local() and ui.is_modern() and ui.page_is_modern() else None
 
 @bp.route('/add_local', methods=['GET', 'POST'])
 @login_required

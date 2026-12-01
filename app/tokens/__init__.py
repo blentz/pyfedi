@@ -27,6 +27,14 @@ from app.clock import utcnow
 from app.tokens.access import owner_visible
 from app.tokens.compile import compile_css
 from app.tokens.validate import MAX_BYTES, ParsedTokens, parse
+import hashlib
+from app.custom_themes import received_theme
+from app.local_only import hidden_here
+from app.utils import community_membership_private, get_setting
+import app.tokens.assets as token_assets
+import app.tokens.sets as token_sets
+import app.tokens.preview as token_preview
+from app.preview_cookies import ENVIRON
 
 # A profile's set is what visitors to that profile see (MU7); a user's is that user's own theme, over every page they
 # view (§5.3 layer 4). Both are owned by the user's id.
@@ -61,7 +69,6 @@ def classic_set(name: str) -> tuple[ParsedTokens | None, str]:
     """Shipped counterpart `name` parsed, and a version (its content's digest, the stylesheet URL's cache key). One
     that does not pass publication's checks is None: the suite keeps every one passing, and a broken file never
     serves."""
-    import hashlib
     if name not in classic_names():
         return None, ''
     with open(os.path.join(CLASSIC_DIR, f'{name}.tokens.json'), 'rb') as handle:
@@ -74,9 +81,6 @@ def remote_theme(community_id: int) -> str | None:
     """The shipped counterpart a remote community's page takes (§5.3 layer 3 for a remote community; MU9, MU18): only
     when the admin allows remote communities' themes, for a community this request could open, whose federated theme
     names a shipped one."""
-    from app.custom_themes import received_theme
-    from app.local_only import hidden_here
-    from app.utils import community_membership_private, get_setting
     if not get_setting('remote_community_themes', False):
         return None
     community = db.session.get(models.Community, community_id)
@@ -120,22 +124,19 @@ def store(kind: str, owner_id: int, data) -> list[str]:
     it is not valid. The caller commits."""
     if kind not in KINDS:
         return [f'unknown owner kind {kind!r}']
-    from app.tokens.assets import asset_kinds
-    tokens, failures = parse(data, assets=asset_kinds(kind, owner_id))
+    tokens, failures = parse(data, assets=token_assets.asset_kinds(kind, owner_id))
     if tokens is None:
         return failures
-    from app.tokens.sets import publish   # it imports this module
-    return publish(kind, owner_id, None, data=data)
+    return token_sets.publish(kind, owner_id, None, data=data)
 
 
 def stylesheet(row) -> str:
     """Stored set `row` compiled into its layer. A stored set that no longer validates (the rules got stricter since)
     serves as an empty layer, never unchecked."""
-    from app.tokens.assets import asset_kinds, asset_urls
-    tokens, _failures = parse(row.published, assets=asset_kinds(row.owner_kind, row.owner_id))
+    tokens, _failures = parse(row.published, assets=token_assets.asset_kinds(row.owner_kind, row.owner_id))
     if tokens is None:
         return f'/* this token set no longer validates */\n@layer tokens.{_layer(row.owner_kind)} {{}}\n'
-    return compile_css(tokens, _layer(row.owner_kind), asset_urls(row.owner_kind, row.owner_id))
+    return compile_css(tokens, _layer(row.owner_kind), token_assets.asset_urls(row.owner_kind, row.owner_id))
 
 
 def _layer(kind: str) -> str:
@@ -159,9 +160,8 @@ def token_stylesheets(context=None) -> list[str]:
     """The URLs of the token stylesheets this page links after the defaults, in precedence order. `context` is the
     page's (kind, owner id): a community's or a profile's, or None. Whether the owner may be seen at all is the
     `app.tokens.access`'s to decide, so a link here never shows what the stylesheet would refuse."""
-    from app.tokens.preview import stylesheet_for   # it imports this package
     hrefs = [_href(row) for row in [find('domain', storefront.current_storefront().instance_id)] if _shown(row)]
-    previewed = stylesheet_for(context, hrefs)   # a customizer's preview: the draft in its owner's layer (P6)
+    previewed = token_preview.stylesheet_for(context, hrefs)   # a customizer's preview: the draft in its owner's layer (P6)
     if previewed is not None:
         return previewed
     if isinstance(context, (tuple, list)) and len(context) == 2 and context[0] in CONTEXT_KINDS:
@@ -182,8 +182,6 @@ def context_banner(context) -> dict | None:
     """The banner a community's or profile's token set gives its page (P8): {'url', 'alt', 'focus'}, alt empty for a
     decorative one; None when its set gives none, or would not be linked for this reader (the same rules as its
     stylesheet: the viewer's community themes setting, the owner's visibility). In a preview, the draft's."""
-    from app.tokens.assets import asset_kinds, asset_url
-    from app.tokens.preview import ENVIRON
     if not (isinstance(context, (tuple, list)) and len(context) == 2 and context[0] in CONTEXT_KINDS and
             isinstance(context[1], int) and not isinstance(context[1], bool)):
         return None
@@ -198,14 +196,14 @@ def context_banner(context) -> dict | None:
         return None
     if data is None:
         return None
-    tokens, _failures = parse(data, contrast=grant is None, assets=asset_kinds(kind, owner_id))
+    tokens, _failures = parse(data, contrast=grant is None, assets=token_assets.asset_kinds(kind, owner_id))
     if tokens is None or tokens.banner is None:
         return None
     asset = db.session.get(models.TokenAsset, tokens.banner['asset'])
     if asset is None:   # removed since the set was read
         return None
     banner = tokens.banner
-    url = asset_url(asset, grant[1] if grant is not None else None)   # a draft's, under the preview's signature
+    url = token_assets.asset_url(asset, grant[1] if grant is not None else None)   # a draft's, under the preview's signature
     return {'url': url, 'alt': '' if banner['decorative'] else banner['alt'], 'focus': banner['focus']}
 
 

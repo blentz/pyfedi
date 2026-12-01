@@ -12,6 +12,7 @@ from flask_login import current_user
 
 from app.storefront import current_storefront
 from app.utils import authorise_api_user, is_activitypub_request, login_redirect, login_required_here
+from app.preview_cookies import ENVIRON
 
 # Open on every storefront: what somebody needs in order to join, log in or read what they'd be joining, and what isn't a
 # reader at all (a provider's webhook, a health check, a signed media URL, an inbox's signed POST).
@@ -103,7 +104,6 @@ def _previewing() -> bool:
     """Whether this is a customizer preview's nested request for its owner's page, made only after the preview's
     signature was checked (app.tokens.preview.render). A client cannot set this: request headers reach the environ
     only as HTTP_*."""
-    from app.tokens.preview import ENVIRON
     return request.environ.get(ENVIRON) is not None
 
 

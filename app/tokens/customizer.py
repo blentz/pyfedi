@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 from urllib.parse import urlencode, urlsplit
+from app.utils import get_setting
+from app.storefront import storefront_url
 
 # A host name: dot-separated labels of letters, digits and hyphens (no wildcard, no other character a CSP source would
 # read differently)
@@ -36,14 +38,12 @@ def origin_of(value) -> str | None:
 
 
 def customizer_origin() -> str | None:
-    from app.utils import get_setting
     return origin_of(get_setting(SETTING, ''))
 
 
 def customize_link(kind: str, owner_id: int) -> str | None:
     """Where "Customize" goes for owner (`kind`, `owner_id`): the customizer, told which site and which set; None
     when no customizer is set."""
-    from app.storefront import storefront_url
     origin = customizer_origin()
     if origin is None:
         return None

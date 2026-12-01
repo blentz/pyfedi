@@ -1,6 +1,7 @@
 from flask import current_app
 
 from app.shared.tasks.users import check_user_application
+from app.shared.tasks.people import update_person, verify_links   # modern UI P4: it reads task_selector when called
 
 
 def task_selector(task_key, send_async=True, **kwargs):
@@ -16,7 +17,6 @@ def task_selector(task_key, send_async=True, **kwargs):
     from app.shared.tasks.adds import sticky_post, add_mod  # cycle: each task module imports task_selector from this package
     from app.shared.tasks.removes import unsticky_post, remove_mod  # cycle: each task module imports task_selector from this package
     from app.shared.tasks.groups import edit_community  # cycle: each task module imports task_selector from this package
-    from app.shared.tasks.people import update_person, verify_links  # cycle: as above
     from app.shared.tasks.blocks import ban_from_community, unban_from_community, ban_from_site, unban_from_site  # cycle: each task module imports task_selector from this package
     from app.shared.tasks.media import backfill_hls, delete_all_hls, make_hls, make_renditions, probe_media  # cycle: it imports task_selector from this package
     tasks = {

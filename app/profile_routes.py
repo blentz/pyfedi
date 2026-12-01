@@ -11,7 +11,8 @@ from sqlalchemy import func
 
 from app import db
 from app.models import Post, ProfilePin
-from app.profiles import PINS_MAX, federate_profile, lock_person, move, pinnable, pins_of
+from app.profiles import PINS_MAX, lock_person, move, pinnable, pins_of
+from app.shared.tasks.people import federate_profile
 from app.ui_actions import fragment_or_back, to_post
 from app.ui_routes import bp
 from app.utils import approval_required, login_required, render_template, validation_required

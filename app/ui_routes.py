@@ -15,8 +15,12 @@ from app.tokens import default_tokens
 from app.tokens.schema import PAIRS, ROLES
 from app.tokens.validate import ratio
 from app.utils import back, render_template
+from app.modern_globals import register as register_modern_globals
 
 bp = Blueprint('ui', __name__)
+# the modern templates' names that read the app's higher layers (app.modern_globals): set once this module, and so
+# the app's modules, are loaded
+bp.record_once(lambda state: register_modern_globals(state.app))
 
 
 @bp.route('/ui/switch', methods=['POST'])

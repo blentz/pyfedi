@@ -65,6 +65,7 @@ ONION_SESSION_ENDPOINTS: frozenset[str] = frozenset({
     'main.modlog',
     'main.bot_challenge_result',
     'search.run_search',
+    'ui.caption_add',   # a signed-in member's caption upload (modern UI P3): their session, not everyone's bucket
 })
 ONION_SESSION_EXEMPT: frozenset[str] = frozenset({
     # Called by other servers, which keep no cookies. Over the onion they share the onion-anon bucket.
@@ -81,6 +82,9 @@ ONION_SESSION_EXEMPT: frozenset[str] = frozenset({
     'User.get_alpha_user_get_captcha',
     # OAuth app registration, tokens and revocation: apps keep no cookies (plan W0.2)
     'oauth_server.register_app', 'oauth_server.issue_token', 'oauth_server.revoke_token',
+    # A theme customizer's framed preview and its live patches (modern UI P6): cookies are dropped on these paths
+    # (app.tokens.preview), so there is no session to be first; the signed link is their key
+    'tokens.preview', 'tokens.preview_compile',
 })
 
 COOKIE_CHECK = 'cookie_check=1'

@@ -17,9 +17,13 @@ from flask import has_request_context, request
 from app import db
 import app.models as models
 from app.clock import utcnow
-from app.tokens import KINDS, _MEMO
+import app.tokens as tokens_pkg
 from app.tokens.assets import asset_kinds
 from app.tokens.validate import parse
+import app.storefront as storefront
+from app.utils import can_moderate, user_access
+from sqlalchemy.dialects.postgresql import insert
+from app.utils import add_to_modlog
 
 HISTORY_KEPT = 10
 MODLOG = {'publish': 'publish_community_look', 'rollback': 'rollback_community_look',
@@ -30,9 +34,7 @@ def may_edit(kind: str, owner_id, user) -> bool:
     """Whether `user` may edit owner (`kind`, `owner_id`)'s set: a local community's, its moderators and the admins who
     may moderate it (Q9: the people who may edit its settings); a profile's or a person's own, that local person; a
     domain's, an admin who may change the site's settings, on that domain."""
-    import app.storefront as storefront
-    from app.utils import can_moderate, user_access
-    if user is None or not getattr(user, 'is_authenticated', False) or user.banned or kind not in KINDS or \
+    if user is None or not getattr(user, 'is_authenticated', False) or user.banned or kind not in tokens_pkg.KINDS or \
             not isinstance(owner_id, int) or isinstance(owner_id, bool):
         return False
     if kind == 'community':
@@ -48,7 +50,6 @@ def may_edit(kind: str, owner_id, user) -> bool:
 def row_of(kind: str, owner_id: int, create: bool = False, lock: bool = False):
     """The owner's row; made when `create`; locked until the transaction ends when `lock`, so two people publishing
     at once take turns (each version number is used once)."""
-    from sqlalchemy.dialects.postgresql import insert
     db.session.flush()   # this project's sessions do not autoflush: a row made earlier in the request is found
     if create:   # two first saves at once: one inserts, the other finds it (security review), never a 500
         db.session.execute(insert(models.TokenSet).values(owner_kind=kind, owner_id=owner_id, published=None, version=0,
@@ -61,7 +62,7 @@ def row_of(kind: str, owner_id: int, create: bool = False, lock: bool = False):
 
 def _forget() -> None:
     if has_request_context():
-        request.environ.pop(_MEMO, None)
+        request.environ.pop(tokens_pkg._MEMO, None)
 
 
 def save_draft(kind: str, owner_id: int, data) -> list[str]:
@@ -102,7 +103,6 @@ def _published(row, data, by, action: str) -> None:
 def _logged(row, by, action: str) -> None:
     if row.owner_kind != 'community' or by is None:
         return
-    from app.utils import add_to_modlog
     community = db.session.get(models.Community, row.owner_id)
     if community is not None:
         # a private community's name and changes stay out of a public modlog (security review)

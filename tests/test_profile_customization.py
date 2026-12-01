@@ -161,9 +161,9 @@ class TestPersonUpdate:
     def test_federate_profile_queues_for_a_local_person_only(self, world):
         with patch('app.shared.tasks.people.queue_person_update') as update, \
                 patch('app.shared.tasks.people.queue_link_check') as links:
-            profiles.federate_profile(world['owner'])
+            people.federate_profile(world['owner'])
             remote = make_user(world['far'], 'someoneelse')
-            profiles.federate_profile(remote)
+            people.federate_profile(remote)
         assert [call.args for call in update.call_args_list] == [(world['owner'],)]
         assert [call.args for call in links.call_args_list] == [(world['owner'],)]   # its links checked again too
 
@@ -563,7 +563,7 @@ class TestEditingAndShowing:
         owner.verified, owner.email = True, 'owner@example.com'
         db.session.commit()
         configure(default_ui='modern')
-        with patch('app.profiles.federate_profile'), patch('app.user.routes.federate_profile'):
+        with patch('app.shared.tasks.people.federate_profile'), patch('app.user.routes.federate_profile'):
             yield
 
     def profile_form(self, owner, **overrides):
