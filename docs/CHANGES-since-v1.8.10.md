@@ -1586,6 +1586,10 @@ every commit. What they found, in code that never shipped without the fix unless
 noted:
 
 **OAuth and sign-in**
+- A password change ended an API JWT only if it was issued in an earlier whole second, so a token from the same
+  second survived it; tokens carry their issue time to the microsecond now (feat/inapp-features).
+- The web's Security page removed a second factor with no check; it asks the password and a code now (R2).
+- `/admin/instances` listed a local-only domain's instance on every other domain; it is hidden there, to admins too (F6).
 - On a private instance the login gate let any OAuth token through to all of
   `/api/`, where `/api/alpha`, which does not read OAuth tokens, served the caller
   as nobody: a token with no read scope could read the instance. The gate no longer
@@ -2114,7 +2118,13 @@ is described in 2.3 to 2.5:
 | Tag page sorts | | `/tag/<name>` takes the front page's sorts as `?sort=`: Hot, Top (1 hour to all time), New, Live, Active, Scaled and Old, with the front page's sort buttons and, at narrow widths, its dropdown. A category filter is kept across sorts. Live is offered to a logged-in reader on the first page without a category filter, and polls `/tag/<name>/live_posts` (no SSE wake-up key). **Behaviour change:** with no `?sort=` the page uses the reader's default sort, as the front page does, so Hot for logged-out visitors (was: always newest first) |
 
 | Messaging | `2026-11-24-admin-messaging-design.md` | `/admin/messaging` replaces the Newsletter page. It lists every email the site sends, when each is sent and to whom. Holders of the new `edit email templates` permission can reword the welcome, verification, password reset, subscription expiring, unread notifications and community invite emails, with placeholders such as `{name}` and `{renew_url}`, then preview them, send a test, or reset to the default. Holders of `send newsletter` write messages to all members, to members matching domain, role and subscription filters, or to accounts picked by name, and send them at once or at a set time. A message honours the newsletter opt-out unless it is marked a service notice. |
-
+| In-app account security (R1) | `2026-11-30-peertube-pixelfed-completion-design.md` §11.5 | Any app may change the password, turn two-factor login on or off, or delete the account, by a request that carries the current password and, on a two-factor account, a current code (`app.shared.account.reauthenticate`): PeerTube, Pixelfed (change-password, `remove/permanent`, now served) and Lemmy alike. Lemmy's `totp/generate` and `totp/update` carry no password and are refused. |
+| Removing two-factor on the web asks the password and a code (R2) | §11.7 O14 | The Security page's removal is a form asking both. |
+| Remove a follower (R3) | §12.1 | Mastodon's `remove_from_followers`, and a Remove on the profile's followers tab for its owner; a remote follower's server gets a Reject of its Follow. |
+| Mute a thread (R4) | §12.2 | A per-person mute of a post's thread: no reply in it, nor a mention in one, notifies. Mastodon's statuses mute, Lemmy v4's post notifications `mute`, a web toggle beside the replies bell. New table `thread_mute`. |
+| Pixelfed in-app sign-up (R5) | §12.3 | A six-digit code mailed by PieFed, then an account made under the web form's rules; a token only to an account that may sign in. |
+| Notification settings for PeerTube's app (R6) | §12.4 | PeerTube's per-event settings report what PieFed does; the email bits set the unread digest. |
+| Followed and featured hashtags, featured accounts (R7) | §12.5 | Mastodon's followed tags (their posts join the Mastodon home timeline), featured tags and endorsements, kept on this server. New tables `followed_tag`, `featured_tag`, `endorsement`. |
 ---
 
 ## 6. Internal and developer changes

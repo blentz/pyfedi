@@ -173,6 +173,10 @@ def test_lemmy_v4s_mute_mode_mutes_and_the_other_modes_lift_it(masto, monkeypatc
     assert not ThreadMute.muted(masto.me.id, masto.post.id)
     assert notifications('all_comments').status_code == 200
     assert notifications('all_comments').status_code == 400   # as before: already so, and nothing muted
+    assert notifications('replies_and_mentions').status_code == 200
+    assert notifications('mute').status_code == 200
+    # unsubscribed already: the subscription refuses, but lifting the mute was the change asked
+    assert notifications('replies_and_mentions').status_code == 200 and not ThreadMute.muted(masto.me.id, masto.post.id)
     assert notifications('loud').status_code == 400
     assert masto.client.put('/api/v4/post/notifications', json={'post_id': 99999999, 'mode': 'mute'},
                             headers=headers).status_code in (400, 404)

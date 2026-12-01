@@ -7,10 +7,13 @@ import time
 
 import pyotp
 import pytest
+from werkzeug.exceptions import TooManyRequests
 
 from app import db, limiter
 from app.models import OAuthToken, User, UserTotpSecret
 from app.oauth_server import tokens
+import app.shared.account as shared_account
+from app.onion_store import request_redis
 from tests.factories import make_user
 
 PASSWORD = 'the current password'
@@ -249,6 +252,25 @@ def test_peertube_two_factor_from_another_app_reauthenticates(world):
     assert UserTotpSecret.query.filter_by(user_id=person.id).count() == 0
     response = world.post(f'{base}/disable', json={'currentPassword': PASSWORD}, headers=headers)
     assert response.status_code == 400   # not on: nothing to turn off
+
+
+def test_peertubes_confirmation_keeps_the_limiters_429(world, monkeypatch):
+    person, _totp = _person('reauthpt429', False)
+    headers = _app_token(person)
+    otp = world.post(f'/api/v1/users/{person.id}/two-factor/request', json={'currentPassword': PASSWORD},
+                     headers=headers).get_json()['otpRequest']
+    monkeypatch.setattr('app.shared.account.totp_enable', lambda *args: (_ for _ in ()).throw(TooManyRequests()))
+    response = world.post(f'/api/v1/users/{person.id}/two-factor/confirm-request',
+                          json={'requestToken': otp['requestToken'], 'otpToken': '123456'}, headers=headers)
+    assert response.status_code == 429
+
+
+def test_turning_two_factor_on_needs_a_secret_waiting(app, world):
+    person, _totp = _person('reauthnopending', False)
+    with app.test_request_context():
+        request_redis().delete(shared_account._pending_key(person))   # ids are reused between tests; Redis is not reset
+        with pytest.raises(Exception, match='missing_totp_secret'):
+            shared_account.totp_enable(person, '123456')
 
 
 @pytest.mark.parametrize('path', ['/api/v3/user/totp/generate', '/api/v4/account/auth/totp/generate'])

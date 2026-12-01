@@ -73,12 +73,13 @@ def user_totp_setup():
 def user_totp_delete(totp_id):
     """R2: one's own second factor removed only with the current password and a current code (CSRF as every form),
     through the apps' rule (app.shared.account.totp_secret_removed); another's, or none, is not found."""
-    if not UserTotpSecret.query.filter(UserTotpSecret.id == totp_id, UserTotpSecret.user_id == current_user.id).first():
+    secret = UserTotpSecret.query.filter(UserTotpSecret.id == totp_id, UserTotpSecret.user_id == current_user.id).first()
+    if secret is None:
         abort(404)
     form = TotpRemoveForm()
     if form.validate_on_submit():
         try:
-            shared_account.totp_secret_removed(current_user, totp_id, form.password.data, form.code.data)
+            shared_account.totp_secret_removed(current_user, secret, form.password.data, form.code.data)
         except HTTPException:
             raise
         except Exception as refused:

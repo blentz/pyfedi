@@ -4,8 +4,11 @@ step a password login is sent to, and the trusted-device cookie that skips that 
 from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
+from unittest.mock import patch
+
 import pyotp
 import pytest
+from werkzeug.exceptions import TooManyRequests
 from flask import g
 
 from app import db
@@ -179,6 +182,16 @@ def test_the_removal_page_asks_for_the_password_and_a_code(app, person):
     assert 'name="password"' in body and 'name="code"' in body   # CSRF: test_removal_needs_the_csrf_token
     listing = logged_in(app, person).get('/user/passkeys').get_data(as_text=True)
     assert f'/user/totp/delete/{row.id}' in listing
+
+
+def test_the_limiters_429_stays_a_429(app, person):
+    row, secret = add_secret(person)
+    client = logged_in(app, person)
+    with patch('app.shared.account.totp_secret_removed', side_effect=TooManyRequests()):
+        response = client.post(f'/user/totp/delete/{row.id}', data={'csrf_token': csrf(app, client),
+                                                                    'password': PASSWORD,
+                                                                    'code': pyotp.TOTP(secret).now()})
+    assert response.status_code == 429
 
 
 def test_another_users_removal_page_is_not_found(app, person, other):

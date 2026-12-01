@@ -15,7 +15,7 @@ from app.ldap_utils import sync_user_to_ldap
 from app.log_scrub import log_ldap_sync_failure
 from app.models import User, UserTotpSecret
 from app.onion_store import onion_store_needed, request_redis
-from app.shared.auth import TOTP_LIMIT, TOTP_SCOPE, second_factor_refusal
+import app.shared.auth as shared_auth   # a module import: the web's user pages reach this module mid-import of it
 import app.user.routes as user_routes   # a module import, as above
 
 PASSWORD_LIMIT = '20/hour'           # a current password is checked: the login's
@@ -37,14 +37,9 @@ def reauthenticate(user: User, password, code, scope: str = PASSWORD_SCOPE) -> N
     one tells nothing of the code). Raises Exception('incorrect_login'), ('missing_totp_token') or
     ('incorrect_totp_token'); going over a bucket raises the limiter's 429."""
     _password_checked(user, password, scope)
-    refusal = second_factor_refusal(user, code)
+    refusal = shared_auth.second_factor_refusal(user, code)
     if refusal is not None:
         raise Exception(refusal)
-
-
-def check_current_password(user: User, password) -> None:
-    """The current password, as a change of the account's security asks it. Raises Exception('incorrect_login')."""
-    _password_checked(user, password, PASSWORD_SCOPE)
 
 
 def change_password(user: User, current, new, again=None, code=None) -> None:
@@ -102,7 +97,8 @@ def totp_pending(user: User) -> str | None:
 def totp_enable(user: User, code) -> None:
     """Two-factor login on, by a code from the secret just generated; the code counts in every login's bucket.
     Raises Exception('missing_totp_secret') or ('incorrect_totp_token')."""
-    with limiter.shared_limit(TOTP_LIMIT, scope=TOTP_SCOPE, exempt_when=alpha_routes.is_trusted_request):
+    with limiter.shared_limit(shared_auth.TOTP_LIMIT, scope=shared_auth.TOTP_SCOPE,
+                              exempt_when=alpha_routes.is_trusted_request):
         secret = totp_pending(user)
         if secret is None:
             raise Exception('missing_totp_secret')
@@ -121,13 +117,10 @@ def _totp_removed(user: User) -> None:
     db.session.commit()
 
 
-def totp_secret_removed(user: User, totp_id: int, password, code) -> None:
-    """One of the person's two-factor secrets removed, after the current password and a current code (reauthenticate):
-    the web's Security page (R2, which fixed O14: it asked neither). Raises Exception('not_found') for a secret that is
-    not theirs, or what reauthenticate raises."""
-    secret = UserTotpSecret.query.filter(UserTotpSecret.id == totp_id, UserTotpSecret.user_id == user.id).first()
-    if secret is None:
-        raise Exception('not_found')
+def totp_secret_removed(user: User, secret: UserTotpSecret, password, code) -> None:
+    """One of the person's own two-factor secrets removed, after the current password and a current code
+    (reauthenticate): the web's Security page (R2, which fixed O14: it asked neither). Raises what reauthenticate
+    raises."""
     reauthenticate(user, password, code)
     db.session.delete(secret)
     db.session.commit()

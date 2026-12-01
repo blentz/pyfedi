@@ -99,6 +99,10 @@ CATALOGUE = (
     BuiltIn('close_account', _l('Account closed'),
             _l('Not sent at present: kept with the bundled templates.'),
             _l('The member'), ('close_account',)),
+    BuiltIn('signup_code', _l('Sign-up code'),
+            _l("When someone signing up in Pixelfed's app asks for a code to their address (not editable: it carries "
+               'the code).'),
+            _l('The address signing up'), ('signup_code',)),
     BuiltIn('test_email', _l('Test email'),
             _l('When an admin opens the test email page, in debug mode only.'),
             _l('The admin, or the address given'), ()),
