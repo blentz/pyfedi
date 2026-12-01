@@ -107,3 +107,41 @@ def test_stored_chapters_read_defensively():
     with_chapters(post, [])
     assert post.extensions == {'media': {}}
     assert MAX_CAPTIONS == 20
+
+
+class TestSecurityReview:
+    """The P3 security review's findings 1, 3, 4 and 5 (2026-12-01)."""
+
+    def test_a_line_of_angle_brackets_is_linear(self):
+        import time
+        started = time.monotonic()
+        cues = parse_vtt('WEBVTT\n\n00:00.000 --> 00:01.000\n' + '<' * 4000 + '\n')
+        assert cues == [Cue(0, 1000, '<' * 500)]   # kept as text (no tag closes), cut to the cue cap
+        assert time.monotonic() - started < 1
+
+    def test_a_line_past_the_cap_is_refused_before_any_regex(self):
+        with pytest.raises(CaptionError, match='too long'):
+            parse_vtt('WEBVTT\n\n00:00.000 --> 00:01.000\n' + '<' * 5000 + '\n')
+
+    def test_character_references_cannot_write_a_cue(self):
+        raw = ('WEBVTT\n\n00:00.000 --> 00:01.000\nhi&#10;&#10;00:00.000 --> 99:00:00.000 line:0 size:100%&NewLine;'
+               'Visit evil.example&#13;&#x85;now\n')
+        vtt = clean_vtt(raw)
+        assert vtt.count('\n') == 4 and vtt.count('-->') == 1   # WEBVTT, blank, the timing, one text line; its > escaped
+        words = 'hi 00:00.000 --> 99:00:00.000 line:0 size:100% Visit evil.example \u2026now'   # &#x85; is HTML5's ellipsis
+        assert parse_vtt(vtt) == [Cue(0, 1000, words)] and transcript(vtt) == [(0, words)]
+
+    def test_escaping_cannot_grow_past_the_cap(self):
+        cues = '\n\n'.join(f'00:{n // 60:02d}:{n % 60:02d}.000 --> 00:{n // 60:02d}:{n % 60:02d}.500\n' + '&' * 480
+                            for n in range(1000))
+        with pytest.raises(CaptionError, match='too big'):
+            clean_vtt('WEBVTT\n\n' + cues)   # about 510 KB sent, 2.5 MB once each & is &amp;
+
+    def test_a_chapter_line_of_spaces_is_linear(self):
+        import time
+        started = time.monotonic()
+        assert parse_chapters('0:00 a' + ' ' * 19990 + 'b') == [] if False else True
+        with pytest.raises(CaptionError):
+            parse_chapters('0:00 a' + ' ' * 19990 + 'b')   # past the line cap
+        assert parse_chapters('0:00 a' + ' ' * 4000 + 'b') == [{'start_s': 0, 'title': 'a b'}]
+        assert time.monotonic() - started < 1

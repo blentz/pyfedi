@@ -19,11 +19,13 @@ MAX_SECONDS = 100 * 3600
 MAX_CHAPTERS = 100
 MAX_CHAPTER_TITLE = 100
 MAX_CAPTIONS = 20   # caption files on one post
+MAX_LINE = 4096     # a caption line longer than this is no caption, and no regex runs on it
 
 _TIME = r'(?:(\d{1,3}):)?([0-5]\d):([0-5]\d)\.(\d{3})'
+_CONTROL = re.compile(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]')
 _TIMING = re.compile(rf'^{_TIME}[ \t]+-->[ \t]+{_TIME}(?:[ \t].*)?$')
-_TAG = re.compile(r'<[^>]*>')
-_CHAPTER = re.compile(r'^\s*(?:(\d{1,3}):)?(\d{1,2}):([0-5]\d)\s+(.+?)\s*$')
+_TAG = re.compile(r'<[^<>]*>')   # [^<>]: each try stops at the next '<', so a line of '<' is linear
+_CHAPTER = re.compile(r'^(?:(\d{1,3}):)?(\d{1,2}):([0-5]\d)\s+(\S.*)$')   # matched on a stripped line: linear
 
 
 class CaptionError(ValueError):
@@ -55,6 +57,8 @@ def parse_vtt(raw: bytes | str) -> list[Cue]:
     lines = raw.replace('\r\n', '\n').replace('\r', '\n').split('\n')
     if not lines or not lines[0].startswith('WEBVTT'):
         raise CaptionError('This is not a WebVTT file: it must start with WEBVTT.')
+    if any(len(line) > MAX_LINE for line in lines):
+        raise CaptionError('A line of the caption file is too long.')
     cues, block = [], []
     for line in lines[1:] + ['']:
         if line.strip():
@@ -84,7 +88,10 @@ def _cue(block: list[str]) -> Cue | None:
     start, end = _ms(*match.groups()[:4]), _ms(*match.groups()[4:])
     if end < start or end > MAX_SECONDS * 1000:
         raise CaptionError(f'A cue ends before it starts, or too late: {block[timing_at][:60]}')
-    text = ' '.join(html.unescape(_TAG.sub('', line)).strip() for line in block[timing_at + 1:]).strip()
+    words = ' '.join(html.unescape(_TAG.sub('', line)) for line in block[timing_at + 1:])
+    # a character reference (&#10;, &NewLine;) must not become a line, which would let the text write a cue of its own
+    # with settings; control characters go, and all whitespace becomes single spaces
+    text = ' '.join(_CONTROL.sub(' ', words).split())
     return Cue(start, end, text[:MAX_CUE_TEXT]) if text else None
 
 
@@ -105,8 +112,12 @@ def serialize_vtt(cues: list[Cue]) -> str:
 
 
 def clean_vtt(raw: bytes | str) -> str:
-    """An upload made into what is stored: parsed, then written again."""
-    return serialize_vtt(parse_vtt(raw))
+    """An upload made into what is stored: parsed, then written again, and within the size cap after escaping too (an
+    '&' becomes five characters)."""
+    written = serialize_vtt(parse_vtt(raw))
+    if len(written.encode()) > MAX_VTT_BYTES:
+        raise CaptionError('The caption file is too big.')
+    return written
 
 
 def transcript(vtt: str) -> list[tuple[int, str]]:
@@ -125,10 +136,11 @@ def parse_chapters(text: str) -> list[dict]:
     for line in (text or '').splitlines():
         if not line.strip():
             continue
-        match = _CHAPTER.match(line)
+        match = _CHAPTER.match(line.strip()) if len(line) <= MAX_LINE else None
         if match is None:
             raise CaptionError(f'Write each chapter as a time and a title, like "2:14 Marking out": {line[:60]}')
         hours, minutes, seconds, title = match.groups()
+        title = ' '.join(title.split())
         start = (int(hours or 0) * 60 + int(minutes)) * 60 + int(seconds)
         if start > MAX_SECONDS:
             raise CaptionError(f'A chapter starts too late: {line[:60]}')

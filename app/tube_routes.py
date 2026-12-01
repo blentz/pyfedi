@@ -39,12 +39,13 @@ def tube_grid(kiosk: str = 'trending'):
 
 from flask import Response, flash   # noqa: E402
 
-from app import db   # noqa: E402
+from app import db, limiter   # noqa: E402
 from app.main.forms import CaptionForm, ChaptersForm   # noqa: E402
 from app.media_captions import (MAX_CAPTIONS, CaptionError, chapters_of, chapters_text, clean_vtt,   # noqa: E402
                                 parse_chapters, with_chapters)
 from app.models import MediaCaption, Post   # noqa: E402
 from app.post.routes import refuse_invisible, refuse_unpublished_post   # noqa: E402
+from app.post.util import NEEDS_LOGIN, post_refusal   # noqa: E402
 from app.utils import login_required, user_access, user_banned_from_community, user_ip_banned   # noqa: E402
 
 
@@ -57,6 +58,11 @@ def _watchable(post_id: int) -> Post:
     refuse_unpublished_post(post)
     if not ui.sees_deleted(post):   # a deleted one is staff's to see, as on its page (security review)
         abort(404)
+    # the post page's own gates too: a private community's members only, NSFW and NSFL for those signed in, the
+    # restricted countries (security review); a visitor asked to log in is told no more than 404
+    refusal = post_refusal(post)
+    if refusal is not None:
+        abort(404 if refusal == NEEDS_LOGIN else refusal)
     return post
 
 
@@ -89,6 +95,7 @@ def caption_track(post_id: int, caption_id: int):
     response = Response(caption.vtt, mimetype='text/vtt')
     response.headers['Content-Disposition'] = f'inline; filename="captions-{caption.id}.vtt"'
     response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Cache-Control'] = 'private, no-store'   # its post may be followers-only or a private community's
     return response
 
 
@@ -109,6 +116,7 @@ def captions_page(post_id: int):
 
 
 @bp.route('/post/<int:post_id>/captions', methods=['POST'])
+@limiter.limit('10 per minute')   # each upload is parsed: a burst of them is refused (security review)
 @login_required
 def caption_add(post_id: int):
     post = _watchable(post_id)

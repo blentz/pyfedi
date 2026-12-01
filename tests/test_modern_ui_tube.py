@@ -428,3 +428,35 @@ class TestChannels:
     def test_a_group_keeps_its_cards(self, app, world):
         _response, soup = fetch(app, f"/c/{world['community'].link()}")
         assert soup.find('div', class_='m-feed') and not soup.find('ol', class_='m-tube-grid')
+
+
+class TestCaptionTrackGates:
+    """The P3 security review's findings 2 and 6 (2026-12-01): the post page's gates, and no shared caching."""
+
+    def track(self, world, community, **columns):
+        from app.models import MediaCaption
+        post = world['item'](community, url=f'https://{HOST}/v.mp4', media={'status': 'ready'}, **columns)
+        caption = MediaCaption(post_id=post.id, language='en', label='E', vtt='WEBVTT\n')
+        db.session.add(caption)
+        db.session.commit()
+        return f'/post/{post.id}/captions/{caption.id}.vtt'
+
+    def test_a_private_communitys_track_is_its_members(self, app, world):
+        world['channel'].private = True
+        db.session.commit()
+        path = self.track(world, world['channel'])
+        forget_login()
+        assert app.test_client().get(path).status_code == 403
+        outsider = make_user(world['member'].instance, 'outsider', local=True)
+        client, _token = signed_in(app, outsider)
+        assert client.get(path).status_code == 403
+        client, _token = signed_in(app, world['member'])   # a member
+        assert client.get(path).status_code == 200
+
+    def test_an_nsfw_track_needs_a_login_and_is_never_cached_by_others(self, app, world):
+        path = self.track(world, world['channel'], nsfw=True)
+        forget_login()
+        assert app.test_client().get(path).status_code == 404
+        client, _token = signed_in(app, world['member'])
+        response = client.get(path)
+        assert response.status_code == 200 and response.headers['Cache-Control'] == 'private, no-store'
