@@ -56,6 +56,15 @@ FAMILIES = (('type', 'body'), ('type', 'heading'))
 FLAGS = (('motion', 'reduce'),)
 
 
+def _defaults() -> dict:
+    import json
+    import os
+    with open(os.path.join(os.path.dirname(__file__), 'default.tokens.json'), encoding='utf-8') as handle:
+        data = json.load(handle)
+    data.pop('$description', None)
+    return data
+
+
 def json_schema() -> dict:
     """The format as JSON Schema (draft 2020-12), published at /tokens/schema/v1.json for the customizer and for
     design tools. The server's own validator (app.tokens.validate) is the authority; this describes the same rules."""
@@ -118,6 +127,8 @@ def json_schema() -> dict:
         },
         # What publishing checks beyond the shapes above (§5.2), so a client's check matches the server's at every
         # threshold: each pair in both schemes, the WCAG 2.x relative-luminance ratio, floored to two decimals.
+        # The modern UI's defaults, the layer beneath every set: what a set that leaves a token unset shows
+        'x-defaults': _defaults(),
         'x-contrast': {
             'algorithm': 'WCAG 2.x relative luminance of 8-bit sRGB (components rounded to the nearest 1/255); '
                          'ratio (L1 + 0.05) / (L2 + 0.05), floored to two decimals before comparing',

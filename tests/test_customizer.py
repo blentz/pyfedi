@@ -491,3 +491,12 @@ class TestTheP8Review:
         with app.test_request_context('/'):
             from app.tokens.preview import _signer_may_edit
             assert not _signer_may_edit(None, None) and not _signer_may_edit(True, None)
+
+
+
+def test_the_schema_carries_the_defaults():
+    from app.tokens import default_tokens
+    from app.tokens.schema import json_schema
+    from app.tokens.validate import parse
+    defaults = json_schema()['x-defaults']
+    assert '$description' not in defaults and parse(defaults)[0] == default_tokens()
