@@ -44,10 +44,89 @@ class TestWhatCrawlersAskFor:
         without = env.client.get('/robots.txt').get_data(as_text=True)
         assert with_licence != without
 
-    def test_security_txt(self, env):
+    def test_security_txt_names_the_domains_own_contact(self, env):
+        """RFC 9116: Contact and Expires are required. The contact is this
+        domain's Site page address, never a fixed one (the template used to
+        name upstream's)."""
+        from datetime import datetime, timedelta, timezone
+        from app import cache
+        from app.models import first_config
+        from app.storefront import clear_domain_cache
+        first_config().contact_email = '  security@piefed.example '
+        db.session.commit()
+        clear_domain_cache()
+        cache.clear()
         response = env.client.get('/.well-known/security.txt')
         assert response.status_code == 200
         assert response.mimetype == 'text/plain'
+        fields = dict(line.split(': ', 1) for line in
+                      response.get_data(as_text=True).splitlines())
+        assert fields['Contact'] == 'mailto:security@piefed.example'
+        assert fields['Canonical'] == (
+            f"https://{current_app.config['SERVER_NAME']}"
+            '/.well-known/security.txt')
+        assert fields['Preferred-Languages'] == 'en'
+        expires = datetime.strptime(fields['Expires'], '%Y-%m-%dT%H:%M:%SZ')
+        ahead = expires - datetime.now(timezone.utc).replace(tzinfo=None)
+        assert timedelta(days=179) < ahead <= timedelta(days=180)
+        assert 'piefed.social' not in response.get_data(as_text=True)
+
+    def test_no_security_txt_without_a_contact(self, env):
+        from app import cache
+        from app.models import first_config
+        from app.storefront import clear_domain_cache
+        first_config().contact_email = ''
+        db.session.commit()
+        clear_domain_cache()
+        cache.clear()
+        assert env.client.get('/.well-known/security.txt').status_code == 404
+
+    def test_a_sister_domain_never_publishes_the_first_domains_contact(
+            self, app, env):
+        from app import cache
+        from app.models import SiteDomain, first_config
+        from app.storefront import clear_domain_cache
+        sister = SiteDomain(domain='sister.example', scheme='https',
+                            federates=True)
+        db.session.add(sister)
+        first_config().contact_email = 'first@piefed.example'
+        db.session.commit()
+        clear_domain_cache()
+        cache.clear()
+        client = app.test_client()
+        url = '/.well-known/security.txt'
+        assert client.get(url, base_url='https://sister.example').status_code == 404
+        sister.config().contact_email = 'https://sister.example/contact'
+        db.session.commit()
+        clear_domain_cache()
+        cache.clear()
+        response = client.get(url, base_url='https://sister.example')
+        body = response.get_data(as_text=True)
+        assert 'Contact: https://sister.example/contact\n' in body
+        assert 'Canonical: https://sister.example/.well-known/security.txt' in body
+
+
+@pytest.mark.parametrize('stored, contact', [
+    ('admin@piefed.example', 'mailto:admin@piefed.example'),
+    ('mailto:admin@piefed.example', 'mailto:admin@piefed.example'),
+    ('MAILTO:admin@piefed.example', 'mailto:admin@piefed.example'),
+    ('https://piefed.example/security', 'https://piefed.example/security'),
+    (None, None),
+    ('', None),
+    ('   ', None),
+    ('admin@piefed.example\nExpires: 2099-01-01T00:00:00Z', None),   # field injection
+    ('admin @piefed.example', None),
+    ('http://piefed.example/security', None),   # RFC 9116: https only
+    ('javascript:alert(1)', None),
+    ('not an address', None),
+    ('admin@localhost', None),
+    ('@piefed.example', None),
+    ('admin@', None),
+    ('admin@piefed.example/x', None),
+])
+def test_what_a_site_contact_becomes_in_security_txt(stored, contact):
+    from app.main.routes import security_contact
+    assert security_contact(stored) == contact
 
     def test_the_sitemap(self, env):
         # `Site.private_instance` defaults to True, and a private instance

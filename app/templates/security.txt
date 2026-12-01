@@ -1,3 +1,4 @@
-Contact: mailto:contact@piefed.social
+Contact: {{ contact }}
+Expires: {{ expires }}
 Preferred-Languages: en
-Canonical: https://piefed.social/.well-known/security.txt
+Canonical: {{ canonical }}

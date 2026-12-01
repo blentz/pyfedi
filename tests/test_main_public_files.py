@@ -79,6 +79,15 @@ class TestWhatACrawlerIsGiven:
         assert env.client.get('/rsl.xml').status_code == 404
 
     def test_security_txt(self, env):
+        """Served only with a contact to name: test_main_public_pages.py
+        covers what it says."""
+        from app import cache
+        from app.models import first_config
+        from app.storefront import clear_domain_cache
+        first_config().contact_email = 'admin@piefed.example'
+        db.session.commit()
+        clear_domain_cache()
+        cache.clear()
         response = env.client.get('/.well-known/security.txt')
         assert response.status_code == 200
         assert response.mimetype == 'text/plain'
