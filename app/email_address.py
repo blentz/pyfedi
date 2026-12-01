@@ -17,7 +17,7 @@ import re
 
 import idna
 
-_LABEL = re.compile(r'^(?!-)[a-z0-9-]{1,63}(?<!-)$')
+_LABEL = re.compile(r'(?!-)[a-z0-9-]{1,63}(?<!-)')
 
 
 def normalised_domain(raw) -> str | None:
@@ -30,7 +30,7 @@ def normalised_domain(raw) -> str | None:
     except (idna.IDNAError, UnicodeError, ValueError):
         return None
     labels = domain.split('.')
-    if len(labels) < 2 or len(domain) > 253 or not all(_LABEL.match(label) for label in labels):
+    if len(labels) < 2 or len(domain) > 253 or not all(_LABEL.fullmatch(label) for label in labels):
         return None
     return domain
 

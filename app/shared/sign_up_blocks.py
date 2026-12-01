@@ -34,7 +34,7 @@ from app.utils import add_to_modlog, banned_ip_addresses
 PERMISSION = 'manage blocklists'
 BAN_PERMISSION = 'ban users'   # an IP ban a user ban made is lifted as the ban is (the web's unban)
 COMMENT_MAX = 150   # IpBan.notes
-_HASH = re.compile(r'^[0-9a-f]{64}$')
+_HASH = re.compile(r'[0-9a-f]{64}')
 
 __all__ = ('canonical_email', 'canonical_hash', 'normalised_domain', 'normalised_ip', 'email_blocked',
            'user_email_blocked')
@@ -180,7 +180,7 @@ def add_email_block(actor: User, email=None, digest=None) -> CanonicalEmailBlock
         digest = canonical_hash(email)
         if digest is None:
             raise BlockRefused(_('Give one e-mail address'))
-    elif not (isinstance(digest, str) and _HASH.match(digest.strip().lower())):
+    elif not (isinstance(digest, str) and _HASH.fullmatch(digest.strip().lower())):
         raise BlockRefused(_('Give an e-mail address or its canonical digest'))
     digest = digest.strip().lower()
     if digest == canonical_hash(actor.email or ''):

@@ -129,7 +129,7 @@ NON_OBJECT_ARGUMENTS = {
     # rows that are not an account, community, feed, post or reply
     'offer_id': None, 'subscription_id': None,
     # a payment provider's webhook; or which of Mastodon's admin lists PieFed keeps none of (app.mastodon.admin)
-    'kind': ('/payments/webhook/', '/api/v1/admin/'),
+    'kind': ('/payments/webhook/', '/api/v1/admin/', '/admin/sign_up_blocks/', '/api/v1/trends/'),
     'tag': None, 'tag_id': None, 'topic_id': None, 'topic_path': None, 'topic_name': None, 'flair_id': None,
     'emoji_id': None, 'filter_id': None, 'rss_feed_id': None,   # an RssFeed: its community_id is gated
     'image_id': None, 'file_id': None, 'passkey_id': None,
@@ -178,6 +178,7 @@ NON_OBJECT_ARGUMENTS = {
                '/api/v1/automatic-tags/'),
     # what PeerTube keeps and PieFed does not: each is answered alike whatever it names (app.peertube.absent)
     '_kind': ('/api/v1/', '/feeds/', '/api/v1.1/', '/api/pixelfed/v1/'), '_ref': ('/api/v1/', '/feeds/'),
+    '_change': ('/api/v1/admin/trends/',),   # a trend review PieFed refuses
     '_video': ('/api/v1/runners/',),
     # and Pixelfed's (app.mastodon.pixelfed_more): its groups and administration, a collection, a place, a token of
     # the person's own (anyone else's answered as none), an instance ban
@@ -185,7 +186,8 @@ NON_OBJECT_ARGUMENTS = {
     'place_id': ('/api/v1.1/places/', '/api/pixelfed/v1/places/'), 'token_id': ('/api/v1.1/accounts/',),
     # Mastodon's admin API (app.mastodon.admin): a block or allow on the federation page's lists, which name no row of
     # a domain of ours; a report's id is the admin queue's, answered as none when hidden here (app.shared.admin)
-    'block_id': ('/api/v1/admin/domain_blocks/',), 'allow_id': ('/api/v1/admin/domain_allows/',),
+    'block_id': ('/api/v1/admin/', '/admin/sign_up_blocks/'),   # a domain, IP or e-mail block: no account's row
+    'allow_id': ('/api/v1/admin/domain_allows/',),
     'playlist_id': ('/api/v1/video-playlists/',),
     # its sign-up's application, whose account the check refuses when hidden here (app.peertube.signup)
     'registration_id': ('/api/v1/users/registrations/',),
@@ -211,7 +213,7 @@ NON_OBJECT_ARGUMENTS = {
     'filename': ('/static/', '/bootstrap/static/', '/theme/'),   # a static file, or a custom theme's image or font
     # a domain's custom themes (custom themes spec): a theme, a shipped theme's name and what to do to one
     'theme_id': ('/admin/domains/', '/theme/'), 'name': ('/admin/domains/', '/api/v1/tags/'),
-    'change': ('/admin/domains/', '/api/v1/admin/'),   # what to do: a theme's, or an admin API's undo of a state
+    'change': ('/admin/domains/', '/api/v1/admin/', '/admin/report/'),   # what to do: a theme's, or an admin API's undo of a state
 }
 
 # Routes that answer every id alike, so they tell nothing, and that an onion account must still reach wherever the link
