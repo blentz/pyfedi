@@ -7,32 +7,42 @@ person holding the role they map to and reach no further than that role's permis
 each route then asks its web page's permission on the row acted on and writes through that page's code
 (app.shared.admin, app.shared.registration, app.shared.report, the profile's ban). PeerTube's own password grant asks
 for no scope, so its local client's tokens never reach here (spec §7 O12)."""
+from datetime import datetime, timedelta, timezone
+
 from flask import g, jsonify, request
-from sqlalchemy import asc, desc, func, or_
+from sqlalchemy import asc, desc, false, func, or_
+from sqlalchemy.orm import aliased
 from werkzeug.datastructures import MultiDict
 
 from app import db
 from app.admin.forms import AddUserForm
 from app.admin.routes import delete_user_account
 from app.admin.scope import creatable_domains
-from app.constants import REPORT_STATUS_FILTERS, SRC_API
+from app.community.server_view_list import like_pattern
+from app.constants import POST_TYPE_VIDEO, REPORT_STATUS_FILTERS, SRC_API
 from app.local_names import local_named
-from app.local_only import found_here
-from app.models import BannedInstances, Report, User, UserRegistration
+from app.local_only import found_here, without_hidden_here
+from app.mastodon.entities import timestamp
+from app.models import ActivityPubLog, BannedInstances, Community, DefederationSubscription, Post, PostReply, ModLog, Report, User, UserRegistration, WatchedWordList, utcnow
 from app.oauth_server.admin_scopes import admin_permissions
 from app.peertube import bp, entities
 from app.peertube.abuses import PENDING, STATE_FILTER, STATES
 from app.peertube.auth import failure, signed_in
-from app.peertube.entities import not_found, problem
+from app.branding import own_value
+from app.federation_urls import domain_site_name
+from app.peertube.entities import BadRequest, not_found, problem
+from app.peertube.signup import signup_config
+from app.peertube.creator import owner_comment
 from app.peertube.me import me
 from app.peertube.videos import UNLIMITED
 from app.utils import finalize_user_setup
-from app.permissions import ban_refusal, may_act_on_user, unban_refusal, user_access
+from app.permissions import ban_refusal, domain_clause, domains_for, may_act_on_user, unban_refusal, user_access
 from app.shared import admin as shared_admin
+from app.shared import site_hidden, watched_words
 from app.shared import user as shared_user
 from app.shared.registration import approve_registration, deny_registration
 from app.shared.report import admin_refusal, delete_report, ignore_report, may_delete, reopen_report, resolve_report
-from app.storefront import current_storefront, default_domain, domain_for_host, normalise_host
+from app.storefront import current_storefront, default_domain, domain_for_host, hosted_instance_ids, normalise_host
 from app.utils import Authorised
 
 USER_SORTS = {'createdAt': (asc, User.created), '-createdAt': (desc, User.created),
@@ -470,3 +480,394 @@ def admin_server_unblock(domain):
         return not_found()
     shared_admin.unblock_instance(g.oauth_user, host)
     return '', 204
+
+
+# The video blacklist: a post hidden from the whole site without being deleted (app.shared.site_hidden) -------------
+
+def blacklisted(post: Post) -> dict:
+    """PeerTube's VideoBlacklist. Hiding here never withdraws the post from other servers, so `unfederated` is false."""
+    return {'id': post.id, 'createdAt': timestamp(post.site_hidden_at), 'updatedAt': timestamp(post.site_hidden_at),
+            'reason': post.site_hidden_reason or None, 'internalNote': None, 'unfederated': False, 'type': 1,
+            'video': entities.video(post)}
+
+
+@bp.route('/api/v1/videos/blacklist')
+@signed_in('admin:read')
+def admin_video_blacklist():
+    """The videos hidden from the site in the communities of the domains the person may show them again on, newest
+    first (`sort=createdAt` oldest first), by PeerTube's `search` of their names."""
+    if not _may(site_hidden.PERMISSION, False):
+        return _forbidden()
+    query = site_hidden.hidden_posts(domains_for(site_hidden.PERMISSION, g.oauth_user.id)).filter(
+        Post.type == POST_TYPE_VIDEO)
+    if request.args.get('type') == '2':   # automatic blocks: none is made here (watched words only tag)
+        query = query.filter(false())
+    if request.args.get('sort') == 'createdAt':
+        query = query.order_by(None).order_by(asc(Post.site_hidden_at), asc(Post.id))
+    if (search := request.args.get('search', '').strip()[:100]):
+        query = query.filter(Post.title.ilike(like_pattern(search), escape='\\'))
+    return entities.paged(query, blacklisted)
+
+
+@bp.route('/api/v1/videos/<video_id>/blacklist', methods=['POST'])
+@signed_in('admin:write')
+def admin_video_blacklist_add(video_id):
+    """Hide a video from the site, with PeerTube's reason. `unfederate` is accepted and has no effect: a hidden post
+    stays on other servers (the entity says so)."""
+    if not _may(site_hidden.PERMISSION, True):
+        return _forbidden()
+    post = entities.find_video(video_id)
+    if post is None:
+        return not_found()
+    if not site_hidden.may_hide(g.oauth_user, post):
+        return _forbidden()
+    site_hidden.hide(post, g.oauth_user, _text(_fields().get('reason'), site_hidden.REASON_LIMIT))
+    return '', 204
+
+
+def _blacklisted_video(video_id) -> Post | None:
+    """The hidden video `video_id` (an id or a uuid) names, if the person may show it again; None for one that is not
+    hidden, not theirs to act on, not a video, or nobody's alike."""
+    post = site_hidden.hidden_post(g.oauth_user, entities.post_id_of(video_id))
+    return post if post is not None and post.type == POST_TYPE_VIDEO else None
+
+
+@bp.route('/api/v1/videos/<video_id>/blacklist', methods=['PUT'])
+@signed_in('admin:write')
+def admin_video_blacklist_update(video_id):
+    if not _may(site_hidden.PERMISSION, True):
+        return _forbidden()
+    post = _blacklisted_video(video_id)
+    if post is None:
+        return not_found()
+    site_hidden.update_reason(post, _text(_fields().get('reason'), site_hidden.REASON_LIMIT))
+    return '', 204
+
+
+@bp.route('/api/v1/videos/<video_id>/blacklist', methods=['DELETE'])
+@signed_in('admin:write')
+def admin_video_blacklist_remove(video_id):
+    if not _may(site_hidden.PERMISSION, True):
+        return _forbidden()
+    post = _blacklisted_video(video_id)
+    if post is None:
+        return not_found()
+    site_hidden.show(post, g.oauth_user)
+    return '', 204
+
+
+# Server watched words and automatic tags (app.shared.watched_words) ------------------------------------------------
+
+def watched_list(row: WatchedWordList) -> dict:
+    return {'id': row.id, 'listName': row.list_name, 'words': list(row.words), 'subscriptionUrl': None,
+            'createdAt': timestamp(row.created_at), 'updatedAt': timestamp(row.updated_at)}
+
+
+def _words_refused(why: watched_words.WordsRefused):
+    return problem(409 if why.conflict else 400, 'conflict' if why.conflict else 'invalid_request', str(why))
+
+
+@bp.route('/api/v1/watched-words/server/lists')
+@signed_in('admin:read')
+def admin_watched_lists():
+    if not _may(watched_words.PERMISSION, False):
+        return _forbidden()
+    rows = watched_words.lists().all()
+    return jsonify({'total': len(rows), 'data': [watched_list(row) for row in rows]})
+
+
+@bp.route('/api/v1/watched-words/server/lists', methods=['POST'])
+@signed_in('admin:write')
+def admin_watched_list_create():
+    if not _may(watched_words.PERMISSION, True):
+        return _forbidden()
+    fields = _fields()
+    try:
+        row = watched_words.create_list(g.oauth_user, fields.get('listName'), fields.get('words'))
+    except watched_words.WordsRefused as why:
+        return _words_refused(why)
+    return jsonify({'watchedWordsList': {'id': row.id}})
+
+
+@bp.route('/api/v1/watched-words/server/lists/<int:list_id>', methods=['PUT'])
+@signed_in('admin:write')
+def admin_watched_list_update(list_id):
+    if not _may(watched_words.PERMISSION, True):
+        return _forbidden()
+    row = watched_words.find_list(list_id)
+    if row is None:
+        return not_found()
+    fields = _fields()
+    try:
+        watched_words.update_list(row, fields.get('listName'), fields.get('words'))
+    except watched_words.WordsRefused as why:
+        return _words_refused(why)
+    return '', 204
+
+
+@bp.route('/api/v1/watched-words/server/lists/<int:list_id>', methods=['DELETE'])
+@signed_in('admin:write')
+def admin_watched_list_delete(list_id):
+    if not _may(watched_words.PERMISSION, True):
+        return _forbidden()
+    row = watched_words.find_list(list_id)
+    if row is None:
+        return not_found()
+    watched_words.delete_list(row)
+    return '', 204
+
+
+@bp.route('/api/v1/automatic-tags/server/available')
+@signed_in('admin:read')
+def admin_available_tags():
+    if not _may(watched_words.PERMISSION, False):
+        return _forbidden()
+    return jsonify({'available': watched_words.available_tags()})
+
+
+@bp.route('/api/v1/automatic-tags/policies/server/videos')
+@signed_in('admin:read')
+def admin_video_tag_policies():
+    """No tag blocks a video here: tags only mark content for review."""
+    if not _may(watched_words.PERMISSION, False):
+        return _forbidden()
+    return jsonify({'autoBlock': []})
+
+
+@bp.route('/api/v1/automatic-tags/policies/server/videos', methods=['PUT'])
+@signed_in('admin:write')
+def admin_video_tag_policies_update():
+    if not _may(watched_words.PERMISSION, True):
+        return _forbidden()
+    return problem(403, 'forbidden', 'Automatic tags only mark content for review here; a video is hidden by a '
+                                     'moderator (the blacklist)')
+
+
+# Every comment on the videos of the person's domains, with its automatic tags (PeerTube's comments list) -------------
+
+TAG_SCAN = 500   # the newest comments a tag filter looks through: the tags are computed, not stored
+
+
+@bp.route('/api/v1/videos/comments')
+@signed_in('admin:read')
+def admin_video_comments():
+    """The comments on videos in the communities of the domains where the person may remove content, newest first,
+    as PeerTube's moderators see them, with their automatic tags. `search`, `searchAccount`, `searchVideo`,
+    `videoId`, `videoChannelId`, `isLocal` and `onLocalVideo` narrow the query; `autoTagOneOf` keeps those carrying
+    one of the tags, among the newest 500 the rest leaves."""
+    if not _may(site_hidden.PERMISSION, False):
+        return _forbidden()
+    query = (PostReply.query.join(Post, Post.id == PostReply.post_id)
+             .join(Community, Community.id == Post.community_id)
+             .filter(Post.type == POST_TYPE_VIDEO, Post.deleted == False, PostReply.deleted == False,   # noqa: E712
+                     domain_clause(Community.site_domain_id, domains_for(site_hidden.PERMISSION, g.oauth_user.id))))
+    query = without_hidden_here(query, PostReply, True)
+    args = request.args
+    if (text := args.get('search', '').strip()[:100]):
+        query = query.filter(PostReply.body.ilike(like_pattern(text), escape='\\'))
+    if (text := args.get('searchAccount', '').strip()[:100]):
+        author = aliased(User)
+        query = query.join(author, author.id == PostReply.user_id).filter(
+            author.user_name.ilike(like_pattern(text), escape='\\'))
+    if (text := args.get('searchVideo', '').strip()[:100]):
+        query = query.filter(Post.title.ilike(like_pattern(text), escape='\\'))
+    if (wanted := args.get('videoId', '')) != '':
+        query = query.filter(Post.id == (entities.post_id_of(wanted) or 0))
+    if (wanted := args.get('videoChannelId', '')) != '':
+        query = query.filter(Post.community_id == (int(wanted) if wanted.isdigit() and len(wanted) <= 9 else 0))
+    for name, column in (('isLocal', PostReply.instance_id), ('onLocalVideo', Post.instance_id)):
+        flag = args.get(name, '').lower()
+        if flag in ('true', 'false'):
+            local = column.in_(hosted_instance_ids())
+            query = query.filter(local if flag == 'true' else ~local)
+    query = query.order_by(desc(PostReply.posted_at), desc(PostReply.id))
+    tags = watched_words.tagger()
+    wanted_tags = {tag for tag in args.getlist('autoTagOneOf') if tag}
+    if not wanted_tags:
+        return entities.paged(query, lambda reply: _tagged_comment(reply, tags))
+    start, count = entities.window()
+    found = [reply for reply in query.limit(TAG_SCAN).all()
+             if wanted_tags.intersection(tags(reply.body, reply.body_html))]
+    return jsonify({'total': len(found), 'data': [_tagged_comment(reply, tags) for reply in found[start:start + count]]})
+
+
+def _tagged_comment(reply: PostReply, tags) -> dict:
+    entity = owner_comment(reply)
+    entity['automaticTags'] = tags(reply.body, reply.body_html)
+    return entity
+
+
+# Server blocklist subscriptions: the federation page's defederation subscriptions (app.shared.admin) --------------
+
+def blocklist_subscription(row: DefederationSubscription) -> dict:
+    """PeerTube's BlocklistSubscription. A subscription here mutes servers only, never accounts; it keeps no dates of
+    its own, so its last sync is when its newest ban arrived (none before the first download)."""
+    muted, last = db.session.query(func.count(BannedInstances.id), func.max(BannedInstances.created_at)).filter(
+        BannedInstances.subscription_id == row.id).one()
+    return {'id': row.id, 'name': row.domain, 'url': f'https://{row.domain}/api/v3/federated_instances',
+            'mutedAccountsCount': 0, 'mutedServersCount': muted, 'lastSyncAt': timestamp(last) if last else None,
+            'createdAt': timestamp(last) if last else None, 'updatedAt': timestamp(last) if last else None}
+
+
+@bp.route('/api/v1/server/blocklist/subscriptions')
+@signed_in('admin:read')
+def admin_blocklist_subscriptions():
+    if not _may_federate(False):
+        return _forbidden()
+    rows = shared_admin.defederation_subscriptions()
+    if (search := request.args.get('search', '').strip()[:100]):
+        rows = rows.filter(DefederationSubscription.domain.ilike(like_pattern(search), escape='\\'))
+    if request.args.get('sort') == '-createdAt':
+        rows = rows.order_by(None).order_by(desc(DefederationSubscription.id))
+    return entities.paged(rows, blocklist_subscription)
+
+
+@bp.route('/api/v1/server/blocklist/subscriptions', methods=['POST'])
+@signed_in('admin:write')
+def admin_blocklist_subscribe():
+    """A subscription to another server's list of blocked servers, by its domain or a URL on it, as the federation
+    page's field adds one: the server's bans are downloaded and kept in step."""
+    if not _may_federate(True):
+        return _forbidden()
+    domain = shared_admin.subscription_domain(_fields().get('url'))
+    if domain is None:
+        return problem(400, 'invalid_request', 'url is not a server')
+    if domain_for_host(domain) is not None:
+        return problem(400, 'invalid_request', "This site's own list cannot be subscribed to")
+    if any(shared_admin.subscription_domain(row.domain) == domain
+           for row in shared_admin.defederation_subscriptions()):
+        return problem(409, 'already_exists', 'This list is already subscribed to')
+    return jsonify(blocklist_subscription(shared_admin.subscribe_defederation(g.oauth_user, domain)))
+
+
+@bp.route('/api/v1/server/blocklist/subscriptions/<int:subscription_id>', methods=['DELETE'])
+@signed_in('admin:write')
+def admin_blocklist_unsubscribe(subscription_id):
+    if not _may_federate(True):
+        return _forbidden()
+    row = db.session.get(DefederationSubscription, subscription_id) if subscription_id <= 2 ** 31 - 1 else None
+    if row is None:
+        return not_found()
+    shared_admin.unsubscribe_defederation(g.oauth_user, row)
+    return '', 204
+
+
+# Read-only views of what the web's admin pages show: the outgoing deliveries (jobs) and every activity (logs) of the
+# Activities page, the admin entries of the modlog (audit logs), and the site profile (custom config) ----------------
+
+LOG_LIMIT = 500   # the most entries one read of the logs answers
+JOB_STATES = {'completed': 'success', 'failed': 'failure', 'active': False, 'waiting': False,
+              'delayed': False}
+
+
+def _moment(name: str, default):
+    """The `name` argument as a naive UTC datetime, or `default` when absent; BadRequest when it does not parse."""
+    raw = request.args.get(name, '').strip()
+    if not raw:
+        return default
+    try:
+        moment = datetime.fromisoformat(raw.replace('Z', '+00:00'))
+    except ValueError:
+        raise BadRequest(name)
+    return moment.astimezone(timezone.utc).replace(tzinfo=None) if moment.tzinfo else moment
+
+
+def job(row: ActivityPubLog) -> dict:
+    """An outgoing delivery as PeerTube's Job. Its activity is named, not copied: the Activities page opens it."""
+    state = 'completed' if row.result == 'success' else 'failed'
+    return {'id': row.id, 'state': state, 'type': 'activitypub-http-broadcast',
+            'data': {'activityId': row.activity_id, 'activityType': row.activity_type},
+            'error': {'message': row.exception_message} if state == 'failed' and row.exception_message else None,
+            'createdAt': timestamp(row.created_at), 'processedOn': timestamp(row.created_at),
+            'finishedOn': timestamp(row.created_at), 'canCancel': False}
+
+
+@bp.route('/api/v1/jobs/<any(active, completed, failed, waiting, delayed):_kind>')
+@signed_in('admin:read')
+def admin_jobs(_kind):
+    """The Activities page's outgoing activities, newest first, by PeerTube's state: done ones are completed or
+    failed; none is ever waiting, active or delayed here, as the page keeps only what was sent."""
+    if not _may('change instance settings', False):
+        return _forbidden()
+    result = JOB_STATES[_kind]
+    rows = ActivityPubLog.query.filter(ActivityPubLog.direction == 'out')
+    if result is False or request.args.get('jobType', 'activitypub-http-broadcast') != 'activitypub-http-broadcast':
+        rows = rows.filter(false())
+    else:
+        rows = rows.filter(ActivityPubLog.result == result)
+    order = asc if request.args.get('sort') == 'createdAt' else desc
+    return entities.paged(rows.order_by(order(ActivityPubLog.created_at), order(ActivityPubLog.id)), job)
+
+
+@bp.route('/api/v1/server/logs')
+@signed_in('admin:read')
+def admin_logs():
+    """The Activities page's entries between `startDate` (by default a day ago) and `endDate`, oldest first, at most
+    500, as PeerTube's log lines: a failure at level error, the rest info. `level=error` keeps the failures."""
+    if not _may('change instance settings', False):
+        return _forbidden()
+    start = _moment('startDate', utcnow() - timedelta(days=1))
+    end = _moment('endDate', None)
+    rows = ActivityPubLog.query.filter(ActivityPubLog.created_at >= start)
+    if end is not None:
+        rows = rows.filter(ActivityPubLog.created_at <= end)
+    if request.args.get('level') in ('error', 'audit'):
+        rows = rows.filter(ActivityPubLog.result == 'failure')
+    rows = rows.order_by(asc(ActivityPubLog.created_at), asc(ActivityPubLog.id)).limit(LOG_LIMIT)
+    return jsonify([{'level': 'error' if row.result == 'failure' else 'info', 'timestamp': timestamp(row.created_at),
+                     'label': 'activitypub', 'direction': row.direction, 'activityType': row.activity_type,
+                     'activityId': row.activity_id,
+                     'message': row.exception_message or f'{row.direction} {row.activity_type}: {row.result}'}
+                    for row in rows])
+
+
+@bp.route('/api/v1/server/audit-logs')
+@signed_in('admin:read')
+def admin_audit_logs():
+    """The modlog's admin entries the person may read on its page ('view modlog', on their domains), between
+    `startDate` (by default a week ago) and `endDate`, oldest first, at most 500."""
+    if not _may('view modlog', False):
+        return _forbidden()
+    start = _moment('startDate', utcnow() - timedelta(days=7))
+    end = _moment('endDate', None)
+    rows = ModLog.query.filter(ModLog.type == 'admin', ModLog.created_at >= start,
+                               domain_clause(ModLog.site_domain_id, domains_for('view modlog', g.oauth_user.id)))
+    if end is not None:
+        rows = rows.filter(ModLog.created_at <= end)
+    rows = rows.order_by(asc(ModLog.created_at), asc(ModLog.id)).limit(LOG_LIMIT).all()
+    actors = {user.id: user for user in User.query.filter(User.id.in_({row.user_id for row in rows if row.user_id}))}
+    return jsonify([{'level': 'audit', 'timestamp': timestamp(row.created_at), 'domain': 'modlog',
+                     'action': row.action, 'user': actors[row.user_id].user_name if row.user_id in actors else None,
+                     'message': str(ModLog.action_map.get(row.action, row.action)) + (
+                         f': {row.reason}' if row.reason else '')} for row in rows])
+
+
+@bp.route('/api/v1/config/custom')
+@signed_in('admin:read')
+def admin_custom_config():
+    """The settings PeerTube's admin edits, read-only, as this domain's site profile and registration hold them;
+    they are changed on the web's admin pages (writing stays refused)."""
+    if not _may('change instance settings', False):
+        return _forbidden()
+    domain = current_storefront()
+    signup = signup_config()
+    return jsonify({
+        'instance': {'name': domain_site_name(domain, g.site) or domain.domain,
+                     'shortDescription': own_value(domain, 'description') or '',
+                     'description': own_value(domain, 'about') or '',
+                     'terms': own_value(domain, 'legal_information') or '', 'codeOfConduct': '',
+                     'creationReason': '', 'moderationInformation': '', 'administrator': '',
+                     'maintenanceLifetime': '', 'businessModel': '', 'hardwareInformation': '', 'languages': [],
+                     'categories': [], 'isNSFW': False, 'defaultNSFWPolicy': 'do_not_list', 'serverCountry': '',
+                     'support': {'text': ''}, 'social': {'externalLink': '', 'mastodonLink': '', 'blueskyLink': '',
+                                                         'xLink': ''},
+                     'defaultClientRoute': '/videos/trending', 'customizations': {'javascript': '', 'css': ''}},
+        'signup': {'enabled': bool(signup.get('allowed')), 'limit': -1,
+                   'requiresApproval': bool(signup.get('requiresApproval')),
+                   'requiresEmailVerification': bool(signup.get('requiresEmailVerification'))},
+        'import': {'videos': {'http': {'enabled': False}, 'torrent': {'enabled': False}},
+                   'videoChannelSynchronization': {'enabled': False}},
+        'autoBlacklist': {'videos': {'ofUsers': {'enabled': False}}},
+        'contactForm': {'enabled': False},
+        'user': {'videoQuota': UNLIMITED, 'videoQuotaDaily': UNLIMITED},
+    })

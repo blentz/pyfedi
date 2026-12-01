@@ -234,7 +234,9 @@ def test_with_no_local_only_domain_nothing_is_hidden_and_no_condition_is_added(a
                 assert without_hidden_here(query, model, False) is query
                 assert hidden_here_sql('t', model, False) == 'false'
     with request_on(app, domain_for_host(FIRST)):   # a stamped row stays the logged-out reader's to miss (plan C2)
-        assert hidden_here_sql('t', Post, False) == 't.local_only'
+        assert hidden_here_sql('t', Post, False) == '((t.site_hidden_at IS NOT NULL) OR t.local_only)'
+        # a post hidden from the whole site is hidden everywhere, so a post's condition is never 'false'
+        assert hidden_here_sql('t', Post, True) == '(t.site_hidden_at IS NOT NULL)'
 
 
 def test_the_reader_defaults_to_the_sessions_login(app, world):
@@ -242,7 +244,7 @@ def test_the_reader_defaults_to_the_sessions_login(app, world):
         assert hidden_here(world.onion_bob) is True
         assert hidden_here(world.onion_post) is True
         assert str(hidden_here_clause(User)) == str(hidden_here_clause(User, False))
-        assert hidden_here_sql('t', Post) == 't.local_only'
+        assert hidden_here_sql('t', Post) == '((t.site_hidden_at IS NOT NULL) OR t.local_only)'
 
 
 def test_the_c2_list_filters_go_through_it(app, world):

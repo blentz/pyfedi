@@ -165,7 +165,7 @@ def test_subscription_blocks_are_left_to_the_subscription(admin):
     db.session.add(BannedInstances(domain='listed.example', subscription_id=subscription.id))
     db.session.commit()
 
-    with patch('app.admin.routes.download_defeds'):
+    with patch('app.shared.admin.download_defeds'):
         _save_federation(admin, blocklist='mine.example', defederation_subscription='lists.example')
 
     assert [e.link_text for e in _entries('defederate')] == ['mine.example']

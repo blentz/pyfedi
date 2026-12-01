@@ -112,7 +112,11 @@ def _followers_only_of_a_stranger(world, post):
     post.visibility = VISIBILITY_FOLLOWERS
 
 
-HIDES = {'nothing': _hide_nothing, 'deleted': _deleted, 'unpublished': _unpublished,
+def _site_hidden(world, post):
+    post.site_hidden_at = utcnow()   # PeerTube's blacklist: hidden from the whole site (app.shared.site_hidden)
+
+
+HIDES = {'nothing': _hide_nothing, 'deleted': _deleted, 'unpublished': _unpublished, 'site hidden': _site_hidden,
          'author blocked': _author_blocked, 'author muted': _author_muted, 'community blocked': _community_blocked,
          'instance blocked': _instance_blocked, 'followers only': _followers_only_of_a_stranger}
 
@@ -140,7 +144,7 @@ def test_a_status_is_streamed_exactly_when_its_rest_timeline_lists_it(world, str
     assert _streamed(world, post, subscription) is listed
     # the home timeline is by person, with no block on authors, and a local community's post stays local
     shown_anyway = {('user', 'author blocked'), ('public:local', 'instance blocked')}
-    if hide in ('deleted', 'unpublished', 'author blocked', 'author muted', 'instance blocked', 'followers only') \
+    if hide in ('deleted', 'unpublished', 'site hidden', 'author blocked', 'author muted', 'instance blocked', 'followers only') \
             and (stream, hide) not in shown_anyway:
         assert listed is False   # each reason does hide it: the comparison above is not of two empty answers
     if hide == 'nothing' and stream not in ('public:remote', 'public:media'):
@@ -166,6 +170,23 @@ def test_an_edit_is_a_status_update_and_a_comment_reaches_home(world):
     [commented] = world['renderer'].render({'event': 'status', 'kind': 'reply', 'id': reply.id}, [(viewer, home)])
     assert [message.event for message in edited] == ['status.update']
     assert [message.event for message in commented] == ['update']
+
+
+def test_a_site_hidden_post_and_its_comments_never_reach_any_stream(world):
+    """A post hidden from the whole site (PeerTube's blacklist) is streamed to nobody on any stream, created or edited,
+    and neither is a comment of it; shown again, it streams as before."""
+    post = _post(world)
+    reply = make_post_reply(post, world['friend'])
+    post.site_hidden_at = utcnow()
+    db.session.commit()
+    every = tuple(STREAMS[name](world, post)[0] for name in sorted(STREAMS))
+    for event in ({'event': 'status', 'kind': 'post', 'id': post.id}, {'event': 'edit', 'kind': 'post', 'id': post.id},
+                  {'event': 'status', 'kind': 'reply', 'id': reply.id}):
+        assert world['renderer'].render(event, [(world['viewer'], every)]) == [[]]
+    post.site_hidden_at = None
+    db.session.commit()
+    [shown] = world['renderer'].render({'event': 'status', 'kind': 'post', 'id': post.id}, [(world['viewer'], every)])
+    assert shown
 
 
 def test_a_status_not_found_or_unknown_or_only_for_other_streams_sends_nothing(world):

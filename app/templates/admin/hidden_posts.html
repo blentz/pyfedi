@@ -1,0 +1,45 @@
+{% if theme() != 'piefed' and file_exists('app/templates/themes/' + theme() + '/base.html') -%}
+    {% extends 'themes/' + theme() + '/base.html' -%}
+{% else -%}
+    {% extends "base.html" -%}
+{% endif -%}
+{% set active_child = 'admin_hidden_posts' %}
+
+{% block app_content %}
+{% include 'admin/_tabbed_nav.html' %}
+<br>
+<div class="row">
+    <div class="col">
+        <h1>{{ title }}</h1>
+        <p>{{ _('A hidden post is not deleted: nobody can see it or its comments anywhere on this site, its author included, until it is shown again here.') }}</p>
+        <table class="table table-striped mt-2">
+            <tr><th>{{ _('Post') }}</th><th>{{ _('Community') }}</th><th>{{ _('Hidden by') }}</th><th>{{ _('Reason') }}</th><th>{{ _('Since') }}</th><th></th></tr>
+            {% for post in posts.items %}
+            <tr id="hidden-post-{{ post.id }}">
+                <td>{{ post.title }}</td>
+                <td>{{ post.community.display_name() }}</td>
+                <td>{{ hiders[post.site_hidden_by].user_name if post.site_hidden_by in hiders else '' }}</td>
+                <td>{{ post.site_hidden_reason or '' }}</td>
+                <td>{{ localize_datetime(post.site_hidden_at, locale) }}</td>
+                <td><form method="post" action="{{ url_for('admin.admin_hidden_post_show', hidden_post_id=post.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">{{ _('Show again') }}</button></form></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6">{{ _('No hidden posts.') }}</td></tr>
+            {% endfor %}
+        </table>
+        <nav aria-label="{{ _('Pagination') }}" class="mt-4" role="navigation">
+            {% if prev_url %}<a href="{{ prev_url }}" class="btn btn-primary" rel="nofollow">&larr; {{ _('Previous page') }}</a>{% endif %}
+            {% if next_url %}<a href="{{ next_url }}" class="btn btn-primary" rel="nofollow">{{ _('Next page') }} &rarr;</a>{% endif %}
+        </nav>
+    </div>
+</div>
+<hr />
+<div class="row">
+    <div class="col">
+        {% include 'admin/_nav.html' %}
+    </div>
+</div>
+<hr />
+{% endblock %}

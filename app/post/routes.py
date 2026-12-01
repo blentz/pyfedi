@@ -47,13 +47,14 @@ from app.post import bp
 from app.visibility import can_view, is_open, post_title_for, visible_to_clause
 from app.post.forms import NewReplyForm, ReportPostForm, MeaCulpaForm, CrossPostForm, ConfirmationForm, \
     ConfirmationMultiDeleteForm, EditReplyForm, FlairPostForm, DeleteConfirmationForm, NewReminderForm, \
-    ShareMastodonForm, ChooseEmojiForm, MovePostForm
+    ShareMastodonForm, ChooseEmojiForm, MovePostForm, SiteHideForm
 from app.post.util import post_replies, get_comment_branch, url_needs_archive, \
     generate_archive_link, body_has_no_archive_link, retrieve_archived_post, user_flair_on_post, user_pronouns_on_post, form_tags_string, NEEDS_LOGIN, deleted_post_state, post_refusal
 from app.post.util import post_type_to_form_url_type
 # The module, not the names: app.shared.post reaches this file through a blueprint
 # package before they are defined (import cycle: app.shared.post)
 import app.shared.post as shared_post
+import app.shared.site_hidden as site_hidden
 import app.shared.reply as shared_reply
 from app.shared.reply import make_reply, edit_reply, bookmark_reply, remove_bookmark_reply, subscribe_reply, \
     delete_reply, mod_remove_reply, vote_for_reply, lock_post_reply, report_reply, choose_answer, unchoose_answer, \
@@ -1276,7 +1277,8 @@ def post_options(post_id: int, offer_markdown_source: str):
                                                       PostBookmark.user_id == current_user.id).first()
         hidden = current_user.has_hidden_post(post)
 
-    return render_template('post/post_options.html', post=post, existing_bookmark=existing_bookmark, hidden=hidden, offer_markdown_source=offer_markdown_source)
+    return render_template('post/post_options.html', post=post, existing_bookmark=existing_bookmark, hidden=hidden, offer_markdown_source=offer_markdown_source,
+                           may_site_hide=current_user.is_authenticated and site_hidden.may_hide(current_user, post))
 
 
 @bp.route('/post/<int:post_id>/comment/<int:comment_id>/options_menu', methods=['GET'])
@@ -2066,6 +2068,23 @@ def post_instance_sticky(post_id: int, mode):
         db.session.commit()
     
     return redirect(referrer(post.slug if post.slug else url_for('activitypub.post_ap', post_id=post.id)))
+
+
+@bp.route('/post/<int:post_id>/site_hide', methods=['GET', 'POST'])
+@login_required
+def post_site_hide(post_id: int):
+    """Hide a post from the whole site without deleting it (app.shared.site_hidden): who may is asked of the post's
+    community's domain and of its author; anyone else is answered 403. Shown again from the admin list of hidden posts."""
+    post = db.session.get(Post, post_id) or abort(404)
+    refuse_invisible_unless_moderating(post)
+    if not site_hidden.may_hide(current_user, post):
+        abort(403)
+    form = SiteHideForm()
+    if form.validate_on_submit():
+        site_hidden.hide(post, current_user, form.reason.data)
+        flash(_('The post is hidden from the whole site. It can be shown again from the list of hidden posts.'))
+        return redirect(url_for('activitypub.community_profile', actor=post.community.link()))
+    return render_template('generic_form.html', title=_('Hide this post from the whole site?'), form=form)
 
 
 @bp.route('/post/<int:post_id>/hide/<mode>', methods=['POST'])

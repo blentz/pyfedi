@@ -119,6 +119,14 @@
                 </li>
             {% endif -%}
     {% endif -%}
+    {% if may_site_hide -%}
+        <li>
+            <a href="{{ url_for('post.post_site_hide', post_id=post.id) }}" style="white-space: normal" class="dropdown-item no-underline" rel="nofollow noindex">
+                <span class="fe fe-hide"></span>
+                {{ _('Hide from the whole site') }}
+            </a>
+        </li>
+    {% endif -%}
     {% if existing_bookmark -%}
         <li>
             <a class="dropdown-item no-underline" role="button" style="white-space: normal" aria-label="{{ _('Remove bookmark') }}"

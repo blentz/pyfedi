@@ -839,8 +839,8 @@ accounts.
 
 Left for the next step, each still answered as before (refused or empty), in the instruction's order:
 
-- PeerTube: the video blacklist (a hide state every read honours, the Mastodon streaming path included), server
-  watched words and automatic tags, blocklist subscriptions, and read-only jobs, logs and config.
+- ~~PeerTube: the video blacklist, server watched words and automatic tags, blocklist subscriptions, and read-only
+  jobs, logs and config~~: built, §14.
 - Pixelfed admin: `posts/list`, `posts/get`, `moderate/post`, `instance/stats`, `instances/refresh-stats`, instance
   unlisting (O23), `profiles/moderate`, `users/action` beyond delete.
 - Featured tags and endorsements federated as `featured`/`featuredTags` collections, their web pages, and followed
@@ -851,3 +851,63 @@ Left for the next step, each still answered as before (refused or empty), in the
 - Pixelfed collections, places, archive, and its per-user timeline, web and app settings.
 - PeerTube view counting and per-video player settings.
 - The rest of the specs' refused or empty answers.
+
+## 14. API gaps, the next step (owner instruction 2026-12-01, `feat/api-gaps`)
+
+Step 0: migration 6d1a8f4c2e95 no longer imports `app.email_address`; its backfill carries a frozen copy of the
+normaliser, held equal to the app's over a varied corpus (`tests/test_migration_frozen_normaliser.py`), and a guard
+refuses any migration that imports app code.
+
+### 14.1 The video blacklist: a post hidden from the whole site (`app.shared.site_hidden`)
+
+- **State.** `post.site_hidden_at`, `site_hidden_by`, `site_hidden_reason` (migration c2e8f4a6b9d1). Not a deletion:
+  the post stays, is not federated as a Delete, and is shown again from the moderators' list.
+- **Who.** 'remove and restore content' on the post's community's domain (RBAC, scoped), and `may_act_on_user` over a
+  local author (a scoped moderator never hides an admin's post). Recorded in the modlog as admin-only entries
+  (`site_hide_post`, `site_show_post`): the public modlog would name what is hidden.
+- **Every read honours it** through the gate each already has: `app.local_only.hidden_here`, its clause and its raw
+  SQL answer a hidden post, and every comment of it, as hidden on every storefront to every reader (its author and an
+  admin too), and the route gate (`app.hidden_routes`) answers its id as one nobody holds even where nothing else is
+  hidden. So the web (post page, lists, feeds, search, the instance's stickies, whose cache is dropped), alpha,
+  Lemmy, Mastodon (REST and streaming, which reuses `readable`), PeerTube and Pixelfed leave it out
+  (`tests/test_site_hidden.py`, `tests/test_mastodon_streaming_visibility.py`).
+- **Web.** The post's moderation menu offers "Hide from the whole site" (with a reason); Admin > Moderation > Hidden
+  posts lists them per domain and shows one again.
+- **PeerTube.** `GET /videos/blacklist` (search, sort, `type=2` empty: nothing is blocked automatically), `POST`,
+  `PUT`, `DELETE /videos/{id}/blacklist`. `unfederate` is accepted and does nothing; the entity says
+  `unfederated: false`.
+
+### 14.2 Server watched words and automatic tags (`app.shared.watched_words`)
+
+- Lists of words (table `watched_word_list`, migration d4b9e1f7a2c3), at most 100 lists of 500 words of 100
+  characters, each word stored in one normal form (NFKC, case folded, whitespace collapsed). A text is tagged with a
+  list's name when it uses one of its words as a whole word or phrase, and `external-link` when it holds a link.
+- Tags only mark content for review; the federation page's blocked phrases, which refuse content, are separate and
+  untouched. `GET/PUT automatic-tags/policies/server/videos` answers `autoBlock: []` and refuses a change (no tag hides
+  anything).
+- Admin > Moderation > Watched words ('manage blocklists'), and PeerTube's `watched-words/server/lists` (CRUD) and
+  `automatic-tags/server/available`. PeerTube's comments list (`GET /videos/comments`: the comments on videos of the
+  person's domains, with `automaticTags`, and its filters) is served; `autoTagOneOf` looks through the newest 500
+  comments the other filters leave, as the tags are computed, not stored. The owner's comment list carries tags too.
+- Still refused: watched-word subscriptions (PieFed fetches no remote word lists) and an account's own lists.
+
+### 14.3 Blocklist subscriptions
+
+PeerTube's server blocklist subscriptions are the federation page's defederation subscriptions: another server's list
+of the servers it blocks, whose bans this site takes on. The page's write moved to `app.shared.admin`
+(`subscription_domain`, `subscribe_defederation`, `unsubscribe_defederation`, `sync_defederation_subscriptions`). The
+page now keeps a subscription still listed and its bans until its new list is downloaded (it wiped every subscribed
+ban on each save before), names a line that is no server instead of storing it, and stores each domain in the one
+normal form. PeerTube: `GET`, `POST {url}` (a domain or an http(s) URL on it; 409 for one held, 400 for this site's
+own), `DELETE {id}`. A subscription mutes servers only (`mutedAccountsCount` 0); its last sync is its newest ban.
+
+### 14.4 Jobs, logs, config, plugins (read-only)
+
+- `GET /jobs/{state}`: the Activities page's outgoing deliveries, completed or failed (none waits here); the activity
+  is named, not copied. `POST /jobs/pause|resume` and cancel stay refused.
+- `GET /server/logs`: the Activities page's entries (a day by default, at most 500, `level=error` the failures).
+- `GET /server/audit-logs`: the modlog's admin entries the person may read ('view modlog', per domain).
+- `GET /config/custom`: the site profile and registration, read-only; `PUT`/`DELETE` stay refused.
+- Plugins: none installed; `GET /plugins` and `/plugins/available` are empty, one named is 404, installing is refused.
+
+Each needs the admin scopes and its web page's permission ('change instance settings' for jobs, logs and config).

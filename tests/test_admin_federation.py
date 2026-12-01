@@ -171,12 +171,10 @@ def test_saving_the_form_replaces_the_previous_blocklist(admin_client):
     assert domains == ['now.banned']
 
 
-def test_a_subscription_sourced_ban_is_replaced_separately(admin_client):
-    """Bans with a `subscription_id` are not in the textarea, so the
-    `is null` half of the delete is what keeps the admin's own list from
-    wiping them -- and the second delete plus re-download is what refreshes
-    them. Without the `is null`, saving the form would silently drop every
-    subscribed ban until the next download."""
+def test_a_subscription_sourced_ban_is_replaced_by_its_own_download(admin_client):
+    """Bans with a `subscription_id` are not in the textarea, so the admin's own list never wipes them; a
+    subscription still listed is downloaded again, replacing its bans only once the new list is in hand
+    (app.shared.admin.sync_defederation_subscriptions)."""
     client, token = admin_client
     subscription = DefederationSubscription(domain='source.example')
     db.session.add(subscription)
@@ -185,15 +183,17 @@ def test_a_subscription_sourced_ban_is_replaced_separately(admin_client):
                                    subscription_id=subscription.id))
     db.session.commit()
 
-    with patch('app.admin.routes.download_defeds') as download:
+    with patch('app.shared.admin.download_defeds') as download:
         _post(client, token, blocklist='typed.by.hand',
               defederation_subscription='source.example')
 
-    # The subscribed ban is deleted and re-fetched, not preserved in place.
-    assert [row.domain for row in BannedInstances.query.all()] == ['typed.by.hand']
+    # The subscription kept is downloaded again, its download replacing its bans: they stay until the new list is
+    # in hand, so a failed download never unbans (app.utils.download_defeds_worker).
+    assert sorted(row.domain for row in BannedInstances.query.all()) == ['from.subscription', 'typed.by.hand']
     assert download.call_count == 1
-    subscription = DefederationSubscription.query.one()
+    assert DefederationSubscription.query.one().id == subscription.id
     assert download.call_args.args == (subscription.id, 'source.example')
+    assert download.call_args.kwargs == {'replace': True}
 
 
 def test_the_allowlist_is_stored_the_same_way(admin_client):

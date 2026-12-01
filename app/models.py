@@ -2555,7 +2555,7 @@ class User(UserMixin, db.Model):
 
     search_vector = db.Column(TSVectorType('user_name', 'about', 'keywords', auto_index=False))
     activity = db.relationship('ActivityLog', backref='account', lazy='dynamic', cascade="all, delete-orphan")
-    posts = db.relationship('Post', lazy='dynamic', cascade="all, delete-orphan")
+    posts = db.relationship('Post', lazy='dynamic', cascade="all, delete-orphan", foreign_keys='Post.user_id')
     post_replies = db.relationship('PostReply', lazy='dynamic', cascade="all, delete-orphan")
     extra_fields = db.relationship('UserExtraField', lazy='dynamic', cascade="all, delete-orphan")
     # The roles held instance-wide and not expired. A domain-scoped grant is not here: it is checked against the
@@ -3437,9 +3437,14 @@ class Post(db.Model):
 
     local_only = db.Column(db.Boolean, nullable=False, default=False, server_default='false')  # not federated: stays on its own domain
     requires_login = db.Column(db.Boolean, nullable=False, default=False, server_default='false')  # its author asks that only signed-in readers see it (ATProto !no-unauthenticated)
+    # hidden from every read without being deleted (PeerTube's video blacklist: app.shared.site_hidden), by whom, and why
+    site_hidden_at = db.Column(db.DateTime)
+    site_hidden_by = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL', name='fk_post_site_hidden_by'))
+    site_hidden_reason = db.Column(db.Text)
 
     __table_args__ = (
         db.Index('ix_post_relay_id', 'relay_id', postgresql_where=db.text('relay_id IS NOT NULL')),
+        db.Index('ix_post_site_hidden_at', 'site_hidden_at', postgresql_where=db.text('site_hidden_at IS NOT NULL')),
         db.Index(
             'ix_post_user_id_not_deleted',
             'user_id',
@@ -6347,6 +6352,8 @@ class ModLog(db.Model):
         'remove_email_domain_block': _l('Unblocked e-mail domain'),
         'add_email_block': _l('Blocked e-mail address'),
         'remove_email_block': _l('Unblocked e-mail address'),
+        'site_hide_post': _l('Hid post from the site'),
+        'site_show_post': _l('Showed hidden post again'),
     }
 
     # Actions recorded for admins only, whatever the public_modlog setting (D942). Role changes are among them: a
@@ -6365,6 +6372,8 @@ class ModLog(db.Model):
                           # an admin's states short of a ban, and their warnings (app.shared.account_state)
                           'disable_user', 'enable_user', 'silence_user', 'unsilence_user', 'sensitize_user',
                           'unsensitize_user', 'warn_user', 'reopen_report', 'assign_report', 'unassign_report', 'delete_report',
+                          # a post hidden from the whole site: the public modlog would name what it hides
+                          'site_hide_post', 'site_show_post',
                           # the sign-up blocks page (app.shared.sign_up_blocks)
                           'add_ip_block', 'remove_ip_block', 'add_email_domain_block', 'remove_email_domain_block',
                           'add_email_block', 'remove_email_block'}
@@ -6407,6 +6416,21 @@ def _email_normal_forms(target, value, oldvalue, initiator):
 @event.listens_for(IpBan.ip_address, 'set')
 def _ip_normal_form(target, value, oldvalue, initiator):
     target.ip = email_address.normalised_ip(value) or value
+
+
+class WatchedWordList(db.Model):
+    """A list of the server's watched words, whose name is the automatic tag of content that uses one of them
+    (PeerTube's watched words: app.shared.watched_words). Words kept in their one normal form."""
+    __tablename__ = 'watched_word_list'
+    id = db.Column(db.Integer, primary_key=True)
+    list_name = db.Column(db.String(100), nullable=False)
+    words = db.Column(ARRAY(db.String(100)), nullable=False, default=list, server_default='{}')
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL',
+                                                     name='fk_watched_word_list_created_by'))
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False, server_default=db.func.now())
+    updated_at = db.Column(db.DateTime, default=utcnow, nullable=False, server_default=db.func.now())
+
+    __table_args__ = (db.Index('ix_watched_word_list_list_name', 'list_name', unique=True),)
 
 
 class EmailDomainBlock(db.Model):

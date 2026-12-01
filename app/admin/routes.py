@@ -73,7 +73,7 @@ from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes
 from app.admin.tenant import may_edit_branding, tenant_for
 from app.roles import grant_role
 import app.shared.admin as shared_admin   # a module import: app.shared.admin reaches this package while mid-import
-from app.shared import account_state, sign_up_blocks
+from app.shared import account_state, sign_up_blocks, site_hidden, watched_words
 from app.shared.site import delete_emoji, save_emoji
 from app.oauth_server import admin_scopes
 from app.permissions import domains_for, holds_any_grant, home_domain_id, may_act_on_user, may_ban
@@ -1257,16 +1257,9 @@ def admin_federation():
         sync_allowlist(form.allowlist.data, current_user)
         sync_blocklist(form.blocklist.data, current_user)
 
-        # update and sync defederation subscriptions
-        db.session.execute(text('DELETE FROM banned_instances WHERE subscription_id is not null'))
-        db.session.query(DefederationSubscription).delete()
-        db.session.commit()
-        for defed_subscription in form.defederation_subscription.data.split('\n'):
-            if defed_subscription.strip():
-                db.session.add(DefederationSubscription(domain=defed_subscription.strip().lower()))
-        db.session.commit()
-        for defederation_sub in DefederationSubscription.query.all():
-            download_defeds(defederation_sub.id, defederation_sub.domain)
+        # update and sync defederation subscriptions (app.shared.admin, which PeerTube's API also calls)
+        for line in shared_admin.sync_defederation_subscriptions(form.defederation_subscription.data):
+            flash(_('Not subscribed to %(line)s: it names no server.', line=line), 'warning')
 
         site = db.session.get(Site, 1)    # g.site.* is read only so we need a local copy of the model to save into.
         site.blocked_phrases = form.blocked_phrases.data
@@ -4314,3 +4307,74 @@ def admin_users_auto_ban():
     return render_template('admin/users_auto_ban.html',
                            form=form,
                            roles_with=roles_with('administer all users'))
+
+
+# Posts hidden from the whole site (app.shared.site_hidden): listed to who may show them again ----------------------
+
+@bp.route('/hidden_posts')
+@login_required
+@permission_held_anywhere(site_hidden.PERMISSION)
+def admin_hidden_posts():
+    """The posts hidden from every read without being deleted, in the communities of the holder's domains, newest
+    hidden first, each with who hid it, why, and a button to show it again."""
+    page = request.args.get('page', 1, type=int)
+    posts = site_hidden.hidden_posts(scope_for(site_hidden.PERMISSION).domains)
+    posts = posts.paginate(page=max(page, 1), per_page=50, error_out=False)
+    hiders = {user.id: user for user in User.query.filter(User.id.in_({post.site_hidden_by for post in posts.items
+                                                                         if post.site_hidden_by}))}
+    return render_template('admin/hidden_posts.html', title=_('Hidden posts'), posts=posts, hiders=hiders,
+                           next_url=url_for('admin.admin_hidden_posts', page=posts.next_num) if posts.has_next else None,
+                           prev_url=url_for('admin.admin_hidden_posts', page=posts.prev_num) if posts.has_prev else None)
+
+
+@bp.route('/hidden_posts/<int:hidden_post_id>/show', methods=['POST'])
+@login_required
+def admin_hidden_post_show(hidden_post_id):
+    """Show a hidden post again. A post that is not hidden, one the person may not act on and an id nobody holds are
+    one 404."""
+    post = site_hidden.hidden_post(current_user, hidden_post_id) or abort(404)
+    site_hidden.show(post, current_user)
+    flash(_('The post is shown again.'))
+    return redirect(url_for('admin.admin_hidden_posts'))
+
+
+# The server's watched words (app.shared.watched_words): lists whose names tag content for review -------------------
+
+def _words_of(text: str) -> list[str]:
+    return [line for line in (text or '').splitlines() if line.strip()]
+
+
+@bp.route('/watched_words', methods=['GET', 'POST'])
+@login_required
+@permission_required(watched_words.PERMISSION)
+def admin_watched_words():
+    """The server's watched-word lists: add one (a name, a word or phrase per line), and each list's own form to
+    rename it, replace its words or delete it. A list's name is the automatic tag of content using its words."""
+    if request.method == 'POST':
+        try:
+            watched_words.create_list(current_user, request.form.get('list_name', ''),
+                                      _words_of(request.form.get('words', '')))
+            flash(_('List added.'))
+        except watched_words.WordsRefused as why:
+            flash(str(why), 'error')
+        return redirect(url_for('admin.admin_watched_words'))
+    return render_template('admin/watched_words.html', title=_('Watched words'), lists=watched_words.lists().all(),
+                           core_tags=watched_words.CORE_TAGS)
+
+
+@bp.route('/watched_words/<int:words_list_id>', methods=['POST'])
+@login_required
+@permission_required(watched_words.PERMISSION)
+def admin_watched_words_edit(words_list_id):
+    row = watched_words.find_list(words_list_id) or abort(404)
+    try:
+        if request.form.get('delete'):
+            watched_words.delete_list(row)
+            flash(_('List deleted.'))
+        else:
+            watched_words.update_list(row, request.form.get('list_name', ''),
+                                      _words_of(request.form.get('words', '')))
+            flash(_('List saved.'))
+    except watched_words.WordsRefused as why:
+        flash(str(why), 'error')
+    return redirect(url_for('admin.admin_watched_words'))

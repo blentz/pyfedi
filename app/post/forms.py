@@ -84,6 +84,11 @@ class DeleteConfirmationForm(FlaskForm):
     submit = SubmitField(_l('Yes'), render_kw={'autofocus': True})
 
 
+class SiteHideForm(FlaskForm):
+    reason = StringField(_l('Reason'), validators=[Length(max=300)])
+    submit = SubmitField(_l('Hide'))
+
+
 class ConfirmationMultiDeleteForm(FlaskForm):
     reason = StringField(_l('Reason'), validators=[Length(max=512)])
     also_delete_replies = BooleanField(_l('Also delete replies to this comment'))

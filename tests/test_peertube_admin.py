@@ -71,8 +71,10 @@ def test_someone_outside_the_role_is_refused(world, path):
     assert _call(world, 'get', path, world['headers'](world['member'])).status_code == 403
 
 
-def test_what_stays_refused_is_refused(world):
-    assert _call(world, 'get', '/api/v1/server/blocklist/subscriptions').status_code == 403
+def test_what_the_role_does_not_hold_is_refused(world):
+    """The role holds 'change instance settings' (the federation page's subscriptions), not 'remove and restore
+    content' (the blacklist)."""
+    assert _call(world, 'get', '/api/v1/server/blocklist/subscriptions').get_json() == {'total': 0, 'data': []}
     assert _call(world, 'get', '/api/v1/videos/blacklist').status_code == 403
 
 

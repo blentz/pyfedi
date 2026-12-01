@@ -261,12 +261,39 @@ def hidden_here(obj, signed_in: bool | None = None) -> bool:
     cannot be read. A remote row is never hidden."""
     signed_in = _signed_in(signed_in)
     if isinstance(obj, (models.Post, models.PostReply)):
-        return _content_hidden(obj, signed_in)
+        return site_hidden(obj) or _content_hidden(obj, signed_in)
     if isinstance(obj, models.User) and not signed_in and obj.requires_login:   # ATProto !no-unauthenticated (spec
         return True                                                           # 2026-11-23 §7): its profile too
     if isinstance(obj, models.Feed):
         return _feed_hidden(obj, signed_in)
     return _actor_hidden(obj, signed_in)
+
+
+def site_hidden(content) -> bool:
+    """Whether `content` (a Post or PostReply) is hidden from every read without being deleted: the post, or a reply's
+    post, was hidden by a moderator (PeerTube's video blacklist, app.shared.site_hidden). Unlike a local-only row it is
+    hidden on every storefront, from every reader, its author and staff too; it is listed and shown again only from
+    the moderators' list of hidden posts."""
+    if isinstance(content, models.Post):
+        return content.site_hidden_at is not None
+    post = (object_session(content) or db.session).get(models.Post, content.post_id) if content.post_id else None
+    return post is not None and post.site_hidden_at is not None
+
+
+def site_hidden_clause(model):
+    """`site_hidden` as a condition on `model` (Post or PostReply), never NULL."""
+    if model is models.Post:
+        return model.site_hidden_at.isnot(None)
+    post = aliased(models.Post)   # never correlated with the query's own
+    return exists().where(post.id == model.post_id, post.site_hidden_at.isnot(None))
+
+
+def site_hidden_sql(alias: str, model) -> str:
+    """`site_hidden_clause` for raw SQL, on the `model` row (Post or PostReply) aliased `alias`."""
+    if model is models.Post:
+        return f'({alias}.site_hidden_at IS NOT NULL)'
+    return (f'EXISTS (SELECT 1 FROM post site_hidden_post WHERE site_hidden_post.id = {alias}.post_id '
+            f'AND site_hidden_post.site_hidden_at IS NOT NULL)')
 
 
 def shown_here(rows, signed_in: bool | None = None) -> list:
@@ -317,6 +344,11 @@ def hidden_here_clause(model, signed_in: bool | None = None):
         return _feed_hidden_clause(signed_in)
     if model not in (models.Post, models.PostReply):
         return _actor_hidden_clause(model, signed_in)
+    local_only = _local_only_content_clause(model, signed_in)
+    return site_hidden_clause(model) if hides_nothing(local_only) else or_(site_hidden_clause(model), local_only)
+
+
+def _local_only_content_clause(model, signed_in: bool):
     if not signed_in:
         return model.local_only.is_(True)
     author, community = aliased(models.User), aliased(models.Community)   # never correlated with the query's own
@@ -546,6 +578,12 @@ def hidden_here_sql(alias: str, model, signed_in: bool | None = None) -> str:
                 f'hidden_owner.id = {alias}.user_id AND {_actor_hidden_sql("hidden_owner", signed_in)})))')
     if model not in (models.Post, models.PostReply):
         return _actor_hidden_sql(alias, signed_in)
+    local_only = _local_only_content_sql(alias, model, signed_in)
+    site = site_hidden_sql(alias, model)
+    return site if local_only == 'false' else f'({site} OR {local_only})'
+
+
+def _local_only_content_sql(alias: str, model, signed_in: bool) -> str:
     if not signed_in:
         return f'{alias}.local_only'
     author = _actor_hidden_sql('hidden_author', True)

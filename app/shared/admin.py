@@ -5,18 +5,21 @@ Each function takes the acting person (`actor`) instead of reading the session, 
 signed-in admin does. Each list is what the web's admin page lists the person: the RBAC permission the page asks
 (app/permissions.py), narrowed to the domains they hold it on, with nothing hidden on this storefront
 (app/local_only.py)."""
+from urllib.parse import urlsplit
+
 from sqlalchemy import desc, or_, select
 
 from app import db
-from app.admin.audit import allowlist_text, blocklist_text, parse_list, sync_allowlist, sync_blocklist
+from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes, parse_list, settings_snapshot, \
+    sync_allowlist, sync_blocklist
 from app.admin.scope import Scope
 from app.auth.util import random_token
 from app.constants import REPORT_STATUS_FILTERS
 from app.local_only import found_here, reporter_hidden_here, without_hidden_reports, without_local_only_actors
-from app.models import AllowedInstances, BannedInstances, Post, PostReply, Report, User, UserRegistration
+from app.models import AllowedInstances, BannedInstances, DefederationSubscription, Post, PostReply, Report, User, UserRegistration
 from app.permissions import domains_for, may_act_on_user, user_access
 from app.storefront import canonicalise_text, default_domain, domain_by_id, federating_base, instance_id_of
-from app.utils import finalize_user_setup, markdown_to_html
+from app.utils import download_defeds, finalize_user_setup, markdown_to_html
 
 
 
@@ -224,3 +227,84 @@ def save_new_account(user: User, form) -> User:
     db.session.commit()
     finalize_user_setup(user)
     return user
+
+
+# Defederation subscriptions: another server's list of the servers it blocks, whose bans this site takes on (the
+# federation page's field; PeerTube's server blocklist subscriptions) -------------------------------------------------
+
+def subscription_domain(raw) -> str | None:
+    """The server a subscription names, from its domain or an http(s) URL on it, in the federation page's one normal
+    form (`normalised_domain`); None for anything else."""
+    if isinstance(raw, str) and '://' in raw:
+        try:
+            parts = urlsplit(raw.strip())
+            host = parts.hostname
+        except ValueError:   # an unclosed IPv6 bracket
+            return None
+        if parts.scheme not in ('http', 'https') or not host:
+            return None
+        raw = host
+    return normalised_domain(raw)
+
+
+def defederation_subscriptions():
+    return DefederationSubscription.query.order_by(DefederationSubscription.id)
+
+
+def _drop_subscription(row: DefederationSubscription) -> None:
+    BannedInstances.query.filter(BannedInstances.subscription_id == row.id).delete()
+    db.session.delete(row)
+
+
+def subscribe_defederation(actor: User, domain: str) -> DefederationSubscription:
+    """A subscription to `domain`'s list (normalised; the caller has refused one held already), its bans downloaded
+    as the federation page's save downloads them, and the save's modlog entry."""
+    before = settings_snapshot()
+    row = DefederationSubscription(domain=domain)
+    db.session.add(row)
+    db.session.commit()
+    log_settings_changes(actor, 'Federation', 'admin/federation', before)
+    download_defeds(row.id, row.domain)
+    return row
+
+
+def unsubscribe_defederation(actor: User, row: DefederationSubscription) -> None:
+    """The subscription gone, and every ban it brought with it."""
+    before = settings_snapshot()
+    _drop_subscription(row)
+    db.session.commit()
+    log_settings_changes(actor, 'Federation', 'admin/federation', before)
+
+
+def sync_defederation_subscriptions(text: str) -> list[str]:
+    """The federation page's field saved: one subscription per line. A line no longer listed loses its subscription
+    and its bans, a new one is added, and every list is downloaded again (each replacing its own bans). The lines that
+    name no server are returned, and nothing is subscribed for them."""
+    wanted, refused = [], []
+    for line in (text or '').split('\n'):
+        if line.strip():
+            domain = subscription_domain(line.strip())
+            if domain is None:
+                refused.append(line.strip())
+            elif domain not in wanted:
+                wanted.append(domain)
+    held = {}
+    for row in defederation_subscriptions().all():
+        domain = subscription_domain(row.domain)
+        if domain in wanted and domain not in held:
+            row.domain = domain
+            held[domain] = row
+        else:
+            _drop_subscription(row)
+    added = []
+    for domain in wanted:
+        if domain not in held:
+            row = DefederationSubscription(domain=domain)
+            db.session.add(row)
+            added.append(row)
+    db.session.commit()
+    for row in held.values():
+        download_defeds(row.id, row.domain, replace=True)
+    for row in added:
+        download_defeds(row.id, row.domain)
+    return refused

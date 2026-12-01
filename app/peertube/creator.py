@@ -17,6 +17,7 @@ from app.models import Community, Post, PostReply
 from app.peertube import bp, entities
 from app.peertube.auth import signed_in
 from app.peertube.entities import find_video, not_found, problem
+from app.shared import watched_words
 from app.reads.posts import KEYSET_PAGES, Listing, post_listing
 from app.reads.viewer import Restrictions
 from app.storefront import current_storefront, hosted_instance_ids, is_local_host, storefront_cache_key
@@ -51,7 +52,7 @@ def delete_avatar():
 
 # comments on the person's own videos
 
-def _owner_comment(reply: PostReply) -> dict:
+def owner_comment(reply: PostReply) -> dict:
     post = reply.post
     return {'id': reply.id, 'url': reply.public_url(), 'text': reply.body_html or '', 'heldForReview': False,
             'threadId': reply.root_id or reply.id, 'inReplyToCommentId': reply.parent_id,
@@ -79,7 +80,9 @@ def my_video_comments():
     if request.args.get('isHeldForReview', '').lower() == 'true':
         query = query.filter(PostReply.id == None)  # noqa: E711 (nothing is held for review here)
     order = PostReply.posted_at if request.args.get('sort') == 'createdAt' else desc(PostReply.posted_at)
-    return entities.paged(query.order_by(order, desc(PostReply.id)), _owner_comment)
+    tags = watched_words.tagger()
+    return entities.paged(query.order_by(order, desc(PostReply.id)),
+                          lambda reply: {**owner_comment(reply), 'automaticTags': tags(reply.body, reply.body_html)})
 
 
 # a video's statistics, its file token, its download

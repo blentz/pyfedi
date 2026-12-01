@@ -284,6 +284,10 @@ until rulings R3, R4 and R7 (2026-11-30) built them: spec 2026-11-30-peertube-pi
 Superseded by §9 (2026-11-30): served by a process of its own when the operator turns it on (`STREAMING_URL`); off,
 the instance documents name no streaming URL and apps poll, as §1 intended.
 
+A post hidden from the whole site (PeerTube's blacklist, spec 2026-11-30-peertube-pixelfed-completion §14.1) and its
+comments reach no stream: the renderer asks `readable`, which asks `hidden_here`
+(`tests/test_mastodon_streaming_visibility.py`).
+
 ### 8.5 For the owner
 
 - `MASTODON_COMPAT` was raised to `4.3.0` with `api_versions` `{"mastodon": 2}` on 2026-11-30 (§10).

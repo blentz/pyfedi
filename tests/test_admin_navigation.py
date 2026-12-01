@@ -40,7 +40,7 @@ def _pages():
 
 
 # pages added since the menus became one list
-NEW_PAGES = {'admin.admin_sign_up_blocks'}
+NEW_PAGES = {'admin.admin_sign_up_blocks', 'admin.admin_hidden_posts', 'admin.admin_watched_words'}
 
 
 def test_every_page_of_the_old_menus_is_in_the_one_list():

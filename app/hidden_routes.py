@@ -113,6 +113,7 @@ _HOSTS = frozenset({'domain', 'instance_domain'})
 _ACTORS = {'/u/': _user_name_hidden, '/c/': _handle_hidden, '/community/': _handle_hidden, '/f/': _handle_hidden,
            '/feed/': _handle_hidden, '/b/': _blocklist_name_hidden, '/blocklist/': _blocklist_name_hidden}
 
+CONTENT_ID_ARGUMENTS = frozenset({'post_id', 'comment_id', 'post_reply_id'})
 ID_ARGUMENTS = frozenset(_IDS)   # each an `int:` argument wherever it is used (tests/test_hidden_routes_table.py)
 OBJECT_ARGUMENTS = ID_ARGUMENTS | frozenset(_NAMES)
 
@@ -150,7 +151,7 @@ NON_OBJECT_ARGUMENTS = {
     'connection_id': ('/user/settings/connections/',), 'crosspost_id': ('/user/settings/crossposts/',),
     # Mastodon's API (plan W1.2): a status id is a snowflake naming a post or comment, a list id a joined community;
     # their routes answer a hidden one as one nobody holds themselves (app.mastodon.readable, _joined)
-    'status_id': ('/api/v1/statuses/',), 'list_id': ('/api/v1/timelines/list/', '/api/v1/lists/'),
+    'status_id': ('/api/v1/statuses/',), 'list_id': ('/api/v1/timelines/list/', '/api/v1/lists/', '/api/v1/watched-words/server/lists/'),
     'media_id': ('/api/v1/media/',),   # the viewer's own upload: anyone else's is answered as one nobody holds
     # a poll is its post's (answered as nobody's when the viewer may not read it: app.mastodon.polls); a filter's
     # keywords are the viewer's own (anyone else's as nobody's: app.mastodon.filters); the site's announcement and a
@@ -186,6 +187,10 @@ NON_OBJECT_ARGUMENTS = {
     'place_id': ('/api/v1.1/places/', '/api/pixelfed/v1/places/'), 'token_id': ('/api/v1.1/accounts/',),
     # Mastodon's admin API (app.mastodon.admin): a block or allow on the federation page's lists, which name no row of
     # a domain of ours; a report's id is the admin queue's, answered as none when hidden here (app.shared.admin)
+    # a post hidden from the whole site, which every gate above answers as one nobody holds: its own list shows it
+    # again, to who may (app.shared.site_hidden.hidden_post: any other id is one 404)
+    'hidden_post_id': ('/admin/hidden_posts/',),
+    'words_list_id': ('/admin/watched_words/',),   # a list of the server's watched words: no row of a domain
     'block_id': ('/api/v1/admin/', '/admin/sign_up_blocks/'),   # a domain, IP or e-mail block: no account's row
     'allow_id': ('/api/v1/admin/domain_allows/',),
     # PeerTube's blocked account, named, which app.peertube.admin looks up through found_here (none when hidden here)
@@ -261,7 +266,14 @@ def refuse_hidden_route() -> None:
     if request.endpoint in EXEMPT_ENDPOINTS:
         return
     named = [(name, value) for name, value in args.items() if name == 'actor' or name in OBJECT_ARGUMENTS]
-    if not named or not hides_anything_here():
+    if not named:
+        return
+    if not hides_anything_here():
+        # a post hidden from the whole site (app.shared.site_hidden) is hidden on every storefront: only its id, and
+        # only when it names a row, so an id nobody holds is still the view's own answer here
+        if any(name in CONTENT_ID_ARGUMENTS and _value_hidden(name, value, rule.rule, missing=False)
+               for name, value in named):
+            abort(404)
         return
     if any(_value_hidden(name, value, rule.rule) for name, value in named):
         abort(404)

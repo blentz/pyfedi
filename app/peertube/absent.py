@@ -28,13 +28,13 @@ STUDIO = 'Video studio is not enabled on this instance'
 PASSWORDS = 'Password-protected videos are not offered on this instance'
 PLAYLISTS = 'Playlists are not kept on this instance'
 RUNNERS = 'Remote runners are not used by this instance'
-WORDS = 'Watched words and automatic tags are not kept on this instance'
+WORDS = "Watched words and automatic tags are the server's alone here, kept by its admins"
 LANGUAGE = 'The interface language is a setting on the web here'
 
 # path, methods, answer, who may ask, the refusal's reason (or the empty answer's body), what the path names
 TABLE = [
     # the instance's administration
-    ('/api/v1/config/custom', ['GET', 'PUT', 'DELETE'], ADMIN, PERSON, None, None),
+    ('/api/v1/config/custom', ['PUT', 'DELETE'], ADMIN, PERSON, None, None),
     ('/api/v1/config/instance-banner/pick', ['POST'], ADMIN, PERSON, None, None),
     ('/api/v1/config/instance-banner', ['DELETE'], ADMIN, PERSON, None, None),
     ('/api/v1/config/instance-avatar/pick', ['POST'], ADMIN, PERSON, None, None),
@@ -44,36 +44,22 @@ TABLE = [
     ('/api/v1/custom-pages/homepage/instance', ['PUT'], ADMIN, PERSON, None, None),
     ('/api/v1/jobs/pause', ['POST'], ADMIN, PERSON, None, None),
     ('/api/v1/jobs/resume', ['POST'], ADMIN, PERSON, None, None),
-    ('/api/v1/jobs/<_kind>', ['GET'], ADMIN, PERSON, None, None),
     ('/api/v1/jobs/<_kind>/<_ref>/cancel', ['POST'], ADMIN, PERSON, None, None),
     ('/api/v1/server/followers/<_ref>', ['DELETE'], ADMIN, PERSON, None, None),
     ('/api/v1/server/followers/<_ref>/<any(accept, reject):_kind>', ['POST'], ADMIN, PERSON, None, None),
     ('/api/v1/server/following', ['POST'], ADMIN, PERSON, None, None),
     ('/api/v1/server/following/<_ref>', ['DELETE'], ADMIN, PERSON, None, None),
-    ('/api/v1/videos/blacklist', ['GET'], ADMIN, PERSON, None, None),
-    ('/api/v1/videos/<video_id>/blacklist', ['POST', 'PUT', 'DELETE'], ADMIN, PERSON, None, None),
-    ('/api/v1/videos/comments', ['GET'], ADMIN, PERSON, None, None),
     ('/api/v1/videos/<video_id>/<any(hls, "web-videos"):_kind>', ['DELETE'], ADMIN, PERSON, None, None),
     ('/api/v1/videos/<video_id>/transcoding', ['POST'], ADMIN, PERSON, None, None),
     # servers: app.peertube.admin, as the federation page's blocklist
-    ('/api/v1/server/blocklist/<any(subscriptions):_kind>', ['GET', 'POST'], ADMIN, PERSON, None, None),
-    ('/api/v1/server/blocklist/<any(subscriptions):_kind>/<_ref>', ['DELETE'], ADMIN, PERSON, None, None),
     ('/api/v1/server/redundancy/<_ref>', ['PUT'], ADMIN, PERSON, None, None),
     ('/api/v1/server/redundancy/videos', ['GET', 'POST'], ADMIN, PERSON, None, None),
     ('/api/v1/server/redundancy/videos/<_ref>', ['DELETE'], ADMIN, PERSON, None, None),
     ('/api/v1/server/debug', ['GET'], ADMIN, PERSON, None, None),
     ('/api/v1/server/debug/run-command', ['POST'], ADMIN, PERSON, None, None),
-    ('/api/v1/server/<any(logs, "audit-logs"):_kind>', ['GET'], ADMIN, PERSON, None, None),
-    ('/api/v1/plugins', ['GET'], ADMIN, PERSON, None, None),
-    ('/api/v1/plugins/available', ['GET'], ADMIN, PERSON, None, None),
     ('/api/v1/plugins/<any(install, update, uninstall):_kind>', ['POST'], ADMIN, PERSON, None, None),
-    ('/api/v1/plugins/<_ref>', ['GET'], ADMIN, PERSON, None, None),
     ('/api/v1/plugins/<_ref>/settings', ['PUT'], ADMIN, PERSON, None, None),
-    ('/api/v1/plugins/<_ref>/registered-settings', ['GET'], ADMIN, PERSON, None, None),
-    ('/api/v1/automatic-tags/server/available', ['GET'], ADMIN, PERSON, None, None),
-    ('/api/v1/automatic-tags/policies/server/videos', ['GET', 'PUT'], ADMIN, PERSON, None, None),
-    ('/api/v1/watched-words/server/<any(lists, subscriptions):_kind>', ['GET', 'POST'], ADMIN, PERSON, None, None),
-    ('/api/v1/watched-words/server/lists/<_ref>', ['PUT', 'DELETE'], ADMIN, PERSON, None, None),
+    ('/api/v1/watched-words/server/<any(subscriptions):_kind>', ['GET', 'POST'], ADMIN, PERSON, None, None),
     ('/api/v1/watched-words/server/subscriptions/<_ref>', ['DELETE'], ADMIN, PERSON, None, None),
     # writes PieFed cannot do, or does on the web alone (O5), and features its config says are off
     ('/api/v1/users/<int:user_id>/reset-password', ['POST'], REFUSED, OPEN,
@@ -151,6 +137,9 @@ TABLE = [
     ('/api/v1/videos/<video_id>/comments/<int:comment_id>/approve', ['POST'], MISSING, PERSON, None, None),
     ('/api/v1/server/blocklist/public-log', ['GET'], MISSING, OPTIONAL, None, None),
     ('/api/v1/plugins/<_ref>/public-settings', ['GET'], MISSING, OPTIONAL, None, None),
+    # no plugin is installed or offered: the lists are empty and any one named is not found
+    ('/api/v1/plugins/<_ref>', ['GET'], MISSING, PERSON, None, None),
+    ('/api/v1/plugins/<_ref>/registered-settings', ['GET'], MISSING, PERSON, None, None),
     ('/feeds/<any(videos, "video-comments", subscriptions):_kind>.<_ref>', ['GET'], MISSING, OPTIONAL, None,
      None),
     ('/feeds/podcast/videos.xml', ['GET'], MISSING, OPTIONAL, None, None),
@@ -158,6 +147,8 @@ TABLE = [
     ('/api/v1/server/followers', ['GET'], EMPTY, OPTIONAL, None, None),
     ('/api/v1/users/me/videos/imports', ['GET'], EMPTY, PERSON, None, None),
     ('/api/v1/videos/ownership', ['GET'], EMPTY, PERSON, None, None),
+    ('/api/v1/plugins', ['GET'], EMPTY, PERSON, None, None),
+    ('/api/v1/plugins/available', ['GET'], EMPTY, PERSON, None, None),
     ('/api/v1/video-channels/ownership', ['GET'], EMPTY, PERSON, None, None),
     ('/api/v1/videos/<video_id>/ownership', ['GET'], EMPTY, PERSON, None, 'video'),
     ('/api/v1/video-channels/<handle>/ownership', ['GET'], EMPTY, PERSON, None, 'channel'),
