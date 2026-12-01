@@ -42,7 +42,7 @@ from app.oauth_server.admin_scopes import admin_permissions
 from app.oauth_server.protect import require_oauth
 from app.permissions import user_access
 from app.shared import admin as shared_admin
-from app.shared.report import ignore_report
+from app.shared.report import admin_refusal, ignore_report
 from app.storefront import current_storefront, domain_base_url, domain_for_host, hidden_instance_ids
 
 REPORTS_PAGE, USERS_PAGE, INSTANCES_PAGE, PROFILES_PAGE = 6, 10, 10, 20   # Pixelfed's
@@ -231,6 +231,8 @@ def pixelfed_mod_report_handle():
         return _not_found()
     if action != 'ignore':
         return _refused(NO_FORM[action])
+    if admin_refusal(g.oauth_user, report) is not None:   # oneself, or an account above them (RB6)
+        return _refused('This action is not allowed', 403)
     ignore_report(report, g.oauth_user)
     return jsonify({'success': True})
 

@@ -42,7 +42,7 @@ from app.shared import account_state, sign_up_blocks
 from app.shared import admin as shared_admin
 from app.shared import user as shared_user
 from app.shared.registration import approve_registration, deny_registration
-from app.shared.report import assign_report, reopen_report, resolve_report
+from app.shared.report import admin_refusal as report_admin_refusal, assign_report, reopen_report, resolve_report
 from app.storefront import domain_for_host
 from app.utils import Authorised, ip_address
 
@@ -326,7 +326,7 @@ def _resolve_named_report(fields: dict) -> None:
     """The report an action names (`report_id`) resolved, as the queue's resolve does, when the person may see it."""
     report_id = _id(fields.get('report_id'))
     report = shared_admin.report_of(g.oauth_user, report_id, 'open') if report_id is not None else None
-    if report is not None:
+    if report is not None and report_admin_refusal(g.oauth_user, report) is None:
         resolve_report(report, also_resolve_others=False, actor=g.oauth_user, note=str(fields.get('text') or ''))
 
 
@@ -478,6 +478,8 @@ def _report(report_id: int, status: str | None = None):
     report = shared_admin.report_of(g.oauth_user, report_id, status)
     if report is None or report.type == REPORT_ON_COMMUNITY or admin_report(report) is None:
         return None, _not_found()
+    if status is not None and report_admin_refusal(g.oauth_user, report) is not None:   # oneself, or one above (RB6)
+        return None, _forbidden()
     return report, None
 
 

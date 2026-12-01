@@ -89,7 +89,8 @@ from app.onion_media import DEFAULT_CACHE_BYTES
 from app.onion_guard import POW_DIFFICULTY_SETTING, pow_difficulty
 from app.shared.community import hold_community_text
 from app.shared.registration import approve_registration, deny_registration
-from app.shared.report import assign_report, ignore_report, reopen_report, resolve_report
+from app.shared.report import admin_refusal as report_admin_refusal, assign_report, delete_report, ignore_report, \
+    may_delete as may_delete_report, reopen_report, resolve_report
 from app.shared.tasks import task_selector
 from app.shared.upload import process_file_delete
 from app.shared.user import ban_user
@@ -3283,7 +3284,8 @@ def admin_reports():
     if local_remote not in ('local', 'remote'):
         local_remote = ''
     status = request.args.get('status', 'open')
-    if status not in REPORT_STATUS_FILTERS:
+    deleted_shown = may_delete_report(current_user)   # the evidence of deleted reports, to an instance-wide holder
+    if status not in REPORT_STATUS_FILTERS and not (status == 'deleted' and deleted_shown):
         status = 'open'
     sort = 'oldest' if request.args.get('sort') == 'oldest' else 'newest'
     report_types = request.args.getlist('report_types',  type=int)  # Extract multiple values
@@ -3291,7 +3293,11 @@ def admin_reports():
     if len(report_types) == 0:
         report_types = [-1]
     
-    reports = Report.query.filter(Report.status.in_(REPORT_STATUS_FILTERS[status]), scope.report_clause())
+    if status == 'deleted':
+        reports = Report.query.execution_options(include_deleted_reports=True) \
+            .filter(Report.deleted_at.isnot(None), scope.report_clause())
+    else:
+        reports = Report.query.filter(Report.status.in_(REPORT_STATUS_FILTERS[status]), scope.report_clause())
     # D1384. `search` was read from the query string and passed to the template --
     # which renders `<input type="search" name="search" value="{{ search }}">` --
     # and never used in the query. An admin typed a term, the page reloaded with
@@ -3332,7 +3338,7 @@ def admin_reports():
                            reports=reports, local_remote=local_remote, search=search, report_types=report_types,
                            report_types_list=ReportTypes.get_choices(), status=status, sort=sort,
                            open_states=REPORT_STATUS_FILTERS['open'],
-                           report_assignees=_assignee_names(reports.items),
+                           report_assignees=_assignee_names(reports.items), deleted_shown=deleted_shown,
                            roles_with=roles_with('administer all users'))
 
 
@@ -3350,6 +3356,8 @@ def _open_report_in_scope(report_id: int, scope) -> Report:
                                  scope.report_clause()).first()
     if report is None:
         abort(404)
+    if report_admin_refusal(current_user, report) is not None:   # oneself, or an account above them (RB6)
+        abort(403)
     return report
 
 
@@ -3429,6 +3437,8 @@ def _report_in_scope(report_id: int, scope, states) -> Report:
     report = Report.query.filter(Report.id == report_id, Report.status.in_(states), scope.report_clause()).first()
     if report is None:
         abort(404)
+    if report_admin_refusal(current_user, report) is not None:   # oneself, or an account above them (RB6)
+        abort(403)
     return report
 
 
@@ -3441,6 +3451,22 @@ def admin_report_reopen(report_id):
                               REPORT_STATUS_FILTERS['resolved'] + REPORT_STATUS_FILTERS['ignored'])
     reopen_report(report, current_user)
     flash(_('Report reopened.'))
+    return redirect(referrer(url_for('admin.admin_reports')))
+
+
+@bp.route('/report/<int:report_id>/delete', methods=['POST'])
+@login_required
+@permission_held_anywhere('administer all users')
+def admin_report_delete(report_id):
+    """A report taken out of the queue and kept as evidence (app.shared.report.delete_report), by an instance-wide
+    holder of the page's permission."""
+    if not may_delete_report(current_user):
+        abort(403)
+    report = _report_in_scope(report_id, scope_for('administer all users'),
+                              REPORT_STATUS_FILTERS['open'] + REPORT_STATUS_FILTERS['resolved']
+                              + REPORT_STATUS_FILTERS['ignored'])
+    delete_report(report, current_user)
+    flash(_('Report deleted.'))
     return redirect(referrer(url_for('admin.admin_reports')))
 
 

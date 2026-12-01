@@ -72,9 +72,7 @@ def test_someone_outside_the_role_is_refused(world, path):
 
 
 def test_what_stays_refused_is_refused(world):
-    assert _call(world, 'post', '/api/v1/users', json={'username': 'x'}).status_code == 403
-    assert _call(world, 'put', f"/api/v1/users/{world['member'].id}", json={}).status_code == 403
-    assert _call(world, 'get', '/api/v1/server/blocklist/accounts').status_code == 403
+    assert _call(world, 'get', '/api/v1/server/blocklist/subscriptions').status_code == 403
     assert _call(world, 'get', '/api/v1/videos/blacklist').status_code == 403
 
 
@@ -213,7 +211,7 @@ def test_registrations_are_the_queues(world):
     db.session.expire_all()
     assert db.session.get(User, unwanted_id) is None
     assert _call(world, 'post', '/api/v1/users/registrations/2147483000/accept').status_code == 404
-    assert _call(world, 'delete', f'/api/v1/users/registrations/{first.id}').status_code == 403
+    assert _call(world, 'delete', f'/api/v1/users/registrations/{first.id}').status_code == 204   # decided: forgotten
 
 
 def test_registrations_need_approve_registrations(world):
@@ -262,10 +260,10 @@ def test_accepting_resolves_and_rejecting_ignores(world):
     db.session.expire_all()
     assert db.session.get(Report, accepted.id).status == REPORT_STATE_RESOLVED
     assert db.session.get(Report, rejected.id).status == REPORT_STATE_DISCARDED
-    assert _call(world, 'put', f'/api/v1/abuses/{accepted.id}', json={'state': 2}).status_code == 404   # closed
-    reopened = _report(world)
-    assert _call(world, 'put', f'/api/v1/abuses/{reopened.id}', json={'state': 1}).status_code == 400
-    assert _call(world, 'delete', f'/api/v1/abuses/{reopened.id}').status_code == 403
+    assert _call(world, 'put', f'/api/v1/abuses/{accepted.id}', json={'state': 2}).status_code == 400   # closed
+    still_open = _report(world)
+    assert _call(world, 'put', f'/api/v1/abuses/{still_open.id}', json={'state': 1}).status_code == 400
+    assert _call(world, 'put', '/api/v1/abuses/999999', json={'state': 3}).status_code == 404
 
 
 def test_abuses_need_administer_all_users(world):

@@ -21,7 +21,7 @@
             </form>
         </div>
         {%- endif %}
-        {% if open_states is defined -%}
+        {% if open_states is defined and not report.deleted_at -%}
         <div class="my-2 d-flex flex-column gap-1">
             {% if report.assigned_account_id -%}
             <span class="small">{{ _('Taken on by %(name)s', name=(report_assignees.get(report.assigned_account_id) or '')) }}</span>
@@ -41,6 +41,13 @@
             <form method="post" action="{{ url_for('admin.admin_report_reopen', report_id=report.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-sm btn-outline-secondary w-100">{{ _('Reopen') }}</button>
+            </form>
+            {%- endif %}
+            {% if deleted_shown -%}
+            <form method="post" action="{{ url_for('admin.admin_report_delete', report_id=report.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger w-100 confirm_first"
+                        data-confirm="{{ _('Take this report out of the queue? It is kept, and found under Deleted.') }}">{{ _('Delete') }}</button>
             </form>
             {%- endif %}
         </div>

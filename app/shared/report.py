@@ -9,6 +9,7 @@ from sqlalchemy import text
 from app import db
 from app.constants import REPORT_STATE_DISCARDED, REPORT_STATE_NEW, REPORT_STATE_RESOLVED
 from app.models import Community, Post, PostReply, Report, User, utcnow
+from app.permissions import may_act_on_user, user_access
 from app.utils import add_to_modlog
 
 
@@ -103,4 +104,33 @@ def assign_report(report: Report, actor: User, assignee: User | None) -> None:
         return
     report.assigned_account_id = new_id
     _log('assign_report' if new_id is not None else 'unassign_report', report, actor, '')
+    db.session.commit()
+
+
+def admin_refusal(actor: User, report: Report) -> str | None:
+    """Why `actor` may not act on `report` from the admin queue (resolve, ignore, reopen, take on, delete), or None:
+    never on a report about themselves, nor about an account they may not act on (app/permissions.py: RB6, only an
+    admin on an admin). A report about no account (a community, a chat) is the scope's alone."""
+    if report.suspect_user_id is None:
+        return None
+    if report.suspect_user_id == actor.id:
+        return 'A report about yourself is for someone else to handle'
+    suspect = db.session.get(User, report.suspect_user_id)
+    if suspect is not None and not may_act_on_user(actor, suspect, 'administer all users'):
+        return 'You may not act on the account this report is about'
+    return None
+
+
+def may_delete(actor: User) -> bool:
+    """Only an instance-wide 'administer all users' holder deletes a report, as only they see deleted ones."""
+    return user_access('administer all users', actor.id)
+
+
+def delete_report(report: Report, actor: User) -> None:
+    """Take `report` out of every list and count (PeerTube's abuse delete), keeping it as evidence: it is marked deleted,
+    by whom and when, and an instance-wide admin still finds it (the queue's Deleted filter). The caller asks
+    `admin_refusal` and `may_delete`."""
+    report.deleted_at = utcnow()
+    report.deleted_by = actor.id
+    _log('delete_report', report, actor, '')
     db.session.commit()

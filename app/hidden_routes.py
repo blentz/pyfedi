@@ -188,6 +188,8 @@ NON_OBJECT_ARGUMENTS = {
     # a domain of ours; a report's id is the admin queue's, answered as none when hidden here (app.shared.admin)
     'block_id': ('/api/v1/admin/', '/admin/sign_up_blocks/'),   # a domain, IP or e-mail block: no account's row
     'allow_id': ('/api/v1/admin/domain_allows/',),
+    # PeerTube's blocked account, named, which app.peertube.admin looks up through found_here (none when hidden here)
+    'account_name': ('/api/v1/server/blocklist/accounts/',),
     'playlist_id': ('/api/v1/video-playlists/',),
     # its sign-up's application, whose account the check refuses when hidden here (app.peertube.signup)
     'registration_id': ('/api/v1/users/registrations/',),

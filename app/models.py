@@ -29,7 +29,7 @@ from furl import furl
 from redis.exceptions import LockNotOwnedError
 from slugify import slugify
 from sqlalchemy import or_, text, desc, Index, func, and_, event, inspect, select
-from sqlalchemy.orm import Session, validates
+from sqlalchemy.orm import Session, validates, with_loader_criteria
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.dialects.postgresql import BIT
@@ -6095,6 +6095,10 @@ class Report(db.Model):
     updated = db.Column(db.DateTime, default=utcnow)
     targets = db.Column(db.JSON)
     ap_id = db.Column(db.String(255), index=True)   # the inbound Flag's id, so its Undo can find this report
+    # deleted from the queue (app.shared.report.delete_report): kept as evidence, left out of every read but one that
+    # asks for it (`include_deleted_reports`, the queue's Deleted filter for an instance-wide admin)
+    deleted_at = db.Column(db.DateTime, index=True)
+    deleted_by = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL', name='fk_report_deleted_by'))
     # the admin who took it on (app.shared.report.assign_report); None while nobody has
     assigned_account_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL', name='fk_report_assigned_account'),
                                     index=True)
@@ -6111,6 +6115,16 @@ class Report(db.Model):
         """Whether one of our users made the report. A page listing many reports passes `hosted_instance_ids()`
         read once."""
         return self.source_instance_id in (storefront.hosted_instance_ids() if hosted is None else hosted)
+
+
+@event.listens_for(Session, 'do_orm_execute')
+def _without_deleted_reports(execute_state):
+    """A deleted report (app.shared.report.delete_report) is in no list or count: every ORM read of reports leaves it
+    out, but one made with the execution option `include_deleted_reports`."""
+    if execute_state.is_select and not execute_state.is_column_load \
+            and not execute_state.execution_options.get('include_deleted_reports', False):
+        execute_state.statement = execute_state.statement.options(
+            with_loader_criteria(Report, Report.deleted_at.is_(None), include_aliases=True))
 
 
 class NotificationSubscription(db.Model):
@@ -6326,6 +6340,7 @@ class ModLog(db.Model):
         'reopen_report': _l('Reopened report'),
         'assign_report': _l('Took on report'),
         'unassign_report': _l('Gave up report'),
+        'delete_report': _l('Deleted report'),
         'add_ip_block': _l('Blocked IP address'),
         'remove_ip_block': _l('Unblocked IP address'),
         'add_email_domain_block': _l('Blocked e-mail domain'),
@@ -6349,7 +6364,7 @@ class ModLog(db.Model):
                           'add_cms_page', 'edit_cms_page', 'delete_cms_page',
                           # an admin's states short of a ban, and their warnings (app.shared.account_state)
                           'disable_user', 'enable_user', 'silence_user', 'unsilence_user', 'sensitize_user',
-                          'unsensitize_user', 'warn_user', 'reopen_report', 'assign_report', 'unassign_report',
+                          'unsensitize_user', 'warn_user', 'reopen_report', 'assign_report', 'unassign_report', 'delete_report',
                           # the sign-up blocks page (app.shared.sign_up_blocks)
                           'add_ip_block', 'remove_ip_block', 'add_email_domain_block', 'remove_email_domain_block',
                           'add_email_block', 'remove_email_block'}

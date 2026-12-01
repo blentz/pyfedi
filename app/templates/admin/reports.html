@@ -22,6 +22,9 @@
                     {% for value, label in [('open', _('Open')), ('escalated', _('Escalated')), ('resolved', _('Resolved')), ('ignored', _('Ignored'))] %}
                         <option value="{{ value }}" {{ 'selected' if status == value }}>{{ label }}</option>
                     {% endfor %}
+                    {% for value, label in ([('deleted', _('Deleted'))] if deleted_shown else []) %}
+                        <option value="{{ value }}" {{ 'selected' if status == value }}>{{ label }}</option>
+                    {% endfor %}
                 </select>
                 <label for="report_sort" class="visually-hidden">{{ _('Order') }}</label>
                 <select name="sort" id="report_sort" class="form-select w-auto">
