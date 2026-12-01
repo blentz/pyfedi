@@ -5,7 +5,7 @@ actor. Now an `Update` of the Person (app.activitypub.person) goes to the instan
 is where Mastodon sends one, and which carries the fields and the `featured` collection of pinned posts."""
 from flask import current_app
 
-from app import celery
+from app import celery, db
 from app.activitypub.person import person_document
 from app.activitypub.signature import default_context, send_post_request
 from app.federation_urls import activity_id
@@ -43,3 +43,122 @@ def update_person(send_async, user_id):
             raise
         finally:
             session.close()
+
+
+# --- link verification (modern UI P4 task 4; spec §6)
+
+from datetime import timedelta   # noqa: E402
+from urllib.parse import urlsplit   # noqa: E402
+
+from bs4 import BeautifulSoup   # noqa: E402
+from sqlalchemy import or_   # noqa: E402
+
+from app.models import Instance, UserExtraField   # noqa: E402
+from app.storefront import hosted_instance_ids   # noqa: E402
+from app.utils import PAGE_MAX_BYTES, get_request   # noqa: E402
+
+RECHECK_AFTER = timedelta(days=7)
+RECHECK_DAILY = 500
+QUEUE_GAP_SECONDS = 60
+
+
+def _normal(url: str) -> str | None:
+    """A URL as compared: scheme and host lower case, no trailing slash, no fragment; None if it is no http(s) URL."""
+    try:
+        parts = urlsplit((url or '').strip())
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ('http', 'https') or not parts.hostname:
+        return None
+    path = parts.path.rstrip('/')
+    return f'{parts.scheme.lower()}://{parts.hostname.lower()}{f":{parts.port}" if parts.port else ""}{path}'
+
+
+def profile_urls(user) -> set[str]:
+    """Every address of the person's profile a page may link back to: their actor id, and /u/<name> and /@<name> on
+    each of this site's domains."""
+    hosts = {row[0] for row in Instance.query.with_entities(Instance.domain).filter(
+        Instance.id.in_(sorted(hosted_instance_ids())))}
+    urls = {user.public_url()} | {f'https://{host}/{prefix}{user.user_name}' for host in hosts for prefix in ('u/', '@')}
+    return {normal for normal in (_normal(url) for url in urls) if normal}
+
+
+def links_back(html: str, targets: set[str]) -> bool:
+    """Whether the page links to one of `targets` with rel="me" (an <a> or a <link>), as Mastodon checks."""
+    soup = BeautifulSoup(html, 'html.parser')
+    for tag in soup.find_all(['a', 'link']):
+        rel = tag.get('rel') or []
+        rel = rel.split() if isinstance(rel, str) else rel
+        if 'me' in [value.lower() for value in rel] and _normal(tag.get('href') or '') in targets:
+            return True
+    return False
+
+
+def check_link(url: str, targets: set[str]) -> bool:
+    """Fetch the page at `url` through the outbound safeguards (no private addresses, a time limit, a size cap) and
+    say whether it links back. Anything that goes wrong is no verification."""
+    try:
+        answer = get_request(url, headers={'Accept': 'text/html'}, max_bytes=PAGE_MAX_BYTES)
+    except Exception:
+        return False
+    try:
+        if answer.status_code != 200 or 'html' not in answer.headers.get('content-type', ''):
+            return False
+        return links_back(answer.text, targets)
+    finally:
+        answer.close()
+
+
+@celery.task
+def verify_links(send_async, user_id):
+    """Check each of a local person's field links, setting or clearing when it was verified."""
+    from app.profiles import field_link
+    with current_app.app_context():
+        session = get_task_session()
+        try:
+            with patch_db_session(session):
+                user = session.get(User, user_id)
+                if user is None or not user.is_local() or user.deleted:
+                    return
+                targets = profile_urls(user)
+                now = utcnow()
+                for field in user.extra_fields:
+                    link = field_link(field.text)
+                    field.verified_at = now if link is not None and check_link(link[0], targets) else None
+                    field.checked_at = now
+                session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+
+def queue_link_check(user) -> bool:
+    """Queue a check of the person's links, at most once a minute for each person (a Redis key): editing fields
+    ten times starts one check. Answers whether one was queued."""
+    from app import redis_client
+    from app.shared.tasks import task_selector
+    if not user.is_local():
+        return False
+    if redis_client is not None and not redis_client.set(f'profile-links:{user.id}', 1, nx=True, ex=QUEUE_GAP_SECONDS):
+        return False
+    task_selector('verify_links', user_id=user.id)
+    return True
+
+
+@celery.task
+def recheck_profile_links():
+    """Daily: the local people whose field links were last checked a week ago or never, at most RECHECK_DAILY."""
+    from app.shared.tasks import task_selector
+    with current_app.app_context():
+        due = utcnow() - RECHECK_AFTER
+        rows = (db.session.query(UserExtraField.user_id)
+                .join(User, User.id == UserExtraField.user_id)
+                .filter(User.ap_id.is_(None), User.deleted.is_(False), User.banned.is_(False),
+                        UserExtraField.text.ilike('%http%'),
+                        or_(UserExtraField.checked_at.is_(None), UserExtraField.checked_at < due))
+                .distinct().limit(RECHECK_DAILY).all())
+        for (user_id,) in rows:
+            task_selector('verify_links', user_id=user_id)
+

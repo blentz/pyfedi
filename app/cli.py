@@ -49,6 +49,7 @@ from app.payments.credentials import generate_key
 from app.payments.registration import remove_unpaid_registrations
 from app.admin.routes import delete_due_communities, delete_due_communities_task
 from app.payments.retention import end_expired_subscriptions, pseudonymise_settled
+from app.shared.tasks.people import recheck_profile_links
 from app.cms import DONATE_BODY, DONATE_BODY_HTML, DONATE_TITLE, DONATE_URL
 from app.roles import remove_expired_grants, seed_default_roles
 from app.models import CmsPage, CronJobLog, Settings, BannedInstances, Role, User, Domain, ActivityPubLog, utcnow, \
@@ -938,6 +939,7 @@ def register(app):
                 update_community_stats()
                 cleanup_old_voting_data()
                 pseudonymise_settled()
+                recheck_profile_links()
                 clear_old_ip_addresses()
                 remove_unpaid_registrations()
                 delete_due_communities()
@@ -969,6 +971,7 @@ def register(app):
                 update_community_stats.delay()
                 cleanup_old_voting_data.delay()
                 pseudonymise_settled.delay()
+                recheck_profile_links.delay()
                 clear_old_ip_addresses.delay()
                 remove_unpaid_registrations.delay()
                 delete_due_communities_task.delay()
@@ -1028,6 +1031,7 @@ def register(app):
         checkpoint('9')
         cleanup_old_voting_data()
         pseudonymise_settled()
+        recheck_profile_links()   # modern UI P4: field links checked again weekly
         clear_old_ip_addresses()
         remove_unpaid_registrations()
         delete_due_communities()

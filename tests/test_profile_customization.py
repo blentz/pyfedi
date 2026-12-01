@@ -154,11 +154,13 @@ class TestPersonUpdate:
             people.update_person(send_async=False, user_id=world['owner'].id)
 
     def test_federate_profile_queues_for_a_local_person_only(self, world):
-        with patch('app.shared.tasks.task_selector') as select:
+        with patch('app.shared.tasks.task_selector') as select, \
+                patch('app.shared.tasks.people.queue_link_check') as links:
             profiles.federate_profile(world['owner'])
             remote = make_user(world['far'], 'someoneelse')
             profiles.federate_profile(remote)
         assert [call.kwargs for call in select.call_args_list] == [{'user_id': world['owner'].id}]
+        assert [call.args for call in links.call_args_list] == [(world['owner'],)]   # its links checked again too
 
 
 class TestPins:
@@ -172,9 +174,16 @@ class TestPins:
         assert not profiles.pinnable(a_post(world, local_only=True), owner)
         other = make_user(None, 'other', local=True)
         assert not profiles.pinnable(a_post(world, user_id=other.id), owner)
+        assert not profiles.pinnable(a_post(world, visibility='unlisted'), owner)   # it would be republished as public
         world['community'].private = True
         db.session.commit()
         assert not profiles.pinnable(a_post(world), owner)
+        world['community'].private, world['community'].local_only = False, True
+        db.session.commit()
+        assert not profiles.pinnable(a_post(world), owner)
+        world['community'].local_only, world['community'].banned = False, True
+        db.session.commit()
+        assert not profiles.pinnable(a_post(world), owner)   # security review: a banned community's post
 
     def test_pins_shown_to_a_viewer_in_order(self, world):
         owner = world['owner']
@@ -383,3 +392,117 @@ class TestRemotePins:
             refresh_person_pins(remote, 'https://far.example/f', db.session)
         db.session.commit()
         assert ProfilePin.query.count() == PINS_MAX
+
+
+class TestLinkVerification:
+    def page(self, html, status=200, content_type='text/html; charset=utf-8'):
+        class Answer:
+            status_code = status
+            headers = {'content-type': content_type}
+            text = html
+            closed = False
+
+            def close(self):
+                Answer.closed = True
+        return Answer()
+
+    def test_urls_are_compared_normalised(self):
+        assert people._normal('HTTPS://Example.COM/u/ana/') == 'https://example.com/u/ana'
+        assert people._normal('https://example.com:8443/a#frag') == 'https://example.com:8443/a'
+        for bad in ('', 'ftp://example.com', 'javascript:alert(1)', 'https://', 'https://[::1/x', None):
+            assert people._normal(bad) is None
+
+    def test_profile_urls_cover_each_domain(self, world):
+        urls = people.profile_urls(world['owner'])
+        assert people._normal(world['owner'].public_url()) in urls
+        assert 'https://test.piefed.local/@owner' in urls and 'https://test.piefed.local/u/owner' in urls
+
+    @pytest.mark.parametrize('html, verified', [
+        ('<a rel="me" href="https://test.piefed.local/u/owner">me</a>', True),
+        ('<link rel="ME nofollow" href="https://TEST.piefed.local/@owner/">', True),
+        ('<a rel="nofollow" href="https://test.piefed.local/u/owner">not me</a>', False),
+        ('<a rel="me" href="https://elsewhere.example/u/owner">someone else</a>', False),
+        ('<a rel="me">no href</a>', False), ('', False),
+    ])
+    def test_a_page_links_back_with_rel_me(self, world, html, verified):
+        assert people.links_back(html, people.profile_urls(world['owner'])) is verified
+
+    def test_fetch_failures_are_no_verification(self, world):
+        targets = people.profile_urls(world['owner'])
+        good = '<a rel="me" href="https://test.piefed.local/u/owner">me</a>'
+        with patch.object(people, 'get_request', return_value=self.page(good)):
+            assert people.check_link('https://owner.example', targets)
+        with patch.object(people, 'get_request', return_value=self.page(good, status=404)):
+            assert not people.check_link('https://owner.example', targets)
+        with patch.object(people, 'get_request', return_value=self.page(good, content_type='application/json')):
+            assert not people.check_link('https://owner.example', targets)
+        with patch.object(people, 'get_request', side_effect=ConnectionError('down')):
+            assert not people.check_link('https://owner.example', targets)
+
+    def test_the_task_sets_and_clears_verified(self, world):
+        owner = world['owner']
+        owner.extra_fields.append(UserExtraField(label='Site', text='[my site](https://owner.example)'))
+        owner.extra_fields.append(UserExtraField(label='Town', text='Valencia'))
+        db.session.commit()
+        with patch.object(people, 'check_link', return_value=True) as checked:
+            people.verify_links(send_async=False, user_id=owner.id)
+        assert checked.call_args.args[0] == 'https://owner.example'
+        db.session.expire_all()
+        site, town = owner.extra_fields.order_by(UserExtraField.id).all()
+        assert site.verified_at and site.checked_at and town.verified_at is None and town.checked_at
+        with patch.object(people, 'check_link', return_value=False):
+            people.verify_links(send_async=False, user_id=owner.id)
+        db.session.expire_all()
+        assert owner.extra_fields.order_by(UserExtraField.id).first().verified_at is None
+
+    @pytest.mark.parametrize('state', ['remote', 'deleted', 'gone'])
+    def test_the_task_skips_who_is_not_ours(self, world, state):
+        owner = world['owner']
+        if state == 'remote':
+            owner.ap_id = 'https://elsewhere.example/u/owner'
+        elif state == 'deleted':
+            owner.deleted = True
+        db.session.commit()
+        with patch.object(people, 'check_link') as checked:
+            people.verify_links(send_async=False, user_id=999999 if state == 'gone' else owner.id)
+        assert not checked.called
+
+    def test_the_task_rolls_back_on_failure(self, world):
+        with patch.object(people, 'profile_urls', side_effect=RuntimeError('boom')), pytest.raises(RuntimeError):
+            people.verify_links(send_async=False, user_id=world['owner'].id)
+
+    def test_queued_at_most_once_a_minute(self, world, app):
+        import app as app_package
+        with patch('app.shared.tasks.task_selector') as select:
+            app_package.redis_client.delete(f"profile-links:{world['owner'].id}")
+            assert people.queue_link_check(world['owner']) is True
+            assert people.queue_link_check(world['owner']) is False
+            remote = make_user(world['far'], 'remotefields')
+            assert people.queue_link_check(remote) is False
+        assert select.call_count == 1
+
+    def test_queued_without_redis_too(self, world, monkeypatch):
+        import app as app_package
+        monkeypatch.setattr(app_package, 'redis_client', None)
+        with patch('app.shared.tasks.task_selector') as select:
+            assert people.queue_link_check(world['owner']) is True
+        assert select.called
+
+    def test_the_daily_recheck_takes_whom_it_is_due(self, world, monkeypatch):
+        from datetime import timedelta
+        from app.models import utcnow
+        owner = world['owner']
+        fresh = make_user(None, 'fresh', local=True)
+        remote = make_user(world['far'], 'remotelinks')
+        owner.extra_fields.append(UserExtraField(label='Site', text='https://owner.example',
+                                                 checked_at=utcnow() - timedelta(days=8)))
+        fresh.extra_fields.append(UserExtraField(label='Site', text='https://fresh.example', checked_at=utcnow()))
+        remote.extra_fields.append(UserExtraField(label='Site', text='https://remote.example'))
+        db.session.commit()
+        with patch('app.shared.tasks.task_selector') as select:
+            people.recheck_profile_links()
+        assert [call.kwargs['user_id'] for call in select.call_args_list] == [owner.id]
+        monkeypatch.setattr(people, 'RECHECK_DAILY', 0)
+        with patch('app.shared.tasks.task_selector') as select:
+            people.recheck_profile_links()
+        assert not select.called

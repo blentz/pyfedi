@@ -28,8 +28,19 @@ def acct(user: User) -> str:
     return user.lemmy_link()
 
 
+def _source_fields(user: User) -> list[dict]:
+    """The fields as their owner wrote them, for an app's edit form."""
+    return [{'name': field.label, 'value': field.text,
+             'verified_at': timestamp(field.verified_at) if field.verified_at else None} for field in user.extra_fields]
+
+
 def _fields(user: User) -> list[dict]:
-    return [{'name': field.label, 'value': field.text, 'verified_at': None} for field in user.extra_fields]
+    """Mastodon's fields: the value as HTML (a link as Mastodon writes one), and when this site verified its link
+    (modern UI P4); a remote person's fields are never verified here on their server's word."""
+    from app.profiles import field_html
+    return [{'name': field.label, 'value': str(field_html(field.text)),
+             'verified_at': timestamp(field.verified_at) if field.verified_at and user.is_local() else None}
+            for field in user.extra_fields]
 
 
 def account(user: User, viewer_id: int | None, with_source: bool = False, counts: tuple | None = None) -> dict:
@@ -54,7 +65,7 @@ def account(user: User, viewer_id: int | None, with_source: bool = False, counts
     }
     if with_source:
         entity['source'] = {'privacy': 'public', 'sensitive': False, 'language': None, 'note': user.about or '',
-                            'fields': _fields(user), 'follow_requests_count': 0,
+                            'fields': _source_fields(user), 'follow_requests_count': 0,
                             'hide_collections': entity['hide_collections'], 'discoverable': bool(user.searchable),
                             'indexable': bool(user.indexable)}
     if has_request_context() and request.args.get('_pe') == '1':
