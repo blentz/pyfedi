@@ -5996,7 +5996,8 @@ class Authorised:
 def authorise_api_user(auth, return_type=None, id_match=None) -> User | dict | int:
     if isinstance(auth, Authorised):
         user = auth.user
-        if user is None or user.ap_id is not None or not user.verified or user.banned is True or user.deleted is True:
+        if user is None or user.ap_id is not None or not user.verified or user.banned is True or user.deleted is True \
+                or user.login_disabled:
             raise Exception('incorrect_login')
         if user.access_has_lapsed():
             raise Exception('access_lapsed')
@@ -6043,7 +6044,8 @@ def authorise_api_user(auth, return_type=None, id_match=None) -> User | dict | i
         user = db.session.get(User, user_id)
         if user is None:
             raise Exception('incorrect_login')
-        if user.ap_id is not None or not user.verified or user.banned is True or user.deleted is True:
+        if user.ap_id is not None or not user.verified or user.banned is True or user.deleted is True \
+                or user.login_disabled:
             raise Exception('incorrect_login')
         if user.access_has_lapsed():   # M12: renewing is the web page's
             raise Exception('access_lapsed')

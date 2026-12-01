@@ -542,6 +542,8 @@ class EditUserForm(FlaskForm):
     ban_posts = BooleanField(_l('Ban posts'))
     ban_comments = BooleanField(_l('Ban comments'))
     ban_votes = BooleanField(_l('Ban votes'))
+    login_disabled = BooleanField(_l('Login disabled'))
+    sensitized = BooleanField(_l('Mark everything they post sensitive'))
     can_send_pm = BooleanField(_l('Can send PMs'))
     hide_type_choices = [(0, _l('Show')),
                          (1, _l('Hide completely')),
@@ -555,6 +557,11 @@ class EditUserForm(FlaskForm):
     remove_banner = BooleanField(_l('Remove banner'))
     admin_note = TextAreaField(_l('Notes about this user (only visible to other admins)'))
     submit = SubmitField(_l('Save'))
+
+
+class WarnUserForm(FlaskForm):
+    text = TextAreaField(_l('Warning'), validators=[DataRequired(), Length(max=5000)])
+    submit = SubmitField(_l('Send warning'))
 
 
 class RoleForm(FlaskForm):

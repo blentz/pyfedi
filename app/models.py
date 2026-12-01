@@ -2524,6 +2524,10 @@ class User(UserMixin, db.Model):
     num_following = db.Column(db.Integer, default=0)    # number of users being followed, not number of communities
     num_followers = db.Column(db.Integer, default=0)    # number of users that follow this user
     rss_token = db.Column(db.String(20), index=True)
+    # An admin's states short of a ban (Mastodon's admin actions; app.shared.account_state): no sign-in of any kind
+    # while `login_disabled`, and every post they make or send marked sensitive while `sensitized`
+    login_disabled = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
+    sensitized = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
 
     avatar = db.relationship('File', lazy='joined', foreign_keys=[avatar_id], single_parent=True, cascade="all, delete-orphan")
     cover = db.relationship('File', lazy='joined', foreign_keys=[cover_id], single_parent=True, cascade="all, delete-orphan")
@@ -3578,7 +3582,7 @@ class Post(db.Model):
                     )
         if 'type' in request_json and request_json['type'] == 'Update':
             post.edited_at = utcnow()
-        if community.nsfw:
+        if community.nsfw or user.sensitized:   # an admin marks all the account sends sensitive (account_state)
             post.nsfw = True  # old Lemmy instances ( < 0.19.8 ) allow nsfw content in nsfw communities to be flagged as sfw which makes no sense
         if community.nsfl:
             post.nsfl = True
@@ -5830,6 +5834,20 @@ class ThreadMute(db.Model):
         return db.session.query(ThreadMute.user_id).filter_by(user_id=user_id, post_id=post_id).first() is not None
 
 
+class AccountWarning(db.Model):
+    """An admin's moderation action on `target_user_id`, with the words they gave (Mastodon's AccountWarning, a
+    "strike"): kept for the account's admins and shown to the account itself (app.shared.account_state). `action` is
+    Mastodon's: none (a warning alone), disable, sensitive, silence, suspend."""
+    __tablename__ = 'account_warning'
+    id = db.Column(db.Integer, primary_key=True)
+    target_user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    account_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), index=True)
+    action = db.Column(db.String(16), nullable=False)
+    text = db.Column(db.Text, nullable=False, default='', server_default='')
+    report_id = db.Column(db.Integer, db.ForeignKey('report.id', ondelete='SET NULL'), index=True)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
 class UserMute(db.Model):
     """`muter_id` muted `muted_id` (owner ruling 2026-11-08: build mutes): their posts and comments leave the muter's
     timelines, and with `notifications` their notifications too, until `expires_at` (None: until unmuted). Unlike a
@@ -6290,6 +6308,13 @@ class ModLog(db.Model):
         'add_cms_page': _l('Added page'),
         'edit_cms_page': _l('Edited page'),
         'delete_cms_page': _l('Deleted page'),
+        'disable_user': _l('Disabled login'),
+        'enable_user': _l('Enabled login'),
+        'silence_user': _l('Limited account'),
+        'unsilence_user': _l('Lifted limit on account'),
+        'sensitize_user': _l('Marked media sensitive'),
+        'unsensitize_user': _l('Stopped marking media sensitive'),
+        'warn_user': _l('Warned account'),
     }
 
     # Actions recorded for admins only, whatever the public_modlog setting (D942). Role changes are among them: a
@@ -6304,7 +6329,10 @@ class ModLog(db.Model):
                           # the audit of admin settings and federation lists (app.admin.audit, D7 and D12)
                           'edit_settings', 'defederate', 'undo_defederate', 'edit_defederation', 'allow_instance',
                           'disallow_instance', 'edit_instance', 'approve_registration', 'deny_registration',
-                          'add_cms_page', 'edit_cms_page', 'delete_cms_page'}
+                          'add_cms_page', 'edit_cms_page', 'delete_cms_page',
+                          # an admin's states short of a ban, and their warnings (app.shared.account_state)
+                          'disable_user', 'enable_user', 'silence_user', 'unsilence_user', 'sensitize_user',
+                          'unsensitize_user', 'warn_user'}
 
     def action_to_str(self):
         if self.action in self.action_map:
@@ -6415,7 +6443,9 @@ class Site(db.Model):
 #
 @login.user_loader
 def load_user(id):
-    return db.session.get(User, int(id))
+    user = db.session.get(User, int(id))
+    # A disabled login (app.shared.account_state) ends every web session it has, however it was signed in
+    return None if user is not None and user.login_disabled else user
 
 
 class SiteDomain(db.Model):

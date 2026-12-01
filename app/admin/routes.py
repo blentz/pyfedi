@@ -42,7 +42,7 @@ from app.admin.community_deletion import GRACE_DAYS, deletion_pending, pending_d
 from app.admin.constants import ReportTypes
 from app.payments.offers import offers_on
 from app.payments.status import FILTERS as SUBSCRIPTION_FILTERS, subscription_filter, subscription_statuses
-from app.admin.forms import ADMIN_SCOPE_ROLE_DEFAULT, DeleteCommunityForm, FederationForm, SiteMiscForm, SiteProfileForm, EditCommunityForm, EditUserForm, \
+from app.admin.forms import ADMIN_SCOPE_ROLE_DEFAULT, DeleteCommunityForm, FederationForm, SiteMiscForm, SiteProfileForm, EditCommunityForm, EditUserForm, WarnUserForm, \
     EditTopicForm, AddUserForm, PreLoadCommunitiesForm, ImportExportBannedListsForm, \
     EditInstanceForm, RemoteInstanceScanForm, MoveCommunityForm, EditBlockedImageForm, AddBlockedImageForm, \
     CmsPageForm, CreateOfflineInstanceForm, InstanceChooserForm, CloseInstanceForm, EmojiForm, TopicImportForm, \
@@ -72,6 +72,7 @@ from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes
     settings_snapshot, sync_allowlist, sync_blocklist
 from app.admin.tenant import may_edit_branding, tenant_for
 from app.roles import grant_role
+from app.shared import account_state
 from app.shared.site import delete_emoji, save_emoji
 from app.oauth_server import admin_scopes
 from app.permissions import domains_for, holds_any_grant, home_domain_id, may_act_on_user, may_ban
@@ -3009,6 +3010,12 @@ def admin_user_edit(user_id):
         user.ban_posts = form.ban_posts.data
         user.ban_comments = form.ban_comments.data
         user.ban_votes = form.ban_votes.data
+        for change, wanted in ((account_state.set_login_disabled, form.login_disabled.data),
+                               (account_state.set_sensitized, form.sensitized.data)):
+            try:   # each is logged, and refused for oneself, the first account, and a remote login
+                change(current_user, user, bool(wanted))
+            except account_state.StateRefused as why:
+                flash(str(why), 'warning')
         user.hide_nsfw = form.hide_nsfw.data
         user.hide_nsfl = form.hide_nsfl.data
         user.can_send_pm = form.can_send_pm.data
@@ -3055,6 +3062,8 @@ def admin_user_edit(user_id):
         form.ban_posts.data = user.ban_posts
         form.ban_comments.data = user.ban_comments
         form.ban_votes.data = user.ban_votes
+        form.login_disabled.data = user.login_disabled
+        form.sensitized.data = user.sensitized
         form.hide_nsfw.data = user.hide_nsfw
         form.hide_nsfl.data = user.hide_nsfl
         form.can_send_pm.data = user.can_send_pm
@@ -3062,9 +3071,30 @@ def admin_user_edit(user_id):
 
     complimentary = user.is_local() and user_access('manage monetization', current_user.get_id())
     return render_template('admin/edit_user.html', title=_('Edit user'), form=form, user=user,
+                           warn_form=WarnUserForm(), warnings=account_state.warnings_of(user).limit(50).all(),
                            roles_with=roles_with('administer all users'), **user_grants_panel(user),
                            complimentary_form=ComplimentaryForm() if complimentary else None,
                            complimentary=complimentary_of(user) if complimentary else None)
+
+
+@bp.route('/user/<int:user_id>/warn', methods=['POST'])
+@login_required
+@permission_held_anywhere('administer all users')
+def admin_user_warn(user_id):
+    """A warning to the account, kept with the others its edit page lists (app.shared.account_state)."""
+    user = db.session.get(User, user_id) or abort(404)
+    if not may_act_on_user(current_user, user, 'administer all users'):
+        return redirect(url_for('auth.permission_denied'))
+    form = WarnUserForm()
+    if form.validate_on_submit():
+        try:
+            account_state.warn(current_user, user, 'none', form.text.data)
+            flash(_('Warning sent.'))
+        except account_state.StateRefused as why:
+            flash(str(why), 'error')
+    else:
+        flash(_('A warning needs words.'), 'error')
+    return redirect(url_for('admin.admin_user_edit', user_id=user.id))
 
 
 @bp.route('/user/<int:user_id>/resend_email', methods=['POST'])

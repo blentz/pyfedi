@@ -1,0 +1,27 @@
+{% if theme() != 'piefed' and file_exists('app/templates/themes/' + theme() + '/base.html') -%}
+    {% extends 'themes/' + theme() + '/base.html' -%}
+{% else -%}
+    {% extends "base.html" -%}
+{% endif -%}
+{% set active_child = 'settings' %}
+
+{% block app_content %}
+<div class="row">
+    <main class="col-12 col-lg-8 position-relative main_pane">
+        <h1>{{ _('Moderation of your account') }}</h1>
+        {% if warnings -%}
+        <ul class="list-unstyled">
+            {% for warning in warnings -%}
+            <li class="mb-3">
+                <strong>{{ localize_datetime(warning.created_at, locale) }}</strong>
+                <span class="badge text-bg-secondary">{{ actions.get(warning.action, warning.action) }}</span>
+                {% if warning.text %}<p class="mb-0">{{ warning.text }}</p>{% endif %}
+            </li>
+            {% endfor -%}
+        </ul>
+        {% else -%}
+        <p>{{ _('No moderator has acted on your account.') }}</p>
+        {% endif -%}
+    </main>
+</div>
+{% endblock %}

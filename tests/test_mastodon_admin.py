@@ -195,16 +195,8 @@ def test_suspending_follows_the_ban_pages_refusals(world, target):
     assert db.session.get(User, person.id).banned is not True
 
 
-@pytest.mark.parametrize('kind', ['disable', 'silence', 'sensitive'])
-def test_states_piefed_has_none_of_are_refused(world, kind):
-    response = _post(world, f"/api/v1/admin/accounts/{world['member'].id}/action", {'type': kind})
-    assert response.status_code == 422 and 'PieFed' in response.get_json()['error']
+def test_an_unknown_action_is_refused(world):
     assert _post(world, f"/api/v1/admin/accounts/{world['member'].id}/action", {'type': 'nonsense'}).status_code == 422
-
-
-def test_a_warning_is_refused_rather_than_dropped(world):
-    response = _post(world, f"/api/v1/admin/accounts/{world['member'].id}/action", {'type': 'none', 'text': 'stop'})
-    assert response.status_code == 422
 
 
 def test_an_action_closes_the_report_it_names(world):
@@ -220,7 +212,7 @@ def test_an_action_closes_the_report_it_names(world):
 
 
 @pytest.mark.parametrize('change', ['enable', 'unsilence', 'unsensitive'])
-def test_lifting_a_state_never_held_answers_the_account(world, change):
+def test_lifting_a_state_not_held_answers_the_account(world, change):
     response = _post(world, f"/api/v1/admin/accounts/{world['member'].id}/{change}")
     assert response.status_code == 200 and response.get_json()['username'] == 'member'
 

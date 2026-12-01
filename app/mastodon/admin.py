@@ -12,8 +12,8 @@ writes through that page's code (app.shared.admin, app.shared.registration, app.
 - reports: the admin reports queue ('administer all users');
 - domain blocks and allows: the federation page's lists ('change instance settings').
 
-What PieFed has no form of is refused (422) or, for a state it never has, answered as Mastodon answers an account not
-in it. Ids name rows through the gate in front of every id argument (app/hidden_routes.py); a list leaves out what is
+`disable`, `silence` and `sensitive`, their reverses, and warnings are app.shared.account_state's, which the admin's
+edit page writes through too. What PieFed has no form of is refused (422). Ids name rows through the gate in front of every id argument (app/hidden_routes.py); a list leaves out what is
 hidden on this domain, as the web's admin pages do."""
 import hashlib
 from datetime import datetime
@@ -37,6 +37,7 @@ from app.models import AllowedInstances, BannedInstances, Post, PostReply, Repor
 from app.oauth_server.admin_scopes import admin_permissions
 from app.oauth_server.protect import require_oauth
 from app.permissions import ban_refusal, unban_refusal, user_access
+from app.shared import account_state
 from app.shared import admin as shared_admin
 from app.shared import user as shared_user
 from app.shared.registration import approve_registration, deny_registration
@@ -49,10 +50,12 @@ _PG_INT_MAX = 2 ** 31 - 1
 EPOCH = datetime(1970, 1, 1)   # a time naming nobody's
 REPORT_ON_COMMUNITY = 3   # Report.type: a community, which no Mastodon report can name
 _CLOSED = (REPORT_STATE_RESOLVED, REPORT_STATE_DISCARDED)
-NOTHING_TO_UNDO = ('enable', 'unsilence', 'unsensitive')   # states PieFed never puts an account in
-NO_SUCH_STATE = {'disable': 'PieFed does not disable logins: suspend the account instead',
-                 'silence': 'PieFed does not limit accounts: suspend the account instead',
-                 'sensitive': 'PieFed does not force media sensitive'}
+STATE_CHANGES = {'disable': (account_state.set_login_disabled, True),
+                 'silence': (account_state.set_silenced, True),
+                 'sensitive': (account_state.set_sensitized, True),
+                 'enable': (account_state.set_login_disabled, False),
+                 'unsilence': (account_state.set_silenced, False),
+                 'unsensitive': (account_state.set_sensitized, False)}
 
 
 def _refused(reason: str, status: int = 422):
@@ -142,8 +145,9 @@ def admin_account(person: User) -> dict:
         'locale': person.interface_language or '',
         'invite_request': application.answer if application and administers else None,
         'role': _role(person), 'confirmed': bool(person.verified),
-        'approved': application is None or application.status != 0, 'disabled': False, 'silenced': False,
-        'suspended': bool(person.banned), 'sensitized': False, 'created_by_application_id': None,
+        'approved': application is None or application.status != 0, 'disabled': bool(person.login_disabled),
+        'silenced': account_state.is_silenced(person), 'suspended': bool(person.banned),
+        'sensitized': bool(person.sensitized), 'created_by_application_id': None,
         'invited_by_account_id': None, 'account': account(person, actor.id),
     }
 
@@ -222,8 +226,7 @@ def domain_allow(row) -> dict:
 # Accounts ------------------------------------------------------------------------------------------------------------
 
 def _accounts_listed(origin: str | None, status: str | None, staff: bool):
-    """The accounts the admin users page lists the person, by Mastodon's filters; None when they administer none. A
-    state PieFed never puts an account in (disabled, silenced, sensitized) lists nobody."""
+    """The accounts the admin users page lists the person, by Mastodon's filters; None when they administer none."""
     people = shared_admin.accounts(g.oauth_user)
     if people is None:
         return None
@@ -238,8 +241,12 @@ def _accounts_listed(origin: str | None, status: str | None, staff: bool):
         people = people.filter(User.id.in_(pending))
     elif status == 'suspended':
         people = people.filter(User.banned.is_(True))
-    elif status in ('disabled', 'silenced', 'sensitized'):
-        people = people.filter(false())
+    elif status == 'disabled':
+        people = people.filter(User.login_disabled.is_(True))
+    elif status == 'silenced':
+        people = people.filter(User.ban_posts.is_(True), User.ban_comments.is_(True))
+    elif status == 'sensitized':
+        people = people.filter(User.sensitized.is_(True))
     if staff:
         people = people.filter(or_(User.id == 1, User.id.in_(
             select(RoleGrant.user_id).where(unexpired_grant(RoleGrant.__table__)))))
@@ -317,20 +324,20 @@ def _resolve_named_report(fields: dict) -> None:
 @bp.route('/api/v1/admin/accounts/<int:account_id>/action', methods=['POST'])
 @require_oauth('admin:write:accounts')
 def admin_account_action(account_id):
-    """Mastodon's moderation actions. `suspend` is PieFed's ban, by the profile's ban page's rule; `none` only closes
-    the report it names. PieFed sends no warning, so a text with `none` is refused rather than dropped."""
+    """Mastodon's moderation actions. `suspend` is PieFed's ban, by the profile's ban page's rule; `disable`,
+    `silence` and `sensitive` are app.shared.account_state's, by the users page's rule; `none` with a text is a
+    warning. Each action taken is recorded as a warning (Mastodon's strike) and closes the report it names."""
     fields = _fields()
     kind = fields.get('type', 'none')
-    if kind in NO_SUCH_STATE:
-        return _refused(f'Validation failed: {NO_SUCH_STATE[kind]}')
-    if kind not in ('none', 'suspend'):
+    if kind not in account_state.ACTIONS:
         return _refused('Validation failed: type is not one Mastodon knows')
     writing_permission = 'ban users' if kind == 'suspend' else 'administer all users'
     person, refusal = _administered(account_id, writing_permission, writing=True)
     if refusal:
         return refusal
-    if kind == 'none' and fields.get('text') and _id(fields.get('report_id')) is None:
-        return _refused('Validation failed: PieFed sends no warnings')
+    text = str(fields.get('text') or '')
+    report_id = _id(fields.get('report_id'))
+    report = shared_admin.report_of(g.oauth_user, report_id, 'open') if report_id is not None else None
     try:
         if kind == 'suspend':
             why = ban_refusal(g.oauth_user, person)
@@ -339,8 +346,19 @@ def admin_account_action(account_id):
             if why is not None:
                 return _refused(f'Validation failed: {why}')
             shared_user.ban_user({'person_id': person.id, 'ban_ip_address': False, 'purge_content': False,
-                                  'reason': str(fields.get('text') or '')}, SRC_API, Authorised(g.oauth_user))
+                                  'reason': text}, SRC_API, Authorised(g.oauth_user))
+        elif kind != 'none':
+            if not shared_admin.may_administer(g.oauth_user, person):
+                return _forbidden()
+            change, on = STATE_CHANGES[kind]
+            change(g.oauth_user, person, on)
+        if kind != 'none' or text:
+            if kind == 'none' and not shared_admin.may_administer(g.oauth_user, person):
+                return _forbidden()
+            account_state.warn(g.oauth_user, person, kind, text, report.id if report is not None else None)
         _resolve_named_report(fields)
+    except account_state.StateRefused as why:
+        return _refused(f'Validation failed: {why}')
     except Exception as error:
         return failure(error)
     return jsonify({})
@@ -348,10 +366,19 @@ def admin_account_action(account_id):
 
 @bp.route('/api/v1/admin/accounts/<int:account_id>/<any(enable, unsilence, unsensitive):change>', methods=['POST'])
 @require_oauth('admin:write:accounts')
-def admin_account_nothing_to_undo(account_id, change):
-    """Lifting a state PieFed never puts an account in: the account as it is."""
+def admin_account_lift(account_id, change):
+    """Lifting a disable, a silence or a sensitive mark (app.shared.account_state), by the users page's rule."""
     person, refusal = _administered(account_id, writing=True)
-    return refusal or jsonify(admin_account(person))
+    if refusal:
+        return refusal
+    if not shared_admin.may_administer(g.oauth_user, person):
+        return _forbidden()
+    change_state, on = STATE_CHANGES[change]
+    try:
+        change_state(g.oauth_user, person, on)
+    except account_state.StateRefused as why:
+        return _refused(f'Validation failed: {why}')
+    return jsonify(admin_account(person))
 
 
 @bp.route('/api/v1/admin/accounts/<int:account_id>/unsuspend', methods=['POST'])

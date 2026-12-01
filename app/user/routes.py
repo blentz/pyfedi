@@ -42,6 +42,7 @@ from app.models import Post, Community, CommunityMember, User, PostReply, Notifi
     InstanceBlock, NotificationSubscription, PostBookmark, PostReplyBookmark, read_posts, Topic, UserNote, \
     UserExtraField, Feed, FeedMember, user_file, UserFollower, BotChallenge, votes_cast_today, \
     CommunityFlair, CommunityFlairBlock
+from app.shared.account_state import warnings_of
 from app.shared.site import block_remote_instance
 from app.shared.upload import is_refused_upload, process_file_delete, process_upload
 # The module, not the names: app.shared.user reaches this file through a blueprint
@@ -715,6 +716,16 @@ def export_user_settings(user):
     # pass the buffer back to the calling function, so it can be given to the
     # user for downloading
     return buffer
+
+
+@bp.route('/user/warnings')
+@login_required
+def user_warnings():
+    """What admins did to one's own account, and why (app.shared.account_state)."""
+    actions = {'none': _('Warning'), 'disable': _('Login disabled'), 'sensitive': _('Posts marked sensitive'),
+               'silence': _('Posting limited'), 'suspend': _('Banned')}
+    return render_template('user/warnings.html', title=_('Moderation of your account'),
+                           warnings=warnings_of(current_user).limit(100).all(), actions=actions)
 
 
 @bp.route('/user/settings', methods=['GET', 'POST'])

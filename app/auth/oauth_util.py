@@ -257,6 +257,9 @@ def handle_oauth_authorize(provider, user_info_endpoint, oauth_id_key, form_clas
     if user:
         if not user.is_ban_exempt() and (user.banned or user_ip_banned() or user_cookie_banned()):
             return handle_banned_user(user, ip)
+        elif user.login_disabled:   # an admin disabled it (app.shared.account_state)
+            flash(_('Your login has been disabled.'), 'error')
+            return redirect(url_for('auth.login'))
         elif user.deleted:
             flash(_('This account has been deleted.'), 'error')
             return redirect(url_for('auth.login'))

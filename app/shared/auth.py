@@ -100,6 +100,9 @@ def log_in_with_password(username: str, password: str, totp_code: str | None = N
 
         raise Exception('incorrect_login')
 
+    if user.login_disabled:   # an admin disabled it (app.shared.account_state): the refusal a ban gets
+        raise Exception('incorrect_login')
+
     second_factor = second_factor_refusal(user, totp_code)
     if second_factor is not None:
         raise Exception(second_factor)

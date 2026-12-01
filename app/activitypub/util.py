@@ -5123,6 +5123,8 @@ def update_post_from_activity(post: Post, request_json: dict):
                     post.nsfw = True
             if 'sensitive' in request_json['object']:
                 post.nsfw = request_json['object']['sensitive']
+            if post.author.sensitized:   # an admin marks everything the account sends sensitive (account_state)
+                post.nsfw = True
             post.content_warning = content_warning_from(request_json['object'])
             if 'nsfl' in request_json['object']:
                 post.nsfl = request_json['object']['nsfl']

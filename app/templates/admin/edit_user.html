@@ -55,6 +55,8 @@
             {{ render_field(form.ban_posts) }}
             {{ render_field(form.ban_comments) }}
             {{ render_field(form.ban_votes) }}
+            {{ render_field(form.login_disabled) }}
+            {{ render_field(form.sensitized) }}
             {{ render_field(form.can_send_pm) }}
             <p>{{ _('receive newsletter') }}: {{ user.newsletter }}</p>
             {{ render_field(form.hide_nsfw) }}
@@ -66,6 +68,23 @@
             {{ render_field(form.admin_note) }}
             {{ render_field(form.submit) }}
         </form>
+        <h2 class="mt-4" id="warnings">{{ _('Warnings') }}</h2>
+        {% if warnings -%}
+        <ul class="list-unstyled">
+            {% for warning in warnings -%}
+            <li><strong>{{ localize_datetime(warning.created_at, locale) }}</strong> ({{ warning.action }}): {{ warning.text }}</li>
+            {% endfor -%}
+        </ul>
+        {% else -%}
+        <p>{{ _('None.') }}</p>
+        {% endif -%}
+        {% if user.is_local() -%}
+        <form method="post" action="{{ url_for('admin.admin_user_warn', user_id=user.id) }}" id="warn-user">
+            {{ warn_form.hidden_tag() }}
+            {{ render_field(warn_form.text) }}
+            {{ render_field(warn_form.submit) }}
+        </form>
+        {% endif -%}
         {% if complimentary_form -%}
         <h2 class="mt-4" id="complimentary">{{ _('Complimentary membership') }}</h2>
         <form method="post" action="{{ url_for('admin.admin_payments_complimentary', user_id=user.id) }}">

@@ -831,6 +831,10 @@ def refuse_if_banned(user, ip):
         handle_banned_user(user, ip)
         return False
 
+    if user.login_disabled:   # an admin disabled it (app.shared.account_state)
+        flash(_('Your login has been disabled.'), 'error')
+        return False
+
     return True
 
 
