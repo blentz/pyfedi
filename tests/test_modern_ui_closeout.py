@@ -282,8 +282,13 @@ class TestAiVerdict:
         assert _ai_verdict({'detection_result': 'human', 'confidence': 1}) == {'result': 'human', 'ai': False, 'percent': 100}
 
 
+_DETECTORS = []   # this module's own patchers: stopped by TestAiCheck's fixture, never with patch.stopall()
+
+
 def detector(answer=None, status=200, not_json=False):
-    fetched = patch('app.post.routes.get_request').start()
+    patcher = patch('app.post.routes.get_request')
+    _DETECTORS.append(patcher)
+    fetched = patcher.start()
     fetched.return_value.status_code = status
     if not_json:
         fetched.return_value.json.side_effect = ValueError('not json')
@@ -297,7 +302,10 @@ class TestAiCheck:
     def endpoint(self, app, monkeypatch):
         monkeypatch.setitem(app.config, 'DETECT_AI_ENDPOINT', 'https://ai.example/x')
         yield
-        patch.stopall()
+        # Not patch.stopall(): it stops EVERY patcher in the process, respx's session-wide httpcore mock among them,
+        # and every later test in the worker then made real requests (the full suite's 570 HTTP failures)
+        while _DETECTORS:
+            _DETECTORS.pop().stop()
 
     def check(self, app, world, path, headers=CLASSIC):
         client, token = signed_in(app, world['member'])

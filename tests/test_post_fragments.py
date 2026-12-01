@@ -429,8 +429,9 @@ def test_an_unknown_post_has_no_lazy_thread(app, env):
 
 
 def ai_says(result='ai', confidence=0.9):
-    patch('app.post.routes.get_request').start()
-    patch.stopall()
+    patcher = patch('app.post.routes.get_request')
+    patcher.start()
+    patcher.stop()   # its own patcher only: patch.stopall() would stop respx's session-wide mock too
     return result, confidence
 
 
