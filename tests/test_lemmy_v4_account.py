@@ -84,9 +84,15 @@ def test_the_password_is_reset_and_changed(lemmy_v4):
     assert refused(lemmy_v4, 'post', '/account/auth/password_change', {'token': token, 'password': 'x' * 9,
                                                                        'password_verify': 'x' * 9},
                    headers={}, status=404) == 'not_found'
+    # the reset ended every token, the one the fixture issued a moment ago too, however close in time (no same-second
+    # window: app.utils.authorise_api_user compares to the microsecond); a fresh login gets one
+    assert refused(lemmy_v4, 'get', '/account', status=401) == 'incorrect_login'
+    fresh = call(lemmy_v4, 'post', '/account/auth/login', {'username_or_email': 'lemmyfour',
+                                                           'password': 'reset password here'}, 'LoginResponse',
+                 headers={})['jwt']
     body = call(lemmy_v4, 'put', '/account/auth/change_password', {
         'new_password': 'a new password here', 'new_password_verify': 'a new password here',
-        'old_password': 'reset password here'}, 'LoginResponse')
+        'old_password': 'reset password here'}, 'LoginResponse', headers={'Authorization': f'Bearer {fresh}'})
     assert lemmy_v4['person'].check_password('a new password here') and body['jwt']
 
 

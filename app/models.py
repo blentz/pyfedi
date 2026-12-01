@@ -3181,10 +3181,14 @@ class User(UserMixin, db.Model):
         if not current_app.config['SECRET_KEY']:
             raise Exception('SECRET_KEY environment variable is not set')
         expiry_seconds = current_app.config['JWT_EXPIRY_DAYS'] * 86400
+        now = time()
         payload = {'sub': str(self.id),
                    'iss': current_app.config['SERVER_NAME'],
-                   'iat': int(time()),
-                   'exp': int(time()) + expiry_seconds,
+                   'iat': int(now),
+                   # the issue time to the microsecond: a password change ends every token issued before it, the same
+                   # second's too (authorise_api_user), which whole-second `iat` cannot tell apart
+                   'iat_us': round(now * 1_000_000),
+                   'exp': int(now) + expiry_seconds,
                    'jti': str(uuid.uuid4())  # Unique token ID, for revocation
                    }
         return jwt.encode(payload, current_app.config['SECRET_KEY'], algorithm='HS256')

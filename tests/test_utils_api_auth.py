@@ -343,6 +343,26 @@ class TestAuthoriseApiUserPasswordRotation:
         token = _encode_token_with_iat(user, iat, exp=now + 90000)
         assert authorise_api_user(f'Bearer {token}') == user.id
 
+    @pytest.mark.parametrize('issued_offset, refused', [(-0.3, True), (0.3, False)])
+    def test_the_same_second_is_no_window(self, app, db_session, monkeypatch, issued_offset, refused):
+        """A password change ends every token exactly (coordinator item A): `iat` is whole seconds, so a token issued
+        earlier in the second of the change was still accepted, and one issued in an earlier second was refused
+        even when the change came a moment later in the test's own timeline (the flaky
+        test_lemmy_v4_account::test_the_password_is_reset_and_changed). The token's microseconds decide now."""
+        make_instance('test.piefed.local', software='piefed')
+        user = make_user(None, f'rotatesame{int(refused)}', local=True, with_keys=True)
+        changed = int(time()) - 60 + 0.5   # half way through a second, a minute ago
+        user.password_updated_at = datetime.fromtimestamp(changed, tz=timezone.utc).replace(tzinfo=None)
+        db.session.commit()
+        monkeypatch.setattr('app.models.time', lambda: changed + issued_offset)
+        token = user.encode_jwt_token()
+        assert jwt.decode(token, options={'verify_signature': False})['iat'] == int(changed)   # the same second
+        if refused:
+            with pytest.raises(Exception, match='incorrect_login'):
+                authorise_api_user(f'Bearer {token}')
+        else:
+            assert authorise_api_user(f'Bearer {token}') == user.id
+
     def test_a_user_with_no_password_updated_at_skips_the_check(self, app, db_session):
         """The `if user.password_updated_at:` guard's False outcome --
         password_updated_at is nullable (migration

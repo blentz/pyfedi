@@ -18,7 +18,7 @@ import warnings
 import zlib
 from collections import defaultdict, OrderedDict
 from contextlib import contextmanager
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta, date, timezone
 from encodings.idna import nameprep
 from functools import wraps, lru_cache
 from json import JSONDecodeError
@@ -6048,9 +6048,12 @@ def authorise_api_user(auth, return_type=None, id_match=None) -> User | dict | i
         if user.access_has_lapsed():   # M12: renewing is the web page's
             raise Exception('access_lapsed')
         if user.password_updated_at:
-            issued_at_time = decoded['iat']
-            password_updated_time = int(user.password_updated_at.timestamp())
-            if issued_at_time < password_updated_time:
+            changed = user.password_updated_at.replace(tzinfo=timezone.utc)   # stamped naive, in UTC (utcnow)
+            issued_us = decoded.get('iat_us')
+            if isinstance(issued_us, int) and not isinstance(issued_us, bool):   # to the microsecond: no window
+                if issued_us < round(changed.timestamp() * 1_000_000):
+                    raise Exception('incorrect_login')
+            elif decoded['iat'] < int(changed.timestamp()):   # a token from before `iat_us`: whole seconds
                 raise Exception('incorrect_login')
         return _authorised_answer(user, return_type, id_match)
 
