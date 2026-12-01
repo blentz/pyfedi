@@ -279,9 +279,8 @@ until rulings R3, R4 and R7 (2026-11-30) built them: spec 2026-11-30-peertube-pi
 
 ### 8.4 Streaming
 
-No streaming server is built, and `/api/v1/streaming/*`, `health` included, is not served: a health answer would claim
-a service that is not there. The instance documents name no `streaming_api` URL (`urls` is empty in v1 and v2), so apps
-fall back to polling, as §1 intended.
+Superseded by §9 (2026-11-30): served by a process of its own when the operator turns it on (`STREAMING_URL`); off,
+the instance documents name no streaming URL and apps poll, as §1 intended.
 
 ### 8.5 For the owner
 
@@ -327,3 +326,155 @@ text and no report), 422; report `reopen`, `assign_to_self`, `unassign`, 422; `i
 it was made from). Not served (404): `measures`, `dimensions`, `retention` (PieFed's admin home counts sign-ups and
 activity, not Mastodon's daily series; a candidate: `new_users` from account creation, `opened_reports` from the
 queue), and `trends/*` (PieFed reviews no trends).
+
+## 9. Streaming (2026-11-30, owner instruction: serve `/api/v1/streaming`)
+
+Replaces §8.4: the ten `/api/v1/streaming/*` operations and the WebSocket endpoint are served, by a process of their
+own, when the operator turns streaming on. Off (the default), nothing changes: the instance documents name no
+streaming URL and apps poll, as before.
+
+### 9.1 Where it runs: a separate ASGI process, not gunicorn
+
+The web app is gunicorn with `gthread` workers, two threads each (`gunicorn.conf.py`): a stream held open in a worker
+holds one of its two threads for as long as the app stays open, so a handful of phones would starve the site. Flask-Sock
+or gevent/eventlet inside gunicorn would change the worker model of the whole site for one feature. PieFed already runs
+one small async process beside gunicorn, `piefednotifs` (`fastapi_server.py`, uvicorn, fed by Redis pub/sub), for the
+web's own server-sent events; Mastodon streaming follows that model as a second one, `streaming`, because unlike
+`piefednotifs` it must run PieFed's own code (tokens, visibility, serialisers) and so imports the Flask app, which
+`piefednotifs` deliberately does not.
+
+- **Process.** `uvicorn --factory app.mastodon.streaming.asgi:create` (`entrypoint_streaming.sh`, port 4000), a
+  Starlette app. One event loop holds every connection; nothing in gunicorn changes.
+- **Blocking work.** Authentication, the visibility checks and rendering are PieFed's synchronous code (SQLAlchemy).
+  They run in a bounded thread pool (`STREAMING_THREADS`, default 4), each call in its own app and request context for
+  the connection's domain, so the process holds at most that many database connections.
+- **Feed.** Redis pub/sub, channel `mastodon_streaming`. A message names what happened by id only (no content, no
+  recipient list beyond a notification's own person); every payload is rendered per viewer in the streaming process,
+  so Redis never carries what a viewer may not read.
+- **Transports.** WebSocket at `/api/v1/streaming` (most apps: Elk, Phanpy, Ice Cubes, Ivory, Tusky, Mastodon's own),
+  with `subscribe`/`unsubscribe` messages and an initial `stream` query parameter; and server-sent events at
+  `/api/v1/streaming/<stream>` (the ten operations, `health` included).
+
+### 9.2 What publishes, and from where
+
+Each event is published after the transaction that made it commits, by whichever process made it (gunicorn, Celery),
+and only when streaming is on; a Redis failure is logged and never fails the write.
+
+| Event | Published from | Redis message |
+|---|---|---|
+| a post published | `app.connections.dispatch.post_published` (every local publication: the web and API create, a draft or scheduled post going out, media finishing), and `post_stored_hooks` (an incoming post, final; a backfill is not new and is not streamed) | `{"event": "status", "kind": "post", "id": N}` |
+| a comment | an ORM listener on new `PostReply` rows (every path: web, alpha API, Mastodon API, inbox) | `{"event": "status", "kind": "reply", "id": N}` |
+| an edit | an ORM listener on `edited_at` changing on an existing post or comment | `{"event": "edit", ...}` |
+| a deletion | an ORM listener on `deleted` turning true, or the row deleted | `{"event": "delete", "status_id": "<snowflake>"}` |
+| a notification | an ORM listener on new `Notification` rows of a kind apps are shown (as Web Push's, `app.push_delivery`) | `{"event": "notification", "user_id": U, "id": N}` |
+| a chat message | an ORM listener on new `ChatMessage` rows | `{"event": "chat", "id": N}` |
+
+### 9.3 Streams and events
+
+| Operation (SSE path) | WebSocket `stream` | Events | Who gets an event |
+|---|---|---|---|
+| `health` | (none) | `OK` | anyone |
+| `user` | `user` | `update`, `status.update`, `delete`, `notification` | a status the home timeline (`/api/v1/timelines/home`) would list; a notification `/api/v1/notifications` would list |
+| `user/notification` | `user:notification` | `notification` | as above, notifications only |
+| `public` (`only_media`) | `public`, `public:media` | `update`, `status.update`, `delete` | a status `/api/v1/timelines/public` would list |
+| `public/local` | `public:local`, `public:local:media` | as public | as `/api/v1/timelines/public?local=true` |
+| `public/remote` | `public:remote`, `public:remote:media` | as public | as `/api/v1/timelines/public?remote=true` |
+| `hashtag?tag=` | `hashtag` | as public | as `/api/v1/timelines/tag/:tag` |
+| `hashtag/local?tag=` | `hashtag:local` | as public | as `/api/v1/timelines/tag/:tag?local=true` |
+| `list?list=` | `list` | as public | as `/api/v1/timelines/list/:id`: a community the viewer joined (M2) |
+| `direct` | `direct` | `conversation` | a chat message's conversation as `/api/v1/conversations` lists it, to each member it is listed for |
+
+Messages are Mastodon's: over WebSocket `{"stream": ["hashtag", "tag"], "event": "update", "payload": "<JSON>"}`
+(`delete`'s payload is the bare status id), over SSE `event: update` and `data: <JSON>`.
+
+### 9.4 Visibility: an event reaches only a viewer who could read it through REST
+
+The guarantee holds by construction: the stream asks the REST read itself. Each timeline's query is built by one
+function the REST route and the stream share (`app.mastodon.timelines`: `public_sources`, `tag_sources`,
+`home_sources`, `list_sources`); for a new status the stream takes that query narrowed to the one row, then
+`readable()`, then renders it with the same `Page` serialiser, inside a request context for the connection's domain
+with `g.oauth_user` set, as a request to the route would. So every rule the REST read applies is applied:
+`readable()` (deleted, `hidden_here`, unpublished refused but to its author and moderators, private communities,
+followers-only), the listing's blocks (people, communities, instances, domains), mutes, the microblog feed setting, and
+whatever the REST read gains later. A notification passes `app.mastodon.notifications.shown` (hidden here, the author
+muted with notifications, the subject no longer readable), the gate the list and Web Push share; a chat message
+`readable_chat` and the conversations list's query.
+
+- Each event is checked when it is sent, not when the connection opened: a block, a mute, a leave, a ban or a
+  revocation made since applies to the next event.
+- The token is looked up again at every event (unrevoked, `tokens.usable_token`: `usable_user`, no password change
+  since); a token no longer usable closes the connection. A sweep each minute does the same for idle connections.
+- `delete` carries only an id, but goes only to connections that were sent that status's `update` (each connection
+  remembers its last 1000), so a delete tells nobody of a status they were never shown. An app that loaded the status
+  over REST before connecting drops it at its next refresh, as without streaming.
+- Keyword filters: the stream's statuses are the REST timeline's statuses, so they carry what REST's carry.
+
+Tests (`tests/test_mastodon_streaming_visibility.py`) prove it per stream: for each stream type and each reason a
+viewer may not read a status (deleted, unpublished, private community, followers-only, an author or community or
+instance blocked, a muted author, hidden on this domain, a revoked token, a banned or unapproved account), the event
+reaches the viewer exactly when the REST read lists the status; the REST answer is asked in the same test.
+
+### 9.5 Authentication and scopes
+
+The access token is taken, as Mastodon takes it, from `Authorization: Bearer`, the `access_token` query parameter, or
+`Sec-WebSocket-Protocol` (echoed back as the accepted subprotocol). Tokens are found on the connection's domain only
+(the Host header's storefront, as every API call; an unregistered host is refused, 421 as the web refuses it).
+
+| Stream | Token | Scope (`read` covers each) |
+|---|---|---|
+| public, hashtag | optional, as their REST reads; required (a person's) on a private instance | `read:statuses` when a token is given |
+| user | a person's | `read:statuses`; its notifications also need `read:notifications` |
+| user:notification | a person's | `read:notifications` |
+| list | a person's | `read:lists`, as `/api/v1/timelines/list/:id` |
+| direct | a person's | `read:statuses`, as `/api/v1/conversations` |
+
+Refusals are Mastodon's: 401 `{"error": ...}` for a missing, invalid or insufficient token (a WebSocket handshake is
+refused with that HTTP answer), 400 for a missing `tag` or `list`, 404 for an unknown stream; over an open WebSocket a
+refused `subscribe` answers `{"error": ..., "status": N}` and the connection stays.
+
+### 9.6 Resources
+
+Every queue is bounded and every wait has an end:
+
+- **Per user:** at most `STREAMING_MAX_PER_USER` connections (default 8), and `STREAMING_MAX_CONNECTIONS` in all
+  (default 2000); over either, 429 (503 over the total) and no connection.
+- **Per connection:** an outbound queue of `STREAMING_QUEUE` messages (default 100). A consumer that falls that far
+  behind is dropped (WebSocket close 1013, SSE stream ended); the app reconnects and catches up over REST, as Mastodon's
+  apps do.
+- **Intake:** a backlog of `STREAMING_BACKLOG` events (default 1000) waiting to be checked; past it an event is dropped
+  and logged rather than queued without end.
+- **Heartbeat:** every 15 seconds, `:thump` on SSE; WebSocket pings from uvicorn (`--ws-ping-interval 20
+  --ws-ping-timeout 20`), which drop a peer that stops answering.
+- **Idle:** a WebSocket subscribed to nothing for `STREAMING_IDLE_SECONDS` (default 300) is closed (1000); a client
+  message is at most 4 KiB (`--ws-max-size`) and at most 32 subscriptions are held per connection.
+- **Ordering:** events are checked one at a time, in the order Redis delivers them, each fanned out over the thread pool
+  by viewer, so a connection sees `update` before the `delete` of the same status.
+
+The clock, the pub/sub feed and the thread pool are injected, so the tests drive heartbeats, idle timeouts, slow
+consumers and event order without real time or a real Redis.
+
+### 9.7 Configuration and what an operator adds
+
+- `STREAMING_URL`: empty (the default) is off. Otherwise the base URL apps connect to, e.g. `wss://piefed.example`;
+  `{domain}` in it is replaced by each domain's own name (`wss://{domain}`), for a site with several domains. The
+  instance documents then name it (v1 `urls.streaming_api`, v2 `configuration.urls.streaming`) on clearnet domains;
+  an onion domain names none and is not served (as Web Push, clearnet only).
+- The process: compose's `streaming` service (`entrypoint_streaming.sh`), or `uvicorn --factory
+  app.mastodon.streaming.asgi:create --host 0.0.0.0 --port 4000 --ws-ping-interval 20 --ws-ping-timeout 20
+  --ws-max-size 4096` under any supervisor, with the same environment as the web app.
+- The reverse proxy: `/api/v1/streaming` and everything under it to that process, with WebSocket upgrade and no
+  response buffering (the repo's Caddyfile does this; INSTALL.md has nginx's).
+- Without the process, leave `STREAMING_URL` empty: apps poll.
+
+### 9.8 Owner decisions (made conservatively, 2026-11-30)
+
+- **S1.** A separate process, not gunicorn (§9.1).
+- **S2.** Public streams are open to whoever may read their REST timelines: anyone on a public instance, a person's
+  token on a private one. Mastodon 4.2+ asks a token for every stream; PieFed's REST reads do not, and the stream
+  follows them.
+- **S3.** Scopes are the REST read's (§9.5): `list` needs `read:lists` where Mastodon asks only `read:statuses`.
+- **S4.** `delete` only to connections that were sent the status (§9.4).
+- **S5.** Not on onion domains.
+- **S6.** A slow consumer is dropped and an event past the backlog is dropped, never queued without bound.
+- **S7.** Not sent: `filters_changed`, `announcement*`, `notifications_merged`, `encrypted_message` (PieFed has no
+  counterpart that changes live), and `status.update` for a chat message (chats are edited only on the web).
