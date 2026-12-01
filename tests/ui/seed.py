@@ -14,7 +14,8 @@ from app.activitypub.util import find_microblogging_community
 from app.clock import utcnow
 from app.constants import (COMMUNITY_KIND_PODCAST, COMMUNITY_KIND_VIDEO_CHANNEL, NOTIF_COMMUNITY, NOTIF_POST, POST_TYPE_LINK,
                            POST_TYPE_VIDEO)
-from app.models import Community, CommunityMember, MediaCaption, Notification, PostBoost, UserFollower, first_config
+from app.models import (Community, CommunityMember, MediaCaption, Notification, PostBoost, ProfileFeature, ProfilePin,
+                        UserExtraField, UserFollower, first_config)
 from tests.factories import make_community, make_instance, make_post, make_post_reply, make_site, make_user
 
 FIXED = datetime(2026, 11, 30, 9, 12)   # dates pages show as dates
@@ -112,6 +113,19 @@ def seed() -> None:
                           'media': {'duration_s': 2470}}
     episode.posted_at = episode.created_at = utcnow() - AGE
     db.session.flush()
+    # Profile customization (plan P4): Ana pins her table post, shows two fields (one verified), and features a
+    # heading, her community and her shop; her picture is a rounded square
+    db.session.add(ProfilePin(user_id=ana.id, post_id=post.id, position=0))
+    db.session.add_all([UserExtraField(user_id=ana.id, label='Website', text='https://anaruiz.example', position=0,
+                                       verified_at=FIXED, checked_at=FIXED),
+                        UserExtraField(user_id=ana.id, label='Based in', text='Valencia', position=1)])
+    db.session.add_all([ProfileFeature(user_id=ana.id, kind='heading', title='Start here', position=0),
+                        ProfileFeature(user_id=ana.id, kind='post', target_id=post.id, position=1),
+                        ProfileFeature(user_id=ana.id, kind='community', target_id=community.id, position=2),
+                        ProfileFeature(user_id=ana.id, kind='link', url='https://shop.example/ana', title='Shop', position=3)])
+    ana.profile_style = {'layout': 'feed', 'avatar_shape': 'rounded', 'avatar_focus': [50, 50],
+                         'banner_focus': [50, 50], 'banner_alt': ''}
+    ana.profile_community_posts = True
     db.session.add(MediaCaption(post_id=video.id, language='en', label='English', user_id=ana.id,
                                 vtt='WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nToday: dovetails, by hand.\n\n'
                                     '00:02:14.000 --> 00:02:18.000\nA pencil line shows up on end grain.\n'))
