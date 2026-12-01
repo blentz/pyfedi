@@ -7,7 +7,8 @@
 {% from 'ui/modern/_components/people.html' import username, community_link with context %}
 {% set context_tokens = ('community', post.community.id) %}
 {% set conversation = is_microblog_post(post) %}
-{% set claimed = claim_mode('microblog') if conversation else '' %}
+{% set watching = not conversation and watch_page(post) %}   {#- P3 task 4: a video or an episode at home in Tube #}
+{% set claimed = claim_mode('microblog') if conversation else (claim_mode('tube') if watching else '') %}
 {% from 'ui/modern/_components/note.html' import note with context %}
 
 {% block schema_org %}
@@ -18,8 +19,10 @@
 
 {% block app_content %}
 <div class="m-page m-page-with-side">
-  <div class="m-column{{ ' m-dead' if is_dead }}{{ ' m-conversation' if conversation }}">
-    {% if conversation -%}
+  <div class="m-column{{ ' m-dead' if is_dead }}{{ ' m-conversation' if conversation }}{{ ' m-watching' if watching }}">
+    {% if watching -%}
+    {% include 'ui/modern/post/_watch.html' %}
+    {%- elif conversation -%}
     <h1 class="m-visually-hidden" id="post_heading">{{ _('Post by %(name)s', name=post.author.display_name()) }}</h1>
     <div class="m-timeline-entry m-conversation-focus">
       {{ note(post) }}
@@ -81,7 +84,22 @@
     </section>
   </div>
 
-  {% if conversation -%}
+  {% if watching -%}
+  <aside class="m-side" aria-label="{{ _('Up next') }}">
+    {% set next_items = tube_up_next(post) -%}
+    {% if next_items -%}
+    {% call side_card(_('From channels and shows you follow') if current_user.is_authenticated else _('More from this channel'), 'up_next') %}
+      <ol class="m-up-next">
+        {%- for item in next_items %}
+        {%- set length = duration_label((media_of(item) or {}).get('duration_s')) %}
+        <li><a href="{{ item.slug or '/post/' ~ item.id }}">{% if item.image_id and not low_bandwidth %}<img src="{{ item.image.thumbnail_url() }}" alt="" loading="lazy">{% endif %}<span>{{ shown(item).title or _('Untitled') }}</span></a>
+          <span class="m-hint">{{ item.community.title }}{% if length %} · {{ length }}{% endif %}</span></li>
+        {%- endfor %}
+      </ol>
+    {% endcall %}
+    {%- endif %}
+  </aside>
+  {%- elif conversation -%}
   <aside class="m-side" aria-label="{{ _('About the author') }}">
     {% if sees_deleted(post) -%}
     {% call side_card(post.author.display_name(), 'about_author') %}
@@ -112,3 +130,7 @@
   <a href="/honey/{{ post.id }}" class="m-visually-hidden" tabindex="-1" aria-hidden="true">Do not click this</a>
 </div>
 {% endblock %}
+
+{% block scripts -%}
+{% if watching %}<script type="module" src="{{ url_for('static', filename='js/player.js', changed=getmtime('js/player.js')) }}" nonce="{{ nonce }}"></script>{% endif %}
+{%- endblock %}

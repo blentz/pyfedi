@@ -45,7 +45,7 @@ from app.media_captions import (MAX_CAPTIONS, CaptionError, chapters_of, chapter
                                 parse_chapters, with_chapters)
 from app.models import MediaCaption, Post   # noqa: E402
 from app.post.routes import refuse_invisible, refuse_unpublished_post   # noqa: E402
-from app.utils import login_required, user_access   # noqa: E402
+from app.utils import login_required, user_access, user_banned_from_community, user_ip_banned   # noqa: E402
 
 
 def _watchable(post_id: int) -> Post:
@@ -55,14 +55,24 @@ def _watchable(post_id: int) -> Post:
         abort(404)
     refuse_invisible(post)
     refuse_unpublished_post(post)
+    if not ui.sees_deleted(post):   # a deleted one is staff's to see, as on its page (security review)
+        abort(404)
     return post
 
 
 def may_edit_media(post: Post) -> bool:
-    """Who may add captions and chapters: the author, the community's moderators, and site moderators."""
-    return current_user.is_authenticated and (
-        post.user_id == current_user.id or post.community.is_moderator(current_user) or
-        user_access('moderate all communities', current_user.get_id(), on=post))
+    """Who may add captions and chapters: the author, the community's moderators, and site moderators; never someone
+    banned, from the site, from posting, from the community, or by address, as for editing the post (security
+    review)."""
+    if not current_user.is_authenticated or not media_editor_in_good_standing(current_user, post):
+        return False
+    return (post.user_id == current_user.id or post.community.is_moderator(current_user) or
+            user_access('moderate all communities', current_user.get_id(), on=post))
+
+
+def media_editor_in_good_standing(user, post: Post) -> bool:
+    return not (user.banned or user.ban_posts or user_banned_from_community(user.id, post.community_id) or
+                user_ip_banned())
 
 
 def captions_of(post: Post) -> list[MediaCaption]:

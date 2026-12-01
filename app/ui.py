@@ -18,6 +18,7 @@ import os
 import re
 
 import flask
+import markupsafe
 from flask import has_request_context, request
 from flask_babel import lazy_gettext as _l
 from flask_login import current_user
@@ -355,6 +356,85 @@ def watch_page(post) -> bool:
     return _tube().is_tube_post(post) and _tube().home_mode_tube(post)
 
 
+_STAMP = re.compile(r'(?<![\w:/.])(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)(?![\w:])')
+_PIECES = re.compile(r'(<[^>]*>)')
+
+
+def link_timestamps(body_html) -> markupsafe.Markup:
+    """Times like 2:14 or 1:02:03 in a video's or an episode's text, made links that start the player there (?t=, and
+    player.js seeks without leaving the page). Only text between tags changes, never a tag or an attribute, and
+    never text already inside a link: the HTML was sanitised before, and stays as it was."""
+    pieces, out, in_link = _PIECES.split(str(body_html or '')), [], 0
+    for piece in pieces:
+        if piece.startswith('<'):
+            name = piece[1:].lstrip('/').split(None, 1)[0].rstrip('>').lower() if len(piece) > 2 else ''
+            if name == 'a':
+                in_link += -1 if piece.startswith('</') else 1
+            out.append(piece)
+        elif in_link > 0:
+            out.append(piece)
+        else:
+            out.append(_STAMP.sub(_stamp_link, piece))
+    return markupsafe.Markup(''.join(out))
+
+
+def _stamp_link(match) -> str:
+    hours, minutes, seconds = match.groups()
+    total = (int(hours or 0) * 60 + int(minutes)) * 60 + int(seconds)
+    return f'<a class="m-time" href="?t={total}" data-t="{total}">{match.group(0)}</a>'
+
+
+def start_time() -> int | None:
+    """`?t=` as whole seconds within a day's length, or None: the browser's, so bounded."""
+    raw = flask.request.args.get('t', '') if has_request_context() else ''
+    return int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 6 and int(raw) <= 360000 else None
+
+
+def video_sources(post) -> list[tuple[str, str]]:
+    """The files a player may choose between, as (url, mime): an upload's own file then its smaller renditions, or a
+    remote file's URL. Embeds have none."""
+    from app.models import media_of, rendition_name, renditions_of   # app.models imports app.utils, which imports this
+    media = media_of(post) or {}
+    url = post.url or ''
+    if media.get('status') == 'ready':
+        mime = media.get('mime') if str(media.get('mime') or '').startswith('video/') else 'video/mp4'
+        return [(url, mime)] + [(rendition_name(url, copy['side']), 'video/mp4') for copy in renditions_of(post)]
+    lowered = url.lower().split('?')[0]
+    if lowered.endswith(('.mp4', '.webm', '.mov', '.m4v')):
+        return [(url, 'video/webm' if lowered.endswith('.webm') else 'video/mp4')]
+    return []
+
+
+def post_captions(post) -> list:
+    from app.models import MediaCaption
+    return MediaCaption.query.filter_by(post_id=post.id).order_by(MediaCaption.label, MediaCaption.id).all()
+
+
+def viewer_caption(captions):
+    """The caption track in the viewer's language, else the first: the default track and the transcript's source."""
+    if not captions:
+        return None
+    language = str(getattr(flask.g, 'locale', '') or '').split('_')[0].lower() if has_request_context() else ''
+    return next((c for c in captions if c.language.split('-')[0].lower() == language), captions[0])
+
+
+def transcript_of(caption) -> list:
+    from app.media_captions import CaptionError, transcript
+    try:
+        return transcript(caption.vtt)
+    except CaptionError:   # stored cleaned, so only a row edited by hand reaches here
+        return []
+
+
+def tube_up_next(post) -> list:
+    return _tube().up_next(current_user if has_request_context() and current_user.is_authenticated else None, post)
+
+
+def media_chapters(post) -> list:
+    from app.media_captions import chapters_of
+    return chapters_of(post)
+
+
 def boostable(post) -> bool:
     """Whether the post's boost can reach other servers (app.shared.tasks.boosts.boostable), for the boost control."""
     from app.shared.tasks.boosts import boostable as can_reach   # the tasks import app.ui's importers
@@ -370,7 +450,11 @@ def register_template_globals(app) -> None:
                                  boostable=boostable, is_microblog_post=is_microblog_post,
                                  reply_ancestors=viewer_reply_ancestors, sees_deleted=sees_deleted, shows_bio=shows_bio,
                                  viewer_content_filters=viewer_content_filters, duration_label=duration_label,
-                                 is_tube_post=is_tube_post, is_audio_post=is_audio_post, watch_page=watch_page)
+                                 is_tube_post=is_tube_post, is_audio_post=is_audio_post, watch_page=watch_page,
+                                 start_time=start_time, video_sources=video_sources, post_captions=post_captions,
+                                 viewer_caption=viewer_caption, transcript_of=transcript_of, tube_up_next=tube_up_next,
+                                 media_chapters=media_chapters)
+    app.jinja_env.filters['timestamps'] = link_timestamps
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts
     app.after_request(vary_on_page)
     app.after_request(remember_mode)

@@ -415,3 +415,13 @@ def test_a_refused_delete_is_peertubes_400(env, monkeypatch):
     monkeypatch.setattr('app.peertube.upload.shared_post.delete_post', _refusing_post)
     response = env.client.delete(f"/api/v1/videos/{posted['uuid']}", headers=env.headers)
     assert response.status_code == 400 and 'not permitted' in response.get_json()['detail']
+
+
+def test_someone_banned_from_posting_cannot_edit_chapters(env):
+    """Modern UI P3 security review: as for the web's captions page."""
+    video = _uploaded(env, _clip(), privacy=1)
+    env.mod.ban_posts = True
+    db.session.commit()
+    refused = env.client.put(f"/api/v1/videos/{video['uuid']}/chapters", json={'chapters': [{'timecode': 0, 'title': 'a'}]},
+                             headers=env.headers)
+    assert refused.status_code == 403

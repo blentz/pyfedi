@@ -278,3 +278,131 @@ class TestCaptions:
         client, _token = signed_in(app, world['member'])
         html = client.get(f'/post/{post.id}/captions').get_data(as_text=True)
         assert 'Captions and chapters' in html and 'main_pane' in html
+
+
+class TestWatchPage:
+    def video(self, world, **columns):
+        media = {'status': 'ready', 'duration_s': 760, 'mime': 'video/mp4',
+                 'renditions': [{'side': 480, 'width': 854, 'height': 480, 'bytes': 100}]}
+        return world['item'](world['channel'], url=f'https://{HOST}/static/media/posts/ab/cd/v.mp4', media=media,
+                             body_html='<p>The pencil trick at 2:14, and <a href="https://x.example/">a 9:15 link</a>.</p>',
+                             **columns)
+
+    def test_a_video_opens_on_its_watch_page(self, app, world):
+        from app.media_captions import with_chapters
+        from app.models import MediaCaption
+        post = self.video(world)
+        with_chapters(post, [{'start_s': 0, 'title': 'Tools'}, {'start_s': 134, 'title': 'Marking out'}])
+        db.session.add(MediaCaption(post_id=post.id, language='en', label='English',
+                                    vtt='WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n'))
+        db.session.commit()
+        response, soup = fetch(app, f'/post/{post.id}')
+        assert response.status_code == 200 and is_ported(soup)
+        assert soup.find('nav', class_='m-modes').find(attrs={'aria-current': 'page'}).get_text(strip=True) == 'Tube'
+        player = soup.find('video', id='m-player')
+        assert not player.has_attr('autoplay') and player.has_attr('controls')
+        assert [s['src'] for s in player.find_all('source')] == [post.url, post.url.replace('v.mp4', 'v_480p.mp4')]
+        track = player.find('track')
+        assert track['kind'] == 'captions' and track['srclang'] == 'en' and track.has_attr('default')
+        assert soup.find('h1', id='post_heading').get_text() == post.title
+        body = soup.find(id=f'm-post-body-{post.id}')
+        stamp = body.find('a', class_='m-time')
+        assert stamp['href'] == '?t=134' and stamp['data-t'] == '134' and stamp.get_text() == '2:14'
+        assert len(body.find_all('a', class_='m-time')) == 1   # not inside the existing link
+        chapters = soup.find('ol', class_='m-chapter-list').find_all('a')
+        assert [(a['data-t'], a.get_text()) for a in chapters] == [('0', '0:00'), ('134', '2:14')]
+        transcript = soup.find('details', class_='m-transcript')
+        assert transcript.find('a')['data-t'] == '1' and 'Hello' in transcript.get_text()
+        assert 'Length 12:40' in soup.find(class_='m-watch-about').get_text()
+        assert soup.find('script', src=lambda v: v and 'player.js' in v)
+
+    def test_a_start_time_rides_on_the_source(self, app, world):
+        post = self.video(world)
+        _response, soup = fetch(app, f'/post/{post.id}?t=134')
+        assert soup.find('source')['src'].endswith('#t=134')
+        for wild in ('x', '-1', '9999999', '1e3'):
+            _response, soup = fetch(app, f'/post/{post.id}?t={wild}')
+            assert '#t=' not in soup.find('source')['src']
+
+    def test_an_episode_gets_the_audio_player(self, app, world):
+        post = world['item'](world['show'], type=POST_TYPE_LINK, url='https://cast.example/ep.mp3',
+                             extensions={'podcast': {'season': 2, 'episode_number': 18}})
+        _response, soup = fetch(app, f'/post/{post.id}')
+        assert soup.find('audio', id='m-player')['src'] == 'https://cast.example/ep.mp3'
+        assert 'Season 2' in soup.get_text() and 'Episode 18' in soup.get_text()
+
+    def test_an_embed_uses_the_titled_iframe(self, app, world):
+        post = world['item'](world['remote_channel'], url='https://videos.example/videos/watch/abc')
+        _response, soup = fetch(app, f'/post/{post.id}')
+        assert soup.find('article', class_='m-watch') and soup.find('iframe', title=True)
+
+    def test_a_video_in_a_group_stays_a_community_post(self, app, world):
+        post = world['item'](world['community'], url='https://www.youtube.com/watch?v=abc')
+        _response, soup = fetch(app, f'/post/{post.id}')
+        assert not soup.find('article', class_='m-watch')
+        assert soup.find('nav', class_='m-modes').find(attrs={'aria-current': 'page'}).get_text(strip=True) == 'Community'
+
+    def test_up_next_and_the_owners_captions_link(self, app, world):
+        post = self.video(world)
+        later = self.video(world)
+        _response, soup = fetch(app, f'/post/{post.id}', world['member'])
+        up_next = soup.find('section', id='up_next')
+        assert up_next.find('a')['href'] == f'/post/{later.id}' and up_next.find('h2').get_text() == 'From channels and shows you follow'
+        assert soup.find('a', string='Captions and chapters')['href'] == f'/post/{post.id}/captions'
+        _response, soup = fetch(app, f'/post/{post.id}')
+        assert soup.find('section', id='up_next').find('h2').get_text() == 'More from this channel'
+        assert not soup.find('a', string='Captions and chapters')
+
+    def test_a_deleted_video_names_nobody(self, app, world):
+        post = self.video(world, deleted=True, deleted_by=world['member'].id)
+        other = make_user(world['member'].instance, 'viewer', local=True)
+        response, soup = fetch(app, f'/post/{post.id}', other)
+        assert response.status_code == 200 and not soup.find('video') and soup.find('h1').get_text() == 'Deleted by the author'
+
+    def test_comment_times_are_links_too(self, app, world):
+        from tests.factories import make_post_reply
+        post = self.video(world)
+        reply = make_post_reply(post, world['member'], 'at 9:15')
+        reply.body_html = '<p>at 9:15</p>'
+        post.reply_count = 1
+        db.session.commit()
+        _response, soup = fetch(app, f'/post/{post.id}')
+        assert soup.find('li', id=f'comment_{reply.id}').find('a', class_='m-time')['data-t'] == '555'
+
+
+@pytest.mark.parametrize('html, links', [
+    ('<p>1:02:03 and 4:05</p>', ['3723', '245']), ('<p>at12:30 or 12:301 or 3:5 or 1:2:3</p>', []),
+    ('<p>http://x/1:23</p>', []), ('<p><a href="/">0:30</a> 0:31</p>', ['31']), ('', []), (None, []),
+    ('<p data-x="1:23">no</p>', []),
+])
+def test_link_timestamps(html, links):
+    soup = BeautifulSoup(str(ui.link_timestamps(html)), 'html.parser')
+    assert [a['data-t'] for a in soup.find_all('a', class_='m-time')] == links
+
+
+class TestCaptionSecurity:
+    """The P3 automatic security review (2026-12-01)."""
+
+    def test_a_deleted_posts_captions_are_staffs(self, app, world):
+        from app.models import MediaCaption
+        post = world['item'](world['channel'], url=f'https://{HOST}/v.mp4', media={'status': 'ready'}, deleted=True,
+                             deleted_by=world['member'].id)
+        caption = MediaCaption(post_id=post.id, language='en', label='E', vtt='WEBVTT\n')
+        db.session.add(caption)
+        db.session.commit()
+        forget_login()
+        assert app.test_client().get(f'/post/{post.id}/captions/{caption.id}.vtt').status_code == 404
+
+    @pytest.mark.parametrize('ban', ['banned', 'ban_posts', 'community'])
+    def test_a_banned_author_may_not_edit_media(self, app, world, ban):
+        from app.models import CommunityBan
+        post = world['item'](world['channel'], url=f'https://{HOST}/v.mp4', media={'status': 'ready'})
+        if ban == 'community':
+            db.session.add(CommunityBan(community_id=world['channel'].id, user_id=world['member'].id))
+        else:
+            setattr(world['member'], ban, True)
+        db.session.commit()
+        client, token = signed_in(app, world['member'])
+        assert client.post(f'/post/{post.id}/chapters', data={'csrf_token': token, 'chapters': '0:00 a'}).status_code in (302, 403)
+        db.session.refresh(post)
+        assert 'chapters' not in (post.extensions or {})

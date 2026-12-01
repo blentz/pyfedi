@@ -49,7 +49,8 @@
       <p class="m-hint">{{ _('Deleted by the author') if post_reply.deleted_by == post_reply.user_id else _('Deleted by a moderator') }}</p>
     {%- else -%}
       {%- if v.cw %}<details class="m-cw"><summary>{{ v.cw }}</summary>{% endif -%}
-      {{ v.body_html | community_links | feed_links | person_links | safe }}
+      {%- if is_tube_post(post_reply.post) %}{{ v.body_html | community_links | feed_links | person_links | timestamps }}{# P3: times seek the player #}
+      {%- else %}{{ v.body_html | community_links | feed_links | person_links | safe }}{% endif %}
       {{ quote(post_reply) }}
       {%- if v.cw %}</details>{% endif -%}
     {%- endif -%}
