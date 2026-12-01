@@ -58,6 +58,29 @@ def classic(name):
     return response
 
 
+@bp.route('/tokens/assets/<int:asset_id>.<extension>', methods=['GET'])
+def asset(asset_id, extension):
+    """An uploaded font or image of a token set's owner (P8), with its checked type and the owner's visibility: the
+    same 404 for one this reader may not see as for none. Cached as the owner's stylesheet is."""
+    from app import db
+    from app.models import TokenAsset
+    from app.tokens.assets import EXTENSIONS, read
+    row = db.session.get(TokenAsset, asset_id) if 0 < asset_id < 2 ** 31 else None
+    if row is None or EXTENSIONS.get(row.kind) != extension or not owner_visible(row.owner_kind, row.owner_id):
+        abort(404)
+    if request.args.get('v') != row.digest[:12]:
+        return redirect(url_for('tokens.asset', asset_id=row.id, extension=extension, v=row.digest[:12]))
+    response = Response(read(row), mimetype=row.mime_type)
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Content-Security-Policy'] = "default-src 'none'"
+    if row.owner_kind == 'domain':
+        response.headers['Cache-Control'] = LONG_CACHE
+    else:
+        response.headers['Cache-Control'] = PRIVATE_CACHE
+        response.vary.add('Cookie')
+    return response
+
+
 @bp.route('/tokens/preview/<signed>', methods=['GET'])
 @limiter.limit('120 per 5 minutes')   # a full page render each, never cached
 def preview(signed):

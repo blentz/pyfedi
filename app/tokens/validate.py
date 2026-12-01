@@ -28,6 +28,7 @@ class ParsedTokens:
     numbers: dict = field(default_factory=dict)     # path -> float
     dimensions: dict = field(default_factory=dict)  # path -> float (px)
     flags: dict = field(default_factory=dict)       # path -> bool
+    banner: dict | None = None                      # {'asset', 'alt', 'decorative', 'focus'} (P8)
 
 
 def _number(value) -> float | None:
@@ -86,7 +87,8 @@ def _group(data, path: tuple, failures: list):
 
 def _unknown(data: dict, failures: list) -> None:
     allowed = {'color': set(ROLES), 'type': {'body', 'heading', 'scale', 'line-height'},
-               'shape': {'radius', 'border'}, 'density': None, 'motion': {'reduce'}, '$schema': None,
+               'shape': {'radius', 'border'}, 'density': None, 'motion': {'reduce'}, 'imagery': {'banner'},
+               '$schema': None,
                '$description': None}
     for key in data:
         if key not in allowed:
@@ -95,9 +97,47 @@ def _unknown(data: dict, failures: list) -> None:
             failures.extend(f'{key}.{name}: unknown token' for name in data[key] if name not in allowed[key])
 
 
-def parse(data, contrast: bool = True) -> tuple[ParsedTokens | None, list[str]]:
+ALT_MAX = 500
+
+
+def _asset_id(value) -> int | None:
+    if isinstance(value, str) and value.startswith('asset:') and value[6:].isascii() and value[6:].isdigit() and \
+            len(value) < 20:
+        return int(value[6:])
+    return None
+
+
+def _banner(node, assets: dict, failures: list) -> dict | None:
+    """imagery.banner: one of the owner's uploaded images, its alt text (required unless decorative) and focus."""
+    value = _token(node, 'imagery.banner', 'image', failures)
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) - {'asset', 'alt', 'decorative', 'focus'}:
+        failures.append('imagery.banner: not an image')
+        return None
+    asset, alt = value.get('asset'), value.get('alt', '')
+    decorative, focus = value.get('decorative', False), value.get('focus', [50, 50])
+    if not isinstance(asset, int) or isinstance(asset, bool) or assets.get(asset) != 'image':
+        failures.append('imagery.banner: must be one of the images uploaded for this theme')
+        return None
+    if not isinstance(decorative, bool):
+        failures.append('imagery.banner: decorative must be true or false')
+        return None
+    if not isinstance(alt, str) or len(alt) > ALT_MAX or (not alt.strip() and not decorative):
+        failures.append(f'imagery.banner: describe the banner in at most {ALT_MAX} characters, or mark it decorative')
+        return None
+    if not isinstance(focus, list) or len(focus) != 2 or \
+            any(not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= 100 for n in focus):
+        failures.append('imagery.banner: focus must be two whole numbers from 0 to 100')
+        return None
+    return {'asset': asset, 'alt': alt.strip(), 'decorative': decorative, 'focus': list(focus)}
+
+
+def parse(data, contrast: bool = True, assets: dict | None = None) -> tuple[ParsedTokens | None, list[str]]:
     """`data` (parsed JSON) as a ParsedTokens, with every failure named; None when anything failed. A draft is
-    parsed with `contrast` False: types and bounds only (spec §5.2: saving a draft does not need contrast)."""
+    parsed with `contrast` False: types and bounds only (spec §5.2: saving a draft does not need contrast). `assets`
+    is the owner's uploads (id to 'font' or 'image', P8), which a set may name; without it, none may be named."""
+    assets = assets or {}
     failures: list[str] = []
     if not isinstance(data, dict):
         return None, ['the set must be a JSON object']
@@ -122,8 +162,11 @@ def parse(data, contrast: bool = True) -> tuple[ParsedTokens | None, list[str]]:
             if value is not None:
                 if isinstance(value, str) and value in FONTS:
                     tokens.families[path] = value
+                elif assets.get(_asset_id(value)) == 'font':
+                    tokens.families[path] = value   # an uploaded font of this owner's (P8)
                 else:
-                    failures.append(f'{".".join(path)}: must be one of {", ".join(sorted(FONTS))}')
+                    failures.append(f'{".".join(path)}: must be one of {", ".join(sorted(FONTS))}, or a font '
+                                    'uploaded for this theme')
 
     for path, (low, high) in NUMBERS.items():
         node = _group(data, path[:-1], failures) if len(path) > 1 else data
@@ -158,6 +201,10 @@ def parse(data, contrast: bool = True) -> tuple[ParsedTokens | None, list[str]]:
                     failures.append(f'{".".join(path)}: must be 0 or 1')
                 else:
                     tokens.flags[path] = number == 1
+
+    imagery = _group(data, ('imagery',), failures)
+    if imagery is not None and 'banner' in imagery:
+        tokens.banner = _banner(imagery['banner'], assets, failures)
 
     if contrast and not failures and tokens.colors:
         failures.extend(contrast_failures(tokens.colors))

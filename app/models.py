@@ -2199,8 +2199,11 @@ class Community(db.Model):
     def delete_dependencies(self):
         # One flush for every post in the community rather than one per file, which
         # is what `purge_cdn=False` was standing in for (D1350).
-        # its token set and history go with it (modern UI P5; the owner columns name no foreign key)
+        # its token set and history go with it (modern UI P5; the owner columns name no foreign key), and its
+        # uploads, files and all (P8)
         db.session.query(TokenSet).filter_by(owner_kind='community', owner_id=self.id).delete()
+        from app.tokens.assets import remove_owner
+        remove_owner('community', self.id)
         cache_urls = []
         for rss_feed in self.rss_feeds:
             rss_feed.delete_dependencies()
@@ -3031,6 +3034,9 @@ class User(UserMixin, db.Model):
         # their profile's and own token sets go with them (modern UI P5)
         db.session.query(TokenSet).filter(TokenSet.owner_kind.in_(('profile', 'user')),
                                           TokenSet.owner_id == self.id).delete(synchronize_session=False)
+        from app.tokens.assets import remove_owner
+        remove_owner('profile', self.id)
+        remove_owner('user', self.id)
         # Get cover and avatar file IDs before clearing references
         cover_file_id = self.cover_id
         avatar_file_id = self.avatar_id
@@ -5847,6 +5853,26 @@ class TokenSet(db.Model):
     draft = db.Column(JSONB)
     draft_updated_at = db.Column(db.DateTime)
     published_by_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'))
+
+
+class TokenAsset(db.Model):
+    """A font or image a token set's owner uploaded (modern UI spec §5.1, §5.2, §5.4; plan P8): checked and re-encoded
+    on upload (app.tokens.assets), stored under a random name, served only at /tokens/assets/<id> with its type and
+    the owner's visibility. It belongs to the owner and is removed with it."""
+    __tablename__ = 'token_asset'
+    __table_args__ = (db.Index('ix_token_asset_owner', 'owner_kind', 'owner_id'),)
+    id = db.Column(db.Integer, primary_key=True)
+    owner_kind = db.Column(db.String(10), nullable=False)
+    owner_id = db.Column(db.Integer, nullable=False)
+    kind = db.Column(db.String(8), nullable=False)   # font, image
+    name = db.Column(db.String(100), nullable=False)
+    path = db.Column(db.String(255), nullable=False)
+    mime_type = db.Column(db.String(40), nullable=False)
+    size = db.Column(db.Integer, nullable=False)
+    digest = db.Column(db.String(64), nullable=False)
+    width = db.Column(db.Integer)
+    height = db.Column(db.Integer)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
 
 class MergedViewTheme(db.Model):

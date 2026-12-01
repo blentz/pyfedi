@@ -114,11 +114,12 @@ def api_discard_draft(kind, owner_id):
 @require_oauth('tokens:read')
 def api_check(kind, owner_id):
     """The server's check of a set as publishing would make it (§5.2), without storing anything."""
-    _owner(kind, owner_id)
+    from app.tokens.assets import asset_kinds
+    kind, owner_id = _owner(kind, owner_id)
     data, refused = _body()
     if refused is not None:
         return refused
-    return jsonify({'failures': parse(data)[1]})
+    return jsonify({'failures': parse(data, assets=asset_kinds(kind, owner_id))[1]})
 
 
 @bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>/publish', methods=['POST'])
@@ -170,6 +171,54 @@ def api_preview(kind, owner_id):
     if row is None or row.draft is None:
         return _failed(['there is no draft to preview'])
     return jsonify({'url': preview_url(row), 'expires_at': _time(utcnow() + timedelta(seconds=LIFETIME))})
+
+
+@bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>/assets', methods=['GET'])
+@require_oauth('tokens:read')
+def api_assets(kind, owner_id):
+    from app.tokens.assets import assets_of
+    kind, owner_id = _owner(kind, owner_id)
+    return jsonify([describe_asset(row) for row in assets_of(kind, owner_id)])
+
+
+def describe_asset(row) -> dict:
+    from app.tokens.assets import asset_url
+    return {'id': row.id, 'kind': row.kind, 'name': row.name, 'url': asset_url(row), 'size': row.size,
+            'width': row.width, 'height': row.height, 'reference': f'asset:{row.id}' if row.kind == 'font' else row.id}
+
+
+@bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>/assets', methods=['POST'])
+@require_oauth('tokens:write')
+def api_upload_asset(kind, owner_id):
+    """One file, as the multipart field `file`: a WOFF2 font or a PNG, JPEG or WebP image (P8)."""
+    from app.tokens.assets import IMAGE_BYTES, AssetError, add
+    kind, owner_id = _owner(kind, owner_id)
+    upload = request.files.get('file')
+    if upload is None:
+        return _failed(['send the file as the multipart field "file"'])
+    data = upload.stream.read(IMAGE_BYTES + 1)
+    try:
+        row = add(kind, owner_id, upload.filename or '', data)
+    except AssetError as refused:
+        return _failed([str(refused)])
+    db.session.commit()
+    return jsonify(describe_asset(row)), 201
+
+
+@bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>/assets/<int:asset_id>', methods=['DELETE'])
+@require_oauth('tokens:write')
+def api_remove_asset(kind, owner_id, asset_id):
+    from app.tokens.assets import AssetError, remove
+    kind, owner_id = _owner(kind, owner_id)
+    row = db.session.get(models.TokenAsset, asset_id) if 0 < asset_id <= _INT_MAX else None
+    if row is None or (row.owner_kind, row.owner_id) != (kind, owner_id):
+        abort(404)
+    try:
+        remove(row)
+    except AssetError as refused:
+        return jsonify({'failures': [str(refused)]}), 409
+    db.session.commit()
+    return '', 204
 
 
 @bp.route(f'{PREFIX}/sets/<kind>/<int:owner_id>', methods=['DELETE'])

@@ -432,3 +432,25 @@ class TestPrivatePreviewsAreSingleUse:
         TestPreviewsOnAPrivateInstance().make_private()
         monkeypatch.setitem(app.config, 'CONTENT_WARNING', True)
         assert app.test_client().get(path).status_code == 404
+
+
+class TestTheAutomatedReviewOfP8:
+    def test_a_use_is_remembered_by_the_signed_nonce(self, app, world):
+        """The marker is the signed nonce, so no other spelling of the link renders a private preview again."""
+        from app.tokens.preview import _first_use, _grant, _serializer
+        path = previewed(app, world)
+        signed = path.rsplit('/', 1)[1]
+        TestPreviewsOnAPrivateInstance().make_private()
+        assert app.test_client().get(path).status_code == 200
+        with app.test_request_context('/'):
+            _row, nonce = _grant(signed)
+            assert _serializer().loads(signed)['n'] == nonce and len(nonce) == 32
+            assert _first_use(nonce) is False   # whatever string carried it
+
+    def test_a_signature_without_a_nonce_is_nothing(self, app, world):
+        from app.tokens.preview import _serializer, grant_for
+        previewed(app, world)
+        with app.test_request_context('/'):
+            row = test_token_sets.sets.row_of('community', world['community'].id)
+            claims = {'s': row.id, 'k': 'community', 'o': row.owner_id, 'd': row.draft_updated_at.isoformat(), 'h': 1}
+            assert grant_for(_serializer().dumps(claims)) is None

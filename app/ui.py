@@ -513,6 +513,11 @@ def _postable_members(members):
     return postable(members or [], current_user)
 
 
+def _context_banner(context):
+    from app.tokens import context_banner
+    return context_banner(context)
+
+
 def _token_preview_bridge() -> dict | None:
     from app.tokens.preview import bridge
     return bridge()
@@ -572,7 +577,7 @@ def register_template_globals(app) -> None:
                                  flair_look=flair_look, customize_link=_customize_link,
                                  token_preview_bridge=_token_preview_bridge,
                                  merged_theme_owner=_merged_theme_owner, merged_theme_form=_merged_theme_form,
-                                 postable_members=_postable_members)
+                                 postable_members=_postable_members, context_banner=_context_banner)
     app.jinja_env.filters['field_html'] = lambda value: _field_html(value)
     app.jinja_env.filters['timestamps'] = link_timestamps
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts

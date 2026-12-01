@@ -66,7 +66,7 @@ class TestConversions:
         assert data['motion']['reduce']['$value'] == 1
         assert sorted(sets.parse(data)[1]) == ['density: must be a number from 0.85 to 1.15',
                                                'type.body: must be one of fraunces, inter, source-serif, '
-                                               'system-sans, system-serif']
+                                               'system-sans, system-serif, or a font uploaded for this theme']
 
     def test_readable_failures_use_the_labels(self):
         from app.theme_routes import readable

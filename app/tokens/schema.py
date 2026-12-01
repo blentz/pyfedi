@@ -81,8 +81,22 @@ def json_schema() -> dict:
                                           'required': ['value', 'unit'],
                                           'properties': {'value': {'type': 'number', 'minimum': low, 'maximum': high},
                                                          'unit': {'const': 'px'}}}}}
+    # a shipped font, or one uploaded for the set's owner (P8: `asset:<id>`, checked against their uploads)
     family = {'type': 'object', 'additionalProperties': False, 'required': ['$type', '$value'],
-              'properties': {'$type': {'const': 'fontFamily'}, '$value': {'enum': sorted(FONTS)}}}
+              'properties': {'$type': {'const': 'fontFamily'},
+                             '$value': {'anyOf': [{'enum': sorted(FONTS)},
+                                                  {'type': 'string', 'pattern': '^asset:[0-9]{1,12}$'}]}}}
+    banner = {'type': 'object', 'additionalProperties': False, 'required': ['$type', '$value'],
+              'properties': {'$type': {'const': 'image'},
+                             '$value': {'type': 'object', 'additionalProperties': False, 'required': ['asset'],
+                                        'properties': {
+                                            'asset': {'type': 'integer', 'minimum': 1},
+                                            'alt': {'type': 'string', 'maxLength': 500},
+                                            'decorative': {'type': 'boolean'},
+                                            'focus': {'type': 'array', 'minItems': 2, 'maxItems': 2,
+                                                      'items': {'type': 'integer', 'minimum': 0, 'maximum': 100}}},
+                                        'description': 'One of the owner\'s uploaded images. alt is required '
+                                                       'unless decorative is true.'}}}
     flag = {'type': 'object', 'additionalProperties': False, 'required': ['$type', '$value'],
             'properties': {'$type': {'const': 'number'}, '$value': {'enum': [0, 1]}}}
     return {
@@ -100,5 +114,6 @@ def json_schema() -> dict:
                                      'border': dimension(*DIMENSIONS[('shape', 'border')])}},
             'density': number(*NUMBERS[('density',)]),
             'motion': {'type': 'object', 'additionalProperties': False, 'properties': {'reduce': flag}},
+            'imagery': {'type': 'object', 'additionalProperties': False, 'properties': {'banner': banner}},
         },
     }

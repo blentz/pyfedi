@@ -29,7 +29,7 @@ from app.tokens.validate import parse
 from app.ui_routes import bp
 from app.utils import login_required, render_template
 
-ACTIONS = ('save', 'publish', 'discard', 'remove', 'restore')
+ACTIONS = ('save', 'publish', 'discard', 'remove', 'restore', 'upload', 'delete_asset')
 _ROLE = re.compile('|'.join(sorted((re.escape(role) for role in ROLES), key=len, reverse=True)))
 
 
@@ -49,6 +49,28 @@ def _publisher(version, kind: str, owner_id: int) -> str:
         return person.display_name()
     community = db.session.get(Community, owner_id)
     return person.display_name() if community is not None and community.is_moderator(person) else _('An admin')
+
+
+def _asset_action(kind: str, owner_id: int, action: str) -> tuple[list[str], str]:
+    """Upload one file, or remove one upload (P8); the failures and the message for success."""
+    from app.models import TokenAsset
+    from app.tokens.assets import IMAGE_BYTES, AssetError, add, remove as remove_asset
+    try:
+        if action == 'upload':
+            upload = request.files.get('file')
+            if upload is None or not upload.filename:
+                return [_('Choose a file to upload.')], ''
+            add(kind, owner_id, upload.filename, upload.stream.read(IMAGE_BYTES + 1))
+            return [], _('Uploaded.')
+        asset_id = request.form.get('asset', '')
+        row = db.session.get(TokenAsset, int(asset_id)) if asset_id.isascii() and asset_id.isdigit() and \
+            len(asset_id) <= 10 else None
+        if row is None or (row.owner_kind, row.owner_id) != (kind, owner_id):
+            abort(404)
+        remove_asset(row)
+        return [], _('The upload was removed.')
+    except AssetError as refused:
+        return [str(refused)], ''
 
 
 def _beneath(kind: str):
@@ -84,6 +106,8 @@ def _editor(kind: str, owner_id: int, heading: str, back: str):
         elif action == 'remove':
             remove(kind, owner_id, current_user)
             message = _('The theme was removed.')
+        elif action in ('upload', 'delete_asset'):
+            failures, message = _asset_action(kind, owner_id, action)
         else:
             try:
                 version = int(request.form.get('version', ''))
@@ -98,8 +122,13 @@ def _editor(kind: str, owner_id: int, heading: str, back: str):
     row = row_of(kind, owner_id)
     current = posted if posted is not None else (row.draft if row is not None and row.draft is not None
                                                  else row.published if row is not None else None)
+    from app.tokens.assets import ASSETS_MAX, FONT_BYTES, IMAGE_BYTES, asset_kinds, asset_url, assets_of
+    uploads = assets_of(kind, owner_id)
     return render_template('ui/modern/tokens/editor.html', title=heading, heading=heading, back=back, row=row,
-                           values=form_values(current, _beneath(kind)), failures=[readable(f) for f in failures],
+                           values=form_values(current, _beneath(kind), asset_kinds(kind, owner_id)),
+                           failures=[readable(f) for f in failures], uploads=uploads, asset_url=asset_url,
+                           limits={'assets': ASSETS_MAX, 'font_kb': FONT_BYTES // 1024,
+                                   'image_mb': IMAGE_BYTES // (1024 * 1024)},
                            kept=history(kind, owner_id), roles=ROLES, schemes=SCHEMES, role_labels=ROLE_LABELS,
                            scheme_labels=SCHEME_LABELS, colour_name=colour_name, field_name=name,
                            field_labels=FIELD_LABELS, families=FAMILIES, numbers=NUMBERS, dimensions=DIMENSIONS,

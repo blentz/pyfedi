@@ -120,7 +120,8 @@ def store(kind: str, owner_id: int, data) -> list[str]:
     it is not valid. The caller commits."""
     if kind not in KINDS:
         return [f'unknown owner kind {kind!r}']
-    tokens, failures = parse(data)
+    from app.tokens.assets import asset_kinds
+    tokens, failures = parse(data, assets=asset_kinds(kind, owner_id))
     if tokens is None:
         return failures
     from app.tokens.sets import publish   # it imports this module
@@ -130,10 +131,11 @@ def store(kind: str, owner_id: int, data) -> list[str]:
 def stylesheet(row) -> str:
     """Stored set `row` compiled into its layer. A stored set that no longer validates (the rules got stricter since)
     serves as an empty layer, never unchecked."""
-    tokens, _failures = parse(row.published)
+    from app.tokens.assets import asset_kinds, asset_urls
+    tokens, _failures = parse(row.published, assets=asset_kinds(row.owner_kind, row.owner_id))
     if tokens is None:
         return f'/* this token set no longer validates */\n@layer tokens.{_layer(row.owner_kind)} {{}}\n'
-    return compile_css(tokens, _layer(row.owner_kind))
+    return compile_css(tokens, _layer(row.owner_kind), asset_urls(row.owner_kind, row.owner_id))
 
 
 def _layer(kind: str) -> str:
@@ -174,6 +176,34 @@ def token_stylesheets(context=None) -> list[str]:
         row = find('user', current_user.id)
         hrefs += [_href(row)] if _shown(row) else []
     return hrefs
+
+
+def context_banner(context) -> dict | None:
+    """The banner a community's or profile's token set gives its page (P8): {'url', 'alt', 'focus'}, alt empty for a
+    decorative one; None when its set gives none, or would not be linked for this reader (the same rules as its
+    stylesheet: the viewer's community themes setting, the owner's visibility). In a preview, the draft's."""
+    from app.tokens.assets import asset_kinds, asset_url
+    from app.tokens.preview import ENVIRON
+    if not (isinstance(context, (tuple, list)) and len(context) == 2 and context[0] in CONTEXT_KINDS and
+            isinstance(context[1], int) and not isinstance(context[1], bool)):
+        return None
+    kind, owner_id = context
+    grant = request.environ.get(ENVIRON) if has_request_context() else None
+    if grant is not None and (grant[0].owner_kind, grant[0].owner_id) == (kind, owner_id):
+        data = grant[0].draft
+    elif context_allowed(kind, owner_id) and owner_visible(kind, owner_id):
+        row = find(kind, owner_id)
+        data = row.published if row is not None else None
+    else:
+        return None
+    if data is None:
+        return None
+    tokens, _failures = parse(data, contrast=grant is None, assets=asset_kinds(kind, owner_id))
+    if tokens is None or tokens.banner is None:
+        return None
+    asset = db.session.get(models.TokenAsset, tokens.banner['asset'])
+    banner = tokens.banner
+    return {'url': asset_url(asset), 'alt': '' if banner['decorative'] else banner['alt'], 'focus': banner['focus']}
 
 
 def _shown(row) -> bool:

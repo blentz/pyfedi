@@ -28,7 +28,9 @@
 <div class="m-page m-page-with-side">
   <div class="m-column">
     <header class="m-front m-profile-head">
-      {% if user.cover_image() and not low_bandwidth -%}<img class="m-front-banner" src="{{ user.cover_image() }}" alt="{{ custom.style.banner_alt }}" style="object-position: {{ custom.style.banner_focus[0] }}% {{ custom.style.banner_focus[1] }}%">{% endif -%}
+      {% set themed = context_banner(context_tokens) if not low_bandwidth else none -%}
+      {% if themed -%}<img class="m-front-banner" src="{{ themed.url }}" alt="{{ themed.alt }}" style="object-position: {{ themed.focus[0] }}% {{ themed.focus[1] }}%">{#- the profile's theme's banner (P8) #}
+      {%- elif user.cover_image() and not low_bandwidth -%}<img class="m-front-banner" src="{{ user.cover_image() }}" alt="{{ custom.style.banner_alt }}" style="object-position: {{ custom.style.banner_focus[0] }}% {{ custom.style.banner_focus[1] }}%">{% endif -%}
       <div class="m-front-id">
         <span class="m-profile-avatar m-shape-{{ custom.style.avatar_shape }}" style="--m-focus: {{ custom.style.avatar_focus[0] }}% {{ custom.style.avatar_focus[1] }}%">{{ avatar(user) }}</span>
         <div class="m-front-name">

@@ -58,11 +58,11 @@ def overlaid(beneath: ParsedTokens, above: ParsedTokens | None) -> ParsedTokens:
                    dimensions={**beneath.dimensions, **above.dimensions}, flags={**beneath.flags, **above.flags})
 
 
-def form_values(data, beneath: ParsedTokens) -> dict:
+def form_values(data, beneath: ParsedTokens, assets: dict | None = None) -> dict:
     """The form's values for set `data` (a draft or a published set, possibly no longer valid): what it sets shown as
     set, and the rest blank, with `beneath` (the layers under it) filling the colour inputs, which cannot be blank.
     `colours` says whether the set sets colours."""
-    own, _failures = parse(data, contrast=False) if data is not None else (None, [])
+    own, _failures = parse(data, contrast=False, assets=assets) if data is not None else (None, [])
     own = own or ParsedTokens()
     shown = overlaid(beneath, own)
     values = {'colours': bool(own.colors)}
@@ -78,6 +78,11 @@ def form_values(data, beneath: ParsedTokens) -> dict:
         values[name(path)] = f'{own.dimensions[path]:g}' if path in own.dimensions else ''
     for path in FLAGS:
         values[name(path)] = bool(own.flags.get(path))
+    banner = own.banner or {}   # P8: one of the owner's uploaded images
+    values.update({'banner-asset': str(banner.get('asset', '')), 'banner-alt': banner.get('alt', ''),
+                   'banner-decorative': bool(banner.get('decorative')),
+                   'banner-focus-x': str(banner.get('focus', [50, 50])[0]),
+                   'banner-focus-y': str(banner.get('focus', [50, 50])[1])})
     return values
 
 
@@ -129,6 +134,16 @@ def data_from(form) -> tuple[dict, list[str]]:
     for path in FLAGS:
         if form.get(name(path)):
             _put(data, path, {'$type': 'number', '$value': 1})
+    asset = (form.get('banner-asset') or '').strip()
+    if asset:   # P8: whether it is one of the owner's images, and the rest, is validation's to say
+        focus = [(form.get(f'banner-focus-{axis}') or '50').strip() for axis in ('x', 'y')]
+        if not asset.isascii() or not asset.isdigit() or len(asset) > 10 or \
+                not all(part.isascii() and part.isdigit() and len(part) <= 3 for part in focus):
+            failures.append('imagery.banner: not a number')
+        else:
+            data['imagery'] = {'banner': {'$type': 'image', '$value': {
+                'asset': int(asset), 'alt': (form.get('banner-alt') or '').strip(),
+                'decorative': bool(form.get('banner-decorative')), 'focus': [int(part) for part in focus]}}}
     return data, failures
 
 

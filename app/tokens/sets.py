@@ -18,6 +18,7 @@ from app import db
 import app.models as models
 from app.clock import utcnow
 from app.tokens import KINDS, _MEMO
+from app.tokens.assets import asset_kinds
 from app.tokens.validate import parse
 
 HISTORY_KEPT = 10
@@ -65,7 +66,7 @@ def _forget() -> None:
 
 def save_draft(kind: str, owner_id: int, data) -> list[str]:
     """Keep `data` as the owner's draft, when its types and bounds are right; the failures otherwise."""
-    tokens, failures = parse(data, contrast=False)
+    tokens, failures = parse(data, contrast=False, assets=asset_kinds(kind, owner_id))
     if tokens is None:
         return failures
     row = row_of(kind, owner_id, create=True, lock=True)
@@ -113,7 +114,7 @@ def publish(kind: str, owner_id: int, by, data=None) -> list[str]:
     """Publish `data`, or the owner's draft when `data` is None, checked whole; the failures, and nothing changed,
     when it does not pass. A published draft is gone."""
     if data is not None:   # checked before anything is made
-        tokens, failures = parse(data)
+        tokens, failures = parse(data, assets=asset_kinds(kind, owner_id))
         if tokens is None:
             return failures
     row = row_of(kind, owner_id, create=data is not None, lock=True)
@@ -121,7 +122,7 @@ def publish(kind: str, owner_id: int, by, data=None) -> list[str]:
         if row is None or row.draft is None:
             return ['there is no draft to publish']
         data = row.draft
-        tokens, failures = parse(data)
+        tokens, failures = parse(data, assets=asset_kinds(kind, owner_id))
         if tokens is None:
             return failures
     row.draft, row.draft_updated_at = None, None
@@ -145,7 +146,7 @@ def rollback(kind: str, owner_id: int, version: int, by) -> list[str]:
         if row is not None and isinstance(version, int) else None
     if kept is None:
         return ['there is no such version']
-    tokens, failures = parse(kept.data)
+    tokens, failures = parse(kept.data, assets=asset_kinds(kind, owner_id))
     if tokens is None:
         return failures
     _published(row, kept.data, by, 'rollback')

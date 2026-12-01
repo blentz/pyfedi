@@ -45,7 +45,8 @@
         <p class="m-hint">{{ _('Leave a field empty to keep what is beneath.') }}</p>
         {%- for path in families %}{% set field = field_name(path) %}
         <div class="m-field"><label class="m-label" for="{{ field }}">{{ field_labels[path] }}</label>
-          <select class="m-input" id="{{ field }}" name="{{ field }}"><option value="">{{ _('As beneath') }}</option>{% for key, label in fonts %}<option value="{{ key }}"{{ ' selected' if values[field] == key }}>{{ label }}</option>{% endfor %}</select></div>
+          <select class="m-input" id="{{ field }}" name="{{ field }}"><option value="">{{ _('As beneath') }}</option>{% for key, label in fonts %}<option value="{{ key }}"{{ ' selected' if values[field] == key }}>{{ label }}</option>{% endfor %}
+            {%- for upload in uploads if upload.kind == 'font' %}{% set key = 'asset:' ~ upload.id %}<option value="{{ key }}"{{ ' selected' if values[field] == key }}>{{ _('Uploaded: %(name)s', name=upload.name) }}</option>{% endfor %}</select></div>
         {%- endfor %}
         {%- for path, (low, high) in numbers.items() %}{% set field = field_name(path) %}
         <div class="m-field"><label class="m-label" for="{{ field }}">{{ field_labels[path] }}</label>
@@ -61,6 +62,23 @@
         <label class="m-check"><input class="m-checkbox" type="checkbox" name="{{ field }}" value="1"{{ ' checked' if values[field] }}> <span>{{ field_labels[path] }}</span></label>
         {%- endfor %}
       </section>
+      {% set images = uploads|selectattr('kind', 'equalto', 'image')|list -%}
+      <section class="m-fieldset" aria-labelledby="banner-heading" id="banner">
+        <h2 id="banner-heading" class="m-section-title">{{ _('Banner') }}</h2>
+        {% if images -%}
+        <div class="m-field"><label class="m-label" for="banner-asset">{{ _('Banner picture') }}</label>
+          <select class="m-input" id="banner-asset" name="banner-asset"><option value="">{{ _('None: the page\'s own') }}</option>{% for upload in images %}<option value="{{ upload.id }}"{{ ' selected' if values['banner-asset'] == upload.id|string }}>{{ upload.name }}</option>{% endfor %}</select></div>
+        <div class="m-field"><label class="m-label" for="banner-alt">{{ _('Describe the banner') }}</label>
+          <input class="m-input" type="text" id="banner-alt" name="banner-alt" maxlength="500" value="{{ values['banner-alt'] }}"></div>
+        <label class="m-check"><input class="m-checkbox" type="checkbox" name="banner-decorative" value="1"{{ ' checked' if values['banner-decorative'] }}> <span>{{ _('The banner is only decoration') }}</span></label>
+        <div class="m-field-row">
+          <div class="m-field"><label class="m-label" for="banner-focus-x">{{ _('Centred from the left, in percent') }}</label><input class="m-input" type="number" min="0" max="100" id="banner-focus-x" name="banner-focus-x" value="{{ values['banner-focus-x'] }}"></div>
+          <div class="m-field"><label class="m-label" for="banner-focus-y">{{ _('Centred from the top, in percent') }}</label><input class="m-input" type="number" min="0" max="100" id="banner-focus-y" name="banner-focus-y" value="{{ values['banner-focus-y'] }}"></div>
+        </div>
+        {%- else -%}
+        <p class="m-hint">{{ _('Upload a picture below to use it as the banner.') }}</p>
+        {%- endif %}
+      </section>
       <p class="m-row">
         <button type="submit" class="m-button" name="action" value="publish">{{ _('Publish') }}</button>
         <button type="submit" class="m-button m-button-secondary" name="action" value="save">{{ _('Save draft') }}</button>
@@ -69,6 +87,23 @@
     {% if row and row.draft is not none -%}
     <form method="post" class="m-row" id="discard-draft">{{ csrf() }}<button type="submit" class="m-button m-button-secondary" name="action" value="discard">{{ _('Discard the draft') }}</button></form>
     {%- endif %}
+    <section class="m-card m-stack" aria-labelledby="uploads-heading" id="theme-uploads">
+      <h2 id="uploads-heading" class="m-section-title">{{ _('Uploads') }}</h2>
+      <p class="m-hint">{{ _('Fonts as WOFF2, at most %(font)d KB; pictures as PNG, JPEG or WebP, at most %(image)d MB, stored as WebP. At most %(count)d uploads.', font=limits.font_kb, image=limits.image_mb, count=limits.assets) }}</p>
+      {% if uploads -%}
+      <ul class="m-list">
+        {%- for upload in uploads %}
+        <li class="m-row"><a href="{{ asset_url(upload) }}">{{ upload.name }}</a> <span class="m-hint">{{ _('Font') if upload.kind == 'font' else _('Picture, %(w)d × %(h)d', w=upload.width, h=upload.height) }}</span>
+          <form method="post" class="m-inline-form">{{ csrf() }}<input type="hidden" name="asset" value="{{ upload.id }}"><button type="submit" class="m-link-button" name="action" value="delete_asset">{{ _('Remove') }}<span class="m-visually-hidden">: {{ upload.name }}</span></button></form></li>
+        {%- endfor %}
+      </ul>
+      {%- endif %}
+      <form method="post" enctype="multipart/form-data" class="m-stack" id="upload-form">{{ csrf() }}
+        <div class="m-field"><label class="m-label" for="upload-file">{{ _('A font or picture') }}</label>
+          <input class="m-input" type="file" id="upload-file" name="file" accept=".woff2,image/png,image/jpeg,image/webp"></div>
+        <p><button type="submit" class="m-button m-button-secondary" name="action" value="upload">{{ _('Upload') }}</button></p>
+      </form>
+    </section>
     {% if kept -%}
     <section class="m-card m-stack" aria-labelledby="history-heading" id="theme-history">
       <h2 id="history-heading" class="m-section-title">{{ _('Earlier versions') }}</h2>

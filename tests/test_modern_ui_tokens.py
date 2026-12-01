@@ -186,7 +186,8 @@ class TestValidation:
     def test_the_json_schema_names_every_rule(self):
         schema = json_schema()
         assert set(schema['properties']['color']['required']) == set(ROLES)
-        assert schema['properties']['type']['properties']['body']['properties']['$value']['enum'] == sorted(FONTS)
+        family = schema['properties']['type']['properties']['body']['properties']['$value']['anyOf']
+        assert family[0]['enum'] == sorted(FONTS) and family[1]['pattern'] == '^asset:[0-9]{1,12}$'   # P8 uploads
         assert schema['additionalProperties'] is False
 
 

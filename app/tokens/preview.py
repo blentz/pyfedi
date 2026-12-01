@@ -62,26 +62,34 @@ def _stamp(row) -> str:
 
 def sign(row) -> str:
     """A preview link's signature for `row`'s current draft on this domain."""
+    import secrets
+    # 'n': a nonce, so a use is remembered by what was signed, never by how the link happens to be spelt
     return _serializer().dumps({'s': row.id, 'k': row.owner_kind, 'o': row.owner_id, 'd': _stamp(row),
-                                'h': storefront.current_storefront().instance_id})
+                                'h': storefront.current_storefront().instance_id, 'n': secrets.token_hex(16)})
 
 
 def grant_for(signed: str):
     """The TokenSet a signature names, if it still names its current draft on this domain and a customizer is set;
     None for anything else."""
+    return _grant(signed)[0]
+
+
+def _grant(signed: str):
+    """grant_for's answer, with the signature's nonce."""
     if customizer_origin() is None or not isinstance(signed, str) or len(signed) > 1024:
-        return None
+        return None, None
     try:
         claims = _serializer().loads(signed, max_age=LIFETIME)
     except BadSignature:   # expired signatures are a kind of bad one
-        return None
-    if not isinstance(claims, dict) or claims.get('h') != storefront.current_storefront().instance_id:
-        return None
+        return None, None
+    if not isinstance(claims, dict) or claims.get('h') != storefront.current_storefront().instance_id or \
+            not isinstance(claims.get('n'), str):
+        return None, None
     row = db.session.get(models.TokenSet, claims.get('s')) if isinstance(claims.get('s'), int) else None
     if row is None or row.draft is None or (row.owner_kind, row.owner_id) != (claims.get('k'), claims.get('o')) or \
             _stamp(row) != claims.get('d'):
-        return None
-    return row
+        return None, None
+    return row, claims['n']
 
 
 def preview_url(row) -> str:
@@ -137,7 +145,7 @@ def framed_policy(existing: str | None, nonce: str, origin: str) -> str:
     return f"{policy.rstrip('; ')}; frame-ancestors {origin}"
 
 
-def _first_use(signed: str) -> bool:
+def _first_use(nonce: str) -> bool:
     """On a site that requires login to read, a preview's page renders once: the link is a credential for what the
     page shows, so one copied out of the customizer (a log, a history) reads nothing (security review). The customizer
     asks for a new link to show it again. Without Redis to remember a use, it is refused."""
@@ -145,14 +153,14 @@ def _first_use(signed: str) -> bool:
     from app import redis_client
     if redis_client is None:
         return False
-    key = 'token-preview-used:' + hashlib.sha256(signed.encode()).hexdigest()[:32]
+    key = 'token-preview-used:' + hashlib.sha256(nonce.encode()).hexdigest()[:32]
     return bool(redis_client.set(key, 1, nx=True, ex=LIFETIME + 60))
 
 
 def render(signed: str):
     from app.utils import login_required_here
-    row = grant_for(signed)
-    if row is None or (login_required_here() and not _first_use(signed)):
+    row, nonce = _grant(signed)
+    if row is None or (login_required_here() and not _first_use(nonce)):
         abort(404)
     path = _target(row)
     if path is None:
@@ -181,8 +189,10 @@ def draft_css(signed: str) -> str:
     row = grant_for(signed)
     if row is None:
         abort(404)
-    tokens, _failures = parse(row.draft, contrast=False)
-    return compile_css(tokens, _layer(row.owner_kind)) if tokens is not None else \
+    from app.tokens.assets import asset_kinds, asset_urls
+    tokens, _failures = parse(row.draft, contrast=False, assets=asset_kinds(row.owner_kind, row.owner_id))
+    return compile_css(tokens, _layer(row.owner_kind), asset_urls(row.owner_kind, row.owner_id)) \
+        if tokens is not None else \
         f'@layer tokens.{_layer(row.owner_kind)} {{}}\n'
 
 
@@ -207,10 +217,11 @@ def compiled(signed: str):
     data, refused = _body()
     if refused is not None:
         return refused
-    tokens, failures = parse(data, contrast=False)
+    from app.tokens.assets import asset_kinds, asset_urls
+    tokens, failures = parse(data, contrast=False, assets=asset_kinds(row.owner_kind, row.owner_id))
     if tokens is None:
         return jsonify({'failures': failures}), 422
-    return compile_css(tokens, _layer(row.owner_kind))
+    return compile_css(tokens, _layer(row.owner_kind), asset_urls(row.owner_kind, row.owner_id))
 
 
 def bridge() -> dict | None:
