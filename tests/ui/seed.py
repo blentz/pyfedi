@@ -151,6 +151,19 @@ def seed() -> None:
     channel.appearance = {'header': 'compact', 'banner_alt': '', 'banner_decorative': True,
                           'banner_focus': [50, 30], 'sidebar': 'related_communities,about_community'}
     channel.default_sort = 'new'
+    # A merged page (plan P7): a local "turning" and a remote one of the same name, so /c/turning shows both and
+    # "New post" asks which
+    turning = make_community('turning', host='test.piefed.local')
+    turning.ap_id, turning.title = None, 'Turning'
+    turning.description = 'Bowls, spindles and the lathe.'
+    elsewhere = make_instance('lathe.example', software='lemmy')
+    remote_turning = Community(name='turning', title='Turning', instance_id=elsewhere.id, user_id=ana.id,
+                               ap_id='turning@lathe.example', ap_profile_id='https://lathe.example/c/turning',
+                               ap_public_url='https://lathe.example/c/turning', ap_domain='lathe.example',
+                               subscriptions_count=1, local_only=False, nsfw=False)
+    db.session.add(remote_turning)
+    db.session.flush()
+    make_post(turning, ana, None, title='A first bowl from green ash')
     # Every community's ages: shown as "3 days ago", the same on every run
     for each in Community.query.all():
         each.last_active = each.created_at = utcnow() - AGE

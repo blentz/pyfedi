@@ -21,6 +21,7 @@ export const MODERN = [
   { name: 'watch-episode', path: '/post/6' },
   { name: 'channel', path: '/c/carpentry' },
   { name: 'show', path: '/c/joineryhour' },
+  { name: 'merged', path: '/c/turning' },
 ];
 // Pages not ported yet, in the compatibility shell (MU20).
 export const SHELL = [
@@ -43,6 +44,7 @@ export const SIGNED_IN = [
   { name: 'community-appearance', path: '/community/3/appearance', signedIn: true },
   { name: 'community-theme', path: '/community/3/appearance/theme', signedIn: true },
   { name: 'own-theme', path: '/user/appearance/theme', signedIn: true },
+  { name: 'member-merged', path: '/c/turning', signedIn: true },
 ];
 export const PASSWORD = 'ui-checks-only-not-a-secret';   // tests/ui/seed.py's
 export const SESSION = 'test-results/.auth/ana.json';   // auth.setup.mjs writes it
