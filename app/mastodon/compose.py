@@ -30,7 +30,7 @@ from app.mastodon.chats import DirectRefused, chat_status, delete_chat, find_cha
 from app.mastodon.errors import failure
 from app.mastodon.ids import find_status
 from app.mastodon.instance import MAX_CHARACTERS, MAX_MEDIA_ATTACHMENTS   # what apps are told
-from app.mastodon.media import own_uploads
+from app.mastodon.media import description_text, own_uploads
 from app.mastodon.polls import PollRefused, poll_input
 from app.mastodon.scheduled import TooSoon, scheduled_at, scheduled_entity
 from app.mastodon.statuses import Page
@@ -284,6 +284,26 @@ def status_source(status_id):
     return guarded(read)
 
 
+def _media_attributes(fields: dict) -> list[dict]:
+    """Mastodon 4.1's media_attributes[] of an edit: a JSON list of {id, description}, or a form's
+    media_attributes[][id] and media_attributes[][description], paired in order."""
+    if request.is_json:
+        items = fields.get('media_attributes')
+        return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+    return [{'id': raw, 'description': text} for raw, text in zip(request.form.getlist('media_attributes[][id]'),
+                                                                  request.form.getlist('media_attributes[][description]'))]
+
+
+def _describe_media(fields: dict) -> None:
+    """Each named upload of the person's own takes its new description, as PUT /api/v1/media/:id gives it; anyone
+    else's, or an id naming none, is passed over."""
+    for item in _media_attributes(fields):
+        if 'description' in item:
+            for file in own_uploads(g.oauth_user.id, [item.get('id')]):
+                file.alt_text = description_text(item['description'])
+    db.session.commit()
+
+
 @bp.route('/api/v1/statuses/<status_id>', methods=['PUT'])
 @require_oauth('write:statuses')
 def edit_status(status_id):
@@ -306,5 +326,6 @@ def edit_status(status_id):
             title = _title(text) if is_local_microblogs(row.community) else row.title
             shared_post.edit_post({**changes, 'title': title, 'url': row.url, 'nsfw': _truthy(fields.get('sensitive')),
                                    'ai_generated': row.ai_generated}, row, row.type, SRC_API, auth=auth)
+        _describe_media(fields)
         return _respond(row)
     return guarded(write)
