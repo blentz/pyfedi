@@ -164,3 +164,42 @@ class TestTheChooser:
             db.session.commit()
             cache.delete_memoized(banned_instances, world.id)
             assert postable([first, second], world) == []
+
+
+
+class TestSecurityReviewP7:
+    """The P7 security review (2026-12-01)."""
+
+    def test_a_choice_another_admin_cannot_see_is_kept(self, app, client, memes):
+        from tests.test_plain_names import block_instance
+        first, second = memes
+        with app.test_request_context('/'):
+            choose([first, second], str(second.id))
+            db.session.commit()
+        admin = admin_of(app)
+        block_instance(admin, second.instance_id)
+        third = remote_community('memes', 'c.example')
+        login(client, admin)
+        form = page(client.get('/c/memes')).find(id='merged_theme_choice')
+        kept = form.find('option', selected=True)
+        assert kept['value'] == 'keep' and 'not shown to you' in kept.get_text()
+        assert str(second.id) not in [option['value'] for option in form.find_all('option')]
+        assert client.post('/community/memes/merged_theme', data=dict(csrf(app, client), choice='keep')).status_code == 302
+        assert db.session.query(MergedViewTheme).one().community_id == second.id
+        assert third.id
+
+    def test_the_chooser_is_not_worked_out_for_one_who_may_not_post(self, app, client, memes):
+        from unittest.mock import patch
+        memes[0].restricted_to_mods = True   # the page's own community: only its moderators post, so may_post is false
+        db.session.commit()
+        with patch('app.merged_theme.postable') as postable_called:
+            client.get('/c/memes')
+        assert not postable_called.called
+
+    def test_a_fresh_ban_counts_at_once(self, app, world, memes):  # noqa: F811
+        from unittest.mock import patch
+        first, second = memes
+        db.session.add(CommunityBan(user_id=world.id, community_id=second.id))
+        db.session.commit()
+        with patch('app.utils.communities_banned_from', return_value=[]):   # the memoized list not yet told
+            assert postable([first, second], world) == [first]

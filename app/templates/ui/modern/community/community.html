@@ -77,6 +77,10 @@
               <option value="representative"{{ ' selected' if theme_form.choice == 'representative' }}>{{ _('The first community\'s (%(name)s)', name=merged_members[0].lemmy_link()) }}</option>
               {%- for member in merged_members[1:] %}<option value="{{ member.id }}"{{ ' selected' if theme_form.choice == member.id|string }}>{{ member.lemmy_link() }}</option>{% endfor %}
               <option value="none"{{ ' selected' if theme_form.choice == 'none' }}>{{ _('None: the site\'s theme') }}</option>
+              {%- if theme_form.choice not in ['representative', 'none'] and theme_form.choice not in merged_members|map(attribute='id')|map('string')|list %}
+              {#- another admin chose a community this one cannot see: kept, unnamed, so saving does not replace it unawares #}
+              <option value="keep" selected>{{ _('Another community\'s, not shown to you') }}</option>
+              {%- endif %}
             </select></div>
           <p><button type="submit" class="m-button m-button-secondary">{{ _('Save the theme') }}</button></p>
         </form>
@@ -103,7 +107,7 @@
       {%- set top = [] -%}
       {%- for key, text in [('top_12h', _('12 hours')), ('top', _('Day')), ('top_1w', _('Week')), ('top_1m', _('Month')), ('top_1y', _('Year')), ('top_all', _('All time'))] %}{% set appended = top.append(('?sort=' ~ key ~ here, text, current_sort == key)) %}{% endfor -%}
       {{ sorts(_('Sort posts by'), main_sorts, top, _('Top')) }}
-      {%- set post_targets = postable_members(merged_members) if merged_members|length > 1 else [] %}
+      {%- set post_targets = postable_members(merged_members) if merged_members|length > 1 and not view_actor and may_post else [] %}
       {%- if not view_actor and may_post and post_targets|length > 1 %}
       <details class="m-more-options m-post-to" id="post_to">{#- P7: a merged page asks which community #}
         <summary class="m-button">{{ _('New post') }}</summary>

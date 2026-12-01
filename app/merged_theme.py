@@ -1,6 +1,7 @@
 """A merged community page's theme (modern UI spec §7.1, MU18; plan P7): the context layer of `/c/<name>` when it
-shows several same-named communities. By default the representative's (the community heading the page); an admin who
-may change the site's settings can pick another member's, or none, for their domain.
+shows several same-named communities. By default the representative's (the community heading the page); an admin
+with an instance-wide "change instance settings" grant can pick another member's, or none. The choice is kept per
+domain, as each domain's page can be headed by a different community (its own local one leads there).
 
 A choice is checked against the members of the page as this reader sees them: one no longer among them (gone, hidden
 from this reader, now private) shows the representative's instead, so a page never takes the theme of a community
@@ -14,6 +15,7 @@ import app.storefront as storefront
 
 REPRESENTATIVE = 'representative'
 NONE = 'none'
+KEEP = 'keep'   # the form's value for a choice another admin made that this one cannot see: left as it is
 
 
 def _row(name: str):
@@ -55,6 +57,8 @@ def choose(members, choice: str) -> bool:
     from app.plain_names import name_key
     if len(members or []) < 2:
         return False
+    if choice == KEEP:
+        return True
     if choice not in (REPRESENTATIVE, NONE) and choice not in {str(member.id) for member in members}:
         return False
     row = _row(members[0].name)
@@ -74,10 +78,16 @@ def choose(members, choice: str) -> bool:
 def postable(members, user) -> list:
     """The members of a merged page `user` may post in, the representative first: not banned from it, its instance
     not banned by them, and not restricted to its moderators unless they moderate it (the page's own `may_post`)."""
-    from app.utils import banned_instances, user_banned_from_community
+    from app.models import CommunityBan
+    from app.utils import banned_instances, communities_banned_from
     if user is None or not user.is_authenticated:
         return []
     refused = set(banned_instances(user.id))
+    ids = [member.id for member in members]
+    # one query for every member, fresh as user_banned_from_community reads it (D991), with the memoized list
+    banned = set(communities_banned_from(user.id)) | {row[0] for row in db.session.query(CommunityBan.community_id)
+                                                     .filter(CommunityBan.user_id == user.id,
+                                                             CommunityBan.community_id.in_(ids))}
     return [member for member in members
-            if not user_banned_from_community(user.id, member.id) and member.instance_id not in refused and
+            if member.id not in banned and member.instance_id not in refused and
             (not member.restricted_to_mods or member.is_moderator(user))]
