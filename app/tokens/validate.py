@@ -95,8 +95,9 @@ def _unknown(data: dict, failures: list) -> None:
             failures.extend(f'{key}.{name}: unknown token' for name in data[key] if name not in allowed[key])
 
 
-def parse(data) -> tuple[ParsedTokens | None, list[str]]:
-    """`data` (parsed JSON) as a ParsedTokens, with every failure named; None when anything failed."""
+def parse(data, contrast: bool = True) -> tuple[ParsedTokens | None, list[str]]:
+    """`data` (parsed JSON) as a ParsedTokens, with every failure named; None when anything failed. A draft is
+    parsed with `contrast` False: types and bounds only (spec §5.2: saving a draft does not need contrast)."""
     failures: list[str] = []
     if not isinstance(data, dict):
         return None, ['the set must be a JSON object']
@@ -158,7 +159,7 @@ def parse(data) -> tuple[ParsedTokens | None, list[str]]:
                 else:
                     tokens.flags[path] = number == 1
 
-    if not failures and tokens.colors:
+    if contrast and not failures and tokens.colors:
         failures.extend(contrast_failures(tokens.colors))
     return (None, failures) if failures else (tokens, [])
 

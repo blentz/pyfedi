@@ -27,7 +27,7 @@ def stylesheet(kind, owner_id):
     if kind not in KINDS or not owner_visible(kind, owner_id):
         abort(404)
     row = find(kind, owner_id)
-    if row is None:
+    if row is None or row.published is None:   # a draft is never served here (P6's preview is its only reader)
         abort(404)
     if request.args.get('v') != str(row.version):
         return redirect(url_for('tokens.stylesheet', kind=kind, owner_id=owner_id, v=row.version))

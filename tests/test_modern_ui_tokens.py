@@ -592,3 +592,26 @@ def test_the_profile_customization_migration(app, monkeypatch):
     assert [args[0] for kind, args in ddl if kind == 'drop_table'] == ['profile_feature', 'profile_pin']
     assert [args for kind, args in ddl if kind == 'drop_column'][0] == ('user', 'profiles_layout')
     assert len(indexes) == 6
+
+
+def test_the_community_theming_migration(app, monkeypatch):
+    """P5 task 1: drafts and history, a community's appearance, default sort and mode, the remote themes setting."""
+    migration = load_migration('b3d5f7a9c2e4_community_theming.py')
+    assert (migration.revision, migration.down_revision) == ('b3d5f7a9c2e4', 'a2c4e6b8d1f3')
+    ddl = record(monkeypatch, migration)
+    other = []
+    for name in ('alter_column', 'create_foreign_key', 'drop_constraint', 'execute'):
+        monkeypatch.setattr(migration.op, name, lambda *a, _name=name, **k: other.append((_name, a, k)), raising=False)
+    migration.upgrade()
+    migration.downgrade()
+    added = [(args[0], args[1].name) for kind, args in ddl if kind == 'add_column']
+    assert added == [('token_set', 'draft'), ('token_set', 'draft_updated_at'), ('token_set', 'published_by_id'),
+                     ('community', 'appearance'), ('community', 'default_sort'), ('community', 'default_mode'),
+                     ('site', 'remote_community_themes')]
+    assert [args[0] for kind, args in ddl if kind == 'create_table'] == ['token_set_version']
+    assert [args[0] for kind, args in ddl if kind == 'drop_table'] == ['token_set_version']
+    assert len([args for kind, args in ddl if kind == 'drop_column']) == 7
+    assert [(name, k.get('nullable')) for name, a, k in other if name == 'alter_column'] == [('alter_column', True),
+                                                                                           ('alter_column', False)]
+    # drafts alone go before published is required again
+    assert [name for name, a, k in other][-2:] == ['execute', 'alter_column']

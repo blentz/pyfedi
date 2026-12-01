@@ -1833,6 +1833,9 @@ class Community(db.Model):
     content_retention = db.Column(db.Integer, default=-1)
     topic_id = db.Column(db.Integer, db.ForeignKey('topic.id'), index=True)
     default_layout = db.Column(db.String(15))
+    default_sort = db.Column(db.String(25))   # the modern page's sort when the URL names none (modern UI P5)
+    default_mode = db.Column(db.String(12))   # community, microblog or tube: how its page lists posts (P5)
+    appearance = db.Column(JSONB)   # header style, banner alt and focal point, sidebar order (app/community_look.py)
     default_post_type = db.Column(db.String(15))
     posting_warning = db.Column(db.String(512))
     posting_warning_override = db.Column(db.String(512))
@@ -2196,6 +2199,8 @@ class Community(db.Model):
     def delete_dependencies(self):
         # One flush for every post in the community rather than one per file, which
         # is what `purge_cdn=False` was standing in for (D1350).
+        # its token set and history go with it (modern UI P5; the owner columns name no foreign key)
+        db.session.query(TokenSet).filter_by(owner_kind='community', owner_id=self.id).delete()
         cache_urls = []
         for rss_feed in self.rss_feeds:
             rss_feed.delete_dependencies()
@@ -3023,6 +3028,9 @@ class User(UserMixin, db.Model):
         """`purge_cdn` reaches the `user_file` uploads, which is what D1348 was
         about: `purge_content(flush=...)` could not control them, because by the
         time it ran they were already gone."""
+        # their profile's and own token sets go with them (modern UI P5)
+        db.session.query(TokenSet).filter(TokenSet.owner_kind.in_(('profile', 'user')),
+                                          TokenSet.owner_id == self.id).delete(synchronize_session=False)
         # Get cover and avatar file IDs before clearing references
         cover_file_id = self.cover_id
         avatar_file_id = self.avatar_id
@@ -5824,16 +5832,34 @@ class UserMute(db.Model):
 
 class TokenSet(db.Model):
     """A design token set of the modern UI (modern UI spec §5.4, plan P0 task 6): a domain's (owner_id its instance
-    row), a local community's, a profile's or a user's own. `published` is the set as validated JSON; `version` rises with every change
-    and names the stylesheet's URL, so browsers cache it for good. Drafts and history come with P5."""
+    row), a local community's, a profile's or a user's own. `published` is the set as validated JSON (None while only a
+    draft exists); `version` rises with every change and names the stylesheet's URL, so browsers cache it for good.
+    `draft` is a set being edited, checked for types and bounds but not yet contrast (P5); the last published
+    versions are kept in TokenSetVersion for rollback."""
     __tablename__ = 'token_set'
     __table_args__ = (db.UniqueConstraint('owner_kind', 'owner_id', name='uq_token_set_owner'),)
     id = db.Column(db.Integer, primary_key=True)
     owner_kind = db.Column(db.String(10), nullable=False)   # domain, community, profile, user (app.tokens.KINDS)
     owner_id = db.Column(db.Integer, nullable=False)
-    published = db.Column(JSONB, nullable=False)
+    published = db.Column(JSONB)
     version = db.Column(db.Integer, nullable=False, default=1, server_default='1')
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    draft = db.Column(JSONB)
+    draft_updated_at = db.Column(db.DateTime)
+    published_by_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'))
+
+
+class TokenSetVersion(db.Model):
+    """A published version of a token set, kept for rollback (modern UI spec §5.4; the last HISTORY_KEPT)."""
+    __tablename__ = 'token_set_version'
+    __table_args__ = (db.UniqueConstraint('token_set_id', 'version', name='uq_token_set_version'),)
+    id = db.Column(db.Integer, primary_key=True)
+    token_set_id = db.Column(db.Integer, db.ForeignKey('token_set.id', ondelete='CASCADE'), nullable=False)
+    version = db.Column(db.Integer, nullable=False)
+    data = db.Column(JSONB, nullable=False)
+    published_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    published_by_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'))
+    published_by = db.relationship('User', foreign_keys=[published_by_id])
 
 
 class Settings(db.Model):
@@ -6255,6 +6281,10 @@ class ModLog(db.Model):
         'revoke_role': _l('Revoked role'),
         'grant_expired': _l('Role expired'),
         'edit_offer_roles': _l("Changed a subscription's roles"),
+        # a community's design token set (modern UI P5, spec §5.4): public, as its other settings' changes are
+        'publish_community_look': _l('Published community theme'),
+        'rollback_community_look': _l('Restored an earlier community theme'),
+        'remove_community_look': _l('Removed community theme'),
         'create_theme': _l('Created theme'),
         'rename_theme': _l('Renamed theme'),
         'edit_theme': _l('Edited theme'),
@@ -6329,6 +6359,8 @@ class Site(db.Model):
     public_key = db.Column(db.Text)
     private_key = db.Column(db.Text)
     remote_image_cache_days = db.Column(db.Integer, default=30)
+    # modern UI P5 (MU9, MU18): a remote community whose federated theme is a shipped one takes its token set
+    remote_community_themes = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
     allow_or_block_list = db.Column(db.Integer, default=2)  # 1 = allow list, 2 = block list
     allowlist = db.Column(db.Text, default='')
     blocklist = db.Column(db.Text, default='')

@@ -81,14 +81,8 @@ def store(kind: str, owner_id: int, data) -> list[str]:
     tokens, failures = parse(data)
     if tokens is None:
         return failures
-    row = db.session.query(models.TokenSet).filter_by(owner_kind=kind, owner_id=owner_id).first()
-    if row is None:
-        db.session.add(models.TokenSet(owner_kind=kind, owner_id=owner_id, published=data, version=1, updated_at=utcnow()))
-    else:
-        row.published, row.version, row.updated_at = data, row.version + 1, utcnow()
-    if has_request_context():
-        request.environ.pop(_MEMO, None)
-    return []
+    from app.tokens.sets import publish   # it imports this module
+    return publish(kind, owner_id, None, data=data)
 
 
 def stylesheet(row) -> str:
@@ -128,4 +122,4 @@ def token_stylesheets(context=None) -> list[str]:
             rows.append(find(kind, owner_id))
     if current_user.is_authenticated:
         rows.append(find('user', current_user.id))
-    return [_href(row) for row in rows if row is not None]
+    return [_href(row) for row in rows if row is not None and row.published is not None]   # a draft alone is unseen
