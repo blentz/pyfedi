@@ -215,3 +215,35 @@ def test_the_is_ip_banned_api_matches_any_spelling(world):
     sign_up_blocks.add_ip_block(world.blocker, '2001:db8::5')
     answer = world.client.post('/api/is_ip_banned', data={'ip_addresses': '2001:DB8:0::5,192.0.2.99'})
     assert answer.get_json() == [True, False]
+
+
+def test_a_ban_made_ip_bans_comment_is_not_the_blocklists_to_change(world):
+    banned = IpBan(ip_address='192.0.2.75')
+    db.session.add(banned)
+    db.session.commit()
+    response = world.client.put(f'/api/v1/admin/ip_blocks/{banned.id}', json={'comment': 'mine now'},
+                                headers={'Authorization': f'Bearer {world.token}'})
+    assert response.status_code == 403 and db.session.get(IpBan, banned.id).notes is None
+
+
+def test_a_block_matching_only_ordinary_accounts_is_made(world):
+    other = make_user(None, 'secv6', local=True)
+    other.ip_address = '2001:db8::99'
+    other.email = 'someone.else@plain.example.test'
+    db.session.commit()
+    _boss('secboss3', 'boss@boss3.example.test', '2001:db8::98')
+    sign_up_blocks.add_ip_block(world.blocker, '2001:db8::99')
+    sign_up_blocks.add_email_block(world.blocker, email='member@plain.example.test')
+    assert sign_up_blocks.user_email_blocked(world.member) and not sign_up_blocks.user_email_blocked(other)
+
+
+def test_a_domain_block_does_not_read_a_lookalike_as_under_it(world):
+    for name, email in (('seclook', 'a@notplain.example.test'), ('secuni', 'a@bücher.example.test')):
+        person = make_admin(make_user(None, name, local=True))
+        person.email = email
+    db.session.add(IpBan(ip_address='2001:db8::7'))
+    db.session.commit()
+    admin = _boss('secadmin2', 'admin@admin2.example.test')
+    sign_up_blocks.add_email_domain_block(admin, 'plain.example.test')   # neither admin is at it
+    sign_up_blocks.add_ip_block(admin, '2001:db8::8')
+    assert sign_up_blocks.user_email_blocked(world.member)
