@@ -172,41 +172,41 @@ def features_of(user) -> list[ProfileFeature]:
     return ProfileFeature.query.filter_by(user_id=user.id).order_by(ProfileFeature.position, ProfileFeature.id).all()
 
 
-def features_for(user, viewer) -> list[dict]:
-    """The featured items the viewer may see, in order: {'kind', 'title', 'post'|'community'|'feed'|'url'}. A target
-    since gone or hidden from the viewer is left out; a heading with nothing after it before the next is too."""
+def visible_target(kind: str, target, viewer) -> bool:
+    """Whether a featured post, community or feed may be named to the viewer: the one test for adding an item, for
+    listing it on its owner's edit page and for showing it on the profile, so none of them reveals a private
+    community or feed by its name or title (security review)."""
     from app.local_only import hidden_here
     from app.utils import feed_readable_by
     viewer_id = viewer.get_id() if viewer is not None and viewer.is_authenticated else None
+    if target is None:
+        return False
+    if kind == 'post':
+        return shown_to(target, viewer)
+    if kind == 'community':
+        return not (target.banned or hidden_here(target, viewer_id is not None) or
+                    (target.private and not (viewer_id and target.is_member(viewer))))   # as moderates_hidden_from
+    if kind == 'feed':
+        return feed_readable_by(target, viewer_id) and not hidden_here(target, viewer_id is not None)
+    return False
+
+
+def features_for(user, viewer) -> list[dict]:
+    """The featured items the viewer may see, in order: {'kind', 'title', 'post'|'community'|'feed'|'url'}. A target
+    since gone or hidden from the viewer is left out; a heading with nothing after it before the next is too."""
+    models = {'post': Post, 'community': Community, 'feed': Feed}
     shown = []
     for item in features_of(user):
         entry = {'kind': item.kind, 'title': item.title or ''}
         if item.kind == 'heading':
             shown.append(entry)
-            continue
-        if item.kind == 'link':
-            if field_link(item.url) is None:
-                continue
-            entry['url'] = item.url
-        elif item.kind == 'post':
-            post = db.session.get(Post, item.target_id) if item.target_id else None
-            if not shown_to(post, viewer):
-                continue
-            entry['post'] = post
-        elif item.kind == 'community':
-            community = db.session.get(Community, item.target_id) if item.target_id else None
-            if (community is None or community.banned or hidden_here(community, viewer_id is not None) or
-                    (community.private and not (viewer_id and community.is_member(viewer)))):   # as moderates_hidden_from
-                continue
-            entry['community'] = community
-        elif item.kind == 'feed':
-            feed = db.session.get(Feed, item.target_id) if item.target_id else None
-            if feed is None or not feed_readable_by(feed, viewer_id) or hidden_here(feed, viewer_id is not None):
-                continue
-            entry['feed'] = feed
-        else:
-            continue
-        shown.append(entry)
+        elif item.kind == 'link':
+            if field_link(item.url) is not None:
+                shown.append(dict(entry, url=item.url))
+        elif item.kind in models:
+            target = db.session.get(models[item.kind], item.target_id) if item.target_id else None
+            if visible_target(item.kind, target, viewer):
+                shown.append(dict(entry, **{item.kind: target}))
     # a heading followed by nothing (or another heading) heads nothing
     return [entry for index, entry in enumerate(shown)
             if entry['kind'] != 'heading' or (index + 1 < len(shown) and shown[index + 1]['kind'] != 'heading')]

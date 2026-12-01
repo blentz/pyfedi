@@ -82,7 +82,8 @@ from flask import request   # noqa: E402
 
 from app.local_names import named_by_actor   # noqa: E402
 from app.models import Community, Feed, ProfileFeature   # noqa: E402
-from app.profiles import (FEATURE_KINDS, FEATURES_MAX, TITLE_MAX, features_of, field_link, shown_to)   # noqa: E402
+from app.profiles import (FEATURE_KINDS, FEATURES_MAX, TITLE_MAX, features_of, field_link,   # noqa: E402
+                          visible_target)
 
 _POST_ADDRESS = re.compile(r'(?:^|/post/)(\d{1,10})(?:[/?#].*)?$')
 
@@ -102,13 +103,14 @@ def _feature_target(kind: str, value: str):
     if kind == 'post':
         match = _POST_ADDRESS.search(value)
         post = db.session.get(Post, int(match.group(1))) if match and int(match.group(1)) <= _PG_INT_MAX else None
-        return (post.id, None) if shown_to(post, current_user) else None
+        return (post.id, None) if visible_target('post', post, current_user) else None
     name = value.lstrip('!~').lower()
     if not name or len(name) > 255:
         return None
     model = Community if kind == 'community' else Feed
     row = model.query.filter(named_by_actor(model, name)).first()
-    return (row.id, None) if row is not None else None
+    # one answer for what does not exist and what the person may not see: a name confirms nothing
+    return (row.id, None) if visible_target(kind, row, current_user) else None
 
 
 @bp.route('/user/features', methods=['POST'])

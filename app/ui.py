@@ -448,12 +448,14 @@ def post_pinnable(post) -> bool:
 def my_profile_items() -> dict:
     """The signed-in person's pins (with their posts) and featured items, for their edit page."""
     from app.models import Community, Feed, Post
-    from app.profiles import features_of, pins_of
+    from app.profiles import features_of, pins_of, visible_target
     pins = [(pin, utils.db.session.get(Post, pin.post_id)) for pin in pins_of(current_user)]
     features = []
     for item in features_of(current_user):
-        target = {'post': Post, 'community': Community, 'feed': Feed}.get(item.kind)
-        features.append((item, utils.db.session.get(target, item.target_id) if target and item.target_id else None))
+        model = {'post': Post, 'community': Community, 'feed': Feed}.get(item.kind)
+        target = utils.db.session.get(model, item.target_id) if model and item.target_id else None
+        # a target the owner may no longer see (a community gone private) is named no more, even to them
+        features.append((item, target if visible_target(item.kind, target, current_user) else None))
     return {'pins': pins, 'features': features}
 
 

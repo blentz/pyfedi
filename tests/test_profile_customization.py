@@ -668,3 +668,44 @@ class TestEditingAndShowing:
         assert featured.find('h3').get_text() == 'Best of' and featured.find('a', href='https://shop.example')
         assert soup.find('section', class_='m-pinned').find('article', id=f'post_{post.id}')
         assert soup.find('p', class_='m-empty', string='No pictures or videos on this page.')   # the media wall
+
+
+class TestFeatureNamesConfirmNothing:
+    """Security review (P4): adding a featured item by name, or listing it, never reveals a private community or feed."""
+
+    def test_a_private_community_or_feed_cannot_be_added_by_name(self, app, world):
+        from app.models import Feed
+        from tests.test_modern_ui import configure
+        configure(default_ui='modern')
+        secret = make_community('secretclub')
+        secret.private = True
+        stranger = make_user(None, 'feedowner', local=True)
+        feed = Feed(user_id=stranger.id, title='Hidden feed', name='hiddenfeed', machine_name='hiddenfeed', public=False,
+                    is_instance_feed=False)
+        db.session.add(feed)
+        db.session.commit()
+        world['owner'].verified = True
+        db.session.commit()
+        client, token = signed_in(app, world['owner'])
+        for kind, name in (('community', 'secretclub'), ('feed', 'hiddenfeed'), ('community', 'nosuchthing')):
+            response = client.post('/user/features', data={'csrf_token': token, 'kind': kind, 'value': name},
+                                   follow_redirects=True)
+            assert 'That names nothing you can feature.' in response.get_data(as_text=True)
+        assert profiles.features_of(world['owner']) == []
+
+    def test_the_edit_page_names_a_target_gone_private_no_more(self, app, world):
+        from tests.test_modern_ui import configure
+        configure(default_ui='modern')
+        world['owner'].verified = True
+        db.session.add(ProfileFeature(user_id=world['owner'].id, kind='community', target_id=world['community'].id))
+        world['community'].private, world['community'].title = True, 'Now private'
+        db.session.commit()
+        client, _token = signed_in(app, world['owner'])
+        page = client.get(f"/u/{world['owner'].user_name}/profile").get_data(as_text=True)
+        assert 'Now private' not in page and 'Gone' in page
+
+    def test_visible_target_for_each_kind(self, world, app):
+        with app.test_request_context('/'):
+            assert not profiles.visible_target('post', None, None)
+            assert not profiles.visible_target('mystery', world['community'], None)
+            assert profiles.visible_target('community', world['community'], None)
