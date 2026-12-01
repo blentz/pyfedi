@@ -72,7 +72,8 @@ NO_FORM = {
 # A post's moderation (moderate/post, and a report's cw and unlist): the permission each asks on the post, as the
 # web asks it for the same change (the label form, the removal); never on an admin's post (Pixelfed's rule, RB6)
 MARKS = {'cw': 'moderate all communities', 'unlist': 'moderate all communities',
-         'mark-unlisted': 'moderate all communities', 'delete': 'remove and restore content'}
+         'mark-unlisted': 'moderate all communities', 'delete': 'remove and restore content',
+         'mark-spammer': 'moderate all communities'}
 NO_POST_FORM = {'cw': 'Only a post is put behind a content warning here', 'unlist': 'Only a post is unlisted here'}
 REPORT_NOTES = {'cw': 'Marked sensitive', 'unlist': 'Unlisted'}
 POST_ACTIONS = ('cw', 'mark-public', 'mark-unlisted', 'mark-private', 'mark-spammer', 'delete')
@@ -82,7 +83,10 @@ AT_ADMINS = 'Cannot moderate admin accounts'
 
 
 def _post_refusal(post: Post, permission: str):
-    """Why the person may not moderate `post` with `permission`, as Pixelfed answers it, or None."""
+    """Why the person may not moderate `post` with `permission`, as Pixelfed answers it, or None: the token's role
+    must hold it (the admin scopes reach no further), and the person must hold it on the post."""
+    if permission not in _held(writing=True):
+        return _refused('This action is not allowed', 403)
     if post.author is not None and post.author.is_local() and post.author.is_admin() and \
             post.user_id != g.oauth_user.id:
         return _refused(AT_ADMINS, 400)
@@ -775,10 +779,10 @@ def pixelfed_admin_posts():
                              'next_cursor': str(shown[-1].id) if more else None, 'prev_cursor': None}})
 
 
-def _listed_post(raw) -> Post | None:
+def _listed_post(raw, writing: bool = False) -> Post | None:
     """The post the status id `raw` names if the content page could list it to the person: an id that is no id, a
-    comment, one held by nobody, hidden here or out of their reach, alike."""
-    posts = _content_posts()
+    comment, one held by nobody, deleted, hidden here or out of their reach, alike."""
+    posts = _content_posts(writing)
     found = find_status(str(raw)) if posts is not None and raw not in (None, '') else None
     if not isinstance(found, Post) or posts.filter(Post.id == found.id).first() is None:
         return None
@@ -814,21 +818,26 @@ def pixelfed_admin_moderate_post(status_id):
     form does, `mark-unlisted` unlists a public post, and `mark-spammer` silences its author and marks what they post
     sensitive (reversible, on the admin's edit page). Nothing widens who may see a post (`mark-public`), and a
     moderator does not make a post followers-only here (`mark-private`)."""
-    if not _held(writing=True):
+    held = _held(writing=True)
+    if not held:
         return _refused('This action is not allowed', 403)
     action = _fields().get('action')
     if action not in POST_ACTIONS:
         return _refused('The selected action is invalid.')
-    found = find_status(status_id)
-    post = found if isinstance(found, Post) and not found.deleted and readable(found, g.oauth_user.id) else None
-    if post is None:
-        return _refused('Cannot find status', 400)
     if action == 'mark-public':
         return _refused(WIDER, 403)
     if action == 'mark-private':
         return _refused(PRIVATE, 403)
+    if MARKS[action] not in held or (action == 'mark-spammer' and 'administer all users' not in held):
+        return _refused('This action is not allowed', 403)
+    post = _listed_post(status_id, writing=True)
+    if post is None:
+        return _refused('Cannot find status', 400)
     if action == 'mark-spammer':
         person = post.author
+        profiles = _profiles(writing=True)
+        if profiles is None or profiles.filter(User.id == person.id).first() is None:
+            return _refused('This action is not allowed', 403)
         if not shared_admin.may_administer(g.oauth_user, person) or person.is_admin():
             return _refused(AT_ADMINS, 400)
         for key in ('unlisted', 'cw'):

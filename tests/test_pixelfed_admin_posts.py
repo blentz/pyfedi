@@ -167,7 +167,7 @@ def test_a_domain_scoped_content_admin_sees_their_domains_posts_alone(world):
     assert _ids(listed) == [ids.status_id(in_x)]
     assert _get(world, f'/api/admin/posts/get?id={ids.status_id(elsewhere)}', token).status_code == 404
     response = _post(world, f'/api/admin/moderate/post/{ids.status_id(elsewhere)}', {'action': 'cw'}, token)
-    assert response.status_code == 403 and elsewhere.nsfw is not True
+    assert response.status_code == 400 and elsewhere.nsfw is not True   # out of reach: as one nobody holds
 
 
 # A post's moderation -------------------------------------------------------------------------------------------------
@@ -279,3 +279,64 @@ def test_the_graphs_show_only_what_the_person_may_see(world):
     assert body['users']['total'] == body['posts']['total'] == body['instances']['total'] == 0
     assert _get(world, '/api/admin/instance/stats', world['token'](world['nobody'])).status_code == 404
     assert User.query.count() and EVERYTHING
+
+
+# The token reaches no further than the mapped role (security review, 2026-12-01) -------------------------------------
+
+def _mapped_to(world, *permissions) -> str:
+    """A token of someone who holds every content and users permission through a role of their own, while the admin
+    scopes map to a role holding `permissions` alone."""
+    mapped = _role('Mapped', *permissions)
+    set_setting(admin_scopes.SETTING, mapped.id)
+    holder = make_user(None, 'pfmappedholder', local=True)
+    grant_role(holder, mapped)
+    grant_role(holder, _role('HeldElsewhere', *CONTENT, 'administer all users'))
+    return world['token'](holder)
+
+
+@pytest.mark.parametrize('action', ['cw', 'mark-unlisted', 'delete', 'mark-spammer'])
+def test_one_unrelated_write_permission_moderates_no_post(world, posts, action):
+    post = posts['rows'][0]
+    response = _moderate(world, post, action, _mapped_to(world, 'ban users'))
+    assert response.status_code == 403, response.get_data(as_text=True)
+    assert post.nsfw is not True and post.visibility == 'public' and post.deleted is not True
+    assert not world['member'].sensitized and not world['member'].ban_posts
+
+
+def test_a_spammer_needs_the_users_page_in_the_mapped_role(world, posts):
+    token = _mapped_to(world, *CONTENT)
+    assert _moderate(world, posts['rows'][0], 'mark-spammer', token).status_code == 403
+    assert not world['member'].sensitized
+
+
+@pytest.mark.parametrize('action', ['cw', 'unlist'])
+def test_a_reports_action_needs_its_permission_in_the_mapped_role(world, posts, action):
+    post = posts['rows'][0]
+    report = Report(reasons='Spam', type=REPORT_TYPE_POST, reporter_id=world['nobody'].id, suspect_post_id=post.id,
+                    suspect_user_id=post.user_id, status=REPORT_STATE_NEW, in_community_id=post.community_id)
+    db.session.add(report)
+    db.session.commit()
+    token = _mapped_to(world, 'administer all users')
+    response = _post(world, '/api/admin/mod-reports/handle', {'action': action, 'id': report.id}, token)
+    assert response.status_code == 403 and post.nsfw is not True and post.visibility == 'public'
+    assert db.session.get(Report, report.id).status == REPORT_STATE_NEW
+
+
+@pytest.mark.parametrize('action', ['cw', 'mark-unlisted', 'delete', 'mark-spammer'])
+def test_a_domain_scoped_admin_moderates_nothing_outside_their_domain(world, action):
+    x = SiteDomain(domain='x.pfmod.example.test', scheme='https', federates=True)
+    db.session.add(x)
+    db.session.commit()
+    clear_domain_cache()
+    scoped = limit_role(_role('XAll', *CONTENT, *EVERYTHING), x)
+    set_setting(admin_scopes.SETTING, scoped.id)
+    holder = make_user(None, 'pfxmod', local=True)
+    holder.site_domain_id = x.id
+    grant_role(holder, scoped)
+    post = make_post(make_community('pfdefaultmod'), world['member'], ap_id='https://test.piefed.local/post/pfdm',
+                     title='Out of reach')
+    db.session.commit()
+    response = _moderate(world, post, action, world['token'](holder))
+    assert response.status_code in (400, 403), response.get_data(as_text=True)
+    assert post.nsfw is not True and post.visibility == 'public' and post.deleted is not True
+    assert not world['member'].sensitized and not world['member'].ban_posts

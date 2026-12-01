@@ -261,6 +261,12 @@ def test_a_warning_or_unlisting_needs_a_post(world, action):
     assert db.session.get(Report, report.id).status == REPORT_STATE_NEW
 
 
+def _mods(world):
+    """The mapped role holds 'moderate all communities' too (a role of the person's own would not reach a token)."""
+    world['staff'].permissions.append(RolePermission(permission='moderate all communities'))
+    db.session.commit()
+
+
 def _reported_post(world, author=None):
     post = make_post(make_community('pfreported'), author or world['member'],
                      ap_id='https://test.piefed.local/post/pfrep', title='Reported')
@@ -269,7 +275,7 @@ def _reported_post(world, author=None):
 
 
 def test_a_reports_warning_marks_its_post_sensitive_and_resolves_it(world):
-    grant_role(world['staffer'], _role('Mods', 'moderate all communities'))
+    _mods(world)
     post, report = _reported_post(world)
     assert _post(world, '/api/admin/mod-reports/handle', {'action': 'cw', 'id': report.id}).get_json() == \
         {'success': True}
@@ -278,7 +284,7 @@ def test_a_reports_warning_marks_its_post_sensitive_and_resolves_it(world):
 
 
 def test_a_reports_unlisting_unlists_its_post(world):
-    grant_role(world['staffer'], _role('Mods', 'moderate all communities'))
+    _mods(world)
     post, report = _reported_post(world)
     assert _post(world, '/api/admin/mod-reports/handle', {'action': 'unlist', 'id': report.id}).status_code == 200
     assert post.visibility == 'unlisted' and db.session.get(Report, report.id).status == REPORT_STATE_RESOLVED
@@ -287,7 +293,7 @@ def test_a_reports_unlisting_unlists_its_post(world):
 def test_a_reports_post_needs_the_moderation_permission_and_is_never_an_admins(world):
     post, report = _reported_post(world)   # the role holds no 'moderate all communities'
     assert _post(world, '/api/admin/mod-reports/handle', {'action': 'cw', 'id': report.id}).status_code == 403
-    grant_role(world['staffer'], _role('Mods', 'moderate all communities'))
+    _mods(world)
     admin = make_admin(make_user(None, 'pfadminauthor', local=True))
     theirs = make_post(post.community, admin, ap_id='https://test.piefed.local/post/pfadm', title='x')
     on_admin = _report(world, type=REPORT_TYPE_POST, suspect_post_id=theirs.id, suspect_user_id=world['member'].id,
