@@ -284,8 +284,7 @@ the instance documents name no streaming URL and apps poll, as §1 intended.
 
 ### 8.5 For the owner
 
-- `MASTODON_COMPAT` stays `4.0.0`, so apps do not ask for 4.3+'s grouped notifications or 4.5's profile and quotes,
-  though they are served now; raising it changes what apps try (quote posting, notification policies).
+- `MASTODON_COMPAT` was raised to `4.3.0` with `api_versions` `{"mastodon": 2}` on 2026-11-30 (§10).
 - Activity's `logins` count accounts last seen in a week, since PieFed keeps no record of each login: earlier weeks
   undercount.
 - `emails/confirmations` does not change an unchecked account's address, which Mastodon allows and the web does not
@@ -483,7 +482,7 @@ consumers and event order without real time or a real Redis.
 - **S2.** Every stream needs a person's token, public ones included, as Mastodon's streaming server asks. First
   built open to nobody on a public instance (as the public REST reads are); a review found that one client could
   then fill the process with anonymous streams, capped only by the total, and leave every account a 503
-  (§9.10). A token per stream, the per-address cap and the per-person cap close that.
+  (§9.9). A token per stream, the per-address cap and the per-person cap close that.
 - **S3.** Scopes are the REST read's (§9.5): `list` needs `read:lists` where Mastodon asks only `read:statuses`.
 - **S4.** `delete` only to connections that were sent the status (§9.4).
 - **S5.** Not on onion domains.
@@ -491,7 +490,7 @@ consumers and event order without real time or a real Redis.
 - **S7.** Not sent: `filters_changed`, `announcement*`, `notifications_merged`, `encrypted_message` (PieFed has no
   counterpart that changes live), and `status.update` for a chat message (chats are edited only on the web).
 
-### 9.10 Bugs found and fixed
+### 9.9 Bugs found and fixed
 
 - Security (review, 2026-11-30): anonymous public streams were capped only by `STREAMING_MAX_CONNECTIONS`, so one
   client could open them until the total was full and every signed-in person was refused 503. Every stream now
@@ -503,3 +502,55 @@ consumers and event order without real time or a real Redis.
   process binds to 127.0.0.1 by default.
 - The tag timeline ignored `local` and `remote` (`/api/v1/timelines/tag/:tag?local=true` listed every server's
   posts); it now narrows as the public timeline does, which `hashtag:local` needs.
+
+## 10. The Mastodon version PieFed reports (2026-11-30)
+
+`MASTODON_COMPAT` is raised from `4.0.0` to `4.3.0`, and `/api/v2/instance` gains `api_versions: {"mastodon": 2}`,
+4.3.0's own pair. The `(compatible; PieFed x.y)` suffix stays. Chosen from the public source of the apps (read, never
+run): Tusky, Mastodon's Android and iOS apps, Moshidon, Fedilab, Ice Cubes, Elk (masto.js), Phanpy and Pixelfed's app;
+Ivory is closed source.
+
+### 10.1 What apps turn on, by version and API level
+
+| Gate | Feature | What PieFed must serve | Apps | Served |
+|---|---|---|---|---|
+| version ≥ 3.5 | edit | `PUT /api/v1/statuses/:id`, `/source`, `/history` | Ice Cubes | yes |
+| version ≥ 4.0 | filters v2 | `/api/v2/filters`, keywords, and each status's `filtered` | Ice Cubes (and every app that reads `filtered`: Tusky, Elk, Mastodon's) | yes, `filtered` fixed (§10.3) |
+| version ≥ 4.1 | edit a picture's alt text in an edit | `media_attributes[]` on `PUT /api/v1/statuses/:id` | Ice Cubes | yes, fixed (§10.3) |
+| version ≥ 4.2 | exclusive lists | `exclusive` on lists | Phanpy (only when nodeinfo says mastodon; PieFed's says piefed) | not asked |
+| version ≥ 4.3 | grouped notifications, notification policy, link timeline | `/api/v2/notifications` (+ `/:group_key`, accounts, dismiss, unread_count), `/api/v2/notifications/policy`, `/api/v1/notifications/requests`, `/api/v1/timelines/link` | Ice Cubes; Phanpy (mastodon nodeinfo only) | yes (§8.1, §8.3) |
+| api ≥ 2 | grouped notifications | as above; none of these apps falls back to v1 on an error | Mastodon Android and iOS, Moshidon, Phanpy | yes |
+| api ≥ 3 | PKCE | `code_challenge` S256 | Mastodon Android | yes (§3.1), not claimed: it also works without |
+| api ≥ 5 | filter action `blur` | `filter_action: blur` | Tusky, Phanpy | accepted, but read back as `warn` (both are PieFed's one "semi-transparent") |
+| api ≥ 6 (4.4) | featured accounts; quote-policy settings | endorsements; `quote_approval_policy` | Mastodon Android and iOS | endorsements yes; **quote policy no** |
+| api ≥ 7 (4.5) | quote posts | `quoted_status_id`, `quote_approval_policy` on `POST /api/v1/statuses`, quote notifications | Mastodon Android/iOS, Moshidon, Ice Cubes, Phanpy | **no**: quotes are read, never written |
+| api ≥ 8 | profile tabs, `/api/v1/profile` | `/api/v1/profile`, avatar/header delete | Mastodon Android and iOS | served, but past 6 |
+| api ≥ 10 | collections | `/api/v1/collections` | Mastodon apps, Ice Cubes, Phanpy | no (§8.3) |
+| api ≥ 12 (5.0) | home timeline filters | 5.0's exclude params | Mastodon iOS | no |
+
+Elk, masto.js and Fedilab gate on nothing (Elk sends quote fields whatever the version; Fedilab chooses by nodeinfo's
+software); Pixelfed's app requires nodeinfo's software to be pixelfed; Tusky gates only blur on the API level.
+
+### 10.2 Why 4.3.0 and level 2, not higher
+
+- **4.4 / level 6** turns on Mastodon iOS's quote-policy settings: a person would choose who may quote them, and
+  PieFed, which keeps no such policy, would let anyone quote them anyway. A setting that silently does nothing is not
+  served honestly.
+- **Level 5** (blur) is in between, but a blur filter reads back as warn, and no 4.x release reported 3-5 with a 4.3
+  version string; 4.3.0's own pair (4.3.0, 2) is what apps were tested against.
+- **4.5 / level 7** turns on quote posting in five apps; `POST /api/v1/statuses` ignores `quoted_status_id`, so the
+  quote would be lost silently.
+- Everything 4.3 and level 2 turn on is served (table above), once the two fixes below are in.
+
+### 10.3 Bugs found and fixed
+
+- Statuses carried no `filtered`: v2 filters made in an app (since 4.0) filtered nothing in it. Each status now names
+  the viewer's filters in force whose keywords it matches (`app.mastodon.filters.filter_results`); the app hides or
+  warns by the filter's action and context.
+- An edit ignored `media_attributes[]`, which Ice Cubes sends from 4.1 on: the picture's new description was lost.
+
+### 10.4 For the owner
+
+- To go to 4.4 / level 6: a quote policy (PieFed would need to keep and enforce who may quote a person).
+- To go to 4.5 / level 7: quote posting from `POST /api/v1/statuses` (`quoted_status_id`) and the quote policy.
+- An edit's `media_ids` (adding or removing pictures) is still ignored, as before; Ice Cubes offers it from 3.5.

@@ -37,7 +37,7 @@ def pem(label: str) -> str:
 VERSION_MARK = b'"version":"{VERSION}"'
 
 
-# Mastodon's instance documents name the release inside their version (`4.0.0 (compatible; PieFed 1.8.10)`)
+# Mastodon's instance documents name the release inside their version (`4.3.0 (compatible; PieFed 1.8.10)`)
 COMPAT_MARK = b'PieFed {VERSION})'
 
 

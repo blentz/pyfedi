@@ -7,8 +7,8 @@
 
 Bans, moderation, reports and the rest have none and are not listed. A notification about something the
 viewer may no longer read, or that is hidden here, is left out, as the alpha API leaves it out. Pages are cut by
-notification id (`max_id`, `since_id`, `min_id`) and named in a Link header. PieFed reports no `api_versions`, so apps
-ask for these, not v2's grouped notifications (plan W1.0 inventory)."""
+notification id (`max_id`, `since_id`, `min_id`) and named in a Link header. PieFed reports Mastodon 4.3 and API level 2, so
+most apps ask for v2's grouped notifications (app.mastodon.grouped), over these same ones."""
 from flask import g, jsonify, request
 
 from app import db

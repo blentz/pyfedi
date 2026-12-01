@@ -13,8 +13,11 @@ from app.project_links import project_links
 from app.storefront import domain_authority, open_registrations, registration_mode_on
 
 # The Mastodon release whose API PieFed answers, raised as the phases add what it has (plan W1): apps choose their
-# features by it, so it never claims an endpoint that is not here yet
-MASTODON_COMPAT = '4.0.0'
+# features by it, so it never claims an endpoint that is not here yet. 4.3.0 and its API level 2 (grouped
+# notifications); 4.4's level 6 would offer quote-policy settings PieFed cannot keep, and 4.5's level 7 quote posting
+# (spec 2026-11-07-mastodon-client-api-design §10)
+MASTODON_COMPAT = '4.3.0'
+MASTODON_API_VERSION = 2
 MAX_CHARACTERS = 5000
 MAX_MEDIA_ATTACHMENTS = 4
 IMAGE_TYPES = ('image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/heic', 'image/heif')
@@ -89,6 +92,7 @@ def instance_v2(domain, usage: dict) -> dict:
     enabled, approval = _registration(domain)
     return {
         'domain': domain_authority(domain), 'title': domain_site_name(domain, g.site), 'version': version(),
+        'api_versions': {'mastodon': MASTODON_API_VERSION},
         'source_url': project_links().source_url, 'description': own_value(domain, 'description'),
         'usage': {'users': {'active_month': usage['users']['activeMonth']}},
         'thumbnail': {'url': absolute(own_value(domain, 'logo'), LOGO)}, 'languages': _languages(),
