@@ -49,6 +49,15 @@
 		}
 	}
 
+	# Mastodon's streaming API (spec 2026-11-07-mastodon-client-api-design §9): the WebSocket at /api/v1/streaming and
+	# the server-sent events under it, to the streaming process. Caddy passes the WebSocket upgrade on by itself;
+	# flush_interval -1 sends each event as it comes. Apps are told of it only when STREAMING_URL is set.
+	handle /api/v1/streaming* {
+		reverse_proxy streaming:4000 {
+			flush_interval -1
+		}
+	}
+
 	# While the app restarts (migrations, preload) web:5000 refuses connections, and Caddy
 	# answered every inbox delivery with 502; senders that do not retry lost the activity.
 	# Hold the request and retry the dial instead. A refused dial is retried for any method,

@@ -46,6 +46,7 @@ services:
     depends_on:
       - web
       - piefednotifs
+      - streaming
     networks:
       - pf_network
 
@@ -58,6 +59,10 @@ services:
   piefednotifs:
     ports: !override
       - '127.0.0.1:8040:8000'
+
+  streaming:
+    ports: !override
+      - '127.0.0.1:8050:4000'
 
 volumes:
   caddy_data:

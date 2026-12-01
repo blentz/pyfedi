@@ -228,6 +228,10 @@ SURFACES: dict[str, list[str]] = {
         'app.user.sidebar_routes.apply_action',
     ],
     # The source, bug report and get-involved links an admin sets, and the footer that writes two of them.
+    'streaming': [
+        'app.mastodon.streaming.channels.parse_message',
+        'app.mastodon.streaming.channels.sse_subscription',
+    ],
     'project_links': [
         'app.project_links.is_web_url',
         'app.project_links.footer_invitation',

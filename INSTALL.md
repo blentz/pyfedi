@@ -854,6 +854,57 @@ In .env, set the `NOTIF_SERVER` environment variable to the same url as your ins
 
 The piefed-notifs service also significantly improves the efficiency of federation if your instance has busy local communities.
 
+
+### Mastodon streaming (optional)
+
+Mastodon and Pixelfed apps signed in to PieFed poll for new posts and notifications. To give them live updates,
+run the streaming process and tell apps where it is (design: `docs/superpowers/specs/2026-11-07-mastodon-client-api-design.md` §9).
+
+1. **The process.** One uvicorn process beside gunicorn, with the same `.env` as the web app, under whatever supervises
+   your other PieFed processes (Docker: compose's `streaming` service, which runs `entrypoint_streaming.sh`):
+
+   ```
+   uvicorn --factory app.mastodon.streaming.asgi:create --host 127.0.0.1 --port 4000 \
+       --ws-ping-interval 20 --ws-ping-timeout 20 --ws-max-size 4096 --no-access-log
+   ```
+
+   Bind it to `127.0.0.1` (the entrypoint's default; `STREAMING_HOST` changes it) or a private interface: only the
+   reverse proxy may reach it. It believes `X-Forwarded-For` (or `TRUSTED_CLIENT_IP_HEADER`) only from
+   `STREAMING_TRUSTED_PROXIES` (default `127.0.0.1,::1`; compose's service sets the private ranges its network uses),
+   taking the right-most address that is not one of them; from any other peer it counts the peer's own address.
+   It holds every app's connection in one event loop and runs PieFed's own checks in `STREAMING_THREADS` threads (4),
+   each with its own database connection: count them in Postgres's `max_connections`. Gunicorn's workers are not used.
+2. **The reverse proxy.** `/api/v1/streaming` and everything under it go to that process, with WebSocket upgrade and no
+   buffering, on every domain the site answers on. Caddy (the repo's `Caddyfile`) needs only
+   `handle /api/v1/streaming* { reverse_proxy streaming:4000 { flush_interval -1 } }`. nginx, in the `server` block:
+
+   ```
+       location /api/v1/streaming {
+               proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+               proxy_set_header X-Forwarded-Proto $scheme;
+               proxy_set_header Host $http_host;
+               proxy_http_version 1.1;
+               proxy_set_header Upgrade $http_upgrade;
+               proxy_set_header Connection "upgrade";
+               proxy_pass http://127.0.0.1:4000;
+               proxy_buffering off;
+               proxy_read_timeout 3600s;
+               proxy_send_timeout 3600s;
+       }
+   ```
+
+   The proxy must pass the Host header (tokens belong to the domain they were issued on) and append the client's
+   address to `X-Forwarded-For` (connections are capped per address).
+3. **Turn it on.** Set `STREAMING_URL` in `.env` and restart the web app: `wss://your-domain.tld`, or `wss://{domain}`
+   on a site with several domains (each names its own). The instance documents then give apps the URL; onion domains
+   never do. Leave it empty (the default) and apps poll as before; the process then answers 404.
+
+Limits, each an environment variable: `STREAMING_MAX_PER_IP` (16 connections from one client address),
+`STREAMING_MAX_PER_USER` (8 per account), `STREAMING_MAX_CONNECTIONS` (2000 in all), `STREAMING_QUEUE` (100 messages
+waiting per connection; an app further behind is disconnected and catches up over the API), `STREAMING_BACKLOG` (1000
+events waiting to be checked; more are dropped and logged), `STREAMING_IDLE_SECONDS` (300: a WebSocket subscribed to
+nothing that long is closed). Every stream needs a signed-in person's token. `GET /api/v1/streaming/health` answers `OK`.
+
 ---
 
 <div id="stripe"></div>

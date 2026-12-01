@@ -252,6 +252,21 @@ class Config(object):
 
     NOTIF_SERVER = os.environ.get('NOTIF_SERVER') or ''
 
+    # Mastodon streaming (spec 2026-11-07-mastodon-client-api-design §9): empty is off. Otherwise the base URL apps
+    # connect to, e.g. 'wss://piefed.example'; '{domain}' in it is each domain's own name ('wss://{domain}'). The
+    # process (entrypoint_streaming.sh) and the proxy's /api/v1/streaming route must be there before it is set.
+    STREAMING_URL = os.environ.get('STREAMING_URL') or ''
+    STREAMING_THREADS = int(os.environ.get('STREAMING_THREADS') or 4)
+    STREAMING_MAX_PER_USER = int(os.environ.get('STREAMING_MAX_PER_USER') or 8)
+    STREAMING_MAX_PER_IP = int(os.environ.get('STREAMING_MAX_PER_IP') or 16)
+    # The peers whose X-Forwarded-For (or TRUSTED_CLIENT_IP_HEADER) the streaming process believes: the reverse proxy
+    # in front of it. Addresses or CIDR ranges, comma separated; loopback only by default.
+    STREAMING_TRUSTED_PROXIES = os.environ.get('STREAMING_TRUSTED_PROXIES') or '127.0.0.1,::1'
+    STREAMING_MAX_CONNECTIONS = int(os.environ.get('STREAMING_MAX_CONNECTIONS') or 2000)
+    STREAMING_QUEUE = int(os.environ.get('STREAMING_QUEUE') or 100)
+    STREAMING_BACKLOG = int(os.environ.get('STREAMING_BACKLOG') or 1000)
+    STREAMING_IDLE_SECONDS = int(os.environ.get('STREAMING_IDLE_SECONDS') or 300)
+
     # CORS configuration
     CORS_ALLOW_ORIGIN = os.environ.get('CORS_ALLOW_ORIGIN') or '*'
 

@@ -11,6 +11,7 @@ import math
 from datetime import date, timedelta
 
 from flask import g, jsonify, request
+from sqlalchemy import or_
 
 from app import cache, db
 from app.mastodon import bp
@@ -145,6 +146,26 @@ def _v2(row: Filter) -> dict:
 def _v1(row: Filter, line: int, keyword: str) -> dict:
     return {'id': _keyword_id(row, line), 'phrase': keyword, 'context': _context(row),
             'expires_at': _expires_at(row), 'irreversible': row.hide_type == 1, 'whole_word': False}
+
+
+def active_filters(user_id: int) -> list[Filter]:
+    """The person's filters in force today (one whose last day has passed is not)."""
+    return Filter.query.filter(Filter.user_id == user_id, or_(Filter.expire_after.is_(None),
+                                                              Filter.expire_after >= date.today())) \
+        .order_by(Filter.id).all()
+
+
+def filter_results(filters: list[Filter], text: str) -> list[dict]:
+    """Mastodon's `filtered` of a status whose text is `text`: a FilterResult for each filter with a keyword in it
+    (anywhere, any case, as PieFed matches), naming the keywords matched. Every context's filters: the app keeps those
+    of the timeline it shows, as Mastodon's apps do."""
+    lowered = text.lower()
+    results = []
+    for row in filters:
+        matched = [keyword for keyword in _keywords(row) if keyword.strip().lower() in lowered]
+        if matched:
+            results.append({'filter': _v2(row), 'keyword_matches': matched, 'status_matches': []})
+    return results
 
 
 # ------------------------------------------------------------------------------------------------ finding them

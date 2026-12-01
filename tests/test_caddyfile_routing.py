@@ -10,6 +10,7 @@ import pathlib
 import re
 
 import fastapi_server
+from app.mastodon.streaming.server import Settings, build_app
 
 CADDYFILE = pathlib.Path(__file__).resolve().parent.parent / 'Caddyfile'
 
@@ -27,15 +28,24 @@ def caddyfile_lines():
     return text.splitlines()
 
 
-def handled_paths():
-    """The path matchers of every `handle <path> {` block, comments ignored."""
-    paths = []
+def handled_blocks():
+    """(path matcher, upstream) of every `handle <path> {` block, comments ignored."""
+    blocks, path = [], None
     for line in caddyfile_lines():
         line = line.split('#', 1)[0].strip()
         match = re.match(r'^handle\s+(/\S*)\s*\{$', line)
         if match:
-            paths.append(match.group(1))
-    return paths
+            path = match.group(1)
+        upstream = re.match(r'^reverse_proxy\s+(\S+)', line)
+        if upstream and path is not None:
+            blocks.append((path, upstream.group(1)))
+            path = None
+    return blocks
+
+
+def handled_paths():
+    """The path matchers of every `handle <path> {` block."""
+    return [path for path, _upstream in handled_blocks()]
 
 
 def caddy_matches(matcher, path):
@@ -49,8 +59,20 @@ def test_the_caddyfile_hands_fastapi_only_paths_it_serves():
     fastapi_paths = {route.path for route in fastapi_server.app.routes}
 
     assert handled_paths(), 'expected at least the notifications stream block'
-    for matcher in handled_paths():
-        assert matcher in fastapi_paths, f'{matcher} is proxied to FastAPI, which does not serve it'
+    for matcher, upstream in handled_blocks():
+        if upstream == 'piefednotifs:8000':
+            assert matcher in fastapi_paths, f'{matcher} is proxied to FastAPI, which does not serve it'
+        else:
+            assert (matcher, upstream) == ('/api/v1/streaming*', 'streaming:4000')
+
+
+def test_mastodon_streaming_goes_to_the_streaming_process_and_covers_all_it_serves():
+    """Every route of the streaming app is under the one prefix Caddy sends it, and the port is the entrypoint's."""
+    built = build_app(None, Settings(), None, None)
+    assert {route.path for route in built.routes} == \
+        {'/api/v1/streaming/health', '/api/v1/streaming/{path:path}', '/api/v1/streaming'}
+    assert all(caddy_matches('/api/v1/streaming*', route.path) for route in built.routes)
+    assert '--port 4000' in (CADDYFILE.parent / 'entrypoint_streaming.sh').read_text()
 
 
 def test_no_flask_route_is_shadowed_by_a_caddy_handle_block(app):

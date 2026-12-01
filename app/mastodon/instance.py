@@ -13,8 +13,11 @@ from app.project_links import project_links
 from app.storefront import domain_authority, open_registrations, registration_mode_on
 
 # The Mastodon release whose API PieFed answers, raised as the phases add what it has (plan W1): apps choose their
-# features by it, so it never claims an endpoint that is not here yet
-MASTODON_COMPAT = '4.0.0'
+# features by it, so it never claims an endpoint that is not here yet. 4.3.0 and its API level 2 (grouped
+# notifications); 4.4's level 6 would offer quote-policy settings PieFed cannot keep, and 4.5's level 7 quote posting
+# (spec 2026-11-07-mastodon-client-api-design §10)
+MASTODON_COMPAT = '4.3.0'
+MASTODON_API_VERSION = 2
 MAX_CHARACTERS = 5000
 MAX_MEDIA_ATTACHMENTS = 4
 IMAGE_TYPES = ('image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/heic', 'image/heif')
@@ -24,6 +27,15 @@ LOGO = '/static/images/piefed_logo_icon_t_512.png'
 
 def version() -> str:
     return f"{MASTODON_COMPAT} (compatible; PieFed {current_app.config['VERSION']})"
+
+
+def streaming_urls(domain, name: str) -> dict:
+    """`{name: url}` naming where apps stream from on `domain` (spec §9.7): STREAMING_URL with `{domain}` replaced by
+    the domain's own name; nothing while it is empty, or on an onion domain, which is not streamed to."""
+    url = current_app.config['STREAMING_URL']
+    if not url or domain.is_onion:
+        return {}
+    return {name: url.replace('{domain}', domain_authority(domain))}
 
 
 def _languages() -> list[str]:
@@ -61,7 +73,7 @@ def instance_v1(domain, usage: dict) -> dict:
     return {
         'uri': domain_authority(domain), 'title': domain_site_name(domain, g.site),
         'short_description': own_value(domain, 'description'), 'description': own_value(domain, 'about_html'),
-        'email': _contact(domain), 'version': version(), 'urls': {},
+        'email': _contact(domain), 'version': version(), 'urls': streaming_urls(domain, 'streaming_api'),
         'stats': {'user_count': usage['users']['total'],
                   'status_count': usage['localPosts'] + usage['localComments'], 'domain_count': 1},
         'thumbnail': absolute(own_value(domain, 'logo'), LOGO), 'languages': _languages(), 'registrations': enabled,
@@ -80,10 +92,11 @@ def instance_v2(domain, usage: dict) -> dict:
     enabled, approval = _registration(domain)
     return {
         'domain': domain_authority(domain), 'title': domain_site_name(domain, g.site), 'version': version(),
+        'api_versions': {'mastodon': MASTODON_API_VERSION},
         'source_url': project_links().source_url, 'description': own_value(domain, 'description'),
         'usage': {'users': {'active_month': usage['users']['activeMonth']}},
         'thumbnail': {'url': absolute(own_value(domain, 'logo'), LOGO)}, 'languages': _languages(),
-        'configuration': {'urls': {}, **_configuration(), **_vapid(domain)},
+        'configuration': {'urls': streaming_urls(domain, 'streaming'), **_configuration(), **_vapid(domain)},
         'registrations': {'enabled': enabled, 'approval_required': approval, 'message': None},
         'contact': {'email': _contact(domain), 'account': None}, 'rules': [],
     }

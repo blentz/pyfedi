@@ -49,7 +49,7 @@ def store_upload(upload) -> File | tuple:
     return File.query.filter(File.source_url == url).order_by(File.id.desc()).first()
 
 
-def _description(value) -> str | None:
+def description_text(value) -> str | None:
     return value.strip()[:ALT_TEXT_MAX] or None if isinstance(value, str) else None
 
 
@@ -63,7 +63,7 @@ def upload_media():
     file = store_upload(upload)
     if not isinstance(file, File):
         return file
-    file.alt_text = _description(request.form.get('description'))
+    file.alt_text = description_text(request.form.get('description'))
     db.session.commit()
     return jsonify(attachment(file))
 
@@ -88,7 +88,7 @@ def update_media(media_id):
         return jsonify({'error': 'Record not found'}), 404
     fields = request.get_json(silent=True) if request.is_json else request.form
     if isinstance(fields, dict) and 'description' in fields:
-        file.alt_text = _description(fields.get('description'))
+        file.alt_text = description_text(fields.get('description'))
         db.session.commit()
     return jsonify(attachment(file))
 

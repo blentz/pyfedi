@@ -10,9 +10,9 @@ import app.mastodon.compose as compose
 from app import cache, db
 from app.constants import COMMUNITY_KIND_MICROBLOGS, VISIBILITY_FOLLOWERS, VISIBILITY_PUBLIC
 from app.mastodon import ids
-from app.models import Language, Post, PostReply
+from app.models import Language, Post, PostReply, user_file
 from app.oauth_server import tokens
-from tests.factories import make_community, make_post, make_post_reply, make_user
+from tests.factories import make_community, make_file, make_post, make_post_reply, make_user
 
 _SERIAL = count()
 
@@ -202,3 +202,30 @@ def test_a_duplicate_reply_is_refused_with_its_reason_not_a_fault(world):
     assert _send(world, json=body).status_code == 200
     again = _send(world, json=body)
     assert again.status_code == 422 and again.get_json() == {'error': 'Duplicate reply'}
+
+
+def test_an_edit_changes_its_pictures_alt_text(world):
+    """Mastodon 4.1's media_attributes[] on an edit (Ice Cubes sends it from 4.1 on, to change a picture's
+    description while editing): applied to the person's own uploads, as PUT /api/v1/media/:id does; anyone else's
+    upload is left alone. It was ignored, and the new description lost."""
+    post = _made(_send(world, json={'status': 'Look at this.'}))
+    mine, theirs = make_file(source_url='https://cdn.example/mine.png'), make_file(source_url='https://cdn.example/t.png')
+    db.session.execute(user_file.insert().values(user_id=world['me'].id, file_id=mine.id))
+    db.session.execute(user_file.insert().values(user_id=world['other'].id, file_id=theirs.id))
+    db.session.commit()
+    path = f'/api/v1/statuses/{ids.status_id(post)}'
+    answer = _send(world, method='put', path=path, json={'status': 'Look at this now.', 'media_attributes': [
+        {'id': str(mine.id), 'description': ' A cat asleep '}, {'id': str(theirs.id), 'description': 'mine now'},
+        {'id': 'nonsense'}, 'not an object']})
+    assert answer.status_code == 200, answer.get_data(as_text=True)
+    form = _send(world, method='put', path=path, data={'status': 'Again.', 'media_attributes[][id]': str(mine.id),
+                                                       'media_attributes[][description]': 'A cat awake'})
+    assert form.status_code == 200
+    db.session.expire_all()
+    assert db.session.get(type(mine), mine.id).alt_text == 'A cat awake'
+    assert db.session.get(type(theirs), theirs.id).alt_text is None
+    _send(world, method='put', path=path, json={'status': 'Once more.', 'media_attributes': [
+        {'id': str(mine.id), 'description': 'A cat'}]})
+    db.session.expire_all()
+    assert db.session.get(type(mine), mine.id).alt_text == 'A cat'
+    assert _send(world, method='put', path=path, json={'status': 'x', 'media_attributes': 'bad'}).status_code == 200

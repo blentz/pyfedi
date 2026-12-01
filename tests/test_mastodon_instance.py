@@ -5,6 +5,7 @@ import pytest
 from flask import current_app
 
 from app import cache, db
+from app.mastodon import instance
 from app.models import Site
 
 
@@ -29,7 +30,7 @@ def test_v2_is_what_apps_need_to_log_in_and_compose(app, site):
     document = _get(app, '/api/v2/instance')
     assert document['domain'] == current_app.config['SERVER_NAME']
     assert document['title'] == 'Probeland' and document['description'] == 'A place to probe'
-    assert document['version'].startswith('4.0.0 (compatible; PieFed ')
+    assert document['version'].startswith('4.3.0 (compatible; PieFed ')
     assert document['source_url'].startswith('https://')
     statuses = document['configuration']['statuses']
     assert statuses['max_characters'] == 5000 and statuses['max_media_attachments'] == 4
@@ -61,7 +62,7 @@ def test_v1_keeps_what_it_said_and_says_the_rest(app, site):
     assert document['short_description'] == 'A place to probe'
     assert document['description'] == '<p>All about it</p>'
     assert document['email'] == 'admin@probe.example'
-    assert document['version'].startswith('4.0.0 (compatible; PieFed ')
+    assert document['version'].startswith('4.3.0 (compatible; PieFed ')
     assert document['configuration']['statuses']['max_characters'] == 5000
     assert document['invites_enabled'] is False and document['contact_account'] is None and document['rules'] == []
     assert document['thumbnail'].startswith('http')
@@ -71,3 +72,29 @@ def test_v1_keeps_what_it_said_and_says_the_rest(app, site):
 def test_both_are_open_on_a_private_instance(app, private, path):
     """An app reads them before it can send anyone to log in."""
     assert app.test_client().get(path).status_code == 200
+
+
+def test_streaming_is_named_only_when_it_is_on(app, site, monkeypatch):
+    """Spec §9.7: with STREAMING_URL empty no streaming URL is named and apps poll; set, both documents name it, its
+    {domain} each domain's own."""
+    assert _get(app, '/api/v1/instance')['urls'] == {}
+    assert _get(app, '/api/v2/instance')['configuration']['urls'] == {}
+    monkeypatch.setitem(app.config, 'STREAMING_URL', 'wss://{domain}')
+    expected = f"wss://{current_app.config['SERVER_NAME']}"
+    assert _get(app, '/api/v1/instance')['urls'] == {'streaming_api': expected}
+    assert _get(app, '/api/v2/instance')['configuration']['urls'] == {'streaming': expected}
+
+
+def test_an_onion_domain_names_no_streaming(app, site, monkeypatch):
+    monkeypatch.setitem(app.config, 'STREAMING_URL', 'wss://stream.example')
+
+    class Onion:
+        is_onion = True
+    assert instance.streaming_urls(Onion(), 'streaming') == {}
+
+
+def test_v2_names_the_api_level_of_the_release_it_claims(app, site):
+    """Spec §10: 4.3.0, whose api_versions is {"mastodon": 2} (grouped notifications); apps gate their features on
+    the number rather than the version string (Mastodon's Android and iOS apps, Moshidon, Phanpy)."""
+    assert _get(app, '/api/v2/instance')['api_versions'] == {'mastodon': 2}
+    assert 'api_versions' not in _get(app, '/api/v1/instance')

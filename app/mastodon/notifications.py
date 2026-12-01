@@ -7,8 +7,8 @@
 
 Bans, moderation, reports and the rest have none and are not listed. A notification about something the
 viewer may no longer read, or that is hidden here, is left out, as the alpha API leaves it out. Pages are cut by
-notification id (`max_id`, `since_id`, `min_id`) and named in a Link header. PieFed reports no `api_versions`, so apps
-ask for these, not v2's grouped notifications (plan W1.0 inventory)."""
+notification id (`max_id`, `since_id`, `min_id`) and named in a Link header. PieFed reports Mastodon 4.3 and API level 2, so
+most apps ask for v2's grouped notifications (app.mastodon.grouped), over these same ones."""
 from flask import g, jsonify, request
 
 from app import db
@@ -76,7 +76,7 @@ def shown(rows: list[Notification], viewer_id: int) -> list[tuple]:
     return told
 
 
-def _entity(notification: Notification, author: User, subject, page: Page) -> dict:
+def entity(notification: Notification, author: User, subject, page: Page) -> dict:
     entity = {'id': str(notification.id), 'type': TYPES[notification.notif_type],
               'created_at': timestamp(notification.created_at), 'group_key': f'ungrouped-{notification.id}',
               'account': page.account(author)}
@@ -120,7 +120,7 @@ def notifications():
     rows = page_rows()
     told = shown(rows, g.oauth_user.id)
     page = told_page(told)
-    response = jsonify([_entity(notification, author, subject, page) for notification, author, subject in told])
+    response = jsonify([entity(notification, author, subject, page) for notification, author, subject in told])
     if rows:   # the rows read, not only those shown: a page of hidden ones still leads on
         response.headers['Link'] = links(str(rows[0].id), str(rows[-1].id))
     return response
@@ -147,7 +147,7 @@ def _not_found():
 def one_notification(notification_id):
     if (told := own_shown(notification_id)) is None:
         return _not_found()
-    return jsonify(_entity(*told, told_page([told])))
+    return jsonify(entity(*told, told_page([told])))
 
 
 def dismiss(notification_id: int):
