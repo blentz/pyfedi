@@ -72,6 +72,7 @@ from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes
     settings_snapshot, sync_allowlist, sync_blocklist
 from app.admin.tenant import may_edit_branding, tenant_for
 from app.roles import grant_role
+import app.shared.admin as shared_admin   # a module import: app.shared.admin reaches this package while mid-import
 from app.shared import account_state, sign_up_blocks
 from app.shared.site import delete_emoji, save_emoji
 from app.oauth_server import admin_scopes
@@ -3146,17 +3147,7 @@ def admin_users_add():
         grants = [db.session.get(Role, role_id) for role_id in form.grants.data or []]
         if grants and not current_user.is_admin():
             abort(403)   # RB5: only an admin grants roles
-        user.user_name = form.user_name.data
-        user.title = form.user_name.data
-        user.set_password(form.password.data)
-        user.verification_token = random_token(16)
-        link_base = federating_base(domain_by_id(form.site_domain.data) if form.site_domain.data else default_domain())
-        user.about = canonicalise_text(form.about.data, link_base)   # on the new account's federating base (C3)
-        user.email = form.email.data
-        user.about_html = markdown_to_html(form.about.data, link_base=link_base)
-        user.matrix_user_id = form.matrix_user_id.data
-        user.bot = form.bot.data
-        user.reposter = form.reposter.data
+        shared_admin.fill_new_account(user, form)
         # No "remove the old avatar/cover" blocks here, unlike admin_user_edit:
         # `user` is the User() built at the top of this function, so avatar_id
         # and cover_id are always None and the ten lines that used to stand
@@ -3178,24 +3169,7 @@ def admin_users_add():
                 raise
             if file:
                 user.cover = file
-        user.newsletter = form.newsletter.data
-        user.ignore_bots = form.ignore_bots.data
-        user.hide_nsfw = form.hide_nsfw.data
-        user.hide_nsfl = form.hide_nsfl.data
-        # AddUserForm has declared both of these since it was written and this
-        # function set neither, so an admin who ticked "Banned" got an active
-        # account and an admin who ticked "Email address is verified" got an
-        # unverified one -- with no error either time. A moderation control
-        # that silently does nothing is worse than one that is absent.
-        user.banned = form.banned.data
-        user.verified = form.verified.data
-
-        home = domain_by_id(form.site_domain.data) if form.site_domain.data else default_domain()
-        user.instance_id = instance_id_of(home)
-        user.site_domain_id = home.id
-        db.session.add(user)
-        db.session.commit()
-        finalize_user_setup(user)
+        shared_admin.save_new_account(user, form)
         for role in grants:   # each one of the form's choices, so a role that exists
             grant_role(current_user, user, role)
 

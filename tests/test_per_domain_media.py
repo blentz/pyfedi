@@ -632,7 +632,7 @@ def test_an_account_an_admin_adds_on_the_shop_has_its_about_on_the_shop(app, oni
     grant_permission(onion_rows.hal, 'administer all users')
     client, token = signed_in(app, onion_rows.hal)
     with patch('app.admin.routes.render_template', return_value='rendered'), \
-            patch('app.admin.routes.finalize_user_setup'):
+            patch('app.shared.admin.finalize_user_setup'):
         response = client.post('/admin/users/add', content_type='multipart/form-data',
                                data=_add_payload(token, about=f'see {ONION_LINK}', site_domain=str(onion_rows.shop.id)))
     assert response.status_code == 302

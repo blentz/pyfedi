@@ -10,10 +10,13 @@ from sqlalchemy import desc, or_, select
 from app import db
 from app.admin.audit import allowlist_text, blocklist_text, parse_list, sync_allowlist, sync_blocklist
 from app.admin.scope import Scope
+from app.auth.util import random_token
 from app.constants import REPORT_STATUS_FILTERS
 from app.local_only import found_here, reporter_hidden_here, without_hidden_reports, without_local_only_actors
 from app.models import AllowedInstances, BannedInstances, Post, PostReply, Report, User, UserRegistration
 from app.permissions import domains_for, may_act_on_user, user_access
+from app.storefront import canonicalise_text, default_domain, domain_by_id, federating_base, instance_id_of
+from app.utils import finalize_user_setup, markdown_to_html
 
 
 
@@ -184,3 +187,40 @@ def disallow_instance(actor: User, domain: str) -> None:
     listed = parse_list(allowlist_text())
     listed.pop(domain, None)
     sync_allowlist(_as_text(listed), actor)
+
+
+# Adding an account (the admin's add user page; 'administer all users' on the domain, app.admin.scope)
+
+def fill_new_account(user: User, form) -> None:
+    """The add user form's (AddUserForm, validated) name, password, address, bio and flags on a new `user`, before the
+    page adds its pictures. Every way an admin adds an account comes through here and `save_new_account`."""
+    user.user_name = form.user_name.data
+    user.title = form.user_name.data
+    user.set_password(form.password.data)
+    user.verification_token = random_token(16)
+    link_base = federating_base(domain_by_id(form.site_domain.data) if form.site_domain.data else default_domain())
+    user.about = canonicalise_text(form.about.data, link_base)   # on the new account's federating base (C3)
+    user.email = form.email.data
+    user.about_html = markdown_to_html(form.about.data, link_base=link_base)
+    user.matrix_user_id = form.matrix_user_id.data
+    user.bot = form.bot.data
+    user.reposter = form.reposter.data
+
+
+def save_new_account(user: User, form) -> User:
+    """The rest of the form's settings, the account homed on the form's domain, saved and set up."""
+    user.newsletter = form.newsletter.data
+    user.ignore_bots = form.ignore_bots.data
+    user.hide_nsfw = form.hide_nsfw.data
+    user.hide_nsfl = form.hide_nsfl.data
+    # AddUserForm has declared both of these since it was written and the page set neither, so an admin who ticked
+    # "Banned" got an active account and an admin who ticked "Email address is verified" got an unverified one.
+    user.banned = form.banned.data
+    user.verified = form.verified.data
+    home = domain_by_id(form.site_domain.data) if form.site_domain.data else default_domain()
+    user.instance_id = instance_id_of(home)
+    user.site_domain_id = home.id
+    db.session.add(user)
+    db.session.commit()
+    finalize_user_setup(user)
+    return user

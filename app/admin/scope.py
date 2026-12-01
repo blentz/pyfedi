@@ -65,15 +65,16 @@ def domain_choices(held: frozenset[int] | None) -> list[tuple[int, str]]:
             if row.id is not None and (held is None or row.id in held) and (row.federates or row.id == here_id)]
 
 
-def may_create_account_on(domain) -> bool:
-    """Whether the current user may add an account to `domain`: `administer all users` on it decides, whatever the
-    domain's registration setting, which only says whether the public may sign up (owner ruling 2026-11-05)."""
-    return user_access('administer all users', current_user.get_id(), on=domain)
+def may_create_account_on(domain, actor=None) -> bool:
+    """Whether `actor` (by default the current user) may add an account to `domain`: `administer all users` on it
+    decides, whatever the domain's registration setting, which only says whether the public may sign up (owner ruling
+    2026-11-05)."""
+    return user_access('administer all users', actor.id if actor is not None else current_user.get_id(), on=domain)
 
 
-def creatable_domains() -> list:
-    """The hosted domains the current user may add an account to."""
-    return [row for row in domain_rows() if may_create_account_on(row)]
+def creatable_domains(actor=None) -> list:
+    """The hosted domains `actor` (by default the current user) may add an account to."""
+    return [row for row in domain_rows() if may_create_account_on(row, actor)]
 
 
 def scope_for(permission: str) -> Scope:

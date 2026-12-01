@@ -51,7 +51,7 @@ def _admin(app, domains):
 
 def _admin_adds(client, token, name, **overrides):
     with patch('app.admin.routes.render_template', return_value='rendered'):
-        with patch('app.admin.routes.finalize_user_setup'):
+        with patch('app.shared.admin.finalize_user_setup'):
             return client.post('/admin/users/add', data=_add_payload(token, user_name=name, **overrides),
                                content_type='multipart/form-data')
 

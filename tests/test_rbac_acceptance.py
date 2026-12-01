@@ -212,7 +212,7 @@ def test_the_holders_actions_land_on_x_and_are_refused_on_y(world):
     assert UserRegistration.query.filter_by(user_id=world.on_x.user.id).one().status == 1
     assert UserRegistration.query.filter_by(user_id=world.on_y.user.id).one().status == 0
 
-    with patch('app.admin.routes.finalize_user_setup'):
+    with patch('app.shared.admin.finalize_user_setup'):
         client.post('/admin/users/add', content_type='multipart/form-data', data={
             'user_name': 'newbie', 'email': 'newbie@example.com', 'password': 'password123',
             'password2': 'password123', 'ignore_bots': '0', 'hide_nsfw': '1', 'hide_nsfl': '1',

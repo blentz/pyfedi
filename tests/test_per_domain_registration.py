@@ -123,7 +123,7 @@ def _add_user(app, who, domain_id):
     login(client, who)
     token = csrf(app, client)
     with patch('app.admin.routes.render_template', return_value='rendered'):
-        with patch('app.admin.routes.finalize_user_setup'):
+        with patch('app.shared.admin.finalize_user_setup'):
             return client.post('/admin/users/add', data=_add_payload(token, site_domain=str(domain_id)),
                                content_type='multipart/form-data')
 

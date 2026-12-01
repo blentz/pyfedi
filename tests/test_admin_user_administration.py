@@ -131,7 +131,7 @@ def _add(client, token, **overrides):
     """Fact 362: multipart, because the route reads request.files
     unconditionally. Fact 363: render_template patched."""
     with patch('app.admin.routes.render_template', return_value='rendered') as render:
-        with patch('app.admin.routes.finalize_user_setup') as finalize:
+        with patch('app.shared.admin.finalize_user_setup') as finalize:
             response = client.post('/admin/users/add',
                                    data=_add_payload(token, **overrides),
                                    content_type='multipart/form-data')
