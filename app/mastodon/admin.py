@@ -16,6 +16,7 @@ writes through that page's code (app.shared.admin, app.shared.registration, app.
 edit page writes through too. What PieFed has no form of is refused (422). Ids name rows through the gate in front of every id argument (app/hidden_routes.py); a list leaves out what is
 hidden on this domain, as the web's admin pages do."""
 import hashlib
+import ipaddress
 from datetime import datetime
 
 from flask import g, jsonify, request
@@ -32,18 +33,18 @@ from app.mastodon.errors import failure
 from app.mastodon.reports import CATEGORIES
 from app.mastodon.statuses import Page
 from app.mastodon.readable import readable
-from app.models import AllowedInstances, BannedInstances, Post, PostReply, Report, Role, RoleGrant, User, \
-    UserRegistration, unexpired_grant
+from app.models import AllowedInstances, BannedInstances, CanonicalEmailBlock, EmailDomainBlock, IpBan, Post, \
+    PostReply, Report, Role, RoleGrant, User, UserRegistration, unexpired_grant
 from app.oauth_server.admin_scopes import admin_permissions
 from app.oauth_server.protect import require_oauth
 from app.permissions import ban_refusal, unban_refusal, user_access
-from app.shared import account_state
+from app.shared import account_state, sign_up_blocks
 from app.shared import admin as shared_admin
 from app.shared import user as shared_user
 from app.shared.registration import approve_registration, deny_registration
 from app.shared.report import assign_report, reopen_report, resolve_report
 from app.storefront import domain_for_host
-from app.utils import Authorised
+from app.utils import Authorised, ip_address
 
 DEFAULT_LIMIT, MAX_LIMIT = 100, 200   # Mastodon's admin lists: 100 a page, at most 200
 _PG_INT_MAX = 2 ** 31 - 1
@@ -651,37 +652,120 @@ def admin_domain_allow_delete(allow_id):
     return jsonify({})
 
 
-# What PieFed keeps no form of ----------------------------------------------------------------------------------------
+# IP and e-mail blocks: the sign-up blocks page's lists ('manage blocklists'; app.shared.sign_up_blocks) -------------
 
-UNKEPT = {
-    'ip_blocks': 'PieFed keeps no list of blocked addresses to manage: a ban blocks the address it was made from',
-    'email_domain_blocks': 'PieFed keeps no list of blocked e-mail domains',
-    'canonical_email_blocks': 'PieFed keeps no list of blocked e-mail addresses',
-}
+BLOCK_MODELS = {'ip_blocks': IpBan, 'email_domain_blocks': EmailDomainBlock,
+                'canonical_email_blocks': CanonicalEmailBlock}
+
+
+def _may_block(writing: bool) -> bool:
+    return _may(sign_up_blocks.PERMISSION, writing) and sign_up_blocks.may_manage(g.oauth_user)
+
+
+def ip_block(row: IpBan) -> dict:
+    """Mastodon's Admin::IpBlock. An IP ban blocks one address from everything: `no_access`, with no expiry."""
+    ip = ipaddress.ip_address(row.ip_address) if sign_up_blocks.normalised_ip(row.ip_address) else None
+    return {'id': str(row.id), 'ip': f'{row.ip_address}/{ip.max_prefixlen}' if ip else row.ip_address or '',
+            'severity': 'no_access', 'comment': row.notes or '', 'created_at': timestamp(row.created_at or EPOCH),
+            'expires_at': None}
+
+
+def email_domain_block(row: EmailDomainBlock) -> dict:
+    """Mastodon's Admin::EmailDomainBlock. No sign-up attempts are counted, so its history is empty."""
+    return {'id': str(row.id), 'domain': row.domain, 'created_at': timestamp(row.created_at), 'history': []}
+
+
+def canonical_email_block(row: CanonicalEmailBlock) -> dict:
+    return {'id': str(row.id), 'canonical_email_hash': row.canonical_email_hash}
+
+
+ENTITIES = {'ip_blocks': ip_block, 'email_domain_blocks': email_domain_block,
+            'canonical_email_blocks': canonical_email_block}
 
 
 @bp.route('/api/v1/admin/<any(ip_blocks, email_domain_blocks, canonical_email_blocks):kind>')
-@bp.route('/api/v1/admin/<any(ip_blocks, email_domain_blocks, canonical_email_blocks):kind>/<int:_ref>')
 @require_oauth('admin:read')
-def admin_unkept_read(kind, _ref=None):
-    """None kept: an empty list, and no entry by id."""
-    if not _may('administer all users', False):
+def admin_blocks(kind):
+    if not _may_block(False):
         return _forbidden()
-    return _not_found() if _ref is not None else jsonify([])
+    model = BLOCK_MODELS[kind]
+    return _paged(model.query, model.id, ENTITIES[kind])
+
+
+@bp.route('/api/v1/admin/<any(ip_blocks, email_domain_blocks, canonical_email_blocks):kind>/<int:block_id>')
+@require_oauth('admin:read')
+def admin_block(kind, block_id):
+    if not _may_block(False):
+        return _forbidden()
+    row = db.session.get(BLOCK_MODELS[kind], block_id)
+    return jsonify(ENTITIES[kind](row)) if row is not None else _not_found()
 
 
 @bp.route('/api/v1/admin/canonical_email_blocks/test', methods=['POST'])
 @require_oauth('admin:read')
 def admin_canonical_email_test():
-    """None kept, so no address matches one."""
-    return _forbidden() if not _may('administer all users', False) else jsonify([])
+    """The address blocks `email` matches."""
+    if not _may_block(False):
+        return _forbidden()
+    return jsonify([canonical_email_block(row)
+                    for row in sign_up_blocks.email_blocks_matching(_fields().get('email'))])
 
 
 @bp.route('/api/v1/admin/<any(ip_blocks, email_domain_blocks, canonical_email_blocks):kind>', methods=['POST'])
-@bp.route('/api/v1/admin/<any(ip_blocks, email_domain_blocks, canonical_email_blocks):kind>/<int:_ref>',
-          methods=['PUT', 'DELETE'])
 @require_oauth('admin:write')
-def admin_unkept_write(kind, _ref=None):
-    if not _may('administer all users', True):
+def admin_block_create(kind):
+    """A new block. An IP block is one address, blocked from everything (`no_access`, no expiry); an e-mail domain
+    block refuses sign-ups outright (none waits for approval)."""
+    if not _may_block(True):
         return _forbidden()
-    return _not_found() if _ref is not None else _refused(f'Validation failed: {UNKEPT[kind]}')
+    fields = _fields()
+    try:
+        if kind == 'ip_blocks':
+            if fields.get('severity', 'no_access') != 'no_access':
+                return _refused('Validation failed: PieFed blocks an address from everything (no_access)')
+            if fields.get('expires_in') not in (None, ''):
+                return _refused('Validation failed: PieFed keeps an IP block until it is removed')
+            row = sign_up_blocks.add_ip_block(g.oauth_user, fields.get('ip'), str(fields.get('comment') or ''),
+                                              own_ip=ip_address())
+        elif kind == 'email_domain_blocks':
+            if _truthy(fields.get('allow_with_approval')):
+                return _refused('Validation failed: PieFed refuses a blocked domain outright')
+            row = sign_up_blocks.add_email_domain_block(g.oauth_user, fields.get('domain'))
+        else:
+            row = sign_up_blocks.add_email_block(g.oauth_user, fields.get('email'),
+                                                 fields.get('canonical_email_hash'))
+    except sign_up_blocks.BlockRefused as why:
+        return _refused(f'Validation failed: {why}')
+    return jsonify(ENTITIES[kind](row))
+
+
+@bp.route('/api/v1/admin/ip_blocks/<int:block_id>', methods=['PUT'])
+@require_oauth('admin:write')
+def admin_ip_block_update(block_id):
+    """An IP block's comment changes; its address, severity and expiry are as PieFed keeps them."""
+    if not _may_block(True):
+        return _forbidden()
+    row = db.session.get(IpBan, block_id)
+    if row is None:
+        return _not_found()
+    fields = _fields()
+    if fields.get('severity', 'no_access') != 'no_access' or fields.get('expires_in') not in (None, '') or \
+            (fields.get('ip') and sign_up_blocks.normalised_ip(fields['ip']) != row.ip_address):
+        return _refused('Validation failed: only the comment of an IP block changes')
+    if 'comment' in fields:
+        sign_up_blocks.update_ip_block(g.oauth_user, row, str(fields.get('comment') or ''))
+    return jsonify(ip_block(row))
+
+
+@bp.route('/api/v1/admin/<any(ip_blocks, email_domain_blocks, canonical_email_blocks):kind>/<int:block_id>',
+          methods=['DELETE'])
+@require_oauth('admin:write')
+def admin_block_delete(kind, block_id):
+    if not _may_block(True):
+        return _forbidden()
+    row = db.session.get(BLOCK_MODELS[kind], block_id)
+    if row is None:
+        return _not_found()
+    {'ip_blocks': sign_up_blocks.remove_ip_block, 'email_domain_blocks': sign_up_blocks.remove_email_domain_block,
+     'canonical_email_blocks': sign_up_blocks.remove_email_block}[kind](g.oauth_user, row)
+    return jsonify({})

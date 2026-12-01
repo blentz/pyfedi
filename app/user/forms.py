@@ -5,6 +5,7 @@ from wtforms import StringField, SubmitField, PasswordField, BooleanField, Email
 from wtforms.validators import ValidationError, DataRequired, Email, EqualTo, Length, Optional, Regexp
 from flask_babel import _, lazy_gettext as _l
 
+from app.shared.sign_up_blocks import email_blocked
 from app.utils import MultiCheckboxField, get_timezones
 from app.form_choices import select_choices
 
@@ -45,6 +46,8 @@ class ProfileForm(FlaskForm):
     def validate_email(self, field):
         if current_user.another_account_using_email(field.data):
             raise ValidationError(_l('That email address is already in use by another account'))
+        if field.data != current_user.email and email_blocked(field.data):   # an admin refuses it (sign_up_blocks)
+            raise ValidationError(_l('Sorry, you cannot use that email address'))
 
     def validate_matrixuserid(self, matrix_user_id):
         # NAMED FOR THE FIELD, which is `matrixuserid`. WTForms binds an inline

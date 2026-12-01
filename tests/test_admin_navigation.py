@@ -39,8 +39,12 @@ def _pages():
     return [page for section in SECTIONS for page in section.pages]
 
 
+# pages added since the menus became one list
+NEW_PAGES = {'admin.admin_sign_up_blocks'}
+
+
 def test_every_page_of_the_old_menus_is_in_the_one_list():
-    assert {page.endpoint for page in _pages()} == OLD_MENUS
+    assert {page.endpoint for page in _pages()} == OLD_MENUS | NEW_PAGES
 
 
 def test_each_page_is_listed_once_and_has_its_own_link_id():

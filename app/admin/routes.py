@@ -42,7 +42,7 @@ from app.admin.community_deletion import GRACE_DAYS, deletion_pending, pending_d
 from app.admin.constants import ReportTypes
 from app.payments.offers import offers_on
 from app.payments.status import FILTERS as SUBSCRIPTION_FILTERS, subscription_filter, subscription_statuses
-from app.admin.forms import ADMIN_SCOPE_ROLE_DEFAULT, DeleteCommunityForm, FederationForm, SiteMiscForm, SiteProfileForm, EditCommunityForm, EditUserForm, WarnUserForm, \
+from app.admin.forms import ADMIN_SCOPE_ROLE_DEFAULT, DeleteCommunityForm, FederationForm, SiteMiscForm, SiteProfileForm, EditCommunityForm, EditUserForm, WarnUserForm, IpBlockForm, EmailDomainBlockForm, EmailBlockForm, \
     EditTopicForm, AddUserForm, PreLoadCommunitiesForm, ImportExportBannedListsForm, \
     EditInstanceForm, RemoteInstanceScanForm, MoveCommunityForm, EditBlockedImageForm, AddBlockedImageForm, \
     CmsPageForm, CreateOfflineInstanceForm, InstanceChooserForm, CloseInstanceForm, EmojiForm, TopicImportForm, \
@@ -72,13 +72,13 @@ from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes
     settings_snapshot, sync_allowlist, sync_blocklist
 from app.admin.tenant import may_edit_branding, tenant_for
 from app.roles import grant_role
-from app.shared import account_state
+from app.shared import account_state, sign_up_blocks
 from app.shared.site import delete_emoji, save_emoji
 from app.oauth_server import admin_scopes
 from app.permissions import domains_for, holds_any_grant, home_domain_id, may_act_on_user, may_ban
 from app.federation_urls import object_base
 from app.complimentary import complimentary_of
-from app.models import FIRST_DEFAULTS, AllowedInstances, CommunityDeletion, BannedInstances, ActivityPubLog, CronJobLog, utcnow, Site, Community, \
+from app.models import FIRST_DEFAULTS, CanonicalEmailBlock, EmailDomainBlock, IpBan, AllowedInstances, CommunityDeletion, BannedInstances, ActivityPubLog, CronJobLog, utcnow, Site, Community, \
     CommunityMember, \
     User, Instance, File, Report, Topic, UserRegistration, Role, Post, PostReply, Language, Domain, \
     Tag, DefederationSubscription, BlockedImage, CmsPage, Notification, Emoji, user_file, InstanceRole, Conversation, SiteDomain, instance_row_referenced, DomainConfig, Referral, CustomTheme, CustomThemeTemplate
@@ -93,7 +93,7 @@ from app.shared.tasks import task_selector
 from app.shared.upload import process_file_delete
 from app.shared.user import ban_user
 from app.translation import LibreTranslateAPI
-from app.utils import canonical_host, render_template, permission_required, permission_held_anywhere, admin_required, set_setting, get_setting, stored_setting, gibberish, markdown_to_html, \
+from app.utils import canonical_host, ip_address, render_template, permission_required, permission_held_anywhere, admin_required, set_setting, get_setting, stored_setting, gibberish, markdown_to_html, \
     moderating_communities, joined_communities, finalize_user_setup, theme_choices, human_filesize, blocked_phrases, \
     topic_tree, languages_for_form, menu_topics, ensure_directory_exists, add_to_modlog, get_request, \
     LEMMYVERSE_MAX_BYTES, LEMMYVERSE_MAX_SECONDS, PAGE_MAX_BYTES, \
@@ -3400,6 +3400,52 @@ def admin_report_ignore(report_id):
     ignore_report(report, current_user)
     flash(_('Report ignored. New reports about the same thing will be ignored too.'))
     return redirect(referrer(url_for('admin.admin_reports')))
+
+
+@bp.route('/sign_up_blocks', methods=['GET', 'POST'])
+@login_required
+@permission_required(sign_up_blocks.PERMISSION)
+def admin_sign_up_blocks():
+    """The IP addresses, e-mail domains and e-mail addresses refused at sign-up and sign-in
+    (app.shared.sign_up_blocks), which Mastodon's admin API also manages."""
+    # three forms on one page: the app's CSRF check reads the one unprefixed token each sends, not a form's own
+    forms = {'ip': IpBlockForm(prefix='ip', meta={'csrf': False}),
+             'domain': EmailDomainBlockForm(prefix='domain', meta={'csrf': False}),
+             'email': EmailBlockForm(prefix='email', meta={'csrf': False})}
+    if request.method == 'POST':
+        kind = request.form.get('kind')
+        form = forms.get(kind)
+        if form is None or not form.validate_on_submit():
+            flash(_('Nothing was blocked: fill in the form.'), 'error')
+        else:
+            try:
+                if kind == 'ip':
+                    sign_up_blocks.add_ip_block(current_user, form.ip.data, form.comment.data, own_ip=ip_address())
+                elif kind == 'domain':
+                    sign_up_blocks.add_email_domain_block(current_user, form.domain.data)
+                else:
+                    sign_up_blocks.add_email_block(current_user, email=form.email.data)
+                flash(_('Blocked.'))
+            except sign_up_blocks.BlockRefused as why:
+                flash(str(why), 'error')
+        return redirect(url_for('admin.admin_sign_up_blocks'))
+    return render_template('admin/sign_up_blocks.html', title=_('Sign-up blocks'), forms=forms,
+                           ip_blocks=IpBan.query.order_by(IpBan.id.desc()).limit(500).all(),
+                           domain_blocks=EmailDomainBlock.query.order_by(EmailDomainBlock.domain).all(),
+                           email_blocks=CanonicalEmailBlock.query.order_by(CanonicalEmailBlock.id.desc()).limit(500).all())
+
+
+@bp.route('/sign_up_blocks/<any(ip, domain, email):kind>/<int:block_id>/delete', methods=['POST'])
+@login_required
+@permission_required(sign_up_blocks.PERMISSION)
+def admin_sign_up_block_delete(kind, block_id):
+    model, remove = {'ip': (IpBan, sign_up_blocks.remove_ip_block),
+                     'domain': (EmailDomainBlock, sign_up_blocks.remove_email_domain_block),
+                     'email': (CanonicalEmailBlock, sign_up_blocks.remove_email_block)}[kind]
+    row = db.session.get(model, block_id) or abort(404)
+    remove(current_user, row)
+    flash(_('Unblocked.'))
+    return redirect(url_for('admin.admin_sign_up_blocks'))
 
 
 def _report_in_scope(report_id: int, scope, states) -> Report:

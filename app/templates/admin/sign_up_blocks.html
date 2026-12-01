@@ -1,0 +1,91 @@
+{% if theme() != 'piefed' and file_exists('app/templates/themes/' + theme() + '/base.html') -%}
+    {% extends 'themes/' + theme() + '/base.html' -%}
+{% else -%}
+    {% extends "base.html" -%}
+{% endif -%}
+{% from 'bootstrap5/form.html' import render_field %}
+{% set active_child = 'admin_sign_up_blocks' %}
+
+{% block app_content %}
+{% include 'admin/_tabbed_nav.html' %}
+<br>
+<div class="row">
+    <div class="col">
+        <h1>{{ title }}</h1>
+        <p>{{ _('Nobody can sign up or sign in from a blocked IP address, or with an e-mail address that is blocked or at a blocked domain (or a domain under it). The first account is never refused.') }}</p>
+
+        <h2 class="mt-4">{{ _('IP addresses') }}</h2>
+        <form method="post" id="add-ip-block">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="kind" value="ip">
+            {{ render_field(forms.ip.ip) }}
+            {{ render_field(forms.ip.comment) }}
+            {{ render_field(forms.ip.submit) }}
+        </form>
+        <table class="table table-striped mt-2">
+            <tr><th>{{ _('Address') }}</th><th>{{ _('Note') }}</th><th>{{ _('Since') }}</th><th></th></tr>
+            {% for block in ip_blocks %}
+            <tr>
+                <td>{{ block.ip_address }}</td><td>{{ block.notes or '' }}</td>
+                <td>{{ localize_datetime(block.created_at, locale) if block.created_at }}</td>
+                <td><form method="post" action="{{ url_for('admin.admin_sign_up_block_delete', kind='ip', block_id=block.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">{{ _('Unblock') }}</button></form></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4">{{ _('No blocked addresses.') }}</td></tr>
+            {% endfor %}
+        </table>
+
+        <h2 class="mt-4">{{ _('E-mail domains') }}</h2>
+        <form method="post" id="add-email-domain-block">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="kind" value="domain">
+            {{ render_field(forms.domain.domain) }}
+            {{ render_field(forms.domain.submit) }}
+        </form>
+        <table class="table table-striped mt-2">
+            <tr><th>{{ _('Domain') }}</th><th>{{ _('Since') }}</th><th></th></tr>
+            {% for block in domain_blocks %}
+            <tr>
+                <td>{{ block.domain }}</td><td>{{ localize_datetime(block.created_at, locale) }}</td>
+                <td><form method="post" action="{{ url_for('admin.admin_sign_up_block_delete', kind='domain', block_id=block.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">{{ _('Unblock') }}</button></form></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3">{{ _('No blocked domains.') }}</td></tr>
+            {% endfor %}
+        </table>
+
+        <h2 class="mt-4">{{ _('E-mail addresses') }}</h2>
+        <p class="form-text">{{ _('An address is kept only as a digest, and blocks every spelling of it that reaches the same mailbox (upper case, dots, and anything after a +).') }}</p>
+        <form method="post" id="add-email-block">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="kind" value="email">
+            {{ render_field(forms.email.email) }}
+            {{ render_field(forms.email.submit) }}
+        </form>
+        <table class="table table-striped mt-2">
+            <tr><th>{{ _('Digest') }}</th><th>{{ _('Since') }}</th><th></th></tr>
+            {% for block in email_blocks %}
+            <tr>
+                <td><code>{{ block.canonical_email_hash[:16] }}…</code></td><td>{{ localize_datetime(block.created_at, locale) }}</td>
+                <td><form method="post" action="{{ url_for('admin.admin_sign_up_block_delete', kind='email', block_id=block.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">{{ _('Unblock') }}</button></form></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3">{{ _('No blocked addresses.') }}</td></tr>
+            {% endfor %}
+        </table>
+    </div>
+</div>
+<hr />
+<div class="row">
+    <div class="col">
+        {% include 'admin/_nav.html' %}
+    </div>
+</div>
+<hr />
+{% endblock %}

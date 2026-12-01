@@ -41,6 +41,7 @@ from app.payments.offers import money
 from app.payments.discounts import discounted, find_discount_code, usable as discount_usable
 from app.payments.gifts import GiftUnavailable, checking_codes, find_gift_code, sold_on, start_gift
 from app.payments.registration import registration_checkout, registration_offer, registration_tiers
+from app.shared.sign_up_blocks import email_blocked, user_email_blocked
 from app.utils import RESERVED_USER_NAMES, USER_NAME_CHARSET_RE, banned_ip_addresses, blocked_referrers, captcha_enabled, \
     finalize_user_setup, get_request, get_setting, gibberish, \
     ip_address, is_safe_redirect_target, markdown_to_html, render_template, safe_redirect_target, user_cookie_banned, \
@@ -364,6 +365,8 @@ def email_or_username_refusal(form, disallowed_usernames):
         return _("Sorry, you cannot use that email address")
     if form.user_name.data in disallowed_usernames:
         return _("Sorry, you cannot use that user name")
+    if email_blocked(form.real_email.data):   # an admin refuses the address or its domain (sign_up_blocks)
+        return _("Sorry, you cannot use that email address")
     return None
 
 
@@ -833,6 +836,10 @@ def refuse_if_banned(user, ip):
 
     if user.login_disabled:   # an admin disabled it (app.shared.account_state)
         flash(_('Your login has been disabled.'), 'error')
+        return False
+
+    if user_email_blocked(user):   # an admin refuses its address (app.shared.sign_up_blocks)
+        flash(invalid_login_message(), 'error')
         return False
 
     return True

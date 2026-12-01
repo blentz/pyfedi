@@ -94,7 +94,8 @@ CATALOGUE = (
     Permission('manage remote instances', 'federation', False, True,
                'Edit and contact remote instances, create offline ones, ban lists'),
     # blocklists
-    Permission('manage blocklists', 'blocklists', False, True, 'Blocked images, banned link domains and banned tags'),
+    Permission('manage blocklists', 'blocklists', False, True, 'Blocked images, banned link domains and banned tags, and the IP addresses and e-mail addresses '
+               'refused at sign-up and sign-in'),
     # analytics
     Permission('view vote analytics', 'analytics', False, True,
                'Votes, serial downvoters, posting patterns, and who upvoted what'),

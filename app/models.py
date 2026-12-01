@@ -6321,6 +6321,12 @@ class ModLog(db.Model):
         'reopen_report': _l('Reopened report'),
         'assign_report': _l('Took on report'),
         'unassign_report': _l('Gave up report'),
+        'add_ip_block': _l('Blocked IP address'),
+        'remove_ip_block': _l('Unblocked IP address'),
+        'add_email_domain_block': _l('Blocked e-mail domain'),
+        'remove_email_domain_block': _l('Unblocked e-mail domain'),
+        'add_email_block': _l('Blocked e-mail address'),
+        'remove_email_block': _l('Unblocked e-mail address'),
     }
 
     # Actions recorded for admins only, whatever the public_modlog setting (D942). Role changes are among them: a
@@ -6338,7 +6344,10 @@ class ModLog(db.Model):
                           'add_cms_page', 'edit_cms_page', 'delete_cms_page',
                           # an admin's states short of a ban, and their warnings (app.shared.account_state)
                           'disable_user', 'enable_user', 'silence_user', 'unsilence_user', 'sensitize_user',
-                          'unsensitize_user', 'warn_user', 'reopen_report', 'assign_report', 'unassign_report'}
+                          'unsensitize_user', 'warn_user', 'reopen_report', 'assign_report', 'unassign_report',
+                          # the sign-up blocks page (app.shared.sign_up_blocks)
+                          'add_ip_block', 'remove_ip_block', 'add_email_domain_block', 'remove_email_domain_block',
+                          'add_email_block', 'remove_email_block'}
 
     def action_to_str(self):
         if self.action in self.action_map:
@@ -6360,6 +6369,23 @@ class IpBan(db.Model):
     ip_address = db.Column(db.String(50), index=True)
     notes = db.Column(db.String(150))
     created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class EmailDomainBlock(db.Model):
+    """An e-mail domain an admin refuses, and every domain under it (app.shared.sign_up_blocks)."""
+    __tablename__ = 'email_domain_block'
+    id = db.Column(db.Integer, primary_key=True)
+    domain = db.Column(db.String(255), nullable=False, unique=True)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
+class CanonicalEmailBlock(db.Model):
+    """An e-mail address an admin refuses in every spelling, kept only as the SHA-256 digest of its canonical form
+    (app.shared.sign_up_blocks.canonical_email)."""
+    __tablename__ = 'canonical_email_block'
+    id = db.Column(db.Integer, primary_key=True)
+    canonical_email_hash = db.Column(db.String(64), nullable=False, unique=True)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
 
 class Site(db.Model):

@@ -43,6 +43,7 @@ from app.email import send_registration_approved_email
 from app.models import User
 from app.onion import clearnet_only, is_onion_request
 from app.onion_guard import WAIT_MIN_AGE, onion_proof_refused, onion_wait_form, onion_wait_target, proof_asked
+from app.shared.sign_up_blocks import user_email_blocked
 from app.shared.tasks import task_selector
 from app.utils import (
     create_captcha,
@@ -380,6 +381,9 @@ def mastodon_authorize():
             if user:
                 if not user.is_ban_exempt() and (user.banned or user_ip_banned() or user_cookie_banned()):
                     return handle_banned_user(user, ip)
+                elif user.login_disabled or user_email_blocked(user):   # an admin's disable or address block
+                    flash(_('Your login has been disabled.'), 'error')
+                    return redirect(url_for('auth.login'))
                 elif user.deleted:
                     flash(_('This account has been deleted.'), 'error')
                     return redirect(url_for('auth.login'))
@@ -387,7 +391,7 @@ def mastodon_authorize():
                     # User already exists, finalize login
                     return finalize_user_login(user, None, ip, country)
             else:
-                refusal = refuse_banned_visitor()  # D1142
+                refusal = refuse_banned_visitor(form.email.data)  # D1142
                 if refusal is not None:
                     return refusal
                 email = form.email.data.strip()

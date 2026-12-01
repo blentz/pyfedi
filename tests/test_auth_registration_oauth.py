@@ -722,3 +722,24 @@ def test_a_get_with_a_session_still_hands_off(app, env):
 
     assert response.data == b'handled'
     assert handler.call_args is not None
+
+
+@pytest.mark.parametrize('state', ['disabled', 'address blocked'])
+def test_mastodon_authorize_refuses_an_account_an_admin_shut_out(app, env, state):
+    """An admin's disable (app.shared.account_state) or block of the address (app.shared.sign_up_blocks)."""
+    from app.models import EmailDomainBlock
+    anon, person = env
+    person.mastodon_oauth_id = 'remote-id-1'
+    if state == 'disabled':
+        person.login_disabled = True
+    else:
+        db.session.add(EmailDomainBlock(domain=person.email.split('@')[1]))
+    db.session.commit()
+    with anon.session_transaction() as session:
+        session['user_info'] = {'id': 'remote-id-1', 'username': 'person'}
+
+    with patch('app.auth.routes.finalize_user_login') as finalize:
+        response = anon.post('/auth/mastodon_authorize', data={'email': 'person@example.com', 'submit': 'Set email'})
+
+    assert response.status_code == 302 and '/auth/login' in response.headers['Location']
+    assert finalize.call_args is None

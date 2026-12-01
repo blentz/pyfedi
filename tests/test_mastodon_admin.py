@@ -415,20 +415,10 @@ def test_federation_lists_need_change_instance_settings(world):
 # What PieFed keeps none of -------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize('kind', ['ip_blocks', 'email_domain_blocks', 'canonical_email_blocks'])
-def test_lists_piefed_keeps_none_of(world, kind):
-    assert _get(world, f'/api/v1/admin/{kind}').get_json() == []
-    assert _get(world, f'/api/v1/admin/{kind}/1').status_code == 404
-    refused = _post(world, f'/api/v1/admin/{kind}', {'domain': 'x.example.test', 'ip': '192.0.2.1'})
-    assert refused.status_code == 422 and 'PieFed' in refused.get_json()['error']
-    assert _call(world, 'delete', f'/api/v1/admin/{kind}/1').status_code == 404
-    assert _get(world, f'/api/v1/admin/{kind}', world['token'](world['nobody'])).status_code == 403
-    assert _post(world, f'/api/v1/admin/{kind}', {}, world['token'](world['nobody'])).status_code == 403
-
-
-def test_no_address_matches_a_canonical_block(world):
-    assert _post(world, '/api/v1/admin/canonical_email_blocks/test', {'email': 'a@example.test'}).get_json() == []
-    assert _post(world, '/api/v1/admin/canonical_email_blocks/test', {}, world['token'](world['nobody'])
-                 ).status_code == 403
+def test_blocks_need_manage_blocklists(world, kind):
+    """The staff role here lacks 'manage blocklists' (tests/test_sign_up_blocks.py has the lists themselves)."""
+    assert _get(world, f'/api/v1/admin/{kind}').status_code == 403
+    assert _post(world, f'/api/v1/admin/{kind}', {'domain': 'x.example.test'}).status_code == 403
 
 
 # One storefront's admin sees only what the web's admin pages show them ---------------------------------------------

@@ -559,6 +559,22 @@ class EditUserForm(FlaskForm):
     submit = SubmitField(_l('Save'))
 
 
+class IpBlockForm(FlaskForm):
+    ip = StringField(_l('IP address'), validators=[DataRequired(), Length(max=50)])
+    comment = StringField(_l('Note'), validators=[Length(max=150)])
+    submit = SubmitField(_l('Block address'))
+
+
+class EmailDomainBlockForm(FlaskForm):
+    domain = StringField(_l('E-mail domain'), validators=[DataRequired(), Length(max=255)])
+    submit = SubmitField(_l('Block domain'))
+
+
+class EmailBlockForm(FlaskForm):
+    email = StringField(_l('E-mail address'), validators=[DataRequired(), Length(max=255)])
+    submit = SubmitField(_l('Block address'))
+
+
 class WarnUserForm(FlaskForm):
     text = TextAreaField(_l('Warning'), validators=[DataRequired(), Length(max=5000)])
     submit = SubmitField(_l('Send warning'))

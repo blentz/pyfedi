@@ -9,6 +9,7 @@ from app.models import IpBan, utcnow, dummy_password_hash, verify_password_hash
 from app.onion import apply_audit, is_onion_request, stamp_activity
 from app.onion_account import audit_country, audit_ip, is_onion_account
 from app.onion_guard import onion_login_gate, onion_login_succeeded, onion_wait_message
+from app.shared.sign_up_blocks import user_email_blocked
 from app.utils import ip_address, user_ip_banned, user_cookie_banned, banned_ip_addresses, log_login_failure
 
 
@@ -100,7 +101,7 @@ def log_in_with_password(username: str, password: str, totp_code: str | None = N
 
         raise Exception('incorrect_login')
 
-    if user.login_disabled:   # an admin disabled it (app.shared.account_state): the refusal a ban gets
+    if user.login_disabled or user_email_blocked(user):   # an admin's disable or address block: a ban's refusal
         raise Exception('incorrect_login')
 
     second_factor = second_factor_refusal(user, totp_code)

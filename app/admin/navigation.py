@@ -58,6 +58,8 @@ SECTIONS = (
         Page(_l('Modlog'), 'main.modlog', lambda user_id: True, ('modlog',)),
         Page(_l('Blocked images'), 'admin.admin_blocked_images', _may('manage blocklists'), (),
              ('/admin/blocked_image', '/admin/block_image_purge_posts')),
+        Page(_l('Sign-up blocks'), 'admin.admin_sign_up_blocks', _may('manage blocklists'),
+             ('admin_sign_up_blocks',), ('/admin/sign_up_blocks/',)),
         Page(_l('Votes'), 'admin.admin_votes', _may('view vote analytics'), ('admin_votes',),
              ('/admin/votes_for_noone', '/admin/serial_downvoters', '/admin/high_posts_per_day',
               '/admin/no_link_diversity')),
@@ -107,7 +109,7 @@ SECTIONS = (
 # Each page's link keeps the id its tab had, for scripts and tests that find it; the pages that had no tab get one.
 LINK_IDS = {
     'admin.admin_reports': 'moderation-tab', 'admin.admin_content': 'content-tab', 'main.modlog': 'modlog-tab',
-    'admin.admin_blocked_images': 'blocked-images-tab', 'admin.admin_votes': 'votes-tab', 'admin.admin_users': 'users-tab',
+    'admin.admin_blocked_images': 'blocked-images-tab', 'admin.admin_sign_up_blocks': 'sign-up-blocks-tab', 'admin.admin_votes': 'votes-tab', 'admin.admin_users': 'users-tab',
     'admin.admin_approve_registrations': 'registrations-tab', 'admin.admin_referrals': 'referrals-tab',
     'admin.admin_roles': 'permissions-tab', 'admin.messaging': 'messaging-tab', 'admin.admin_communities': 'communities-tab',
     'admin.admin_topics': 'topics-tab', 'admin.admin_cms_pages': 'cms-pages-tab', 'admin.admin_media': 'media-tab',

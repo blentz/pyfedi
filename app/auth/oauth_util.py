@@ -14,6 +14,7 @@ from app.referral import record_referral, referral_mode_on, referrer_for
 from app.onion import apply_audit, stamp_activity
 from app.onion_account import audit_country, audit_ip
 from app.shared.tasks import task_selector
+from app.shared.sign_up_blocks import email_blocked, user_email_blocked
 from app.utils import RESERVED_USER_NAMES, actor_contains_blocked_words, finalize_user_setup, get_setting, gibberish, \
     ip_address, user_cookie_banned, user_ip_banned, user_name_is_taken
 
@@ -69,7 +70,7 @@ def handle_user_verification(user, oauth_id_key, token, ip, country, user_info):
                     'cannot be used to sign up here.'), 'error')
             return redirect(url_for('auth.login'))
 
-        refusal = refuse_banned_visitor()  # D1142
+        refusal = refuse_banned_visitor(email)  # D1142
         if refusal is not None:
             return refusal
 
@@ -118,7 +119,7 @@ def email_already_registered(email):
     return User.query.filter(func.lower(User.email) == func.lower(email.strip())).first() is not None
 
 
-def refuse_banned_visitor():
+def refuse_banned_visitor(email: str | None = None):
     """D1142. A response when this visitor may not register, otherwise None.
 
     `handle_oauth_authorize` sends an EXISTING banned account to
@@ -134,6 +135,9 @@ def refuse_banned_visitor():
     """
     if user_ip_banned() or user_cookie_banned():
         flash(_('You have been banned.'), 'error')
+        return redirect(url_for('auth.login'))
+    if email and email_blocked(email):   # an admin refuses the address or its domain (app.shared.sign_up_blocks)
+        flash(_('Sorry, you cannot use that email address'), 'error')
         return redirect(url_for('auth.login'))
     return None
 
@@ -257,7 +261,7 @@ def handle_oauth_authorize(provider, user_info_endpoint, oauth_id_key, form_clas
     if user:
         if not user.is_ban_exempt() and (user.banned or user_ip_banned() or user_cookie_banned()):
             return handle_banned_user(user, ip)
-        elif user.login_disabled:   # an admin disabled it (app.shared.account_state)
+        elif user.login_disabled or user_email_blocked(user):   # an admin's disable or address block
             flash(_('Your login has been disabled.'), 'error')
             return redirect(url_for('auth.login'))
         elif user.deleted:
