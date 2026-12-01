@@ -6,6 +6,8 @@ so a post since hidden, a community since made private or a feed since locked ne
 from __future__ import annotations
 
 import re
+import unicodedata
+from urllib.parse import urlsplit
 
 from markupsafe import Markup, escape
 
@@ -72,12 +74,27 @@ def layout_for(owner, viewer) -> str:
 
 # --- fields
 
+def _plain_url(href: str) -> bool:
+    """An http(s) URL that is what it looks like: ASCII only (no look-alike or invisible characters), no
+    user:password@ before the host, and a host (security review: a parser differential let a link show one host
+    and go to another)."""
+    if not href.isascii() or any(unicodedata.category(char) == 'Cf' for char in href):
+        return False
+    try:
+        parts = urlsplit(href)
+    except ValueError:
+        return False
+    return parts.scheme in ('http', 'https') and bool(parts.hostname) and parts.username is None and \
+        parts.password is None and '@' not in parts.netloc
+
+
 def field_link(value: str | None):
-    """A field's link as (href, text): a Markdown link, or a bare http(s) URL; None for text."""
+    """A field's link as (href, text): a Markdown link, or a bare http(s) URL that is plainly what it looks like;
+    None for text."""
     value = (value or '').strip()
     if (match := _MARKDOWN_LINK.match(value)) is not None:
-        return match.group(2), match.group(1)
-    if _BARE_LINK.match(value):
+        return (match.group(2), match.group(1)) if _plain_url(match.group(2)) else None
+    if _BARE_LINK.match(value) and _plain_url(value):
         return value, value.split('://', 1)[1].rstrip('/')
     return None
 
@@ -87,8 +104,10 @@ def shows_its_address(link) -> bool:
     URL's host and path): only such a link may be verified, or "[bank.example](https://mine.example)" would show a
     check beside a name it does not go to (security review)."""
     href, text = link
-    address = href.split('://', 1)[1].rstrip('/').lower()
-    return text.strip().rstrip('/').lower() in (address, href.rstrip('/').lower())
+    parts = urlsplit(href)
+    address = f"{parts.hostname}{f':{parts.port}' if parts.port else ''}{parts.path}".rstrip('/').lower()
+    shown = text.strip().rstrip('/').lower()
+    return shown in (address, f'{parts.scheme}://{address}')
 
 
 def field_html(value: str | None) -> Markup:
