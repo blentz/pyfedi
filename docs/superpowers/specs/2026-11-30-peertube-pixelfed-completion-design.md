@@ -339,7 +339,7 @@ Every operation not served before this step, with its tier and answer. "Admin: r
 | R | `GET /api/v1/users/{userId}/imports/latest`, `DELETE /api/v1/users/{userId}/exports/{id}`, `POST /api/v1/videos/ownership/{id}/accept`, `POST /api/v1/videos/ownership/{id}/refuse`, `DELETE /api/v1/videos/ownership/{id}`, `POST /api/v1/video-channels/ownership/{id}/accept`, `POST /api/v1/video-channels/ownership/{id}/refuse`, `DELETE /api/v1/video-channels/ownership/{id}` | 404 |  |
 | R | `POST /api/v1/users/{userId}/exports/request` | refused | PieFed's export is the settings page's |
 | R | `GET /api/v1/users/{userId}/exports`, `GET /api/v1/users/me/videos/imports`, `GET /api/v1/videos/{videoIdOrUUID}/ownership`, `GET /api/v1/video-channels/{channelHandle}/ownership`, `GET /api/v1/accounts/{name}/video-channel-syncs` | empty |  |
-| R | `DELETE /api/v1/users/me` | refused | an account is deleted on the web, with its password |
+| R | `DELETE /api/v1/users/me` | mapped (§14.7) | the settings page's deletion, after `currentPassword` and the code |
 | R | `GET /api/v1/users/me/subscriptions/{subscriptionHandle}` | mapped | one subscription: the community if joined |
 | S | `PUT /api/v1/users/me/notification-settings` | served (R6) | mapped onto `email_unread`: §12.4 |
 | R | `POST /api/v1/users/me/new-feature-info/read` | accepted, nothing kept | no feature info is shown, so already read |
@@ -555,7 +555,7 @@ password ends every token, the asking app's too (O15).
 | PeerTube | `PUT /users/me` with `password` | `currentPassword` | header `x-peertube-otp` (its login's), or `otpToken` | 403 problem (400 for a new password too short) |
 | PeerTube | `POST /users/{id}/two-factor/request`, `confirm-request` | `currentPassword` | `otpToken` from the new secret | 403 problem |
 | PeerTube | `POST /users/{id}/two-factor/disable` | `currentPassword` | `x-peertube-otp` or `otpToken` | 403 problem |
-| PeerTube | `DELETE /users/me` | none | none | refused (403): the request carries no password |
+| PeerTube | `DELETE /users/me` | `currentPassword` | `x-peertube-otp` or `otpToken` | deleted (204, §14.7); PeerTube's own form, which sends no password, refused (403) |
 | Pixelfed | `POST /api/v1.1/accounts/change-password` (and `/api/pixelfed/v1/...`) | `current_password` (`new_password`, `confirm_password`) | `code` | 422, Laravel's validation shape (`message`, `errors`) |
 | Pixelfed | `POST /api/v2.1/account/remove/permanent` | `current_password` | `code` | 422; 403 without `write` and `security:write` |
 | Lemmy v3/v4 | `user/change_password`, `account/auth/change_password` | `old_password` | `totp_2fa_token` (its login's) | 400 (v4: 401 for `incorrect_login`), Lemmy's codes |
@@ -842,7 +842,7 @@ Left for the next step, each still answered as before (refused or empty), in the
   unlisting (O23), `profiles/moderate`, `users/action` beyond delete~~: built, §14.5.
 - ~~Featured tags and endorsements federated as `featured`/`featuredTags` collections, their web pages, and followed
   hashtags in PieFed's own home feed~~: built, §14.6.
-- PeerTube `DELETE /users/me` (re-auth): kept refused.
+- ~~PeerTube `DELETE /users/me` (re-auth)~~: built, §14.7.
 - Pixelfed's older invite sign-up flows and admin invites; sign-up in referral-code mode, with the proof-of-work and on
   the onion.
 - Pixelfed collections, places, archive, and its per-user timeline, web and app settings.
@@ -966,3 +966,14 @@ Decisions (conservative): a remote featured hashtag PieFed does not know is drop
 posts); a remote endorsement of an account not held is dropped, not fetched; the endorsements collection's name is
 `endorsements` (`toot:endorsements`), as the instruction named it; no Update of the actor is sent when a person
 changes what they feature: other servers see it on their next refresh of the actor.
+
+### 14.7 PeerTube's own account deletion (`DELETE /api/v1/users/me`)
+
+The settings page's deletion (`app.shared.account.delete_account`, as Pixelfed's and Lemmy's), with the `write` scope,
+only by a request that re-authenticates (R1): `currentPassword` and, with two-factor login on, a current code
+(`x-peertube-otp`, the header PeerTube's login takes, or `otpToken`). 204 once deleted. A request without them, or with
+a wrong one, is 403 in PeerTube's problem shape and deletes nothing; the first account is never deleted (403). The
+password is counted in the deletion's own bucket, shared with the other APIs.
+
+Decision (conservative): PeerTube's own client sends no password with its deletion, so it is refused rather than
+trusted on its token alone (R1 holds for every app).

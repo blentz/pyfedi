@@ -23,7 +23,8 @@ PASSWORD_REFUSALS = {'incorrect_login': 'The current password is not right',
                      'missing_totp_token': 'A two-factor code is needed (x-peertube-otp or otpToken)',
                      'incorrect_totp_token': 'That code is not right',
                      'missing_totp_secret': 'No two-factor request is waiting',
-                     'totp_already_enabled': 'Two-factor authentication is already on'}
+                     'totp_already_enabled': 'Two-factor authentication is already on',
+                     'couldnt_update_user': 'The first account cannot be deleted'}
 # R1: a request that is not re-authenticated (no current password, a wrong one, no code or a wrong one) is forbidden
 REAUTHENTICATION_REFUSALS = ('incorrect_login', 'missing_totp_token', 'incorrect_totp_token')
 
@@ -118,6 +119,21 @@ def update_me():
     return '', 204
 
 
+@bp.route('/api/v1/users/me', methods=['DELETE'])
+@signed_in('write')
+def delete_me():
+    """The person's own account deleted, as its settings page deletes it (app.shared.account.delete_account), only by
+    a request that re-authenticates (R1): `currentPassword` and, with two-factor login on, its code (`x-peertube-otp`
+    or `otpToken`). PeerTube's own form sends no password, so it is refused (403) and the account stays; the first
+    account is never deleted."""
+    fields = _fields()
+    try:
+        shared_account.delete_account(g.oauth_user, fields.get('currentPassword'), _otp(fields))
+    except Exception as refused:
+        return _refusal(refused)
+    return '', 204
+
+
 def _otp(fields: dict):
     """The second factor's code: PeerTube's own header for it (its login's `x-peertube-otp`), or `otpToken`."""
     return request.headers.get('x-peertube-otp') or fields.get('otpToken')
@@ -128,7 +144,8 @@ def _refusal(refused: Exception):
     if isinstance(refused, HTTPException):   # the limiter's 429 stays a 429, not a wrong password
         raise refused
     reason = str(refused)
-    status, code = (403, 'forbidden') if reason in REAUTHENTICATION_REFUSALS else (400, 'invalid_request')
+    status, code = (403, 'forbidden') if reason in REAUTHENTICATION_REFUSALS + ('couldnt_update_user',) \
+        else (400, 'invalid_request')
     return problem(status, code, PASSWORD_REFUSALS.get(reason, reason))
 
 

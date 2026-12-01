@@ -159,6 +159,12 @@ def test_a_right_request_changes_the_password_and_ends_every_token(world, protoc
 
 # the account deleted ------------------------------------------------------------------------------------------------
 
+def _peertube_delete(client, person, password, code, headers=None):
+    body = {} if password is None else {'currentPassword': password}
+    extra = {'x-peertube-otp': code} if code is not None else {}
+    return client.delete('/api/v1/users/me', json=body, headers={**(headers or _app_token(person)), **extra})
+
+
 def _pixelfed_delete(client, person, password, code, headers=None):
     body = {} if password is None else {'current_password': password}
     if code is not None:
@@ -179,8 +185,9 @@ def _lemmy_delete(prefix):
     return delete
 
 
-DELETES = [('pixelfed', _pixelfed_delete), ('lemmy', _lemmy_delete('v3')), ('lemmy', _lemmy_delete('v4'))]
-DELETE_IDS = ['pixelfed', 'lemmy-v3', 'lemmy-v4']
+DELETES = [('peertube', _peertube_delete), ('pixelfed', _pixelfed_delete), ('lemmy', _lemmy_delete('v3')),
+           ('lemmy', _lemmy_delete('v4'))]
+DELETE_IDS = ['peertube', 'pixelfed', 'lemmy-v3', 'lemmy-v4']
 
 
 @pytest.mark.parametrize('protocol, delete', DELETES, ids=DELETE_IDS)
@@ -196,10 +203,29 @@ def test_an_account_is_deleted_only_by_a_request_that_reauthenticates(world, pro
     _refused_as(protocol, delete(world, person, PASSWORD, _wrong(totp)), 'incorrect_totp_token')
     assert _fresh(person).banned is False
     response = delete(world, person, PASSWORD, totp.now())
-    assert response.status_code == 200, response.data
+    assert response.status_code == (204 if protocol == 'peertube' else 200), response.data
     assert _fresh(person).deleted or _fresh(person).banned
     if protocol == 'pixelfed':
         assert response.get_json() == {'message': 'Account deleted'}
+
+
+def test_peertubes_deletion_takes_otp_token_in_the_body_and_needs_write(world):
+    person, totp = _person('reauthdelpt', True)
+    assert _peertube_delete(world, person, PASSWORD, None, headers=_app_token(person, 'read')).status_code == 403
+    assert _fresh(person).banned is False
+    response = world.delete('/api/v1/users/me', json={'currentPassword': PASSWORD, 'otpToken': totp.now()},
+                            headers=_app_token(person))
+    assert response.status_code == 204 and _fresh(person).banned is True
+
+
+def test_the_first_account_is_never_deleted_from_peertube(world, api_baseline):
+    first = api_baseline.user1
+    first.set_password(PASSWORD)
+    db.session.commit()
+    response = _peertube_delete(world, first, PASSWORD, None)
+    assert response.status_code == 403 and response.mimetype == 'application/problem+json'
+    assert 'first account' in response.get_json()['detail']
+    assert _fresh(first).banned is False
 
 
 def test_pixelfeds_deletion_asks_write_as_well_as_security_write(world):

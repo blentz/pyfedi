@@ -131,9 +131,12 @@ def test_nobody_sets_up_anothers_two_factor(world, kind):
     assert response.status_code == 403
 
 
-def test_the_account_is_still_deleted_on_the_web(world):
-    """PeerTube's DELETE /users/me sends no password, which the apps' deletion asks for (O5)."""
-    assert call(world, 'delete', '/api/v1/users/me').status_code == 403
+def test_the_account_is_not_deleted_by_a_token_alone(world):
+    """PeerTube's DELETE /users/me deletes the account only with the current password (R1), which PeerTube's own form
+    does not send: a token alone is forbidden, and the account stays."""
+    response = call(world, 'delete', '/api/v1/users/me')
+    assert response.status_code == 403 and response.mimetype == 'application/problem+json'
+    assert _me(world).banned is False
 
 
 def test_a_form_is_read_as_well_as_json(world):
