@@ -18,7 +18,8 @@ from app.models import (Community, CommunityMember, MediaCaption, Notification, 
                         UserExtraField, UserFollower, first_config)
 from tests.factories import make_community, make_instance, make_post, make_post_reply, make_site, make_user
 
-FIXED = datetime(2026, 11, 30, 9, 12)   # dates pages show as dates
+FIXED = datetime(2026, 11, 30, 9, 12)
+CUSTOMIZER_TOKEN = 'ui-checks-customizer-token-not-a-secret'   # tests/ui/customizer.spec.mjs's   # dates pages show as dates
 AGE = timedelta(days=3)                   # posts and replies: pages show their age, so it is the same on every run
 UI_PASSWORD = 'ui-checks-only-not-a-secret'   # the browser checks' sign-in, in the disposable test database alone
 
@@ -151,6 +152,13 @@ def seed() -> None:
     channel.appearance = {'header': 'compact', 'banner_alt': '', 'banner_decorative': True,
                           'banner_focus': [50, 30], 'sidebar': 'related_communities,about_community'}
     channel.default_sort = 'new'
+    # The customizer check (plan P8): a customizer origin, and an OAuth token for Ana with a known value
+    from app.oauth_server import tokens as oauth_tokens
+    from app.utils import set_setting
+    set_setting('customizer_url', 'https://customizer.example')
+    customizer, _secret = oauth_tokens.register_app('Customizer (UI checks)', ['urn:ietf:wg:oauth:2.0:oob'], 'tokens',
+                                                    None)
+    oauth_tokens.store_token(customizer, ana, 'tokens', CUSTOMIZER_TOKEN, None)
     # A merged page (plan P7): a local "turning" and a remote one of the same name, so /c/turning shows both and
     # "New post" asks which
     turning = make_community('turning', host='test.piefed.local')

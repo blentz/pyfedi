@@ -203,7 +203,8 @@ def context_banner(context) -> dict | None:
         return None
     asset = db.session.get(models.TokenAsset, tokens.banner['asset'])
     banner = tokens.banner
-    return {'url': asset_url(asset), 'alt': '' if banner['decorative'] else banner['alt'], 'focus': banner['focus']}
+    url = asset_url(asset, grant[1] if grant is not None else None)   # a draft's, under the preview's signature
+    return {'url': url, 'alt': '' if banner['decorative'] else banner['alt'], 'focus': banner['focus']}
 
 
 def _shown(row) -> bool:

@@ -27,7 +27,7 @@ def _scheme(tokens: ParsedTokens, scheme: str) -> list[str]:
     return [f'--m-color-{role}: {_hex(tokens.colors[role][scheme])};' for role in ROLES if role in tokens.colors]
 
 
-_URL = re.compile(r'/tokens/assets/[0-9]+\.woff2\?v=[0-9a-f]+')
+_URL = re.compile(r'/tokens/(preview/[A-Za-z0-9_.-]+/)?assets/[0-9]+\.woff2\?v=[0-9a-f]+')
 
 
 def _family(name: str, urls: dict) -> str | None:

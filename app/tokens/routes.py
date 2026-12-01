@@ -9,7 +9,7 @@ such owner" from "not for you".
 """
 from __future__ import annotations
 
-from app import limiter
+from app import db, limiter
 from flask import Blueprint, Response, abort, jsonify, redirect, request, url_for
 from app.tokens import KINDS, classic_names, classic_set, find, stylesheet as compiled
 from app.tokens.compile import compile_css
@@ -62,23 +62,49 @@ def classic(name):
 def asset(asset_id, extension):
     """An uploaded font or image of a token set's owner (P8), with its checked type and the owner's visibility: the
     same 404 for one this reader may not see as for none. Cached as the owner's stylesheet is."""
-    from app import db
     from app.models import TokenAsset
-    from app.tokens.assets import EXTENSIONS, read
+    from app.tokens.assets import EXTENSIONS
+    from flask_login import current_user
+    from app.tokens.assets import used_by_published
+    from app.tokens.sets import may_edit
     row = db.session.get(TokenAsset, asset_id) if 0 < asset_id < 2 ** 31 else None
-    if row is None or EXTENSIONS.get(row.kind) != extension or not owner_visible(row.owner_kind, row.owner_id):
+    if row is None or EXTENSIONS.get(row.kind) != extension or request.args.get('v') != row.digest[:12]:
+        abort(404)   # a wrong version is no hint to the right one (security review)
+    # for everyone who may see the owner, only what the published set uses; anything else, only its editors
+    public = owner_visible(row.owner_kind, row.owner_id) and used_by_published(row)
+    if not public and not may_edit(row.owner_kind, row.owner_id, current_user):
         abort(404)
-    if request.args.get('v') != row.digest[:12]:
-        return redirect(url_for('tokens.asset', asset_id=row.id, extension=extension, v=row.digest[:12]))
+    response = _asset_response(row, cached=public)
+    return response
+
+
+def _asset_response(row, cached: bool) -> Response:
+    from app.tokens.assets import read
     response = Response(read(row), mimetype=row.mime_type)
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Content-Security-Policy'] = "default-src 'none'"
-    if row.owner_kind == 'domain':
+    if not cached:
+        response.headers['Cache-Control'] = 'no-store'
+    elif row.owner_kind == 'domain':
         response.headers['Cache-Control'] = LONG_CACHE
     else:
         response.headers['Cache-Control'] = PRIVATE_CACHE
         response.vary.add('Cookie')
     return response
+
+
+@bp.route('/tokens/preview/<signed>/assets/<int:asset_id>.<extension>', methods=['GET'])
+def preview_asset(signed, asset_id, extension):
+    """An upload of a preview's owner, by the preview's signature (P8): what its draft may name."""
+    from app.models import TokenAsset
+    from app.tokens.assets import EXTENSIONS
+    from app.tokens.preview import grant_for
+    grant = grant_for(signed)
+    row = db.session.get(TokenAsset, asset_id) if grant is not None and 0 < asset_id < 2 ** 31 else None
+    if row is None or (row.owner_kind, row.owner_id) != (grant.owner_kind, grant.owner_id) or \
+            EXTENSIONS.get(row.kind) != extension or request.args.get('v') != row.digest[:12]:
+        abort(404)
+    return _asset_response(row, cached=False)
 
 
 @bp.route('/tokens/preview/<signed>', methods=['GET'])

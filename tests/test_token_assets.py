@@ -19,7 +19,7 @@ from tests.test_profile_customization import signed_in
 pytestmark = pytest.mark.usefixtures('site')
 
 
-def woff2(family='Test Sans') -> bytes:
+def woff2(family='Test Sans', names=True) -> bytes:
     from fontTools.fontBuilder import FontBuilder
     from fontTools.pens.ttGlyphPen import TTGlyphPen
     builder = FontBuilder(1000, isTTF=True)
@@ -34,9 +34,10 @@ def woff2(family='Test Sans') -> bytes:
     builder.setupGlyf({'.notdef': glyph, 'A': glyph})
     builder.setupHorizontalMetrics({'.notdef': (1000, 0), 'A': (1000, 0)})
     builder.setupHorizontalHeader(ascent=800, descent=-200)
-    builder.setupNameTable({'familyName': family, 'styleName': 'Regular'})
     builder.setupOS2()
     builder.setupPost()
+    if names:
+        builder.setupNameTable({'familyName': family, 'styleName': 'Regular'})
     builder.font.flavor = 'woff2'
     out = io.BytesIO()
     builder.save(out)
@@ -72,18 +73,34 @@ class TestChecking:
 
     @pytest.mark.parametrize('data, message', [
         (b'OTTO' + b'\0' * 40, 'A font must be a WOFF2 file.'),
-        (b'wOF2' + b'\0' * 40, 'That font could not be read.'),
+        (b'wOF2' + b'\0' * 40, 'A font must be a WOFF2 file.'),   # too short for a header
+        (b'wOF2' + b'\0' * 60, 'That font could not be read.'),
+        (b'wOF2ttcf' + b'\0' * 60, 'A font collection cannot be used'),
+        (b'wOF2' + b'\0' * 12 + (5 * 1024 * 1024).to_bytes(4, 'big') + b'\0' * 40, 'too large once unpacked'),
     ])
     def test_what_is_not_a_woff2_font(self, data, message):
         with pytest.raises(token_assets.AssetError, match=message):
             token_assets.font_bytes(data)
 
-    def test_a_font_with_no_names(self, monkeypatch):
-        from fontTools.ttLib import TTFont
-        real = TTFont.__contains__
-        monkeypatch.setattr(TTFont, '__contains__', lambda self, tag: tag != 'name' and real(self, tag))
+    def test_a_font_with_no_names(self):
         with pytest.raises(token_assets.AssetError, match='no names'):
+            token_assets.font_bytes(woff2(names=False))
+
+    def test_the_child_is_limited(self, monkeypatch):
+        """Security review: fontTools runs in a child with memory and CPU limits, and a time limit."""
+        import subprocess
+        monkeypatch.setattr(token_assets, '_FONT_CHILD', 'import time; time.sleep(5)')
+        monkeypatch.setitem(token_assets.FONT_LIMITS, 'timeout', 0.5)
+        with pytest.raises(token_assets.AssetError, match='could not be read'):
             token_assets.font_bytes(woff2())
+        monkeypatch.setattr(token_assets, '_FONT_CHILD', "import sys; sys.stdout.buffer.write(b'not a font')")
+        with pytest.raises(token_assets.AssetError, match='could not be read'):
+            token_assets.font_bytes(woff2())
+        monkeypatch.setattr(token_assets, '_FONT_CHILD',
+                            'import resource; print(resource.getrlimit(resource.RLIMIT_AS)[0], end=\'\')')
+        child = subprocess.run([__import__('sys').executable, '-I', '-c', token_assets._FONT_CHILD], input=b'',
+                               capture_output=True, preexec_fn=token_assets._limits)
+        assert int(child.stdout) == token_assets.FONT_LIMITS['memory']
 
     def test_an_image_is_re_encoded_as_webp_and_shrunk(self):
         stored, width, height = token_assets.image_bytes(picture('JPEG', (3000, 1000)))
@@ -115,17 +132,28 @@ class TestStoring:
             assert url == f'/tokens/assets/{image.id}.webp?v={image.digest[:12]}'
             assert os.path.isfile(f'app{image.path}')
         client = app.test_client()
+        assert client.get(url).status_code == 404   # unpublished: its editors' alone (security review)
+        editor, _token = signed_in(app, world['mod'])
+        unpublished = editor.get(url)
+        assert unpublished.status_code == 200 and unpublished.headers['Cache-Control'] == 'no-store'
+        with app.test_request_context('/'):
+            store('community', cid, banner_set(image.id))
+            db.session.commit()
+        from tests.conftest import forget_login
+        forget_login()
+        client = app.test_client()
         served = client.get(url)
         assert served.status_code == 200 and served.mimetype == 'image/webp'
         assert served.headers['Content-Security-Policy'] == "default-src 'none'"
         assert served.headers['Cache-Control'].startswith('private')
-        assert client.get(f'/tokens/assets/{image.id}.webp?v=old').status_code == 302
-        assert client.get(f'/tokens/assets/{image.id}.woff2').status_code == 404
+        assert client.get(f'/tokens/assets/{image.id}.webp?v=old').status_code == 404   # no hint to the right one
+        assert client.get(f'/tokens/assets/{image.id}.woff2?v={image.digest[:12]}').status_code == 404
         assert client.get('/tokens/assets/99999999999.webp').status_code == 404
         world['community'].private = True
         db.session.commit()
         assert client.get(url).status_code == 404   # as the owner's stylesheet: members only
         with app.test_request_context('/'):
+            store('community', cid, {})   # a set that no longer uses it, so it may go
             token_assets.remove(image)
             db.session.commit()
             assert not os.path.isfile(f'app{image.path}')
@@ -154,6 +182,10 @@ class TestStoring:
             db.session.commit()
             with pytest.raises(token_assets.AssetError, match='published theme uses'):
                 token_assets.remove(font)
+        from tests.conftest import forget_login
+        forget_login()
+        served = app.test_client().get(token_assets.asset_url(font))   # a font the published set uses: public
+        assert served.status_code == 200 and served.mimetype == 'font/woff2'
 
     def test_the_owner_takes_them_with_it(self, app, world):
         with app.test_request_context('/'):
@@ -396,8 +428,27 @@ def test_a_preview_shows_the_drafts_banner_and_font(app, world):
     path = previewed(app, world, data={**banner_set(image.id), **font_set(font.id)})
     client = app.test_client()
     shown = page(client.get(path))
-    assert shown.find('img', class_='m-front-banner')['src'].startswith(f'/tokens/assets/{image.id}.webp')
+    src = shown.find('img', class_='m-front-banner')['src']
+    assert src.startswith(f'{path}/assets/{image.id}.webp?v=')   # under the preview's signature
+    assert client.get(src).status_code == 200 and client.get(src).headers['Cache-Control'] == 'no-store'
     css = client.get(path + '/draft.css').get_data(as_text=True)
-    assert f"font-family: 'pf-font-{font.id}'" in css
+    assert f"font-family: 'pf-font-{font.id}'; src: url('{path}/assets/{font.id}.woff2?v=" in css
     live = client.post(path + '/compile', json=font_set(font.id)).get_data(as_text=True)
     assert f"'pf-font-{font.id}'" in live
+
+
+
+def test_a_previews_uploads_are_its_owners_only(app, world):
+    from tests.test_customizer import previewed
+    with app.test_request_context('/'):
+        mine = token_assets.add('community', world['community'].id, 'b.png', picture())
+        theirs = token_assets.add('user', world['member'].id, 'b.png', picture())
+        db.session.commit()
+    path = previewed(app, world)
+    client = app.test_client()
+    good = f'{path}/assets/{mine.id}.webp?v={mine.digest[:12]}'
+    assert client.get(good).status_code == 200
+    for bad in (f'{path}/assets/{theirs.id}.webp?v={theirs.digest[:12]}', f'{path}/assets/{mine.id}.webp?v=old',
+                f'{path}/assets/{mine.id}.woff2?v={mine.digest[:12]}', f'{path}/assets/99999999999.webp',
+                f'/tokens/preview/nope/assets/{mine.id}.webp?v={mine.digest[:12]}'):
+        assert client.get(bad).status_code == 404, bad

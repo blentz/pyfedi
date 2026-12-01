@@ -46,23 +46,52 @@ def clean_name(name: str) -> str:
     return (_NAME_UNSAFE.sub('-', stem).strip(' .-') or 'upload')[:NAME_MAX]
 
 
+SFNT_MAX = 4 * 1024 * 1024   # a font's declared size once decompressed
+FONT_LIMITS = {'memory': 512 * 1024 * 1024, 'seconds': 5, 'timeout': 15}
+# Run in a child process with -I, its memory and CPU limited (security review: fontTools decompresses a WOFF2 whole,
+# so a small file could ask for a great deal of memory). Exit 0 with the font on stdout, 3 for one with no names or
+# characters, anything else for one that could not be read.
+_FONT_CHILD = """
+import io, sys
+from fontTools.ttLib import TTFont
+font = TTFont(io.BytesIO(sys.stdin.buffer.read()), recalcTimestamp=False)
+if 'name' not in font or 'cmap' not in font:
+    sys.exit(3)
+font.flavor = 'woff2'
+out = io.BytesIO()
+font.save(out)
+sys.stdout.buffer.write(out.getvalue())
+"""
+
+
+def _limits() -> None:   # in the child, before it runs
+    import resource
+    resource.setrlimit(resource.RLIMIT_AS, (FONT_LIMITS['memory'], FONT_LIMITS['memory']))
+    resource.setrlimit(resource.RLIMIT_CPU, (FONT_LIMITS['seconds'], FONT_LIMITS['seconds']))
+
+
 def font_bytes(data: bytes) -> bytes:
-    """`data`, a WOFF2 font, parsed and written again as WOFF2; AssetError when it is not one."""
-    from fontTools.ttLib import TTFont, TTLibError
-    if not data.startswith(b'wOF2'):
+    """`data`, a WOFF2 font, parsed and written again as WOFF2 by fontTools in a limited child process; AssetError
+    when it is not one, declares more than SFNT_MAX once decompressed, or will not parse within the limits."""
+    import subprocess
+    import sys
+    if not data.startswith(b'wOF2') or len(data) < 48:
         raise AssetError('A font must be a WOFF2 file.')
+    if data[4:8] == b'ttcf':
+        raise AssetError('A font collection cannot be used: upload one font.')
+    declared = int.from_bytes(data[16:20], 'big')   # totalSfntSize, the WOFF2 header's
+    if declared > SFNT_MAX:
+        raise AssetError('That font is too large once unpacked.')
     try:
-        font = TTFont(io.BytesIO(data), recalcTimestamp=False)
-        font.flavor = 'woff2'
-        if 'name' not in font or 'cmap' not in font:
-            raise AssetError('That font has no names or no characters.')
-        out = io.BytesIO()
-        font.save(out)
-    except AssetError:
-        raise
-    except (TTLibError, Exception) as broken:   # fontTools raises many kinds for a malformed font
-        raise AssetError('That font could not be read.') from broken
-    return out.getvalue()
+        child = subprocess.run([sys.executable, '-I', '-c', _FONT_CHILD], input=data, capture_output=True,
+                               timeout=FONT_LIMITS['timeout'], preexec_fn=_limits, check=False)
+    except subprocess.TimeoutExpired as slow:
+        raise AssetError('That font could not be read.') from slow
+    if child.returncode == 3:
+        raise AssetError('That font has no names or no characters.')
+    if child.returncode != 0 or not child.stdout.startswith(b'wOF2') or len(child.stdout) > SFNT_MAX:
+        raise AssetError('That font could not be read.')
+    return child.stdout
 
 
 def image_bytes(data: bytes) -> tuple[bytes, int, int]:
@@ -95,12 +124,17 @@ def asset_kinds(kind: str, owner_id: int) -> dict[int, str]:
     return {asset.id: asset.kind for asset in assets_of(kind, owner_id)}
 
 
-def asset_url(asset) -> str:
+def asset_url(asset, signed: str | None = None) -> str:
+    """Where `asset` is served; under a preview's signature when `signed` (P8: a draft may name an upload the
+    published set does not, which only its editors and the preview may load)."""
+    if signed is not None:
+        return url_for('tokens.preview_asset', signed=signed, asset_id=asset.id, extension=EXTENSIONS[asset.kind],
+                       v=asset.digest[:12])
     return url_for('tokens.asset', asset_id=asset.id, extension=EXTENSIONS[asset.kind], v=asset.digest[:12])
 
 
-def asset_urls(kind: str, owner_id: int) -> dict[int, str]:
-    return {asset.id: asset_url(asset) for asset in assets_of(kind, owner_id)}
+def asset_urls(kind: str, owner_id: int, signed: str | None = None) -> dict[int, str]:
+    return {asset.id: asset_url(asset, signed) for asset in assets_of(kind, owner_id)}
 
 
 def _store(data: bytes) -> str:

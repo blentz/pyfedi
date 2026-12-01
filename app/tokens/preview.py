@@ -191,7 +191,7 @@ def draft_css(signed: str) -> str:
         abort(404)
     from app.tokens.assets import asset_kinds, asset_urls
     tokens, _failures = parse(row.draft, contrast=False, assets=asset_kinds(row.owner_kind, row.owner_id))
-    return compile_css(tokens, _layer(row.owner_kind), asset_urls(row.owner_kind, row.owner_id)) \
+    return compile_css(tokens, _layer(row.owner_kind), asset_urls(row.owner_kind, row.owner_id, signed)) \
         if tokens is not None else \
         f'@layer tokens.{_layer(row.owner_kind)} {{}}\n'
 
@@ -221,7 +221,7 @@ def compiled(signed: str):
     tokens, failures = parse(data, contrast=False, assets=asset_kinds(row.owner_kind, row.owner_id))
     if tokens is None:
         return jsonify({'failures': failures}), 422
-    return compile_css(tokens, _layer(row.owner_kind), asset_urls(row.owner_kind, row.owner_id))
+    return compile_css(tokens, _layer(row.owner_kind), asset_urls(row.owner_kind, row.owner_id, signed))
 
 
 def bridge() -> dict | None:
