@@ -933,3 +933,8 @@ Decisions (conservative): nothing widens who may see a post; a moderator does no
 spammer's posts keep their visibility (the account states are reversible, a mass change of visibility is not);
 checking an address never skips a waiting application; counts sort as before (by id), as sorting by a count read on
 each row would need a cursor that is no position.
+
+A security review of this step found that a post's moderation asked its permission of the person alone, so a token
+whose role held any one write permission reached it; each action now needs its permission in the token's role too,
+`mark-spammer` also the users page's with the author among the profiles in reach, and the post is found through
+`content_posts` (`tests/test_pixelfed_admin_posts.py`, the mapped-role and domain-scoped refusals).
