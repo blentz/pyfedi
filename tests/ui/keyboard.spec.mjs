@@ -1,5 +1,5 @@
-// The keyboard order of the chrome (MU13): the skip link first, then the brand and the mode switch, the rail, and
-// the main content; and every focused element shows a focus ring.
+// The keyboard order of the chrome (MU13): the skip link first, then the brand and the mode switch, the header's
+// scheme button and site menu, the rail, and the main content; and every focused element shows a focus ring.
 import { test, expect } from '@playwright/test';
 import { visit } from './pages.mjs';
 
@@ -22,7 +22,7 @@ test('chrome focus order and focus rings', async ({ page, context }) => {
   }
   expect(order[0].region).toBe('skip');
   const regions = order.map((f) => f.region).filter((r, i, all) => i === 0 || r !== all[i - 1]);
-  expect(regions.slice(0, 4)).toEqual(['skip', 'header', 'modes', 'rail']);
+  expect(regions.slice(0, 5)).toEqual(['skip', 'header', 'modes', 'header', 'rail']);
   expect(order.every((f) => f.ring), JSON.stringify(order)).toBe(true);
 });
 
@@ -42,7 +42,8 @@ test('focus is never hidden under the phone tab bar', async ({ page, context }) 
     const hidden = await page.evaluate(() => {
       const el = document.activeElement;
       const rail = document.querySelector('.m-rail');
-      if (!el || !rail || rail.contains(el)) return false;
+      // past the page's last link focus leaves the document (the body is active): nothing is focused to hide
+      if (!el || el === document.body || !rail || rail.contains(el)) return false;
       const a = el.getBoundingClientRect();
       const b = rail.getBoundingClientRect();
       return a.bottom > b.top + 1 && a.top < b.bottom && a.height > 0;

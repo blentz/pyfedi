@@ -110,8 +110,13 @@ class TestModes:
         rail = soup.find('nav', class_='m-rail')
         assert rail.find('a', class_='m-nav-write')['href'] == '/timeline/write'
         assert rail.find('a', class_='m-nav')['href'] == '/timeline'
+        # the app is marked with its mode, and the timeline as a page that widens on a wide window
+        assert soup.find(class_='m-app')['data-mode'] == 'microblog'
+        assert 'm-page-timeline' in soup.find(id='m-timeline').find_parent(class_='m-page')['class']
         _response, soup = fetch(app, '/', world['member'])
         assert soup.find('nav', class_='m-rail').find('a', class_='m-nav-write').get_text(strip=True) == 'Create post'
+        assert soup.find(class_='m-app')['data-mode'] == 'community'
+        assert 'm-page-feed' in soup.find(class_='m-feed').find_parent(class_='m-page')['class']
 
 
 class TestTimelines:

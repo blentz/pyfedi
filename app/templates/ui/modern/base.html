@@ -49,6 +49,8 @@
             <link rel="alternate" type="application/json+oembed" href="{{ url_for('post.post_oembed', post_id=post.id, _external=True) }}" title="{{ post.title }}">
         {% endif -%}
         {% include 'ui/modern/_viewer_styles.html' %}
+        {#- the stored colour scheme and menu width, before the first paint #}
+        <script src="{{ url_for('static', filename='js/modern_prefs.js', changed=getmtime('js/modern_prefs.js')) }}" nonce="{{ nonce }}"></script>
     {% endblock -%}
     {% block schema_org %}{% endblock %}
   </head>
@@ -58,7 +60,7 @@
     <div id="sr_status" class="m-visually-hidden" role="status" aria-live="polite"
          data-upvoted="{{ _('Upvoted') }}" data-downvoted="{{ _('Downvoted') }}" data-cleared="{{ _('Vote removed') }}"></div>
     {% endif -%}
-    <div class="m-app">
+    <div class="m-app" data-mode="{{ mode }}">
     {% block navbar -%}
       {% include 'ui/modern/_chrome.html' %}
     {% endblock %}
@@ -68,11 +70,11 @@
         {% block app_content %}{% endblock %}
       </main>
     {% endblock -%}
-    {% include 'ui/modern/_footer.html' %}
     </div>
     {% block scripts -%}
     {% endblock -%}
     <script src="{{ url_for('static', filename='js/htmx.min.js') }}" nonce="{{ nonce }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/modern_chrome.js', changed=getmtime('js/modern_chrome.js')) }}" nonce="{{ nonce }}"></script>
     <script type="module" src="{{ url_for('static', filename='js/hovercard.js', changed=getmtime('js/hovercard.js')) }}" nonce="{{ nonce }}"></script>
     {% block compat_scripts %}{% endblock %}
     {% set preview_bridge = token_preview_bridge() -%}

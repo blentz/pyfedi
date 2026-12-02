@@ -373,15 +373,75 @@ class TestChrome:
         assert form.find('input', attrs={'name': 'ui'})['value'] == 'classic'
         assert form.find('input', attrs={'name': 'csrf_token'})['value']
 
-    def test_the_header_searches_and_the_footer_switches_too(self, app, people):
-        """P1 task 5: search in the header; the phone's tab bar hides the switch, so the footer carries one too."""
+    def test_the_header_searches_and_the_site_menu_switches_too(self, app, people):
+        """P1 task 5: search in the header; the phone's tab bar hides the switch, so the site menu carries one too."""
         configure(default_ui='modern')
         soup = page(client_for(app))
         search = soup.find('form', attrs={'role': 'search'})
         assert search['action'] == '/search' and search['method'] == 'get'
         assert soup.find('label', attrs={'for': 'm-search-q'}) and search.find('input', attrs={'name': 'q'})
-        switch = soup.find('form', class_='m-footer-switch')
-        assert switch['action'] == '/ui/switch' and switch.find('input', attrs={'name': 'csrf_token'})['value']
+        switch = soup.find('details', id='m-site-menu').find('form', class_='m-menu-switch')
+        assert switch['action'] == '/ui/switch' and switch['method'] == 'post'
+        assert switch.find('input', attrs={'name': 'ui'})['value'] == 'classic'
+        assert switch.find('input', attrs={'name': 'csrf_token'})['value']
+
+    def test_the_footer_links_are_in_a_site_menu_beside_the_mode_pill(self, app, people):
+        """The footer is gone: its links are in a <details> menu after the mode pill, which works with scripts off."""
+        configure(default_ui='modern')
+        soup = page(client_for(app))
+        assert not soup.find('footer') and not soup.find(class_='m-footer')
+        header = soup.find('header', class_='m-header')
+        tools = header.find(class_='m-tools')
+        assert tools.find_previous_sibling('nav')['class'] == ['m-modes']
+        menu = tools.find('details', id='m-site-menu')
+        summary = menu.find('summary')
+        assert summary.find(class_='m-visually-hidden').get_text(strip=True) == 'Site menu'
+        assert summary.find('svg')['aria-hidden'] == 'true'
+        links = [a['href'] for a in menu.find('nav', attrs={'aria-label': 'Site'}).find_all('a')]
+        assert links == ['/about', '/instances', '/modlog', '/privacy', '/keyboard_shortcuts']
+        assert menu.find('p', class_='m-menu-version').find('a').get_text(strip=True).startswith('PieFed v')
+
+    def test_the_site_menu_has_the_terms_and_the_footer_pages_when_set(self, app, people):
+        from tests.test_cms_page_members_only import a_page
+        configure(default_ui='modern')
+        site = first_config()
+        site.tos_url = 'https://example.com/terms'
+        db.session.commit()
+        a_page(url='/rules', title='Rules', in_footer=True)
+        db.session.commit()
+        links = [a['href'] for a in page(client_for(app)).find('details', id='m-site-menu').find('nav').find_all('a')]
+        assert links[:2] == ['/about', '/rules'] and 'https://example.com/terms' in links
+
+    def test_the_colour_scheme_button_is_drawn_hidden_for_the_script(self, app, people):
+        """Light/dark (and back to the system): shown by modern_chrome.js, so it is never a dead control (MU1)."""
+        configure(default_ui='modern')
+        soup = page(client_for(app))
+        button = soup.find(class_='m-tools').find('button', id='m-scheme')
+        assert button['type'] == 'button' and button.has_attr('hidden') and button['data-choice'] == 'auto'
+        assert [button[f'data-{s}'] for s in ('auto', 'light', 'dark')] == [
+            'Color scheme: system', 'Color scheme: light', 'Color scheme: dark']
+        assert button.find(class_='m-visually-hidden').get_text(strip=True) == 'Color scheme: system'
+        assert [svg['class'][1] for svg in button.find_all('svg')] == ['m-scheme-auto', 'm-scheme-light', 'm-scheme-dark']
+
+    def test_the_rail_collapses_to_icons(self, app, people):
+        configure(default_ui='modern')
+        rail = page(client_for(app, people['member'])).find('nav', class_='m-rail')
+        toggle = rail.find('button', id='m-rail-toggle')
+        assert rail['id'] == 'm-rail' and toggle is rail.find(class_='m-nav')   # first in the rail
+        assert toggle.has_attr('hidden') and toggle['type'] == 'button' and 'm-nav-more' in toggle['class']
+        assert toggle['data-collapsed'] == 'false' and toggle.find('span').get_text(strip=True) == 'Collapse menu'
+        assert (toggle['data-collapse'], toggle['data-expand']) == ('Collapse menu', 'Expand menu')
+        # every link keeps its name as text, which the collapsed rail only hides visually
+        for link in rail.find_all('a', class_='m-nav'):
+            assert link.find('span').get_text(strip=True)
+
+    def test_the_stored_choices_load_before_paint_and_the_controls_after(self, app, people):
+        configure(default_ui='modern')
+        soup = page(client_for(app))
+        prefs = soup.head.find('script', src=re.compile(r'/static/js/modern_prefs\.js'))
+        assert prefs and not prefs.has_attr('type') and not prefs.has_attr('defer') and prefs.has_attr('nonce')
+        chrome = soup.body.find('script', src=re.compile(r'/static/js/modern_chrome\.js'))
+        assert chrome['type'] == 'module' and chrome.has_attr('nonce')
 
     def test_the_search_box_keeps_the_query_on_the_results(self, app, people):
         configure(default_ui='modern')
