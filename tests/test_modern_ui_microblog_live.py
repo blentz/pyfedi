@@ -1,0 +1,206 @@
+"""Live in Microblog mode's timelines: the Live option on Following, This server and Federated, and the classic Live
+fragments answering the modern page with timeline entries (spec 2026-11-29 modern UI §4.2, "Live"; classic Live:
+2026-10-07-microblog-live-feed-design.md and its home amendment).
+
+The timelines reuse classic Live whole: the same availability rules (live_available, home_live_available), the same
+fragment routes, cursor and SSE feed keys, and live_feed.js. Only the markup differs, and only for a modern page."""
+import pytest
+
+from app import db
+from app.constants import POST_STATUS_REVIEWING
+from app.models import PostBoost, User, utcnow
+from tests.factories import make_post, make_user_block
+from tests.test_modern_ui import configure
+from tests.test_modern_ui_microblog import HOST, signed_in, soup_of
+from tests.test_modern_ui_microblog import world as microblog_world   # noqa: F401 (a fixture, asked for below)
+from tests.test_modern_ui_pages import fetch
+
+pytestmark = pytest.mark.usefixtures('site')
+PAGE = {'X-PF-UI': 'modern'}   # what live_feed.js sends from a modern page
+TABS = {'following': '/timeline', 'local': '/timeline/local', 'federated': '/timeline/federated'}
+
+
+@pytest.fixture
+def world(request):
+    """tests/test_modern_ui_microblog.py's world: a member who follows a remote friend, and `note` to post."""
+    return request.getfixturevalue('microblog_world')
+
+
+def live_list(soup):
+    return soup.find('ol', id='m-timeline', attrs={'data-live-feed': True})
+
+
+class TestTheOption:
+    @pytest.mark.parametrize('tab', list(TABS))
+    def test_a_member_is_offered_live(self, app, world, tab):
+        _response, soup = fetch(app, TABS[tab], world['member'])
+        link = soup.find('a', id='live_link')
+        assert link['href'] == TABS[tab] + '?live=1' and link.get_text(strip=True) == 'Live'
+        assert link['aria-label'].startswith('Live')   # the visible word starts the name (WCAG 2.5.3)
+        assert not live_list(soup) and not soup.find(id='live_status')
+        assert not soup.find('script', src=lambda v: v and 'live_feed.js' in v)
+
+    @pytest.mark.parametrize('tab', ['local', 'federated'])
+    def test_a_visitor_is_not(self, app, world, tab):
+        world['note'](world['member'])
+        response, soup = fetch(app, TABS[tab] + '?live=1')
+        assert response.status_code == 200 and soup.find('article', class_='m-note')   # the plain page
+        assert not soup.find('a', id='live_link') and not live_list(soup) and not soup.find(id='live_status')
+
+    @pytest.mark.parametrize('tab', list(TABS))
+    def test_a_later_page_is_the_plain_page_with_the_option(self, app, world, tab):
+        for minutes in range(25):
+            world['note'](world['member'], minutes + 1)   # this server's, so on every tab
+        client, _token = signed_in(app, world['member'])
+        older = soup_of(client.get(TABS[tab])).find('li', class_='m-timeline-more').find('a')['href']
+        soup = soup_of(client.get(older + '&live=1'))
+        assert soup.find('article', class_='m-note') and not live_list(soup) and not soup.find(id='live_status')
+        assert soup.find('a', id='live_link')['href'] == TABS[tab] + '?live=1'
+
+    def test_a_private_microblogs_community_offers_its_non_members_nothing(self, app, world):
+        world['microblogs'].private = True
+        db.session.commit()
+        founder = User.query.filter_by(user_name='founder').one()
+        for tab in ('local', 'federated'):
+            _response, soup = fetch(app, TABS[tab] + '?live=1', founder)
+            assert not soup.find('a', id='live_link') and not live_list(soup), tab
+        _response, soup = fetch(app, TABS['following'] + '?live=1', founder)
+        assert live_list(soup)   # Following is the home page's Subscribed tab, which has no such rule
+
+    def test_no_microblogs_community_offers_nothing(self, app, world):
+        world['microblogs'].kind = 'normal'
+        db.session.commit()
+        _response, soup = fetch(app, TABS['federated'] + '?live=1', world['member'])
+        assert not soup.find('a', id='live_link') and not live_list(soup)
+
+
+class TestTheLivePage:
+    @pytest.mark.parametrize('tab, posts_url, key', [
+        ('following', '/home/live_posts/subscribed?timeline=following', 'any'),
+        ('local', '/community/microblogs/live/posts?timeline=local', 'community:{id}'),
+        ('federated', '/community/microblogs/live/posts?timeline=federated', 'community:{id}')])
+    def test_the_list_is_live(self, app, world, monkeypatch, tab, posts_url, key):
+        monkeypatch.setitem(app.config, 'NOTIF_SERVER', 'https://notifs.example')
+        older = world['note'](world['member'], 3)
+        newest = world['note'](world['member'], 1)
+        _response, soup = fetch(app, TABS[tab] + '?live=1', world['member'])
+        feed = live_list(soup)
+        assert feed['data-posts-url'] == posts_url and feed['data-live-item'] == 'm-timeline-entry'
+        assert feed['data-cursor'] == str(max(older.id, newest.id))
+        assert feed['data-sse-url'] == 'https://notifs.example/live/stream?feed=' + key.format(id=world['microblogs'].id)
+        assert (feed['data-str-live'], feed['data-str-paused'], feed['data-str-new-posts']) == \
+            ('Live', 'Paused', 'New posts: %d')
+        assert [li['id'] for li in feed.find_all('li', class_='m-timeline-entry')] == \
+            [f'entry-post-{newest.id}', f'entry-post-{older.id}']
+        status = soup.find(id='live_status')
+        assert status['role'] == 'status' and status.get_text() == 'Live'   # announced politely, as classic's
+        pill = soup.find('button', id='live_pill')
+        assert pill.has_attr('hidden') and pill['type'] == 'button'
+        stop = soup.find('a', id='live_stop')
+        assert stop['href'] == TABS[tab] and stop.get_text(strip=True) == 'Stop live updates'
+        assert not soup.find('a', id='live_link')
+        assert soup.find('script', src=lambda v: v and 'live_feed.js' in v)
+
+    def test_without_a_notification_server_it_polls(self, app, world, monkeypatch):
+        monkeypatch.setitem(app.config, 'NOTIF_SERVER', '')
+        _response, soup = fetch(app, TABS['federated'] + '?live=1', world['member'])
+        feed = live_list(soup)
+        assert feed['data-sse-url'] == '' and feed['data-cursor'] == '0'   # an empty timeline starts at the beginning
+
+    def test_the_cursor_is_the_newest_post_on_the_page(self, app, world):
+        group_post = make_post(world['community'], world['member'], f'https://{HOST}/p/boosted', title='A DISCUSSION')
+        note = world['note'](world['friend'], 30)
+        db.session.add(PostBoost(user_id=world['friend'].id, post_id=group_post.id, created_at=utcnow()))
+        db.session.commit()
+        _response, soup = fetch(app, TABS['following'] + '?live=1', world['member'])
+        feed = live_list(soup)
+        assert feed['data-cursor'] == str(max(group_post.id, note.id))
+        assert [li['id'] for li in feed.find_all('li', class_='m-timeline-entry')][0].startswith('entry-boost-')
+
+    def test_older_posts_and_the_composer_stay(self, app, world):
+        for minutes in range(25):
+            world['note'](world['friend'], minutes + 1)
+        _response, soup = fetch(app, TABS['following'] + '?live=1', world['member'])
+        assert live_list(soup).find('li', class_='m-timeline-more')   # live_feed.js trims entries, never this
+        assert soup.find('form', id='m-composer')
+
+
+class TestTheFragment:
+    def get(self, app, user, url, headers=PAGE):
+        client, _token = signed_in(app, user)
+        return client.get(url, headers=headers)
+
+    def test_federated_answers_with_timeline_entries(self, app, world):
+        mine = world['note'](world['member'], 2)
+        theirs = world['note'](world['friend'], 1)
+        response = self.get(app, world['member'], '/community/microblogs/live/posts?after=0&timeline=federated')
+        assert response.status_code == 200 and response.headers['X-Live-Cursor'] == str(max(mine.id, theirs.id))
+        soup = soup_of(response)
+        assert not soup.find('html') and not soup.find(class_='post_teaser') and not soup.find(class_='m-post')
+        assert [li['id'] for li in soup.find_all('li', class_='m-timeline-entry', recursive=False)] == \
+            [f'entry-post-{theirs.id}', f'entry-post-{mine.id}']
+        card = soup.find('article', id=f'note-p{theirs.id}')
+        assert card['class'] == ['m-note'] and card.find('form', action=f'/post/{theirs.id}/upvote/default')
+
+    def test_local_leaves_other_servers_out_but_moves_past_them(self, app, world):
+        mine = world['note'](world['member'], 2)
+        theirs = world['note'](world['friend'], 1)
+        response = self.get(app, world['member'], '/community/microblogs/live/posts?after=0&timeline=local')
+        assert response.headers['X-Live-Cursor'] == str(theirs.id)
+        assert [li['id'] for li in soup_of(response).find_all('li')] == [f'entry-post-{mine.id}']
+
+    def test_following_is_the_people_followed_not_the_subscribed_tab(self, app, world):
+        theirs = world['note'](world['friend'], 1)
+        group_post = make_post(world['community'], world['member'], f'https://{HOST}/p/group', title='A GROUP POST')
+        response = self.get(app, world['member'], '/home/live_posts/subscribed?after=0&timeline=following')
+        assert response.status_code == 200 and response.headers['X-Live-Cursor'] == str(max(theirs.id, group_post.id))
+        assert [li['id'] for li in soup_of(response).find_all('li')] == [f'entry-post-{theirs.id}']
+        classic = self.get(app, world['member'], '/home/live_posts/subscribed?after=0', headers={})
+        assert f'id="post_{group_post.id}"' in classic.get_data(as_text=True)   # the Subscribed tab has it
+
+    def test_nothing_the_page_would_hide_arrives(self, app, world):
+        world['note'](world['friend'], 1, site_hidden_at=utcnow())
+        world['note'](world['friend'], 1, status=POST_STATUS_REVIEWING)
+        blocked = world['note'](world['friend'], 1)
+        make_user_block(world['member'], world['friend'])
+        for url in ('/community/microblogs/live/posts?after=0&timeline=federated',
+                    '/home/live_posts/subscribed?after=0&timeline=following'):
+            response = self.get(app, world['member'], url)
+            assert response.status_code in (200, 204), url
+            assert f'note-p{blocked.id}' not in response.get_data(as_text=True), url
+            assert not soup_of(response).find('li'), url
+
+    def test_all_filtered_out_still_moves_the_cursor(self, app, world):
+        theirs = world['note'](world['friend'], 1)
+        response = self.get(app, world['member'], '/community/microblogs/live/posts?after=0&timeline=local')
+        assert response.status_code == 200 and response.get_data(as_text=True).strip() == ''
+        assert response.headers['X-Live-Cursor'] == str(theirs.id)
+
+    def test_nothing_new_is_204(self, app, world):
+        theirs = world['note'](world['friend'], 1)
+        for url in (f'/community/microblogs/live/posts?after={theirs.id}&timeline=federated',
+                    f'/home/live_posts/subscribed?after={theirs.id}&timeline=following'):
+            assert self.get(app, world['member'], url).status_code == 204, url
+
+    @pytest.mark.parametrize('url, headers, ui', [
+        ('/community/microblogs/live/posts?after=0&timeline=federated', {}, 'modern'),             # no modern page asked
+        ('/community/microblogs/live/posts?after=0&timeline=federated', {'HX-Request': 'true'}, 'modern'),
+        ('/community/microblogs/live/posts?after=0&timeline=federated', PAGE, 'classic'),          # a classic viewer
+        ('/community/microblogs/live/posts?after=0&timeline=following', PAGE, 'modern'),           # not this route's tab
+        ('/community/microblogs/live/posts?after=0&timeline=nonsense', PAGE, 'modern'),
+        ('/community/microblogs/live/posts?after=0', PAGE, 'modern'),
+        ('/home/live_posts/subscribed?after=0&timeline=following', {}, 'modern'),
+        ('/home/live_posts/subscribed?after=0&timeline=following', PAGE, 'classic'),
+        ('/home/live_posts/subscribed?after=0&timeline=local', PAGE, 'modern'),
+        ('/home/live_posts/all?after=0&timeline=following', PAGE, 'modern')])              # not the Subscribed tab
+    def test_otherwise_the_fragment_is_unchanged(self, app, world, url, headers, ui):
+        """The classic fragment, whatever `timeline` says, unless a modern page asks for one of the route's own tabs."""
+        theirs = world['note'](world['friend'], 1)
+        configure(default_ui=ui)
+        response = self.get(app, world['member'], url, headers=headers)
+        html = response.get_data(as_text=True)
+        assert 'm-timeline-entry' not in html
+        if url.startswith('/home/live_posts/all'):   # All leaves microblogs out
+            assert response.status_code in (200, 204) and f'post_{theirs.id}' not in html
+        else:
+            assert response.status_code == 200 and f'post_{theirs.id}' in html   # a teaser, as Live renders it there

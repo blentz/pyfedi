@@ -2,5 +2,5 @@
     timeline, out of band. -#}
 {% from 'ui/modern/_components/note.html' import note with context -%}
 {% include 'ui/modern/timeline/_composer.html' %}
-<ol hx-swap-oob="afterbegin:#m-timeline"><li class="m-timeline-entry">{{ note(post) }}</li></ol>
+<ol hx-swap-oob="afterbegin:#m-timeline"><li class="m-timeline-entry" id="entry-post-{{ post.id }}">{{ note(post) }}</li></ol>
 <p class="m-visually-hidden" role="status" hx-swap-oob="true" id="m-posted-status">{{ _('Posted.') }}</p>

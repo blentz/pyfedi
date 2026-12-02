@@ -1,5 +1,5 @@
 """Microblog mode's pages (modern UI plan P2 tasks 4 and 6), on the `ui` blueprint: the Following, Local and Federated
-timelines, and the composer.
+timelines, and the composer. Live on each timeline: app.timeline_live.
 
 These are modern pages only. A classic viewer is sent to the classic page closest to each: Following to the home
 page's Subscribed tab, Local and Federated to the microblogs community. A visitor asking for Following is sent to Local.
@@ -11,7 +11,7 @@ from flask_babel import _
 from flask_login import current_user
 from werkzeug.datastructures import MultiDict
 
-from app import db, plugins, ui
+from app import db, plugins, timeline_live, ui
 from app.activitypub.util import find_microblogging_community
 from app.community.forms import CreateDiscussionForm
 from app.constants import POST_STATUS_REVIEWING, POST_TYPE_ARTICLE, SRC_WEB
@@ -79,7 +79,8 @@ def _page(tab: str, form: NoteForm | None = None, status: int = 200):
     context.update(form=form or (_note_form() if microblogs else None),
                    quiet_friends=timeline.quiet_friends(viewer) if viewer else [],
                    server_views=Instance.query.filter(Instance.id.in_(joined)).order_by(Instance.domain).all()
-                   if joined else [])
+                   if joined else [],
+                   **timeline_live.page_context(tab, before is None, result.entries))
     return render_template('timeline/timeline.html', **context), status
 
 

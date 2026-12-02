@@ -130,19 +130,29 @@ def _fold(entries: list[Entry]) -> list[Entry]:
     return kept
 
 
-def following(user, before: tuple | None = None, limit: int = PAGE) -> Timeline:
-    """The viewer's people, in time order (idea 19: chronological, and it ends): their microblog posts and the
-    viewer's own, their replies in microblog conversations, and the posts they boosted, Group posts included (Q3)."""
-    restrictions = Restrictions(user.id)
-    people = followed_ids(user.id)
-    authors = tuple(sorted(set(people) | {user.id}))
-    muted = _muted(user)
-    take = limit + 1
+def _authors(user) -> tuple[int, ...]:
+    """Whose posts Following shows: the people the viewer follows, and the viewer."""
+    return tuple(sorted(set(followed_ids(user.id)) | {user.id}))
 
+
+def _following_posts(user, restrictions, authors, muted):
+    """Following's posts: the authors' microblog posts the viewer may list."""
     # an author's listing leaves the person block out (a profile is still shown); a timeline does not, as its replies
     # (comment_listing) and boosts do not (security review)
     posts = _posts(user, restrictions, Listing(sort='', person_ids=authors, ignore_sticky=True)) \
         .filter(_microblog_posts(), feed_posts_clause(), Post.user_id.not_in(restrictions.blocked_person_ids))
+    return posts.filter(Post.user_id.not_in(muted)) if muted else posts
+
+
+def following(user, before: tuple | None = None, limit: int = PAGE) -> Timeline:
+    """The viewer's people, in time order (idea 19: chronological, and it ends): their microblog posts and the
+    viewer's own, their replies in microblog conversations, and the posts they boosted, Group posts included (Q3)."""
+    restrictions = Restrictions(user.id)
+    authors = _authors(user)
+    muted = _muted(user)
+    take = limit + 1
+
+    posts = _following_posts(user, restrictions, authors, muted)
     # A conversation entry shows its root as well, so a root must be one the viewer may list: the microblogs
     # community's own listing for them (visibility, blocks, published, not deleted), not merely in the lens
     # (security review, 2026-11-30: a reply to a followers-only or blocked author's post named that post)
@@ -155,7 +165,6 @@ def following(user, before: tuple | None = None, limit: int = PAGE) -> Timeline:
         .filter(Post.user_id.not_in(muted)).with_entities(Post.id).order_by(None)   # a muted author, boosted or not
     boosts = db.session.query(PostBoost).filter(PostBoost.user_id.in_(authors), PostBoost.post_id.in_(boosted))
     if muted:
-        posts = posts.filter(Post.user_id.not_in(muted))
         replies = replies.filter(PostReply.user_id.not_in(muted))
         boosts = boosts.filter(PostBoost.user_id.not_in(muted))
     if restrictions.blocked_person_ids:
@@ -187,17 +196,40 @@ def _public_microblogs(user, local: bool, before: tuple | None, limit: int) -> T
     """The microblogs community's posts as its page would list them for this viewer (private communities, visibility,
     blocks and content filters through the shared listing); `local`: only this site's people's. Every inbound
     microblog post lands in that community (app.activitypub.util.find_microblogging_community)."""
+    posts = _public_posts(user, local)
+    if posts is None:
+        return Timeline([], None)
+    rows = _cut(posts, Post.posted_at, Post.id, 0, before, limit + 1).all()
+    return _merge([[Entry('post', post.posted_at, post.id, post) for post in rows]], limit)
+
+
+def _public_posts(user, local: bool):
+    """This server's (`local`) or every server's public microblog posts the viewer may list; None without a microblogs
+    community."""
     community_id = _microblogs_id()
     if community_id is None:
-        return Timeline([], None)
+        return None
     restrictions = Restrictions(user.id if user else None)
     posts = _posts(user, restrictions, Listing(sort='', community_id=community_id, ignore_sticky=True))
     if local:
         posts = posts.filter(Post.instance_id.in_(sorted(hosted_instance_ids())))
     if muted := _muted(user):
         posts = posts.filter(Post.user_id.not_in(muted))
-    rows = _cut(posts, Post.posted_at, Post.id, 0, before, limit + 1).all()
-    return _merge([[Entry('post', post.posted_at, post.id, post) for post in rows]], limit)
+    return posts
+
+
+def live(user, tab: str, post_ids) -> list[Entry]:
+    """Which of `post_ids` (what a classic Live fragment found: app.community.live, app.main.routes) the signed-in
+    `user`'s `tab` ('following', 'local' or 'federated') lists, newest first, as entries. Through the tab's own query,
+    so whatever the page leaves out (blocks, mutes, visibility, hidden here, unpublished, the lens) never arrives live."""
+    if tab == 'following':
+        posts = _following_posts(user, Restrictions(user.id), _authors(user), _muted(user))
+    else:
+        posts = _public_posts(user, tab == 'local')
+    if posts is None or not post_ids:
+        return []
+    rows = posts.filter(Post.id.in_(sorted(post_ids))).order_by(None).order_by(desc(Post.posted_at), desc(Post.id))
+    return [Entry('post', post.posted_at, post.id, post) for post in rows]
 
 
 def local(user, before: tuple | None = None, limit: int = PAGE) -> Timeline:

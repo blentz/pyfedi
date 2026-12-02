@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    createLiveFeed, shouldHold, nextBackoff, dedupeNodes, trimCount, teaserNodes,
+    createLiveFeed, shouldHold, nextBackoff, dedupeNodes, trimCount, teaserNodes, liveUrl, findLiveList, itemClassOf,
     POLL_MS, SAFETY_POLL_MS, COALESCE_MS, MAX_BACKOFF_MS, HIGHLIGHT_MS, MAX_TEASERS, TEASER_SETUPS, COMPACT_MAX_ITEMS,
 } from '../../app/static/js/live_feed.js';
 
@@ -80,7 +80,8 @@ function makeEventSource() {
 // Builds a feed. `replies` is consumed one per fetch; once empty, every fetch answers 204.
 // A reply that is an Error makes the fetch reject.
 function setup({ replies = [], ids = ['post_1'], sseUrl = '', EventSource, lowBandwidth = false,
-                 hidden = false, scrollY = 0, withHelpers = true, compact = undefined } = {}) {
+                 hidden = false, scrollY = 0, withHelpers = true, compact = undefined, itemClass = undefined,
+                 postsUrl = '/live/posts' } = {}) {
     const clock = fakeClock();
     const list = new FakeList(ids);
     const pill = Object.assign(new FakeTarget(), { hidden: true, textContent: '' });
@@ -105,7 +106,7 @@ function setup({ replies = [], ids = ['post_1'], sseUrl = '', EventSource, lowBa
     const feed = createLiveFeed({
         list, pill, status, fetch, EventSource, document, window, parse,
         setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, now: clock.now,
-        config: { postsUrl: '/live/posts', cursor: 1, sseUrl, lowBandwidth, compact,
+        config: { postsUrl, cursor: 1, sseUrl, lowBandwidth, compact, itemClass,
                   strings: { live: 'Live', paused: 'Paused', newPosts: 'New posts: %d' } },
     });
     return { feed, clock, list, pill, status, document, window, urls, calls };
@@ -508,4 +509,59 @@ test('the held buffer is capped at MAX_TEASERS, keeping the newest', async () =>
     assert.equal(list.children.length, MAX_TEASERS);
     assert.equal(list.ids()[0], 'n0');
     assert.equal(list.ids()[MAX_TEASERS - 1], `n${MAX_TEASERS - 1}`);
+});
+
+// Microblog mode's timelines (modern UI): the list is the timeline's <ol>, found by data-live-feed, its posts are the
+// entries (data-live-item), its fragment URL already carries the tab, and its non-entry items stay put.
+test('liveUrl adds the cursor to a URL with or without a query', () => {
+    assert.equal(liveUrl('/live/posts', 7), '/live/posts?after=7');
+    assert.equal(liveUrl('/home/live_posts/subscribed?timeline=following', 7),
+                 '/home/live_posts/subscribed?timeline=following&after=7');
+});
+
+test('findLiveList prefers #live_feed, else the element marked data-live-feed', () => {
+    const byId = { id: 'live_feed' };
+    const marked = { id: 'm-timeline' };
+    const page = (found, selected) => ({
+        getElementById: id => (id === 'live_feed' ? found : null),
+        querySelector: selector => (selector === '[data-live-feed]' ? selected : null),
+    });
+    assert.equal(findLiveList(page(byId, marked)), byId);
+    assert.equal(findLiveList(page(null, marked)), marked);
+    assert.equal(findLiveList(page(null, null)), null);
+});
+
+test('itemClassOf reads data-live-item, else the UI decides', () => {
+    assert.equal(itemClassOf({ dataset: { liveItem: 'm-timeline-entry' } }, 'modern'), 'm-timeline-entry');
+    assert.equal(itemClassOf({ dataset: {} }, 'modern'), 'm-post');
+    assert.equal(itemClassOf({ dataset: {} }, undefined), 'post_teaser');
+    assert.equal(itemClassOf(null, 'modern'), 'm-post');
+});
+
+test('a posts URL with a query gets the cursor after an ampersand', async () => {
+    const { feed, clock, urls } = setup({ postsUrl: '/c/microblogs/live/posts?timeline=local' });
+    feed.start();
+    await clock.advance(0);
+    assert.equal(urls[0], '/c/microblogs/live/posts?timeline=local&after=1');
+});
+
+test('with an item class, only items count against the cap and only items go', async () => {
+    const entry = id => { const node = new FakeNode(id); node.classList.add('m-timeline-entry'); return node; };
+    const ids = Array.from({ length: MAX_TEASERS - 1 }, (_, i) => `e${i + 10}`);
+    const { feed, clock, list } = setup({
+        ids: [], itemClass: 'm-timeline-entry',
+        replies: [response(200, { body: 'n1,n2', cursor: '99' })],
+    });
+    for (const id of ids) list.adopt(entry(id), false);
+    list.adopt(new FakeNode('more'), false);   // "Show older posts": not an entry
+    // parse makes plain nodes; mark the arrivals as entries
+    const original = list.prepend.bind(list);
+    list.prepend = (...nodes) => { for (const node of nodes) node.classList.add('m-timeline-entry'); original(...nodes); };
+    feed.start();
+    await clock.advance(0);
+    const items = list.children.filter(node => node.classList.contains('m-timeline-entry'));
+    assert.equal(items.length, MAX_TEASERS);
+    assert.equal(list.lastElementChild.id, 'more');
+    assert.ok(!list.ids().includes(`e${MAX_TEASERS - 1 + 9}`));
+    assert.deepEqual(list.ids().slice(0, 2), ['n1', 'n2']);
 });

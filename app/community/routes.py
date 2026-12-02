@@ -33,6 +33,7 @@ from app.community.forms import SearchRemoteCommunity, CreateDiscussionForm, Cre
     InviteCommunityForm, MoveCommunityForm, EditCommunityFlairForm, SetMyFlairForm, FindAndBanUserCommunityForm, \
     CreateEventForm, InviteAcceptForm, EditCommunityMembership, CommunityRssFeedEdit, DeleteCommunityRssFeedForm, \
     CreateGalleryForm
+from app import timeline_live
 from app.community.live import is_live_community, live_posts, live_available, LIVE_COMMUNITY, microblog_server_view, busiest_microblog_servers, join_server_view, leave_server_view
 from app.community.util import search_for_community, actor_to_community, \
     save_icon_file, save_banner_file, \
@@ -1100,6 +1101,8 @@ def live_posts_fragment(actor):
     posts = live_posts(posts_query, after)
     if not posts:
         return '', 204
+    if tab := timeline_live.asked('local', 'federated'):   # Microblog mode's This server and Federated
+        return timeline_live.fragment(tab, [post.id for post in posts], max(post.id for post in posts))
 
     user_flair = {flair.user_id: flair.flair
                   for flair in UserFlair.query.filter(UserFlair.community_id == community.id)}

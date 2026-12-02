@@ -8,7 +8,7 @@ from datetime import timedelta
 import pytest
 
 from app import db
-from app.constants import COMMUNITY_KIND_MICROBLOGS, VISIBILITY_FOLLOWERS
+from app.constants import COMMUNITY_KIND_MICROBLOGS, POST_STATUS_REVIEWING, VISIBILITY_FOLLOWERS
 from app.models import PostBoost, UserMute, utcnow
 from app.reads import timeline
 from tests.factories import (make_community, make_community_member, make_follow, make_instance, make_post,
@@ -374,3 +374,63 @@ class TestSecurityReview:
         world['group'].banned = True
         db.session.commit()
         assert timeline.following(world['viewer']).entries == []
+
+
+class TestLive:
+    """timeline.live: the posts a Live fragment found (app.community.live, app.main.routes) that a tab's page would
+    list, so what arrives live meets every rule the page does (Microblog mode Live, spec 2026-11-29 modern UI §4.2)."""
+
+    def test_following_keeps_what_its_page_lists(self, world):
+        note = world['note']
+        mine = note(world['viewer'], 3)
+        theirs = note(world['friend'], 1)
+        others = [note(world['stranger'], 2),                                   # not followed
+                  note(world['friend'], 2, community=world['group']),          # a Group post: not in the lens
+                  note(world['friend'], 2, site_hidden_at=utcnow()),           # hidden from every read
+                  note(world['friend'], 2, status=POST_STATUS_REVIEWING),      # not published
+                  note(world['friend'], 2, deleted=True)]
+        found = timeline.live(world['viewer'], 'following', [mine.id, theirs.id] + [post.id for post in others])
+        assert [(entry.kind, entry.post.id) for entry in found] == [('post', theirs.id), ('post', mine.id)]
+        assert found[0].row_id == theirs.id and found[0].at == theirs.posted_at
+
+    def test_only_the_posts_asked_about(self, world):
+        asked = world['note'](world['friend'], 2)
+        world['note'](world['friend'], 1)
+        assert [entry.post.id for entry in timeline.live(world['viewer'], 'following', [asked.id])] == [asked.id]
+        assert timeline.live(world['viewer'], 'following', []) == []
+
+    def test_a_blocked_or_muted_author_never_arrives(self, world):
+        blocked = world['note'](world['friend'], 1)
+        muted = world['note'](world['neighbour'], 1)
+        stranger = world['note'](world['stranger'], 1)
+        make_user_block(world['viewer'], world['friend'])
+        make_user_block(world['viewer'], world['stranger'])
+        db.session.add(UserMute(muter_id=world['viewer'].id, muted_id=world['neighbour'].id))
+        db.session.commit()
+        for tab in ('following', 'local', 'federated'):
+            assert timeline.live(world['viewer'], tab, [blocked.id, muted.id, stranger.id]) == [], tab
+
+    def test_local_is_this_sites_people_and_federated_everyone(self, world):
+        note = world['note']
+        neighbours = note(world['neighbour'], 2)
+        strangers = note(world['stranger'], 1)
+        group = note(world['stranger'], 1, community=world['group'])
+        hidden = note(world['neighbour'], 1, site_hidden_at=utcnow())
+        unpublished = note(world['neighbour'], 1, status=POST_STATUS_REVIEWING)
+        asked = [neighbours.id, strangers.id, group.id, hidden.id, unpublished.id]
+        assert [entry.post.id for entry in timeline.live(world['viewer'], 'local', asked)] == [neighbours.id]
+        assert [entry.post.id for entry in timeline.live(world['viewer'], 'federated', asked)] == \
+            [strangers.id, neighbours.id]
+
+    def test_a_followers_only_post_arrives_only_where_its_page_shows_it(self, world):
+        shown = world['note'](world['friend'], 1, visibility=VISIBILITY_FOLLOWERS)
+        hidden = world['note'](world['stranger'], 1, visibility=VISIBILITY_FOLLOWERS)
+        assert [entry.post.id for entry in timeline.live(world['viewer'], 'following', [shown.id, hidden.id])] == \
+            [shown.id]
+        assert hidden.id not in [entry.post.id for entry in timeline.live(world['viewer'], 'federated', [hidden.id])]
+
+    def test_no_microblogs_community_is_nothing(self, world):
+        post = world['note'](world['stranger'], 1)
+        world['microblogs'].kind = 'normal'
+        db.session.commit()
+        assert timeline.live(world['viewer'], 'federated', [post.id]) == []

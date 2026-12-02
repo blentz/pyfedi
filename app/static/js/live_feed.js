@@ -1,7 +1,8 @@
 // Live view of /c/microblogs: new posts arrive without a reload, the way Mastodon's Live Feeds does.
 // Spec: docs/superpowers/specs/2026-10-07-microblog-live-feed-design.md
 // The sidebar's live feed box runs the same loop over a short list of titles (config.compact):
-// spec 2026-11-22-sidebar-live-feed.
+// spec 2026-11-22-sidebar-live-feed. Microblog mode's timelines (modern UI) run it over their own list,
+// marked data-live-feed, whose entries are its items (data-live-item, config.itemClass).
 //
 // Every browser dependency is passed in, so tests/js/live_feed.test.mjs drives all of it under node
 // with fakes. Only the bootstrap at the bottom touches real globals.
@@ -50,6 +51,21 @@ export function trimCount(length, max = MAX_TEASERS) {
     return Math.max(0, length - max);
 }
 
+// The fragment URL for the cursor: a timeline's URL already carries its tab (?timeline=...).
+export function liveUrl(postsUrl, cursor) {
+    return `${postsUrl}${postsUrl.includes('?') ? '&' : '?'}after=${cursor}`;
+}
+
+// The Live list: #live_feed, or a list that keeps its own id (a timeline's #m-timeline) and says data-live-feed.
+export function findLiveList(document) {
+    return document.getElementById('live_feed') ?? document.querySelector('[data-live-feed]');
+}
+
+// The class of the list's posts: its own data-live-item, else a modern page's cards or classic's teasers.
+export function itemClassOf(list, ui) {
+    return list?.dataset.liveItem || (ui ? 'm-post' : 'post_teaser');
+}
+
 export function createLiveFeed({ list, pill, status, fetch, EventSource, document, window, setTimeout,
                                  clearTimeout, now, parse, config }) {
     let cursor = config.cursor;
@@ -94,6 +110,11 @@ export function createLiveFeed({ list, pill, status, fetch, EventSource, documen
             setTimeout(() => node.classList.remove('bg-warning-subtle'), HIGHLIGHT_MS);
         }
         initTeasers(nodes);
+        if (config.itemClass) {   // only items go: the list's other children (Show older posts) stay
+            const items = Array.from(list.children).filter(node => node.classList.contains(config.itemClass));
+            for (const node of items.slice(maxItems)) node.remove();
+            return;
+        }
         for (let extra = trimCount(list.children.length, maxItems); extra > 0; extra--) list.lastElementChild.remove();
     }
 
@@ -123,7 +144,7 @@ export function createLiveFeed({ list, pill, status, fetch, EventSource, documen
         inFlight = true;
         lastFetch = now();
         try {
-            const response = await fetch(`${config.postsUrl}?after=${cursor}`, { credentials: 'same-origin' });
+            const response = await fetch(liveUrl(config.postsUrl, cursor), { credentials: 'same-origin' });
             if (response.redirected || response.status === 403 || response.status === 404) {
                 stop();           // logged out (login_required redirects) or Live is gone
             } else if (response.status === 200) {
@@ -225,7 +246,7 @@ if (typeof window !== 'undefined') {
     const ui = window.document.querySelector('meta[name="pf-ui"]')?.content;
     const fetchPage = ui ? (url, options) => window.fetch(url, { ...options, headers: { 'X-PF-UI': ui } })
                          : window.fetch.bind(window);
-    const boot = (list, pill, status, className, compact) => {
+    const boot = (list, pill, status, className, compact, itemClass) => {
         if (!list) return;
         createLiveFeed({
             list, pill, status,
@@ -246,6 +267,7 @@ if (typeof window !== 'undefined') {
                 cursor: Number(list.dataset.cursor),
                 sseUrl: list.dataset.sseUrl,
                 compact,
+                itemClass,
                 lowBandwidth: window.document.body.classList.contains('low_bandwidth'),
                 strings: { live: list.dataset.strLive, paused: list.dataset.strPaused,
                            newPosts: list.dataset.strNewPosts },
@@ -254,8 +276,9 @@ if (typeof window !== 'undefined') {
     };
     const page = window.document;
     // One module run serves both: a page with the Live view and the sidebar box loads this file once.
-    boot(page.getElementById('live_feed'), page.getElementById('live_pill'), page.getElementById('live_status'),
-         ui ? 'm-post' : 'post_teaser', false);
+    const list = findLiveList(page);
+    boot(list, page.getElementById('live_pill'), page.getElementById('live_status'), itemClassOf(list, ui), false,
+         list?.dataset.liveItem);
     boot(page.getElementById('sidebar_live_feed'), null, page.getElementById('sidebar_live_status'),
          'live_item', true);
 }

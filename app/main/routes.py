@@ -29,6 +29,7 @@ from app.constants import MICROBLOGS_COMMUNITY_NAME, SUBSCRIPTION_PENDING, SUBSC
 from app.email import send_email, send_registration_approved_email, mail_name
 from app.inoculation import inoculation
 from app.community import server_view_list
+from app import timeline_live
 from app.community.live import HOME_LIVE_FILTERS, LIVE_LIMIT, LIVE_WINDOW, SIDEBAR_LIVE_LIMIT, home_live_available, \
     home_live_key, sidebar_live_filter, sidebar_live_hidden
 from app.main import bp
@@ -144,6 +145,8 @@ def home_live_posts(view_filter):
                                     newer_than=(after, utcnow() - LIVE_WINDOW))[:LIVE_LIMIT]
     if not post_ids:
         return '', 204
+    if view_filter == 'subscribed' and (tab := timeline_live.asked('following')):   # Microblog mode's Following
+        return timeline_live.fragment(tab, post_ids, max(post_ids))
 
     user_id = current_user.get_id()
     response = make_response(render_template(

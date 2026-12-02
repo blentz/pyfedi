@@ -50,3 +50,26 @@ test('focus is never hidden under the phone tab bar', async ({ page, context }) 
     expect(hidden, `tab stop ${i} is under the tab bar`).toBe(false);
   }
 });
+
+// Microblog mode's Live (modern UI spec §4.2): reached and turned on and off by keyboard alone, its state announced.
+test('a timeline goes live and back by keyboard', async ({ page, context }) => {
+  await visit(page, context, { path: '/timeline/local', signedIn: true });
+  const live = page.locator('#live_link');
+  await expect(live).toHaveAccessibleName(/^Live/);
+  for (let i = 0; i < 60 && !(await live.evaluate((el) => el === document.activeElement)); i += 1) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(live).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/timeline\/local\?live=1$/);
+  await expect(page.locator('#live_status')).toHaveText('Live');
+  await expect(page.locator('#live_status')).toHaveAttribute('role', 'status');
+  const stop = page.locator('#live_stop');
+  for (let i = 0; i < 60 && !(await stop.evaluate((el) => el === document.activeElement)); i += 1) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(stop).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/timeline\/local$/);
+  await expect(page.locator('#live_link')).toBeVisible();
+});

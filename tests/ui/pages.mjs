@@ -37,6 +37,7 @@ export const SIGNED_IN = [
   { name: 'compose', path: '/community/woodworking/submit/discussion', signedIn: true },
   { name: 'choose-community', path: '/add_post', signedIn: true },
   { name: 'timeline', path: '/timeline', signedIn: true },
+  { name: 'timeline-live', path: '/timeline/local?live=1', signedIn: true },
   { name: 'write', path: '/timeline/write', signedIn: true },
   { name: 'profile-microblog', path: '/u/ana', signedIn: true, mode: 'microblog' },
   { name: 'tube-subscriptions', path: '/tube/subscriptions', signedIn: true },

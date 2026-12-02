@@ -1,5 +1,6 @@
 {#- Microblog mode's home (plan P2 task 4; mockup Main): Following, This server and Federated, a composer for members,
-    the entries newest first, a "You're caught up" divider, and "Show older posts", a link: the timeline ends. The side
+    the entries newest first, a "You're caught up" divider, and "Show older posts", a link: the timeline ends. Live
+    (app.timeline_live), offered to members as classic offers it, makes the list live_feed.js's. The side
     holds the quiet friends lane (idea 11) and the server views the member joined. -#}
 {% extends 'ui/modern/base.html' %}
 {% from 'ui/modern/_components/layout.html' import side_card, tabs with context %}
@@ -14,9 +15,20 @@
     {%- set appended = views.append((url_for('ui.timeline_local'), _('This server'), tab == 'local')) %}
     {%- set appended = views.append((url_for('ui.timeline_federated'), _('Federated'), tab == 'federated')) %}
     {{ tabs(_('Timelines'), views) }}
+    {% if live -%}
+    <p class="m-live-bar"><span id="live_status" class="m-chip" role="status">{{ _('Live') }}</span>
+      <a class="m-button m-button-secondary" id="live_stop" href="{{ url_for(request.endpoint) }}">{{ _('Stop live updates') }}</a>
+      <button type="button" id="live_pill" class="m-button m-live-pill" hidden></button></p>
+    {%- elif live_button %}
+    <p class="m-live-bar"><a class="m-button m-button-secondary" id="live_link" href="{{ url_for(request.endpoint, live=1) }}" aria-label="{{ _('Live: show new posts as they arrive') }}">{{ _('Live') }}</a></p>
+    {%- endif %}
     {% if form %}{% include 'ui/modern/timeline/_composer.html' %}{% endif %}
     <p class="m-visually-hidden" role="status" id="m-posted-status"></p>
-    <ol class="m-timeline" id="m-timeline" aria-label="{{ title }}">
+    <ol class="m-timeline" id="m-timeline" aria-label="{{ title }}"{% if live %} data-live-feed data-live-item="{{ live_item }}"
+        data-posts-url="{{ live_posts_url }}" data-cursor="{{ live_cursor }}"
+        data-sse-url="{{ notif_server ~ '/live/stream?feed=' ~ live_key if notif_server else '' }}"
+        data-str-live="{{ _('Live') }}" data-str-paused="{{ _('Paused') }}"
+        data-str-new-posts="{{ _('New posts: %(num)s', num='%d') }}"{% endif %}>
       {% include 'ui/modern/timeline/_entries.html' %}
     </ol>
   </div>
@@ -42,4 +54,5 @@
 
 {% block scripts -%}
 {% if form %}<script type="module" src="{{ url_for('static', filename='js/compose_count.js', changed=getmtime('js/compose_count.js')) }}" nonce="{{ nonce }}"></script>{% endif %}
+{% if live %}<script type="module" src="{{ url_for('static', filename='js/live_feed.js', changed=getmtime('js/live_feed.js')) }}" nonce="{{ nonce }}"></script>{% endif %}
 {%- endblock %}

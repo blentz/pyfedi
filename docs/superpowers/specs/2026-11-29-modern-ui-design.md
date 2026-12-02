@@ -145,6 +145,17 @@ visual design, density options, card and list layouts.
 - **Threads:** shown as a conversation, with the focused post and its ancestors above and replies below.
 - **Composer:** a short-form box with a character count, content warning, visibility and media.
 - **Actions:** boost, quote where supported, favourite (a vote), bookmark. Follow people, not communities.
+- **Live (added 2026-12-01):** each timeline offers members a Live link (`?live=1`); P2 shipped without one. It is
+  classic Live reused whole, not a second mechanism: Following is the home page's Subscribed Live
+  (`main.home_live_posts`), This server and Federated are the microblogs community's (`community.live_posts_fragment`),
+  with their availability rules (`home_live_available`, `live_available`, plus the community page's refusal of a
+  private community's outsiders), cursor, SSE feed keys and `live_feed.js`. The timeline's list keeps its id and is
+  marked `data-live-feed`, its entries are the items (`data-live-item`), and the fragment routes take
+  `?timeline=<tab>`: from a modern page (the `X-PF-UI` header) of a modern viewer they answer with the tab's own
+  entries, the posts they found passed through the tab's query (`app.reads.timeline.live`), so nothing the page hides
+  arrives live. Any other request gets the classic fragment. Only new posts arrive live: boosts and replies, which
+  classic Live has no cursor for, appear on the next load. Following's arrivals are the Subscribed tab's posts that
+  Following lists, which leaves out the viewer's own posts from elsewhere (the composer adds those it posts).
 
 **Tube.**
 - **Home:** a video grid with Trending, Recent, Subscriptions and Local, mirroring the PeerTube kiosks of the API (W2.1).

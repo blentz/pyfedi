@@ -1,0 +1,4 @@
+{#- A Live fragment's posts as a timeline's entries (app.timeline_live): what live_feed.js puts at the top of the
+    list, each item's id the one the page gives the same post, so nothing is listed twice. -#}
+{% from 'ui/modern/_components/note.html' import entry with context -%}
+{% for e in entries %}{{ entry(e) }}{% endfor %}
