@@ -8,7 +8,7 @@
   .m-card, .m-notice, .m-input { border-width: 2px; }
 }
 @media (forced-colors: active) {
-  .m-card, .m-notice, .m-modes, .m-mode, .m-button, .m-chip, .m-badge, .m-input { border: 1px solid CanvasText; }
+  .m-card, .m-notice, .m-modes, .m-mode, .m-button, .m-chip, .m-badge, .m-input, .m-menu-panel { border: 1px solid CanvasText; }
   .m-mode[aria-current="page"], .m-nav[aria-current="page"], .m-tab[aria-current="page"] { outline: 2px solid Highlight; }
   :focus-visible { outline-color: Highlight; }
   .m-icon { stroke: CanvasText; }

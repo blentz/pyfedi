@@ -21,7 +21,7 @@
 {% set here = '?layout=' ~ (post_layout or '') ~ '&content_type=' ~ (content_type or 'posts') ~ '&flair=' ~ (flair or '') %}
 
 {% block app_content %}
-<div class="m-page m-page-with-side">
+<div class="m-page m-page-with-side m-page-feed">
   <div class="m-column">
     <header class="m-front m-front-{{ look.header }}{{ ' m-front-dead' if is_dead }}">
       {% set themed = context_banner(context_tokens) if not low_bandwidth and look.header != 'plain' else none -%}

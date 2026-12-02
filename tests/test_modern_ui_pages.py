@@ -584,7 +584,7 @@ class TestSearch:
         response, soup = fetch(app, '/search?q=bench')
         assert response.status_code == 200 and is_ported(soup)
         assert soup.find('h1').get_text().startswith('Search results')
-        assert soup.find('details').find('input', id='search_term')['value'] == 'bench'
+        assert soup.find('main').find('details').find('input', id='search_term')['value'] == 'bench'
 
     def test_no_comments_says_so(self, app, world):
         _response, soup = fetch(app, '/search?q=zzzznothing&search_for=comments')
