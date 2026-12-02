@@ -25,7 +25,8 @@ class DomainConfigMigrations:
         self.registration = load_revision('f5b1d8e3a7c9_domain_config_one_registration.py')
         self.later = [load_revision('d5e8b3f1a7c4_domain_config_captcha_kind.py'),
                       load_revision('a3f7c1e9d2b4_domain_config_default_ui.py'),
-                      load_revision('d6a0f4b2c8e3_domain_config_show_scores.py')]
+                      load_revision('d6a0f4b2c8e3_domain_config_show_scores.py'),
+                      load_revision('c7e2a9f4b1d3_domain_config_join_url.py')]
 
     def downgrade(self):
         for migration in reversed(self.later):

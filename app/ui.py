@@ -365,6 +365,18 @@ def start_time() -> int | None:
     return int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 6 and int(raw) <= 360000 else None
 
 
+def translatable(item, shown, post) -> bool:
+    """Whether a card offers Translate for `item` (a post or a comment, `shown` its variant, `post` its post): the
+    More menu's rule (post_options.html), on the card itself. A translator is configured, the viewer is signed in with
+    a language, the item has one and is not deleted, and it is in another language, or its community always offers
+    translation."""
+    if not flask.current_app.config.get('TRANSLATE_ENDPOINT') or getattr(item, 'deleted', False):
+        return False
+    if not current_user.is_authenticated or not current_user.language_id or not item.language_id:
+        return False
+    return current_user.language_id != (shown.language_id or item.language_id) or bool(post.community.always_translate)
+
+
 def viewer_caption(captions):
     """The caption track in the viewer's language, else the first: the default track and the transcript's source."""
     if not captions:
@@ -413,7 +425,7 @@ def register_template_globals(app) -> None:
                                  is_microblog_post=is_microblog_post, sees_deleted=sees_deleted, shows_bio=shows_bio,
                                  viewer_content_filters=viewer_content_filters, duration_label=duration_label,
                                  start_time=start_time, viewer_caption=viewer_caption,
-                                 versioned_imports=versioned_imports)
+                                 versioned_imports=versioned_imports, translatable=translatable)
     app.jinja_env.filters['timestamps'] = link_timestamps
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts
     app.after_request(vary_on_page)
@@ -423,13 +435,12 @@ def register_template_globals(app) -> None:
 # Modules that call Flask's render_template themselves, not app.utils.render_template, and so always render classic.
 # A test fails when this list and the code disagree, so a new direct caller is a decision, not an accident.
 DIRECT_RENDERERS = {
-    'app/admin/roles_routes.py': 'admin role pages; classic until they are ported',
     'app/admin/util.py': 'emails',
-    'app/auth/oauth_util.py': 'OAuth authorise pages; classic until they are ported',
     'app/cli.py': 'emails',
     'app/community/routes.py': 'emails and htmx fragments',
     'app/email.py': 'emails',
-    'app/errors/handlers.py': 'error pages, which can render before a request is set up',
+    'app/errors/handlers.py': 'error pages before a request is set up, and the 500 page; the rest go through '
+                              'app.utils.render_template',
     'app/main/routes.py': 'emails',
     'app/messaging/render.py': 'emails',
     'app/payments/shortcodes.py': 'a fragment inside CMS pages',

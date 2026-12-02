@@ -6803,6 +6803,7 @@ class DomainConfig(db.Model):
     source_url = db.Column(db.String(256))         # where this server's source is (AGPL §13; app/project_links.py)
     bug_report_url = db.Column(db.String(256))     # where bugs are reported: '' for upstream PieFed's
     get_involved_url = db.Column(db.String(256))   # how to get involved: '' for upstream PieFed's
+    join_url = db.Column(db.String(256))           # where the modern interface's Join goes: '' for PieFed's sign-up
     contact_email = db.Column(db.String(255))
     logo = db.Column(db.String(40))
     logo_180 = db.Column(db.String(40))
@@ -6889,7 +6890,7 @@ OWN_COLUMNS = {'paid_membership': False, 'registration_offer_id': None, 'referra
 FIRST_DEFAULTS = {
     'name': None, 'description': None, 'sidebar': '', 'sidebar_html': '', 'about': '', 'about_html': '',
     'legal_information': '', 'legal_information_html': '', 'tos_url': None, 'source_url': '', 'bug_report_url': '',
-    'get_involved_url': '', 'contact_email': '', 'logo': '', 'logo_180': '', 'logo_152': '', 'logo_32': '',
+    'get_involved_url': '', 'join_url': '', 'contact_email': '', 'logo': '', 'logo_180': '', 'logo_152': '', 'logo_32': '',
     'logo_16': '', 'logo_192': None, 'logo_512': None, 'logo_dark': '', 'logo_dark_152': '', 'default_theme': '',
     'default_filter': '', 'default_ui': 'classic', 'offer_modern_ui': False, 'show_scores': 'always', 'additional_css': None, 'additional_js': None, 'home_sidebar': '', 'community_sidebar': '',
     'language_id': None, 'show_inoculation_block': True, 'registration_mode': 'Closed', 'application_question': '',

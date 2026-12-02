@@ -63,7 +63,15 @@
     <div class="m-note-body m-prose">
       {%- if not reply and not post.is_microblog() and post.title %}<p class="m-note-title"><a href="{{ href }}">{{ v.title }}</a></p>{% endif -%}
       {#- a link post has no body: a community listed as a timeline (P5 default mode) shows those too -#}
-      {{ ((v.body_html if not compact else first_paragraph(v.body_html)) or '') | community_links | feed_links | person_links | safe }}
+      <div class="m-note-text">{{ ((v.body_html if not compact else first_paragraph(v.body_html)) or '') | community_links | feed_links | person_links | safe }}
+      {%- if not compact and translatable(item, v, post) %}
+      {%- set query = ('?lang=' ~ v.code ~ '&' if v.others else '?') ~ 'card=note' %}
+      {#- in the viewer's own language on request: the body, in place, the button with it (the title stays); scripts
+          only, so hidden without #}
+      <button type="button" class="m-link-button m-note-translate m-needs-script"
+              hx-post="{{ (url_for('post.post_reply_translate', post_reply_id=reply.id) if reply else url_for('post.post_translate', post_id=post.id)) ~ query }}"
+              hx-target="closest .m-note-text" hx-swap="innerHTML">{{ _('Translate') }}</button>
+      {%- endif %}</div>
     </div>
     {%- if not compact %}
       {%- if not reply %}{% set blur_images = post.blur_images(current_user) %}{% include 'ui/modern/post/_post_media.html' %}{% endif -%}
@@ -83,7 +91,7 @@
       {{ like(item, 'comment' if reply else 'post', recently_upvoted_replies if reply else recently_upvoted) }}
       {{ reactions(item, 'comment' if reply else 'post', post.community) }}
       <details class="m-menu">
-        {%- set menu = url_for('post.post_reply_options', post_id=post.id, comment_id=reply.id) if reply else '/post/' ~ post.id ~ '/options_menu' %}
+        {%- set menu = (url_for('post.post_reply_options', post_id=post.id, comment_id=reply.id) if reply else '/post/' ~ post.id ~ '/options_menu') ~ '?card=note' %}
         <summary class="m-action" aria-label="{{ _('More actions') }}"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></summary>
         <div class="m-menu-panel" hx-get="{{ menu }}" hx-trigger="toggle from:closest details once" hx-swap="innerHTML"><a href="{{ menu }}" rel="nofollow">{{ _('Open the actions') }}</a></div>
       </details>

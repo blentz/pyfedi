@@ -8,7 +8,7 @@ import pytest
 
 from app import db
 from app.constants import POST_STATUS_REVIEWING
-from app.models import PostBoost, PostReply, User, utcnow
+from app.models import Post, PostBoost, PostReply, User, utcnow
 from tests.factories import make_post, make_post_reply, make_user, make_user_block
 from tests.test_modern_ui import configure
 from tests.test_modern_ui_microblog import HOST, signed_in, soup_of
@@ -421,3 +421,51 @@ class TestReplyWakeUps:
         root = world['note'](world['friend'], 5)
         assert 'microblog' in live_feed_keys(root, world['microblogs'], backfill=False)
         assert 'microblog' not in live_feed_keys(world['post'], world['community'], backfill=False)
+
+
+class TestLiveEntriesTranslate:
+    """What arrives live is the page's own markup, so a note in another language than the viewer's carries its
+    Translate (an htmx button, which live_feed.js hands to htmx.process with the rest of the entry)."""
+
+    @pytest.fixture
+    def foreign(self, app, world, monkeypatch):
+        from app.models import Language
+        monkeypatch.setitem(app.config, 'TRANSLATE_ENDPOINT', 'http://lt.test')
+        english = Language.query.filter_by(code='en').first() or Language(code='en', name='English')
+        french = Language.query.filter_by(code='fr').first() or Language(code='fr', name='French')
+        db.session.add_all([english, french])
+        db.session.commit()
+        world['member'].language_id = english.id
+        db.session.commit()
+        world.update(french=french)
+        return world
+
+    @pytest.mark.parametrize('url', ['/community/microblogs/live/posts?after=0&timeline=federated',
+                                     '/home/live_posts/subscribed?after=0.0&timeline=following'])
+    def test_a_live_post_offers_translate(self, app, foreign, url):
+        post = foreign['note'](foreign['friend'], 2, language_id=foreign['french'].id)
+        client, _token = signed_in(app, foreign['member'])
+        card = soup_of(client.get(url, headers=PAGE)).find('article', id=f'note-p{post.id}')
+        button = card.find('button', class_='m-note-translate')
+        assert button['hx-post'] == f'/post/{post.id}/translate?card=note'
+
+    def test_a_live_reply_offers_translate(self, app, foreign):
+        root = foreign['note'](foreign['friend'], 5)
+        reply = make_post_reply(root, foreign['friend'], 'une réponse')
+        reply.language_id = foreign['french'].id
+        db.session.commit()
+        client, _token = signed_in(app, foreign['member'])
+        response = client.get(f'/home/live_posts/subscribed?after={root.id}.0&timeline=following', headers=PAGE)
+        button = soup_of(response).find('article', id=f'note-r{reply.id}').find('button', class_='m-note-translate')
+        assert button['hx-post'].startswith(f'/post_reply/{reply.id}/translate?') and \
+            button['hx-post'].endswith('card=note')
+
+
+def test_the_composers_new_note_carries_its_entry_id(app, world):
+    """The note the composer puts at the top of the timeline is named as Live names it, so Live never adds it twice."""
+    client, token = signed_in(app, world['member'])
+    response = client.post('/timeline/post', data={'body': 'from the composer', 'visibility': 'public',
+                                                   'csrf_token': token}, headers={'HX-Request': 'true', **PAGE})
+    post = Post.query.filter_by(user_id=world['member'].id).order_by(Post.id.desc()).first()
+    item = soup_of(response).find('ol', attrs={'hx-swap-oob': 'afterbegin:#m-timeline'}).find('li')
+    assert item['id'] == f'entry-post-{post.id}' and 'm-timeline-entry' in item['class']

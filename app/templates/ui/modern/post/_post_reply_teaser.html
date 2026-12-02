@@ -53,6 +53,12 @@
       {%- else %}{{ v.body_html | community_links | feed_links | person_links | safe }}{% endif %}
       {{ quote(post_reply) }}
       {%- if v.cw %}</details>{% endif -%}
+      {%- if translatable(post_reply, v, post_reply.post) %}
+      {#- in the viewer's own language on request: the body, in place, the button with it; scripts only #}
+      <button type="button" class="m-link-button m-note-translate m-needs-script"
+              hx-post="{{ url_for('post.post_reply_translate', post_reply_id=post_reply.id) ~ ('?lang=' ~ v.code if v.others else '') }}"
+              hx-target="#m-comment-body-{{ post_reply.id }}" hx-swap="innerHTML">{{ _('Translate') }}</button>
+      {%- endif %}
     {%- endif -%}
   </div>
   <div class="m-slot" id="post_reply_ai_check_{{ post_reply.id }}" aria-live="polite"></div>

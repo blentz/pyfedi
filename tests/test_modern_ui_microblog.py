@@ -516,3 +516,242 @@ class TestSecurityReview:
             ui.claim_mode('microblog')
             response = Response('<p>', mimetype='text/html', headers={'Cache-Control': 'public, max-age=30'})
             assert 'Set-Cookie' not in ui.remember_mode(response).headers
+
+
+class TestTranslateOnTheCard:
+    """A note in another language than the viewer's carries its own Translate, which puts the translation into the
+    note's body (the More menu's targeted a Community card's title, which a note has not got, so it did nothing)."""
+
+    @pytest.fixture
+    def foreign(self, app, world, monkeypatch):
+        from app.models import Language
+        monkeypatch.setitem(app.config, 'TRANSLATE_ENDPOINT', 'http://lt.test')
+        english = Language.query.filter_by(code='en').first() or Language(code='en', name='English')
+        french = Language.query.filter_by(code='fr').first() or Language(code='fr', name='French')
+        db.session.add_all([english, french])
+        db.session.commit()
+        world['member'].language_id = english.id
+        post = world['note'](world['friend'], 2, language_id=french.id)
+        world.update(english=english, french=french, foreign_post=post)
+        return world
+
+    @staticmethod
+    def card(app, world, path='/timeline'):
+        _response, soup = fetch(app, path, world['member'])
+        return soup.find('article', id=f"note-p{world['foreign_post'].id}")
+
+    def test_a_note_in_another_language_offers_translate_on_the_card(self, app, foreign):
+        post = foreign['foreign_post']
+        button = self.card(app, foreign).find('button', class_='m-note-translate')
+        assert button.get_text(strip=True) == 'Translate' and 'm-needs-script' in button['class']
+        assert button['hx-post'] == f'/post/{post.id}/translate?card=note'
+        assert button['hx-target'] == 'closest .m-note-text' and button['hx-swap'] == 'innerHTML'
+        text = button.find_parent(class_='m-note-text')   # inside what it replaces: the translation takes its place
+        assert text.find('p').get_text() == f'note {post.id}' and text.find_parent(class_='m-note-body')
+
+    def test_a_note_in_the_viewers_language_has_none(self, app, foreign):
+        foreign['foreign_post'].language_id = foreign['english'].id
+        db.session.commit()
+        assert not self.card(app, foreign).find('button', class_='m-note-translate')
+
+    def test_a_community_that_always_translates_offers_it_in_the_viewers_language_too(self, app, foreign):
+        foreign['foreign_post'].language_id = foreign['english'].id
+        foreign['microblogs'].always_translate = True
+        db.session.commit()
+        assert self.card(app, foreign).find('button', class_='m-note-translate')
+
+    def test_no_translator_no_language_or_no_viewer_language_has_none(self, app, foreign, monkeypatch):
+        monkeypatch.setitem(app.config, 'TRANSLATE_ENDPOINT', '')
+        assert not self.card(app, foreign).find('button', class_='m-note-translate')
+        monkeypatch.setitem(app.config, 'TRANSLATE_ENDPOINT', 'http://lt.test')
+        foreign['member'].language_id = None
+        db.session.commit()
+        assert not self.card(app, foreign).find('button', class_='m-note-translate')
+        foreign['member'].language_id = foreign['english'].id
+        foreign['foreign_post'].language_id = None
+        db.session.commit()
+        assert not self.card(app, foreign).find('button', class_='m-note-translate')
+
+    def test_a_visitor_is_not_offered_it(self, app, foreign):
+        forget_login()
+        response = app.test_client().get('/timeline/federated')
+        soup = BeautifulSoup(response.get_data(as_text=True), 'html.parser')
+        card = soup.find('article', id=f"note-p{foreign['foreign_post'].id}")
+        assert card is not None and not card.find('button', class_='m-note-translate')
+
+    def test_a_reply_in_a_conversation_translates_through_the_comment_route(self, app, foreign):
+        from tests.factories import make_post_reply
+        root = foreign['note'](foreign['member'], 60)
+        reply = make_post_reply(root, foreign['friend'], 'salut')
+        reply.body_html = '<p>salut</p>'
+        reply.language_id = foreign['french'].id
+        db.session.commit()
+        _response, soup = fetch(app, f'/post/{root.id}', foreign['member'])   # the conversation: comment cards
+        button = soup.find('button', class_='m-note-translate')   # the root is in the viewer's language: one button
+        assert len(soup.find_all('button', class_='m-note-translate')) == 1
+        assert button['hx-post'] == f'/post_reply/{reply.id}/translate'
+        assert button['hx-target'] == f'#m-comment-body-{reply.id}'
+        assert button.find_parent(id=f'm-comment-body-{reply.id}')   # inside what it replaces
+
+    def test_a_compact_note_has_no_button(self, app, foreign):
+        """The root above a folded conversation is compact: no actions, and no Translate."""
+        from tests.factories import make_post_reply
+        from flask import render_template_string
+        from flask_login import login_user
+        post = foreign['foreign_post']
+        macro = "{% from 'ui/modern/_components/note.html' import note with context %}{{ note(p, compact=c) }}"
+        with app.test_request_context('/timeline'):
+            app.preprocess_request()
+            login_user(foreign['member'])
+            full = BeautifulSoup(render_template_string(macro, p=post, c=False, content_filters={}), 'html.parser')
+            compact = BeautifulSoup(render_template_string(macro, p=post, c=True, content_filters={}), 'html.parser')
+        assert full.find('button', class_='m-note-translate') and not compact.find('button', class_='m-note-translate')
+
+    def test_the_variant_shown_decides(self, app, foreign):
+        """A post with a variant in the viewer's language shows that variant, and needs no translation."""
+        post = foreign['foreign_post']
+        post.language_variants = {'en': {'title': '', 'body_html': '<p>in english</p>'}}
+        db.session.commit()
+        assert not self.card(app, foreign).find('button', class_='m-note-translate')
+
+    def test_the_menu_on_a_note_leaves_translate_to_the_card(self, app, foreign):
+        post = foreign['foreign_post']
+        card = self.card(app, foreign)
+        menu_url = card.find('div', class_='m-menu-panel')['hx-get']
+        assert menu_url == f'/post/{post.id}/options_menu?card=note'
+        client, _token = signed_in(app, foreign['member'])
+        forget_login()
+        headers = {'HX-Request': 'true', 'X-PF-UI': 'modern'}
+        soup = soup_of(client.get(menu_url, headers=headers))
+        assert soup.find('li') and not soup.find('button', string='Translate')
+        soup = soup_of(client.get(f'/post/{post.id}/options_menu', headers=headers))   # a Community card's menu
+        assert soup.find('button', string='Translate')['hx-target'] == f'#post_title_{post.id}'
+
+    def test_the_comment_menu_on_a_note_leaves_translate_to_the_card(self, app, foreign):
+        from tests.factories import make_post_reply
+        post = foreign['foreign_post']
+        reply = make_post_reply(post, foreign['friend'], 'salut')
+        reply.language_id = foreign['french'].id
+        db.session.commit()
+        client, _token = signed_in(app, foreign['member'])
+        forget_login()
+        headers = {'HX-Request': 'true', 'X-PF-UI': 'modern'}
+        path = f'/post/{post.id}/comment/{reply.id}/options_menu'
+        assert not soup_of(client.get(path + '?card=note', headers=headers)).find('button', string='Translate')
+        assert soup_of(client.get(path, headers=headers)).find('button', string='Translate')
+
+    def test_the_translation_for_a_note_replaces_no_page_heading(self, app, foreign):
+        from unittest.mock import patch
+        post = foreign['foreign_post']
+        client, token = signed_in(app, foreign['member'])
+        headers = {'HX-Request': 'true', 'X-PF-UI': 'modern'}
+        with patch('app.post.routes.libretranslate_string', side_effect=lambda text, source, target: f'[{target}]{text}'):
+            note = soup_of(client.post(f'/post/{post.id}/translate?card=note', data={'csrf_token': token}, headers=headers))
+            page = soup_of(client.post(f'/post/{post.id}/translate', data={'csrf_token': token}, headers=headers))
+        assert note.find('div', lang='en').get_text() == f'[en]note {post.id}' and note.find('p', string='Machine translated')
+        assert not note.find('h1')
+        assert page.find('h1', id='post_heading')['hx-swap-oob'] == 'true'
+
+    def test_a_deleted_item_is_not_offered_it(self, app, foreign):
+        from types import SimpleNamespace
+        post = foreign['foreign_post']
+        shown = SimpleNamespace(language_id=foreign['french'].id)
+        client, _token = signed_in(app, foreign['member'])
+        with app.test_request_context('/timeline'):
+            from flask_login import login_user
+            login_user(foreign['member'])
+            assert ui.translatable(post, shown, post) is True
+            post.deleted = True
+            assert ui.translatable(post, shown, post) is False
+
+    def test_a_reply_as_a_note_translates_through_the_comment_route(self, app, foreign):
+        """A timeline's reply entries show the reply as a note: its button goes to the comment's translation."""
+        from flask import render_template_string
+        from flask_login import login_user
+        from tests.factories import make_post_reply
+        post = foreign['foreign_post']
+        reply = make_post_reply(post, foreign['friend'], 'salut')
+        reply.body_html = '<p>salut</p>'
+        reply.language_id = foreign['french'].id
+        db.session.commit()
+        macro = "{% from 'ui/modern/_components/note.html' import note with context %}{{ note(p, r) }}"
+        with app.test_request_context('/timeline'):
+            app.preprocess_request()
+            login_user(foreign['member'])
+            soup = BeautifulSoup(render_template_string(macro, p=post, r=reply, content_filters={}), 'html.parser')
+        button = soup.find('button', class_='m-note-translate')
+        assert button['hx-post'] == f'/post_reply/{reply.id}/translate?card=note'
+        assert button['hx-target'] == 'closest .m-note-text'
+
+
+class TestComposerConnectedAccounts:
+    """The composer offers the author's connected accounts and sends to those ticked: it sent none, so a note never
+    reached Bluesky. Ticked as the full compose form ticks them, and the quick post box sends them."""
+
+    @staticmethod
+    def connect(member, default_on, name='@me@fake'):
+        from app.connections.tokens import seal_tokens
+        from app.models import SocialConnection
+        connection = SocialConnection(user_id=member.id, service='fake', remote_id=name, remote_name=name,
+                                      default_on=default_on,
+                                      sealed_tokens=seal_tokens({'access': 'tok-1', 'expires_at': None}))
+        db.session.add(connection)
+        db.session.commit()
+        return connection
+
+    @staticmethod
+    def copies(member):
+        from app.models import SocialCrosspost
+        post = Post.query.filter_by(user_id=member.id).order_by(Post.id.desc()).first()
+        return sorted(row.connection_id for row in SocialCrosspost.query.filter_by(post_id=post.id))
+
+    @staticmethod
+    def post(app, world, **data):
+        client, token = signed_in(app, world['member'])
+        return client.post('/timeline/post', data={'body': 'hello', 'visibility': 'public', 'csrf_token': token, **data})
+
+    def test_the_composer_offers_them_ticked_as_the_compose_form_would(self, app, world, fake_service):
+        on = self.connect(world['member'], default_on=True, name='@on@fake')
+        off = self.connect(world['member'], default_on=False, name='@off@fake')
+        _response, soup = fetch(app, '/timeline', world['member'])
+        boxes = {box['value']: box.has_attr('checked')
+                 for box in soup.find('form', id='m-composer').find('fieldset', id='crosspost_to').find_all('input')}
+        assert boxes == {str(on.id): True, str(off.id): False}
+        assert soup.find('fieldset', id='crosspost_to').find('legend').get_text() == 'Also post to'
+
+    def test_a_microblog_service_is_always_ticked(self, app, world, fake_service, monkeypatch):
+        """As Bluesky: ticked on every local microblog post whatever the connection's default (ATProto spec A5)."""
+        monkeypatch.setattr(fake_service, 'ticks_microblog', True, raising=False)
+        connection = self.connect(world['member'], default_on=False)
+        _response, soup = fetch(app, '/timeline/write', world['member'])
+        assert soup.find('input', attrs={'name': 'crosspost_to', 'value': str(connection.id)}).has_attr('checked')
+
+    def test_no_connections_no_fieldset(self, app, world, fake_service):
+        _response, soup = fetch(app, '/timeline', world['member'])
+        assert soup.find('form', id='m-composer') and not soup.find('fieldset', id='crosspost_to')
+
+    def test_a_note_goes_to_the_ticked_accounts(self, app, world, fake_service):
+        on = self.connect(world['member'], default_on=True, name='@on@fake')
+        off = self.connect(world['member'], default_on=False, name='@off@fake')
+        assert self.post(app, world, crosspost_to=[str(on.id), str(off.id)]).status_code == 302
+        assert self.copies(world['member']) == sorted([on.id, off.id])
+
+    def test_none_ticked_is_none(self, app, world, fake_service):
+        self.connect(world['member'], default_on=True)
+        assert self.post(app, world).status_code == 302
+        assert self.copies(world['member']) == []
+
+    def test_someone_elses_account_is_not_used(self, app, world, fake_service):
+        mine = self.connect(world['member'], default_on=True)
+        theirs = self.connect(world['friend'], default_on=True, name='@friend@fake')
+        self.post(app, world, crosspost_to=[str(mine.id), str(theirs.id)])
+        assert self.copies(world['member']) == [mine.id]
+
+    def test_a_refused_note_keeps_the_ticks(self, app, world, fake_service):
+        on = self.connect(world['member'], default_on=True, name='@on@fake')
+        off = self.connect(world['member'], default_on=False, name='@off@fake')
+        client, token = signed_in(app, world['member'])
+        response = client.post('/timeline/post', data={'body': '', 'visibility': 'public', 'csrf_token': token,
+                                                       'crosspost_to': [str(off.id)]}, headers=MODERN)
+        boxes = {box['value']: box.has_attr('checked') for box in soup_of(response).find('fieldset', id='crosspost_to').find_all('input')}
+        assert boxes == {str(on.id): False, str(off.id): True}

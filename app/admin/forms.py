@@ -33,6 +33,19 @@ def web_url_or_blank(form, field):
         raise ValidationError(_l('Enter an http:// or https:// address, or leave it blank for PieFed\'s.'))
 
 
+def path_or_web_url_or_blank(form, field):
+    """A link a page can name: blank (the default), a path on this site (`/subscribe`) or an http or https URL."""
+    field.data = (field.data or '').strip()
+    if not field.data:
+        return
+    on_this_site = field.data.startswith('/') and not field.data.startswith('//') and '\\' not in field.data
+    if not on_this_site and not is_web_url(field.data):
+        raise ValidationError(_l('Enter a path on this site, such as /subscribe, or an http:// or https:// address, '
+                                 'or leave it blank.'))
+    if any(char.isspace() or ord(char) < 32 for char in field.data):
+        raise ValidationError(_l('An address cannot contain spaces.'))
+
+
 def no_nul(form, field):
     """PostgreSQL cannot store a NUL character in text: one in a field is invalid input, a form error, never a 500 at
     the commit."""
@@ -79,6 +92,8 @@ class SiteProfileForm(FlaskForm):
                                  render_kw={'placeholder': UPSTREAM_BUG_REPORT})
     get_involved_url = StringField(_l('Get involved URL'), validators=[Length(max=MAX_LENGTH), web_url_or_blank],
                                    render_kw={'placeholder': UPSTREAM_GET_INVOLVED})
+    join_url = StringField(_l('Join link'), validators=[Length(max=MAX_LENGTH), path_or_web_url_or_blank],
+                           render_kw={'placeholder': '/auth/instance_chooser'})
     submit = SubmitField(_l('Save'))
 
 

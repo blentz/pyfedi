@@ -174,6 +174,96 @@ class TestResolving:
 
 # --- the template step and the shell (§3.2, MU11, MU20) ---
 
+class TestEveryPageIsModern:
+    """Pages that were always classic because their module called Flask's render_template: CMS pages and the not
+    found page (the 404 handler), the 401 and 413 pages, the admin role pages and the OAuth sign-up pages. Each
+    now goes through app.utils.render_template, and so follows the visitor's interface."""
+
+    def test_a_cms_page_is_in_the_modern_shell_when_modern_is_on(self, app, people):
+        from tests.test_cms_page_members_only import a_page
+        a_page(url='/subscribe', title='Join us')
+        assert not is_modern(page(client_for(app), '/subscribe'))
+        configure(default_ui='modern')
+        soup = page(client_for(app), '/subscribe')
+        assert is_modern(soup) and 'm-compat' in soup.find('main', id='m-main')['class']
+        assert soup.find(string=re.compile('be kind'))
+
+    def test_a_members_only_cms_page_still_sends_a_visitor_to_log_in(self, app, people):
+        from tests.test_cms_page_members_only import a_page
+        configure(default_ui='modern')
+        a_page(url='/inside', title='Inside', members_only=True)
+        forget_login()
+        response = client_for(app).get('/inside')
+        assert response.status_code == 302 and '/auth/login' in response.headers['Location']
+        assert is_modern(page(client_for(app, people['member']), '/inside'))
+
+    def test_the_not_found_page_is_modern_and_still_a_404(self, app, people):
+        configure(default_ui='modern')
+        forget_login()
+        response = client_for(app).get('/no/such/page')
+        assert response.status_code == 404
+        assert is_modern(BeautifulSoup(response.get_data(as_text=True), 'html.parser'))
+
+    def test_the_401_and_413_pages_are_modern(self, app, people):
+        from werkzeug.exceptions import RequestEntityTooLarge, Unauthorized
+        from app.errors.handlers import internal_error_401, request_too_large_413
+        configure(default_ui='modern')
+        forget_login()
+        with app.test_request_context('/somewhere'):
+            app.preprocess_request()
+            for handler, error, status in ((internal_error_401, Unauthorized(), 401),
+                                           (request_too_large_413, RequestEntityTooLarge(), 413)):
+                response, code = handler(error)
+                assert code == status and 'class="m-ui"' in response.get_data(as_text=True)
+
+    def test_the_429_page_stays_standalone_and_off_the_database(self, app, people, monkeypatch):
+        """errors/429.html extends no base on purpose: it answers floods without a database round trip, so it never
+        goes through the app's renderer, which reads the viewer and the settings."""
+        import app.utils as utils
+        from werkzeug.exceptions import TooManyRequests
+        from app.errors.handlers import rate_limited_429
+
+        def refused(*args, **kwargs):
+            raise AssertionError('the 429 page went through app.utils.render_template')
+        configure(default_ui='modern')
+        forget_login()
+        with app.test_request_context('/somewhere'):
+            app.preprocess_request()
+            monkeypatch.setattr(utils, 'render_template', refused)
+            error = TooManyRequests()
+            error.retry_after = 30
+            response, code = rate_limited_429(error)
+            html = response.get_data(as_text=True)
+        assert code == 429 and response.headers['Retry-After'] == '30' and 'wait 30 seconds' in html
+        assert 'class="m-ui"' not in html
+
+    def test_before_the_request_is_set_up_the_classic_page_answers(self, app, people):
+        from app.errors.handlers import page as error_page
+        configure(default_ui='modern')
+        with app.test_request_context('/somewhere'):   # no preprocess_request: no g.site
+            html = error_page('errors/404.html')   # the bare page, as the 404 handler answers there
+        assert 'class="m-ui"' not in html and isinstance(html, str)
+
+    def test_a_failing_modern_render_falls_back_to_the_classic_page(self, app, people, monkeypatch, caplog):
+        import app.utils as utils
+        from app.errors.handlers import page as error_page
+
+        def broken(*args, **kwargs):
+            raise RuntimeError('boom')
+        configure(default_ui='modern')
+        forget_login()
+        with app.test_request_context('/somewhere'):
+            app.preprocess_request()
+            monkeypatch.setattr(utils, 'render_template', broken)
+            html = error_page('errors/413.html')
+        assert 'class="m-ui"' not in html and 'fell back to the classic page' in caplog.text
+
+    def test_the_admin_role_pages_are_modern(self, app, people):
+        configure(default_ui='modern')
+        founder = db.session.get(User, 1)   # roles are for the built-in Admin and user 1 alone (RB5)
+        assert is_modern(page(client_for(app, founder), '/admin/roles'))
+
+
 class TestRendering:
     def test_a_classic_page_renders_in_the_shell(self, app, people):
         configure(default_ui='modern')

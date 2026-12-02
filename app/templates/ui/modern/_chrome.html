@@ -17,7 +17,7 @@
   </nav>
   <div class="m-tools">
     {%- if current_user.is_anonymous %}
-    <a class="m-button m-join" href="/auth/instance_chooser">{{ _('Join') }}</a>
+    <a class="m-button m-join" href="{{ g.site.join_url or '/auth/instance_chooser' }}">{{ _('Join') }}</a>
     {%- endif %}
     {#- the colour scheme: system, light, dark in turn; shown by modern_chrome.js, which names the one in use #}
     <button type="button" class="m-tool m-scheme" id="m-scheme" hidden data-choice="auto"

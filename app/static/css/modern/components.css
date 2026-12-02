@@ -24,6 +24,7 @@
 }
 .m-search { flex: 1 1 14rem; max-width: 28rem; }
 .m-search .m-input { width: 100%; border-radius: 999px; }
+@media (scripting: none) { .m-needs-script { display: none !important; } }   /* a control only scripts can work */
 .m-link-button { border: 0; padding: 0.125rem 0; min-height: 1.5rem; background: none; color: var(--m-color-text-muted); font: inherit; text-decoration: underline; cursor: pointer; }
 
 .m-brand { display: inline-flex; align-items: center; gap: 0.625rem; min-height: var(--m-target); color: var(--m-color-text); text-decoration: none; font-weight: 700; font-size: 1.125rem; }
@@ -378,7 +379,7 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 .m-required { color: var(--m-color-danger); }
 .m-textarea { min-height: 8rem; resize: vertical; font: inherit; line-height: 1.5; }
 .m-check { display: flex; align-items: center; gap: 0.625rem; min-height: var(--m-target); cursor: pointer; }
-.m-check input, .m-checkbox { width: 1.25rem; height: 1.25rem; accent-color: var(--m-color-accent); flex: none; }
+.m-check input, .m-checkbox { width: 1.5rem; height: 1.5rem; accent-color: var(--m-color-accent); flex: none; }   /* WCAG 2.5.8: 24 px */
 .m-error ul, ul.m-error { margin: 0; padding-inline-start: 1.25rem; }
 .m-error-summary h2 { font-size: 1rem; margin: 0 0 0.25rem; }
 .m-error-summary ul { margin: 0; padding-inline-start: 1.25rem; }
@@ -493,6 +494,7 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 .m-boost-button[aria-pressed="true"] { color: var(--m-color-success); }
 .m-like-button[aria-pressed="true"] { color: var(--m-color-danger); }
 .m-like-button[aria-pressed="true"] svg { fill: currentColor; }
+.m-note-translate { display: block; margin-top: 0.25rem; font-size: 0.875rem; }
 .m-caught-up { list-style: none; text-align: center; color: var(--m-color-text-muted); font-size: 0.875rem; display: flex; align-items: center; gap: 0.75rem; }
 .m-caught-up::before, .m-caught-up::after { content: ''; flex: 1; border-top: 1px solid var(--m-color-border); }
 .m-caught-up p { margin: 0; }

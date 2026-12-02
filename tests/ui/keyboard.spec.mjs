@@ -99,7 +99,9 @@ for (const view of HELD) {
         return;
       }
       await route.fulfill({ status: 200, contentType: 'text/html', headers: { 'X-Live-Cursor': '999999' },
-        body: `<${view.item} class="${view.cls}" id="${view.id}"><p>A fresh post</p></${view.item}>` });
+        body: `<${view.item} class="${view.cls}" id="${view.id}"><p>A fresh post</p>`
+          + '<button type="button" class="m-note-translate" hx-post="/nowhere" hx-trigger="never">Translate</button>'
+          + `</${view.item}>` });
     });
     await visit(page, context, { path: view.path, signedIn: true, classic: view.classic });
     // Scrolled down past the top threshold, however short the page: a reader further down gets the pill, not a jump.
@@ -137,6 +139,9 @@ for (const view of HELD) {
     expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
     await page.keyboard.press('Enter');
     await expect(page.locator(`#${view.id}`)).toBeVisible();
+    // an arrival's htmx (Translate on a note, votes, menus) is wired up, as the page's own entries are
+    const wired = await page.locator(`#${view.id} .m-note-translate`).evaluate((el) => Boolean(el['htmx-internal-data']));
+    expect(wired).toBe(true);
     await expect(pill).toBeHidden();
     await expect(said).toHaveText('');
   });
