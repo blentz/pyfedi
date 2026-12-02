@@ -14,7 +14,7 @@
     {%- else %}
     <ul class="m-site-menu-list m-site-menu-account">
       <li><a href="/auth/login">{{ _('Log in') }}</a></li>
-      <li><a href="/auth/instance_chooser">{{ _('Join') }}</a></li>
+      <li><a href="{{ g.site.join_url or '/auth/instance_chooser' }}">{{ _('Join') }}</a></li>
     </ul>
     {%- endif %}
     <nav aria-label="{{ _('Site') }}">

@@ -108,7 +108,7 @@ def test_a_branding_holder_changes_the_branding_and_nothing_else(brander, admin_
     for field in ('announcement', 'legal_information', 'contact_email', 'tos_url', 'source_url'):
         assert ' disabled' in tag(field), field
     assert ' disabled' not in tag('name')
-    assert body.count('Changing this needs the change instance settings permission.') == 7
+    assert body.count('Changing this needs the change instance settings permission.') == 8
     response = save(brander, shop, announcement='Not mine to set', tos_url='https://elsewhere.example/tos')
     assert response.status_code == 302
     row = own_row(shop)

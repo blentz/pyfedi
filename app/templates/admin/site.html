@@ -68,6 +68,8 @@
             {{ tenant_field(form.bug_report_url, tenant, editable, inherited) }}
             {{ tenant_field(form.get_involved_url, tenant, editable, inherited) }}
             <p class="small field_hint">{{ _('The footer\'s "report bugs" and "get involved" links. Blank means upstream PieFed\'s.') }}</p>
+            {{ tenant_field(form.join_url, tenant, editable, inherited) }}
+            <p class="small field_hint">{{ _('Where the modern interface\'s Join button takes visitors: a page on this site, such as one made in the "Pages" area, or another address. Blank means creating an account here.') }}</p>
             {{ render_field(form.submit) }}
         </form>
     </div>
