@@ -14,8 +14,9 @@
         {% block page_meta %}<meta name="pf-ui" content="modern">{% endblock %}
         <title>{% if title %}{{ title }}{% else %}{{ branding.name or _('PieFed') }}{% endif %}</title>
         <link rel="preload" href="{{ url_for('static', filename='fonts/inter/InterVariable.woff2') }}" as="font" type="font/woff2" crossorigin>
-        {#- modern.css first: it declares the cascade layers' order, which the first sheet to name a layer fixes #}
-        <link href="{{ url_for('static', filename='css/modern/modern.css', changed=getmtime('css/modern/modern.css')) }}" rel="stylesheet">
+        {#- modern.css first: it declares the cascade layers' order, which the first sheet to name a layer fixes. Inline,
+            so each sheet it imports carries its own version: static files are cached immutable (app.ui.versioned_imports) #}
+        <style id="m-modern-css">{{ versioned_imports('css/modern/modern.css') }}</style>
         {% block styles -%}
         {% endblock -%}
         {% for href in token_stylesheets(context_tokens) -%}

@@ -9,7 +9,7 @@
 {% block page_header %}{% endblock %}
 {% block page_meta %}{% endblock %}
 {% block styles -%}
-    <link href="{{ url_for('static', filename='css/modern/classic-compat.css', changed=getmtime('css/modern/classic-compat.css')) }}" rel="stylesheet">
+    <style id="m-classic-compat-css">{{ versioned_imports('css/modern/classic-compat.css') }}</style>
     {% if not low_bandwidth -%}
     <link href="{{ url_for('static', filename='js/markdown/downarea.css', changed=getmtime('js/markdown/downarea.css')) }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='js/lightbox/baguetteBox.css') }}" rel="stylesheet">
