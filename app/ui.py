@@ -423,13 +423,12 @@ def register_template_globals(app) -> None:
 # Modules that call Flask's render_template themselves, not app.utils.render_template, and so always render classic.
 # A test fails when this list and the code disagree, so a new direct caller is a decision, not an accident.
 DIRECT_RENDERERS = {
-    'app/admin/roles_routes.py': 'admin role pages; classic until they are ported',
     'app/admin/util.py': 'emails',
-    'app/auth/oauth_util.py': 'OAuth authorise pages; classic until they are ported',
     'app/cli.py': 'emails',
     'app/community/routes.py': 'emails and htmx fragments',
     'app/email.py': 'emails',
-    'app/errors/handlers.py': 'error pages, which can render before a request is set up',
+    'app/errors/handlers.py': 'error pages before a request is set up, and the 500 page; the rest go through '
+                              'app.utils.render_template',
     'app/main/routes.py': 'emails',
     'app/messaging/render.py': 'emails',
     'app/payments/shortcodes.py': 'a fragment inside CMS pages',

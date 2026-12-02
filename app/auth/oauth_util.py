@@ -1,7 +1,7 @@
 import re
 from random import randint
 
-from flask import flash, g, redirect, render_template, request, url_for, session, current_app
+from flask import flash, g, redirect, request, url_for, session, current_app
 from flask_babel import _
 from flask_login import login_user, current_user
 from sqlalchemy import func
@@ -15,7 +15,7 @@ from app.onion import apply_audit, stamp_activity
 from app.onion_account import audit_country, audit_ip
 from app.shared.tasks import task_selector
 from app.shared.sign_up_blocks import email_blocked, user_email_blocked
-from app.utils import RESERVED_USER_NAMES, actor_contains_blocked_words, finalize_user_setup, get_setting, gibberish, \
+from app.utils import render_template, RESERVED_USER_NAMES, actor_contains_blocked_words, finalize_user_setup, get_setting, gibberish, \
     ip_address, user_cookie_banned, user_ip_banned, user_name_is_taken
 
 
