@@ -8,18 +8,24 @@ and the modern page header; they then answer with the tab's own entries, the pos
 tab's query (app.reads.timeline.live). Any other request gets the classic fragment it always did."""
 from __future__ import annotations
 
-from flask import make_response, request, url_for
+import re
+
+from flask import abort, make_response, request, url_for
 from flask_login import current_user
 
 from app import db, ui
-from app.community.live import home_live_available, home_live_key, live_available
+from app.community.live import LIVE_LIMIT, LIVE_WINDOW, home_live_available, live_available
 from app.models import Community
 from app.reads import timeline
 from app.utils import (community_membership_private, recently_upvoted_post_replies, recently_upvoted_posts,
-                       render_template, user_filters_home)
+                       render_template, user_filters_home, utcnow)
 
 PARAM = 'timeline'
 ITEM = 'm-timeline-entry'   # the class of an entry's list item (ui/modern/_components/note.html), live_feed.js's item
+FOLLOWING_KEY = 'microblog'  # the SSE feed a microblog post or reply wakes (app.community.live)
+# Following's cursor: the newest post id and reply id the viewer was shown. ASCII digits only, each a Postgres integer.
+_FOLLOWING_CURSOR = re.compile(r'([0-9]{1,10})\.([0-9]{1,10})')
+_ID_MAX = 2 ** 31 - 1
 
 
 def asked(*tabs: str) -> str | None:
@@ -32,9 +38,32 @@ def asked(*tabs: str) -> str | None:
 
 
 def fragment(tab: str, post_ids, cursor: int):
-    """The Live fragment as `tab`'s entries: those of `post_ids` the tab lists for the viewer, newest first. The cursor
-    is the route's, past every post it found, so one the tab leaves out is not asked for again."""
-    entries = timeline.live(current_user, tab, post_ids)
+    """This server's or Federated's Live fragment: those of `post_ids` the tab lists for the viewer, newest first. The
+    cursor is the route's, past every post it found, so one the tab leaves out is not asked for again."""
+    return _entries(timeline.live(current_user, tab, post_ids), cursor)
+
+
+def following_after(raw) -> tuple[int, int] | None:
+    """Following's cursor from the request, `<post id>.<reply id>`, else None."""
+    found = _FOLLOWING_CURSOR.fullmatch(raw or '')
+    if found is None or int(found[1]) > _ID_MAX or int(found[2]) > _ID_MAX:
+        return None
+    return int(found[1]), int(found[2])
+
+
+def following_fragment():
+    """Following's Live fragment: the posts and replies its page lists, newer than the cursor, as entries; 204 when
+    there are none. Its own queries, not the Subscribed tab's, as replies have no classic Live to borrow."""
+    after = following_after(request.args.get('after'))
+    if after is None:
+        abort(400)
+    entries, cursor = timeline.live_following(current_user, after, utcnow() - LIVE_WINDOW, LIVE_LIMIT)
+    if cursor == after:
+        return '', 204
+    return _entries(entries, f'{cursor[0]}.{cursor[1]}')
+
+
+def _entries(entries, cursor):
     response = make_response(render_template(
         'timeline/_live_entries.html', entries=entries,
         thread_lengths=timeline.thread_lengths([entry.post for entry in entries], current_user.id),
@@ -53,7 +82,7 @@ def page_context(tab: str, first_page: bool, entries) -> dict:
         def available(first):
             return home_live_available(current_user, 'subscribed', 0 if first else 1, '')
         posts_url = url_for('main.home_live_posts', view_filter='subscribed', timeline=tab)
-        key = home_live_key('subscribed')
+        key = FOLLOWING_KEY
     else:                    # the microblogs community, which refuses a private one's outsiders (visible_community_or_abort)
         community_id = timeline._microblogs_id()
         community = db.session.get(Community, community_id) if community_id is not None else None
@@ -65,5 +94,11 @@ def page_context(tab: str, first_page: bool, entries) -> dict:
             if community is not None else ''
         key = f'community:{community_id}'
     live = request.args.get('live') == '1' and available(first_page)
+    if not live:
+        cursor = 0
+    elif tab == 'following':   # its newest post and reply: replies arrive too
+        cursor = '{}.{}'.format(*timeline.following_cursor(current_user))
+    else:
+        cursor = max((entry.post.id for entry in entries), default=0)
     return dict(live_button=available(True), live=live, live_item=ITEM, live_posts_url=posts_url, live_key=key,
-                live_cursor=max((entry.post.id for entry in entries), default=0) if live else 0)
+                live_cursor=cursor)

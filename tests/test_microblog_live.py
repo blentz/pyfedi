@@ -176,7 +176,7 @@ class TestAnnounceLivePost:
             announce_live_post(live.toot(), live.microblogs, backfill=False)
 
         assert published == [('live:any', '{}'), (f'live:community:{live.microblogs.id}', '{}'),
-                             (f'live:instance:{live.remote.id}', '{}'), 'execute']
+                             (f'live:instance:{live.remote.id}', '{}'), ('live:microblog', '{}'), 'execute']
         assert len(published.connections) == 1
 
     def test_a_backfilled_post_does_not(self, app, live, published):
@@ -701,7 +701,7 @@ class TestLiveFeedKeys:
 
     def test_a_live_capable_community_post(self, app, live):
         assert self.keys(app, live.toot(), live.microblogs) == {
-            'any', f'community:{live.microblogs.id}', f'instance:{live.remote.id}'}
+            'any', f'community:{live.microblogs.id}', f'instance:{live.remote.id}', 'microblog'}
 
     def test_the_local_microblogs_community_does_not_wake_local(self, app, live):
         assert 'local' not in self.keys(app, live.toot(), live.microblogs)

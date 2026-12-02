@@ -380,24 +380,11 @@ class TestLive:
     """timeline.live: the posts a Live fragment found (app.community.live, app.main.routes) that a tab's page would
     list, so what arrives live meets every rule the page does (Microblog mode Live, spec 2026-11-29 modern UI §4.2)."""
 
-    def test_following_keeps_what_its_page_lists(self, world):
-        note = world['note']
-        mine = note(world['viewer'], 3)
-        theirs = note(world['friend'], 1)
-        others = [note(world['stranger'], 2),                                   # not followed
-                  note(world['friend'], 2, community=world['group']),          # a Group post: not in the lens
-                  note(world['friend'], 2, site_hidden_at=utcnow()),           # hidden from every read
-                  note(world['friend'], 2, status=POST_STATUS_REVIEWING),      # not published
-                  note(world['friend'], 2, deleted=True)]
-        found = timeline.live(world['viewer'], 'following', [mine.id, theirs.id] + [post.id for post in others])
-        assert [(entry.kind, entry.post.id) for entry in found] == [('post', theirs.id), ('post', mine.id)]
-        assert found[0].row_id == theirs.id and found[0].at == theirs.posted_at
-
     def test_only_the_posts_asked_about(self, world):
-        asked = world['note'](world['friend'], 2)
-        world['note'](world['friend'], 1)
-        assert [entry.post.id for entry in timeline.live(world['viewer'], 'following', [asked.id])] == [asked.id]
-        assert timeline.live(world['viewer'], 'following', []) == []
+        asked = world['note'](world['stranger'], 2)
+        world['note'](world['stranger'], 1)
+        assert [entry.post.id for entry in timeline.live(world['viewer'], 'federated', [asked.id])] == [asked.id]
+        assert timeline.live(world['viewer'], 'federated', []) == []
 
     def test_a_blocked_or_muted_author_never_arrives(self, world):
         blocked = world['note'](world['friend'], 1)
@@ -407,7 +394,7 @@ class TestLive:
         make_user_block(world['viewer'], world['stranger'])
         db.session.add(UserMute(muter_id=world['viewer'].id, muted_id=world['neighbour'].id))
         db.session.commit()
-        for tab in ('following', 'local', 'federated'):
+        for tab in ('local', 'federated'):
             assert timeline.live(world['viewer'], tab, [blocked.id, muted.id, stranger.id]) == [], tab
 
     def test_local_is_this_sites_people_and_federated_everyone(self, world):
@@ -423,14 +410,129 @@ class TestLive:
             [strangers.id, neighbours.id]
 
     def test_a_followers_only_post_arrives_only_where_its_page_shows_it(self, world):
-        shown = world['note'](world['friend'], 1, visibility=VISIBILITY_FOLLOWERS)
         hidden = world['note'](world['stranger'], 1, visibility=VISIBILITY_FOLLOWERS)
-        assert [entry.post.id for entry in timeline.live(world['viewer'], 'following', [shown.id, hidden.id])] == \
-            [shown.id]
-        assert hidden.id not in [entry.post.id for entry in timeline.live(world['viewer'], 'federated', [hidden.id])]
+        assert timeline.live(world['viewer'], 'federated', [hidden.id]) == []
+        assert hidden.id not in [entry.post.id for entry in timeline.federated(world['viewer']).entries]
 
     def test_no_microblogs_community_is_nothing(self, world):
         post = world['note'](world['stranger'], 1)
         world['microblogs'].kind = 'normal'
         db.session.commit()
         assert timeline.live(world['viewer'], 'federated', [post.id]) == []
+
+
+
+class TestLiveFollowing:
+    """timeline.live_following: what Following's Live brings, posts and replies newer than a cursor of the newest of
+    each the viewer was shown, through the page's own queries; and following_cursor, where it starts."""
+
+    SINCE = timedelta(hours=1)
+
+    def live(self, world, after):
+        return timeline.live_following(world['viewer'], after, utcnow() - self.SINCE, 40)
+
+    def test_new_posts_and_replies_newest_first_and_the_cursor_past_them(self, world):
+        note = world['note']
+        seen = note(world['friend'], 30)
+        old_reply = make_post_reply(seen, world['friend'], 'old')   # a remote author's: every feed carries it
+        start = timeline.following_cursor(world['viewer'])
+        assert start == (seen.id, old_reply.id)
+        post = note(world['neighbour'], 3)
+        reply = make_post_reply(seen, world['friend'], 'new')
+        entries, cursor = self.live(world, start)
+        assert [(entry.kind, entry.row_id) for entry in entries] == [('reply', reply.id), ('post', post.id)]
+        assert entries[0].reply.id == reply.id and entries[0].post.id == seen.id
+        assert cursor == (post.id, reply.id)
+        assert self.live(world, cursor) == ([], cursor)
+
+    def test_replies_to_one_post_fold_and_a_post_takes_its_own(self, world):
+        note = world['note']
+        root = note(world['friend'], 30)
+        first = make_post_reply(root, world['friend'], 'one')
+        second = make_post_reply(root, world['friend'], 'two')
+        fresh = note(world['friend'], 0)
+        on_fresh = make_post_reply(fresh, world['friend'], 'three')
+        entries, _cursor = self.live(world, (root.id, 0))
+        kinds = {(entry.kind, entry.post.id): entry for entry in entries}
+        assert set(kinds) == {('post', fresh.id), ('reply', root.id)}
+        assert [r.id for r in kinds[('post', fresh.id)].more] == [on_fresh.id]
+        assert {kinds[('reply', root.id)].reply.id} | {r.id for r in kinds[('reply', root.id)].more} == \
+            {first.id, second.id}
+
+    def test_only_inside_the_window(self, world):
+        root = world['note'](world['friend'], 30)
+        old = make_post_reply(root, world['friend'], 'old')
+        old.posted_at = utcnow() - timedelta(hours=2)
+        world['note'](world['friend'], 120)
+        db.session.commit()
+        entries, cursor = self.live(world, (0, 0))
+        assert [(entry.kind, entry.row_id) for entry in entries] == [('post', root.id)]
+        assert cursor == (root.id, 0)
+
+    @pytest.mark.parametrize('case', ['stranger', 'blocked', 'muted', 'followers_only', 'deleted', 'group',
+                                      'hidden_root', 'unpublished_root', 'deleted_root', 'blocked_root',
+                                      'followers_only_root', 'unseen_parent', 'blocked_parent'])
+    def test_what_the_page_hides_never_arrives_nor_moves_the_cursor(self, world, case):
+        note = world['note']
+        root = note(world['friend'], 30)
+        start = timeline.following_cursor(world['viewer'])
+        author = world['stranger'] if case == 'stranger' else world['friend']
+        parent = None
+        if case in ('unseen_parent', 'blocked_parent'):
+            parent = make_post_reply(root, world['stranger'], 'the parent')
+            if case == 'unseen_parent':
+                parent.visibility = VISIBILITY_FOLLOWERS   # the viewer does not follow its author
+            db.session.commit()
+            start = (start[0], parent.id)                   # past the parent whatever it is: only the reply is new
+        if case == 'group':
+            root = note(world['friend'], 30, community=world['group'])
+        if case == 'hidden_root':
+            root.site_hidden_at = utcnow()
+        if case == 'unpublished_root':
+            root.status = POST_STATUS_REVIEWING
+        if case == 'deleted_root':
+            root.deleted = True
+        if case == 'followers_only_root':
+            root.user_id, root.visibility = world['stranger'].id, VISIBILITY_FOLLOWERS
+        db.session.commit()
+        reply = make_post_reply(root, author, 'hidden')
+        if parent is not None:
+            reply.parent_id, reply.depth, reply.path = parent.id, 1, [0, parent.id, reply.id]
+        if case == 'followers_only':
+            reply.visibility = VISIBILITY_FOLLOWERS
+            reply.user_id = world['stranger'].id
+        if case == 'deleted':
+            reply.deleted = True
+        db.session.commit()
+        if case == 'blocked':
+            make_user_block(world['viewer'], world['friend'])
+        if case in ('blocked_root', 'blocked_parent'):
+            make_user_block(world['viewer'], world['stranger'])
+            if case == 'blocked_root':
+                root.user_id = world['stranger'].id
+                db.session.commit()
+        if case == 'muted':
+            db.session.add(UserMute(muter_id=world['viewer'].id, muted_id=world['friend'].id))
+            db.session.commit()
+        entries, cursor = self.live(world, start)
+        assert reply.id not in [entry.row_id for entry in entries if entry.kind == 'reply']
+        assert cursor[1] == start[1]   # a reply the viewer may not see tells them nothing, not even its id
+
+    def test_the_page_leaves_out_a_reply_to_a_parent_the_viewer_cannot_see(self, world):
+        root = world['note'](world['friend'], 30)
+        parent = make_post_reply(root, world['stranger'], 'the parent')
+        parent.visibility = VISIBILITY_FOLLOWERS
+        db.session.commit()
+        reply = make_post_reply(root, world['friend'], 'to it')
+        reply.parent_id, reply.depth, reply.path = parent.id, 1, [0, parent.id, reply.id]
+        db.session.commit()
+        def shown():   # the reply, as an entry or folded into its root's
+            return {row.id for entry in timeline.following(world['viewer']).entries
+                    for row in ([entry.reply] if entry.reply else []) + entry.more}
+        assert reply.id not in shown()
+        parent.visibility = 'public'
+        db.session.commit()
+        assert reply.id in shown()
+
+    def test_the_cursor_starts_at_nothing(self, world):
+        assert timeline.following_cursor(world['viewer']) == (0, 0)

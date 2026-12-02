@@ -5,12 +5,13 @@ Spec: docs/superpowers/specs/2026-10-07-microblog-live-feed-design.md
 """
 from datetime import timedelta
 
-from flask import current_app
-from sqlalchemy import desc, func
+from flask import current_app, has_app_context
+from sqlalchemy import desc, event, func, select
+from sqlalchemy.orm import Session
 
 from app import cache, db
 from app.constants import MICROBLOGS_COMMUNITY_NAME, COMMUNITY_KIND_MICROBLOGS, POST_STATUS_REVIEWING, POST_TYPE_GALLERY, POST_TYPE_IMAGE, VISIBILITY_PUBLIC
-from app.models import Community, Instance, Post, ServerViewMember, post_stored_hooks
+from app.models import Community, Instance, Post, PostReply, ServerViewMember, post_stored_hooks
 from app import utils
 from app.storefront import hosted_instance_ids, is_local_host
 from app.utils import instance_banned, utcnow
@@ -18,7 +19,7 @@ from app.utils import instance_banned, utcnow
 from app.discovery import MEDIA_SOFTWARE
 
 LIVE_COMMUNITY = MICROBLOGS_COMMUNITY_NAME
-LIVE_KEY_PATTERN = r'^(any|local|popular|media|community:\d+|instance:\d+)$'
+LIVE_KEY_PATTERN = r'^(any|local|popular|media|microblog|community:\d+|instance:\d+)$'
 # A backfilled post is old but gets a new, high id; this window keeps it out of the stream
 # while still admitting a post that federated in a few minutes late.
 LIVE_WINDOW = timedelta(hours=1)
@@ -162,6 +163,8 @@ def live_feed_keys(post, community, backfill: bool) -> set:
     keys = {'any'}
     if is_live_community(community):
         keys.add(f'community:{community.id}')
+    if community.kind == COMMUNITY_KIND_MICROBLOGS:
+        keys.add('microblog')   # Microblog mode's Following, which its replies wake too (announce_live_replies)
     if community.instance_id in hosted_instance_ids() and community.name != LIVE_COMMUNITY:
         keys.add('local')
     if community.show_popular:
@@ -192,6 +195,54 @@ def announce_live_post(post, community, backfill: bool) -> None:
 
 
 post_stored_hooks.append(announce_live_post)
+
+
+# Replies wake Following's Live (the `microblog` feed). Seen by the session itself, whatever path made the reply, and
+# told after the outermost commit, as app.mastodon.streaming.publish tells its events; a rollback forgets them.
+_REPLY_WAKE = 'live_reply_wake'
+
+
+@event.listens_for(Session, 'after_flush')
+def _note_replies(session, flush_context):
+    """The communities of the public replies this flush made, while a notification server would carry a wake-up."""
+    if not (has_app_context() and current_app.config['NOTIF_SERVER']):
+        return
+    found = {row.community_id for row in session.new if isinstance(row, PostReply) and row.community_id
+             and row.visibility == VISIBILITY_PUBLIC and not row.deleted}
+    if found:
+        session.info.setdefault(_REPLY_WAKE, set()).update(found)
+
+
+@event.listens_for(Session, 'after_commit')
+def _wake_after_commit(session):
+    if session.in_nested_transaction():   # a savepoint's release is not the commit
+        return
+    if community_ids := session.info.pop(_REPLY_WAKE, None):
+        announce_live_replies(community_ids)
+
+
+@event.listens_for(Session, 'after_soft_rollback')
+def _forget_replies(session, previous_transaction):
+    if previous_transaction.parent is None:
+        session.info.pop(_REPLY_WAKE, None)
+
+
+def announce_live_replies(community_ids) -> None:
+    """Wake Following's Live views when a public reply was made in a microblogs community. The payload is empty, as
+    announce_live_post's: each viewer fetches their own filtered entries. The community kinds are read on a
+    connection of their own: the session has just committed."""
+    try:
+        with db.engine.connect() as connection:
+            microblog = connection.execute(
+                select(Community.id).where(Community.id.in_(sorted(community_ids)),
+                                           Community.kind == COMMUNITY_KIND_MICROBLOGS).limit(1)).first()
+        if microblog is None:
+            return
+        pipe = utils.get_redis_connection().pipeline()
+        pipe.publish('live:microblog', '{}')
+        pipe.execute()
+    except Exception as exc:
+        current_app.logger.warning(f'Live feed wake-up not sent: {exc}')
 
 
 SIDEBAR_SERVERS = 10

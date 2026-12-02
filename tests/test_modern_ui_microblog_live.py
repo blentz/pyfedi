@@ -8,8 +8,8 @@ import pytest
 
 from app import db
 from app.constants import POST_STATUS_REVIEWING
-from app.models import PostBoost, User, utcnow
-from tests.factories import make_post, make_user_block
+from app.models import PostBoost, PostReply, User, utcnow
+from tests.factories import make_post, make_post_reply, make_user, make_user_block
 from tests.test_modern_ui import configure
 from tests.test_modern_ui_microblog import HOST, signed_in, soup_of
 from tests.test_modern_ui_microblog import world as microblog_world   # noqa: F401 (a fixture, asked for below)
@@ -76,7 +76,7 @@ class TestTheOption:
 
 class TestTheLivePage:
     @pytest.mark.parametrize('tab, posts_url, key', [
-        ('following', '/home/live_posts/subscribed?timeline=following', 'any'),
+        ('following', '/home/live_posts/subscribed?timeline=following', 'microblog'),
         ('local', '/community/microblogs/live/posts?timeline=local', 'community:{id}'),
         ('federated', '/community/microblogs/live/posts?timeline=federated', 'community:{id}')])
     def test_the_list_is_live(self, app, world, monkeypatch, tab, posts_url, key):
@@ -86,7 +86,7 @@ class TestTheLivePage:
         _response, soup = fetch(app, TABS[tab] + '?live=1', world['member'])
         feed = live_list(soup)
         assert feed['data-posts-url'] == posts_url and feed['data-live-item'] == 'm-timeline-entry'
-        assert feed['data-cursor'] == str(max(older.id, newest.id))
+        assert feed['data-cursor'] == str(max(older.id, newest.id)) + ('.0' if tab == 'following' else '')
         assert feed['data-sse-url'] == 'https://notifs.example/live/stream?feed=' + key.format(id=world['microblogs'].id)
         assert (feed['data-str-live'], feed['data-str-paused'], feed['data-str-new-posts']) == \
             ('Live', 'Paused', 'New posts: %d')
@@ -114,7 +114,7 @@ class TestTheLivePage:
         db.session.commit()
         _response, soup = fetch(app, TABS['following'] + '?live=1', world['member'])
         feed = live_list(soup)
-        assert feed['data-cursor'] == str(max(group_post.id, note.id))
+        assert feed['data-cursor'] == f'{note.id}.0'   # Following's own newest post: a boosted Group post is none
         assert [li['id'] for li in feed.find_all('li', class_='m-timeline-entry')][0].startswith('entry-boost-')
 
     def test_older_posts_and_the_composer_stay(self, app, world):
@@ -152,8 +152,8 @@ class TestTheFragment:
     def test_following_is_the_people_followed_not_the_subscribed_tab(self, app, world):
         theirs = world['note'](world['friend'], 1)
         group_post = make_post(world['community'], world['member'], f'https://{HOST}/p/group', title='A GROUP POST')
-        response = self.get(app, world['member'], '/home/live_posts/subscribed?after=0&timeline=following')
-        assert response.status_code == 200 and response.headers['X-Live-Cursor'] == str(max(theirs.id, group_post.id))
+        response = self.get(app, world['member'], '/home/live_posts/subscribed?after=0.0&timeline=following')
+        assert response.status_code == 200 and response.headers['X-Live-Cursor'] == f'{theirs.id}.0'
         assert [li['id'] for li in soup_of(response).find_all('li')] == [f'entry-post-{theirs.id}']
         classic = self.get(app, world['member'], '/home/live_posts/subscribed?after=0', headers={})
         assert f'id="post_{group_post.id}"' in classic.get_data(as_text=True)   # the Subscribed tab has it
@@ -164,7 +164,7 @@ class TestTheFragment:
         blocked = world['note'](world['friend'], 1)
         make_user_block(world['member'], world['friend'])
         for url in ('/community/microblogs/live/posts?after=0&timeline=federated',
-                    '/home/live_posts/subscribed?after=0&timeline=following'):
+                    '/home/live_posts/subscribed?after=0.0&timeline=following'):
             response = self.get(app, world['member'], url)
             assert response.status_code in (200, 204), url
             assert f'note-p{blocked.id}' not in response.get_data(as_text=True), url
@@ -179,7 +179,7 @@ class TestTheFragment:
     def test_nothing_new_is_204(self, app, world):
         theirs = world['note'](world['friend'], 1)
         for url in (f'/community/microblogs/live/posts?after={theirs.id}&timeline=federated',
-                    f'/home/live_posts/subscribed?after={theirs.id}&timeline=following'):
+                    f'/home/live_posts/subscribed?after={theirs.id}.0&timeline=following'):
             assert self.get(app, world['member'], url).status_code == 204, url
 
     @pytest.mark.parametrize('url, headers, ui', [
@@ -260,3 +260,164 @@ class TestTheMicroblogsCommunity:
         response = client.get('/community/microblogs@remote.example/live/posts?after=0&timeline=federated', headers=PAGE)
         assert response.status_code == 200 and response.headers['X-Live-Cursor'] == str(theirs.id)
         assert [li['id'] for li in soup_of(response).find_all('li')] == [f'entry-post-{theirs.id}']
+
+
+
+class TestFollowingReplies:
+    """Following's Live brings replies too (the owner's ruling, 2026-12-01): its own fragment answer, with a cursor of
+    the newest post and reply the viewer was shown, `<post id>.<reply id>`, past only rows they may see."""
+    URL = '/home/live_posts/subscribed?timeline=following&after='
+
+    def get(self, app, user, after):
+        client, _token = signed_in(app, user)
+        return client.get(self.URL + after, headers=PAGE)
+
+    def test_the_page_starts_at_the_newest_post_and_reply(self, app, world, monkeypatch):
+        monkeypatch.setitem(app.config, 'NOTIF_SERVER', 'https://notifs.example')
+        root = world['note'](world['friend'], 5)
+        reply = make_post_reply(root, world['friend'], 'a reply')
+        _response, soup = fetch(app, '/timeline?live=1', world['member'])
+        feed = live_list(soup)
+        assert feed['data-cursor'] == f'{root.id}.{reply.id}'
+        assert feed['data-sse-url'] == 'https://notifs.example/live/stream?feed=microblog'
+
+    def test_a_new_reply_arrives_as_a_conversation(self, app, world):
+        root = world['note'](world['friend'], 5)
+        response = self.get(app, world['member'], f'{root.id}.0')
+        assert response.status_code == 204
+        reply = make_post_reply(root, world['friend'], 'a reply')
+        reply.body_html = '<p>a reply</p>'
+        db.session.commit()
+        response = self.get(app, world['member'], f'{root.id}.0')
+        assert response.status_code == 200 and response.headers['X-Live-Cursor'] == f'{root.id}.{reply.id}'
+        item = soup_of(response).find('li', class_='m-timeline-entry')
+        assert item['id'] == f'entry-reply-{reply.id}'
+        assert item.find('article', id=f'note-r{reply.id}') and item.find('article', id=f'note-p{root.id}')
+        assert self.get(app, world['member'], f'{root.id}.{reply.id}').status_code == 204
+
+    def test_posts_of_the_tab_arrive_and_the_viewers_own_too(self, app, world):
+        theirs = world['note'](world['friend'], 2)
+        mine = world['note'](world['member'], 1)
+        make_post(world['community'], world['member'], f'https://{HOST}/p/group', title='A GROUP POST')
+        response = self.get(app, world['member'], '0.0')
+        assert response.headers['X-Live-Cursor'] == f'{max(theirs.id, mine.id)}.0'   # never the Group post's id
+        assert [li['id'] for li in soup_of(response).find_all('li')] == [f'entry-post-{mine.id}', f'entry-post-{theirs.id}']
+
+    def test_a_reply_outside_the_tab_tells_nothing(self, app, world):
+        root = world['note'](world['friend'], 5)
+        stranger = make_user(world['friend'].instance, 'stranger')
+        for visibility in ('public', 'followers'):
+            outside = make_post_reply(root, stranger, 'not from anyone followed')
+            outside.visibility = visibility
+            db.session.commit()
+        response = self.get(app, world['member'], f'{root.id}.0')
+        assert response.status_code == 204 and 'X-Live-Cursor' not in response.headers
+
+    @pytest.mark.parametrize('after', ['', '5', '1.2.3', 'a.b', '1.', '.1', '-1.2', '1.-2', '\u0663.1', '1 .2',
+                                       '99999999999.1', '1.99999999999', '2147483648.0'])
+    def test_any_other_cursor_is_refused(self, app, world, after):
+        assert self.get(app, world['member'], after).status_code == 400
+
+    def test_the_classic_fragment_keeps_its_own_cursor(self, app, world):
+        client, _token = signed_in(app, world['member'])
+        assert client.get('/home/live_posts/subscribed?after=1.2').status_code == 400   # classic: an id only
+        assert client.get('/home/live_posts/subscribed?after=0&timeline=following').status_code in (200, 204)
+
+
+class TestReplyWakeUps:
+    """A new public reply in a microblogs conversation wakes Following's Live views (feed `microblog`) once its
+    transaction commits; the message is a wake-up and nothing more (app.community.live)."""
+
+    @pytest.fixture
+    def published(self, app, monkeypatch):
+        calls = []
+
+        class Pipeline:
+            def publish(self, channel, data):
+                calls.append((channel, data))
+
+            def execute(self):
+                calls.append('execute')
+
+        class Connection:
+            def pipeline(self):
+                return Pipeline()
+
+        monkeypatch.setattr('app.utils.get_redis_connection', Connection)
+        monkeypatch.setitem(app.config, 'NOTIF_SERVER', 'https://notifs.example')
+        return calls
+
+    def reply(self, post, author, **columns):
+        row = PostReply(user_id=author.id, post_id=post.id, community_id=post.community_id,
+                        instance_id=author.instance_id, body='hi', body_html='<p>hi</p>', posted_at=utcnow(),
+                        deleted=False)
+        for name, value in columns.items():
+            setattr(row, name, value)
+        db.session.add(row)
+        return row
+
+    def test_a_public_reply_wakes_microblog_after_the_commit(self, app, world, published):
+        root = world['note'](world['friend'], 5)
+        published.clear()
+        self.reply(root, world['friend'])
+        db.session.flush()
+        assert published == []                          # not before the commit
+        db.session.commit()
+        assert published == [('live:microblog', '{}'), 'execute']
+        db.session.commit()                             # told once
+        assert published == [('live:microblog', '{}'), 'execute']
+
+    @pytest.mark.parametrize('columns', [{'visibility': 'followers'}, {'deleted': True}])
+    def test_a_reply_the_feed_would_not_list_does_not(self, app, world, published, columns):
+        root = world['note'](world['friend'], 5)
+        published.clear()
+        self.reply(root, world['friend'], **columns)
+        db.session.commit()
+        assert published == []
+
+    def test_a_reply_in_a_group_does_not(self, app, world, published):
+        published.clear()
+        self.reply(world['post'], world['member'])
+        db.session.commit()
+        assert published == []
+
+    def test_a_rolled_back_reply_is_forgotten(self, app, world, published):
+        root = world['note'](world['friend'], 5)
+        published.clear()
+        self.reply(root, world['friend'])
+        db.session.flush()
+        db.session.rollback()
+        db.session.commit()
+        assert published == []
+
+    def test_a_savepoint_is_not_the_commit(self, app, world, published):
+        root = world['note'](world['friend'], 5)
+        published.clear()
+        with db.session.begin_nested():
+            self.reply(root, world['friend'])
+        assert published == []
+        db.session.commit()
+        assert published == [('live:microblog', '{}'), 'execute']
+
+    def test_without_a_notification_server_nothing_is_noted(self, app, world, published, monkeypatch):
+        monkeypatch.setitem(app.config, 'NOTIF_SERVER', '')
+        root = world['note'](world['friend'], 5)
+        published.clear()
+        self.reply(root, world['friend'])
+        db.session.commit()
+        assert published == []
+
+    def test_a_redis_failure_is_logged_not_raised(self, app, world, published, monkeypatch, caplog):
+        def broken():
+            raise ConnectionError('redis is down')
+        monkeypatch.setattr('app.utils.get_redis_connection', broken)
+        root = world['note'](world['friend'], 5)
+        self.reply(root, world['friend'])
+        db.session.commit()
+        assert 'Live feed wake-up not sent' in caplog.text
+
+    def test_a_microblog_post_wakes_microblog_too(self, app, world, published):
+        from app.community.live import live_feed_keys
+        root = world['note'](world['friend'], 5)
+        assert 'microblog' in live_feed_keys(root, world['microblogs'], backfill=False)
+        assert 'microblog' not in live_feed_keys(world['post'], world['community'], backfill=False)

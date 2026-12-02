@@ -153,9 +153,16 @@ visual design, density options, card and list layouts.
   marked `data-live-feed`, its entries are the items (`data-live-item`), and the fragment routes take
   `?timeline=<tab>`: from a modern page (the `X-PF-UI` header) of a modern viewer they answer with the tab's own
   entries, the posts they found passed through the tab's query (`app.reads.timeline.live`), so nothing the page hides
-  arrives live. Any other request gets the classic fragment. Only new posts arrive live: boosts and replies, which
-  classic Live has no cursor for, appear on the next load. Following's arrivals are the Subscribed tab's posts that
-  Following lists, which leaves out the viewer's own posts from elsewhere (the composer adds those it posts).
+  arrives live. Any other request gets the classic fragment. Boosts appear on the next load (owner ruling,
+  2026-12-01). **Replies arrive live on Following** (the one tab that shows them; same ruling): its fragment is its
+  own answer on the same route, `app.timeline_live.following_fragment` over `app.reads.timeline.live_following`, the
+  page's own post and reply queries (so the viewer's own notes arrive too), each row also passing `readable`. Its
+  cursor is `<post id>.<reply id>`, the newest of each the viewer was shown; it starts at the newest the page lists
+  and moves only past rows the viewer may see, so it tells nothing of any other, and anything else is a 400. A reply
+  is listed only when its root and its parent are ones the viewer may see (the page applies the parent rule too).
+  Following's SSE feed is `microblog`, woken by a microblog post (`live_feed_keys`) and, after the commit, by a public
+  reply in a microblogs community (`app.community.live`, an after-flush/after-commit listener as the Mastodon
+  streaming events use; an empty payload).
   The microblogs community's own page (and a server view's), which lists its posts as notes, takes its Live the same
   way: its list is the live one and its fragment is asked for `?timeline=federated` (fixed 2026-12-01: the notes list
   had shown the Live chip over a list nothing fed).

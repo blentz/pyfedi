@@ -10,7 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, case, desc, func, or_, select
+from sqlalchemy import and_, case, desc, exists, func, or_, select
+from sqlalchemy.orm import aliased
 
 from app import db
 from app.constants import COMMUNITY_KIND_MICROBLOGS
@@ -21,6 +22,7 @@ from app.reads.replies import CommentListing, comment_listing
 from app.reads.viewer import Restrictions
 from app.storefront import hosted_instance_ids
 from app.local_only import hidden_here
+from app.mastodon.readable import readable
 from app.visibility import can_view, visible_to_clause
 from app.shared.user import muted_ids
 
@@ -144,6 +146,27 @@ def _following_posts(user, restrictions, authors, muted):
     return posts.filter(Post.user_id.not_in(muted)) if muted else posts
 
 
+def _following_replies(user, restrictions, authors, muted):
+    """Following's replies: the authors' replies in microblog conversations the viewer may list, under a root and a
+    parent the viewer may see."""
+    # A conversation entry shows its root as well, so a root must be one the viewer may list: the microblogs
+    # community's own listing for them (visibility, blocks, published, not deleted), not merely in the lens
+    # (security review, 2026-11-30: a reply to a followers-only or blocked author's post named that post)
+    community_id = _microblogs_id()
+    roots = _posts(user, restrictions, Listing(sort='', community_id=community_id, ignore_sticky=True)) \
+        .with_entities(Post.id).order_by(None) if community_id is not None else select(Post.id).where(Post.id.is_(None))
+    # and a reply to a reply answers someone: one the viewer may not see (its audience, or whom they blocked) is not
+    # theirs to learn of through the answer (Microblog Live, 2026-12-01)
+    parent = aliased(PostReply)
+    seen_parent = exists().where(parent.id == PostReply.parent_id, visible_to_clause(parent, user.id),
+                                 parent.user_id.not_in(restrictions.blocked_person_ids),
+                                 parent.instance_id.not_in(restrictions.blocked_instance_ids))
+    replies = comment_listing(user.id, restrictions, CommentListing(person_ids=authors)).replies \
+        .filter(feed_replies_clause(), PostReply.deleted.is_(False), PostReply.post_id.in_(roots),
+                or_(PostReply.parent_id.is_(None), seen_parent))
+    return replies.filter(PostReply.user_id.not_in(muted)) if muted else replies
+
+
 def following(user, before: tuple | None = None, limit: int = PAGE) -> Timeline:
     """The viewer's people, in time order (idea 19: chronological, and it ends): their microblog posts and the
     viewer's own, their replies in microblog conversations, and the posts they boosted, Group posts included (Q3)."""
@@ -153,19 +176,11 @@ def following(user, before: tuple | None = None, limit: int = PAGE) -> Timeline:
     take = limit + 1
 
     posts = _following_posts(user, restrictions, authors, muted)
-    # A conversation entry shows its root as well, so a root must be one the viewer may list: the microblogs
-    # community's own listing for them (visibility, blocks, published, not deleted), not merely in the lens
-    # (security review, 2026-11-30: a reply to a followers-only or blocked author's post named that post)
-    community_id = _microblogs_id()
-    roots = _posts(user, restrictions, Listing(sort='', community_id=community_id, ignore_sticky=True)) \
-        .with_entities(Post.id).order_by(None) if community_id is not None else select(Post.id).where(Post.id.is_(None))
-    replies = comment_listing(user.id, restrictions, CommentListing(person_ids=authors)).replies \
-        .filter(feed_replies_clause(), PostReply.deleted.is_(False), PostReply.post_id.in_(roots))
+    replies = _following_replies(user, restrictions, authors, muted)
     boosted = _posts(user, restrictions, Listing(sort='', boosted_by=authors, ignore_sticky=True)) \
         .filter(Post.user_id.not_in(muted)).with_entities(Post.id).order_by(None)   # a muted author, boosted or not
     boosts = db.session.query(PostBoost).filter(PostBoost.user_id.in_(authors), PostBoost.post_id.in_(boosted))
     if muted:
-        replies = replies.filter(PostReply.user_id.not_in(muted))
         boosts = boosts.filter(PostBoost.user_id.not_in(muted))
     if restrictions.blocked_person_ids:
         boosts = boosts.filter(PostBoost.user_id.not_in(restrictions.blocked_person_ids))
@@ -219,17 +234,48 @@ def _public_posts(user, local: bool):
 
 
 def live(user, tab: str, post_ids) -> list[Entry]:
-    """Which of `post_ids` (what a classic Live fragment found: app.community.live, app.main.routes) the signed-in
-    `user`'s `tab` ('following', 'local' or 'federated') lists, newest first, as entries. Through the tab's own query,
-    so whatever the page leaves out (blocks, mutes, visibility, hidden here, unpublished, the lens) never arrives live."""
-    if tab == 'following':
-        posts = _following_posts(user, Restrictions(user.id), _authors(user), _muted(user))
-    else:
-        posts = _public_posts(user, tab == 'local')
+    """Which of `post_ids` (what the microblogs community's Live fragment found: app.community.live) the signed-in
+    `user`'s `tab` ('local' or 'federated') lists, newest first, as entries. Through the tab's own query, so whatever
+    the page leaves out (blocks, mutes, visibility, hidden here, unpublished, the lens) never arrives live."""
+    posts = _public_posts(user, tab == 'local')
     if posts is None or not post_ids:
         return []
     rows = posts.filter(Post.id.in_(sorted(post_ids))).order_by(None).order_by(desc(Post.posted_at), desc(Post.id))
-    return [Entry('post', post.posted_at, post.id, post) for post in rows]
+    return [Entry('post', post.posted_at, post.id, post) for post in rows if readable(post, user.id)]
+
+
+def following_cursor(user) -> tuple[int, int]:
+    """Where Following's Live starts: the newest post and reply its page lists for `user` (0 for none). Rows the
+    viewer may see only, so the cursor tells nothing of any other."""
+    restrictions, authors, muted = Restrictions(user.id), _authors(user), _muted(user)
+    post_id = _following_posts(user, restrictions, authors, muted).order_by(None) \
+        .with_entities(func.max(Post.id)).scalar()
+    reply_id = _following_replies(user, restrictions, authors, muted).order_by(None) \
+        .with_entities(func.max(PostReply.id)).scalar()
+    return post_id or 0, reply_id or 0
+
+
+def live_following(user, after: tuple[int, int], since: datetime, limit: int) -> tuple[list[Entry], tuple[int, int]]:
+    """What Following's Live brings `user`: the posts and replies its page lists that are newer than the cursor
+    `after` (the newest post id and reply id they were shown) and than `since`, at most `limit` of each, as entries,
+    newest first; and the cursor past them. Only rows the viewer may see move it."""
+    after_post, after_reply = after
+    restrictions, authors, muted = Restrictions(user.id), _authors(user), _muted(user)
+    posts = _following_posts(user, restrictions, authors, muted) \
+        .filter(Post.id > after_post, Post.posted_at > since) \
+        .order_by(None).order_by(desc(Post.posted_at), desc(Post.id)).limit(limit).all()
+    replied_at = func.coalesce(PostReply.posted_at, PostReply.created_at)
+    replies = _following_replies(user, restrictions, authors, muted) \
+        .filter(PostReply.id > after_reply, replied_at > since) \
+        .order_by(None).order_by(desc(replied_at), desc(PostReply.id)).limit(limit).all()
+    posts = [post for post in posts if readable(post, user.id)]
+    replies = [reply for reply in replies if readable(reply, user.id)]
+    cursor = (max((post.id for post in posts), default=after_post),
+              max((reply.id for reply in replies), default=after_reply))
+    entries = _merge([[Entry('post', post.posted_at, post.id, post) for post in posts],
+                      [Entry('reply', reply.posted_at or reply.created_at, reply.id, reply.post, reply=reply)
+                       for reply in replies]], len(posts) + len(replies)).entries
+    return entries, cursor
 
 
 def local(user, before: tuple | None = None, limit: int = PAGE) -> Timeline:

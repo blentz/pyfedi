@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     createLiveFeed, shouldHold, nextBackoff, dedupeNodes, trimCount, teaserNodes, liveUrl, findLiveList, itemClassOf,
+    nextCursor,
     POLL_MS, SAFETY_POLL_MS, COALESCE_MS, MAX_BACKOFF_MS, HIGHLIGHT_MS, MAX_TEASERS, TEASER_SETUPS, COMPACT_MAX_ITEMS,
     ANNOUNCE_MS,
 } from '../../app/static/js/live_feed.js';
@@ -643,4 +644,26 @@ test('a held buffer at its cap does not announce the same count again', async ()
     await settle();
     await clock.advance(POLL_MS);
     assert.deepEqual(said, [`New posts: ${MAX_TEASERS}`]);
+});
+
+// Following's cursor is `<post id>.<reply id>` (replies arrive live there): the cursor is the server's string, kept as
+// it came, and anything else in the header leaves the old one.
+test('nextCursor takes an id or a post and reply pair, and nothing else', () => {
+    assert.equal(nextCursor('42', '1'), '42');
+    assert.equal(nextCursor('42.7', '1.0'), '42.7');
+    for (const bad of [null, undefined, '', 'x', '1.', '.1', '1.2.3', '-1', '1e5', ' 1', '١٢']) {
+        assert.equal(nextCursor(bad, '1.0'), '1.0', String(bad));
+    }
+});
+
+test("a pair cursor goes back as it came", async () => {
+    const { feed, clock, urls } = setup({
+        postsUrl: '/home/live_posts/subscribed?timeline=following',
+        replies: [response(200, { body: 'entry-reply-9', cursor: '5.9' })],
+    });
+    feed.start();
+    await settle();
+    await clock.advance(POLL_MS);
+    assert.deepEqual(urls, ['/home/live_posts/subscribed?timeline=following&after=1',
+                            '/home/live_posts/subscribed?timeline=following&after=5.9']);
 });

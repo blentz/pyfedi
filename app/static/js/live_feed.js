@@ -54,6 +54,11 @@ export function trimCount(length, max = MAX_TEASERS) {
     return Math.max(0, length - max);
 }
 
+// The cursor a response names, when it is one: a post id, or Following's `<post id>.<reply id>`; else the old one.
+export function nextCursor(header, cursor) {
+    return /^[0-9]+(\.[0-9]+)?$/.test(header ?? '') ? header : cursor;
+}
+
 // The fragment URL for the cursor: a timeline's URL already carries its tab (?timeline=...).
 export function liveUrl(postsUrl, cursor) {
     return `${postsUrl}${postsUrl.includes('?') ? '&' : '?'}after=${cursor}`;
@@ -178,7 +183,7 @@ export function createLiveFeed({ list, pill, status, announcer, fetch, EventSour
                 stop();           // logged out (login_required redirects) or Live is gone
             } else if (response.status === 200) {
                 receive(await response.text());
-                cursor = Number(response.headers.get('X-Live-Cursor')) || cursor;
+                cursor = nextCursor(response.headers.get('X-Live-Cursor'), cursor);
                 interval = POLL_MS;
             } else if (response.status === 204) {
                 interval = POLL_MS;
@@ -293,7 +298,7 @@ if (typeof window !== 'undefined') {
             },
             config: {
                 postsUrl: list.dataset.postsUrl,
-                cursor: Number(list.dataset.cursor),
+                cursor: list.dataset.cursor,
                 sseUrl: list.dataset.sseUrl,
                 compact,
                 itemClass,

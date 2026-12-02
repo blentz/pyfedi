@@ -135,6 +135,8 @@ def home_live_posts(view_filter):
     204 when nothing is new; the client advances its cursor from X-Live-Cursor."""
     if view_filter not in HOME_LIVE_FILTERS:
         abort(404)
+    if view_filter == 'subscribed' and timeline_live.asked('following'):   # Microblog mode's Following: its own posts
+        return timeline_live.following_fragment()                          # and replies, and its own cursor
     after = request.args.get('after', type=int)
     if after is None:
         abort(400)
@@ -145,8 +147,6 @@ def home_live_posts(view_filter):
                                     newer_than=(after, utcnow() - LIVE_WINDOW))[:LIVE_LIMIT]
     if not post_ids:
         return '', 204
-    if view_filter == 'subscribed' and (tab := timeline_live.asked('following')):   # Microblog mode's Following
-        return timeline_live.fragment(tab, post_ids, max(post_ids))
 
     user_id = current_user.get_id()
     response = make_response(render_template(
