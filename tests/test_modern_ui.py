@@ -183,11 +183,45 @@ class TestRendering:
         assert main.find(id='outer_container').find(string=re.compile('Keyboard shortcuts', re.I))
         assert soup.find('nav', class_='m-rail') and soup.find('nav', class_='m-modes')
         assert not soup.find(id='navbarSupportedContent')   # classic chrome is gone
-        hrefs = [link['href'] for link in soup.find_all('link', rel='stylesheet')]
-        assert hrefs[0].startswith('/static/css/modern/modern.css')   # it fixes the layer order, so first
-        assert any('classic-compat.css' in href for href in hrefs)
+        # modern.css fixes the layer order, so it comes first, before every linked sheet and the compat sheet
+        sheets = soup.head.find_all(['style', 'link'])
+        sheets = [tag for tag in sheets if tag.name == 'style' or 'stylesheet' in (tag.get('rel') or [])]
+        assert sheets[0]['id'] == 'm-modern-css' and '@layer classic, reset' in sheets[0].string
+        compat = soup.head.find('style', id='m-classic-compat-css')
+        assert sheets.index(compat) == 1 and '@layer components {' in compat.string
+        assert re.search(r'@import url\("/static/styles\.css\?changed=[0-9.]+"\) layer\(classic\)', compat.string)
         scripts = [script.get('src', '') for script in soup.find_all('script')]
         assert any('bootstrap' in src for src in scripts) and any('js/scripts.js' in src for src in scripts)
+
+    def test_each_imported_sheet_carries_its_own_version(self, app, people):
+        """Static files are cached immutable: an imported sheet that kept its URL across an upgrade was served stale
+        (the colour scheme button's three icons stacked, without components.css's new rules)."""
+        configure(default_ui='modern')
+        css = page(client_for(app)).head.find('style', id='m-modern-css').string
+        static = Path(app.static_folder)
+        for name in ('reset', 'tokens.default', 'base', 'components', 'utilities', 'viewer'):
+            changed = (static / 'css' / 'modern' / f'{name}.css').stat().st_mtime
+            assert f'@import url("/static/css/modern/{name}.css?changed={changed}")' in css
+        assert css.index('@layer classic,') < css.index('@import')
+
+    def test_versioned_imports_leaves_other_imports_alone(self, app, tmp_path, monkeypatch):
+        monkeypatch.setattr(app, 'static_folder', str(tmp_path))
+        (tmp_path / 'css').mkdir()
+        (tmp_path / 'css' / 'here.css').write_text('a {}')
+        (tmp_path / 'top.css').write_text('b {}')
+        (tmp_path / 'css' / 'sheet.css').write_text(
+            '@import url("here.css") layer(x);\n@import url("../top.css");\n@import url("/static/top.css");\n'
+            '@import url("/bootstrap/static/b.css") layer(classic);\n@import url("https://elsewhere.example/e.css");\n'
+            '@import url("gone.css");\n.x { color: red; }')
+        here = (tmp_path / 'css' / 'here.css').stat().st_mtime
+        top = (tmp_path / 'top.css').stat().st_mtime
+        with app.test_request_context('/'):
+            css = str(ui.versioned_imports('css/sheet.css'))
+        assert css == (f'@import url("/static/css/here.css?changed={here}") layer(x);\n'
+                       f'@import url("/static/top.css?changed={top}");\n@import url("/static/top.css?changed={top}");\n'
+                       '@import url("/bootstrap/static/b.css") layer(classic);\n'
+                       '@import url("https://elsewhere.example/e.css");\n'
+                       '@import url("/static/css/gone.css");\n.x { color: red; }')
 
     def test_every_script_carries_the_nonce(self, app, people):
         configure(default_ui='modern')

@@ -373,6 +373,37 @@ def viewer_caption(captions):
     return next((c for c in captions if c.language.split('-')[0].lower() == language), captions[0])
 
 
+# An `@import url("...")` in one of the modern UI's own stylesheets.
+_IMPORT = re.compile(r'@import url\("([^"]+)"\)')
+
+
+def versioned_imports(filename: str) -> markupsafe.Markup:
+    """The static stylesheet `filename` (under app/static), for an inline <style>, with each @import of a file in
+    app/static versioned by that file's modification time. Static files are served immutable for a year, and an
+    imported sheet's URL does not change when the importing sheet's does: unversioned, a browser keeps an imported
+    sheet's old copy after an upgrade. Imports from elsewhere (Bootstrap's) are left as they are."""
+    static = flask.current_app.static_folder
+    folder = os.path.dirname(filename)
+    with open(os.path.join(static, filename), encoding='utf-8') as sheet:
+        css = sheet.read()
+
+    def versioned(match: re.Match) -> str:
+        url = match.group(1)
+        if url.startswith('/static/'):
+            path = url[len('/static/'):]
+        elif url.startswith('/') or ':' in url:
+            return match.group(0)
+        else:
+            path = os.path.normpath(os.path.join(folder, url))
+        try:
+            changed = os.path.getmtime(os.path.join(static, path))
+        except OSError:
+            return f'@import url("/static/{path}")'
+        return f'@import url("/static/{path}?changed={changed}")'
+
+    return markupsafe.Markup(_IMPORT.sub(versioned, css))   # our own files' text, inside <style>: not escaped
+
+
 def register_template_globals(app) -> None:
     """The names the modern templates read, set once by register_request_hooks; those that read the app's higher
     layers are app.modern_globals', registered by app.ui_routes once the app's modules are loaded."""
@@ -381,7 +412,8 @@ def register_template_globals(app) -> None:
                                  score_visible=score_visible, page_language=page_language, claim_mode=claim_mode,
                                  is_microblog_post=is_microblog_post, sees_deleted=sees_deleted, shows_bio=shows_bio,
                                  viewer_content_filters=viewer_content_filters, duration_label=duration_label,
-                                 start_time=start_time, viewer_caption=viewer_caption)
+                                 start_time=start_time, viewer_caption=viewer_caption,
+                                 versioned_imports=versioned_imports)
     app.jinja_env.filters['timestamps'] = link_timestamps
     app.jinja_env.tests['is_microblog_post'] = is_microblog_post   # for select() and reject() over posts
     app.after_request(vary_on_page)

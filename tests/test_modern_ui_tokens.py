@@ -408,7 +408,9 @@ class TestPrecedence:
         forget_login()
         soup = BeautifulSoup(app.test_client().get('/keyboard_shortcuts').get_data(as_text=True), 'html.parser')
         hrefs = [link['href'] for link in soup.find_all('link', rel='stylesheet')]
-        assert hrefs[0].startswith('/static/css/modern/modern.css') and '/tokens/domain/1.css?v=1' in hrefs
+        assert '/tokens/domain/1.css?v=1' in hrefs
+        modern = soup.head.find('style', id='m-modern-css')   # modern.css, inline: it fixes the layer order
+        assert modern.find_next('link', href='/tokens/domain/1.css?v=1')
 
 
 # --- the stylesheets themselves ---
