@@ -20,6 +20,15 @@
       {%- for choice in form.private_microblog %}<label class="m-check">{{ choice(class='m-checkbox') }} <span>{{ choice.label.text }}</span></label>{% endfor -%}
     </fieldset>
   </div>
+  {%- if form.connections %}
+  {#- connected accounts, ticked as the full compose form ticks them (a microblog post goes to Bluesky) #}
+  <fieldset class="m-fieldset m-radios" id="crosspost_to"><legend>{{ form.crosspost_to.label.text }}</legend>
+    {%- for connection, service in form.connections %}
+    <label class="m-check"><input type="checkbox" class="m-checkbox" name="crosspost_to" value="{{ connection.id }}"{{ ' checked' if connection.id in (form.crosspost_to.data or []) }}> <span>{{ service.variant_label(connection.variant) }}: {{ connection.remote_name }}{% if connection.state == 'reauth' %} ({{ _('needs reconnecting') }}){% endif %}</span></label>
+    {%- endfor %}
+    <p class="m-hint">{{ _('Only public posts are sent. Each account gets the posts it can show.') }} <a href="{{ url_for('user.user_connections') }}">{{ _('Connected accounts') }}</a></p>
+  </fieldset>
+  {%- endif %}
   <div class="m-row">
     <button type="submit" class="m-button">{{ _('Post') }}</button>
     <a class="m-button m-button-secondary" href="{{ url_for('community.add_post', actor=microblogs_name, type='image') }}" rel="nofollow">{{ _('With an image') }}</a>

@@ -2,7 +2,7 @@ from flask_babel import lazy_gettext as _l
 from flask_wtf import FlaskForm
 from flask_wtf.file import FileField, FileRequired
 from wtforms import RadioField, StringField, SubmitField, TextAreaField
-from wtforms.fields.choices import SelectField
+from wtforms.fields.choices import SelectField, SelectMultipleField
 from wtforms.validators import DataRequired, Length, Optional, Regexp
 
 from app.constants import CONTENT_WARNING_MAX, NOTE_MAX
@@ -37,6 +37,9 @@ class NoteForm(FlaskForm):
     private_microblog = RadioField(_l('Where'), choices=select_choices([('public', _l('Everywhere it can reach')),
                                                                        ('private', _l('This server only'))]),
                                    validators=[Optional()])
+    # the author's connected accounts (Bluesky and the rest), ticked as the full compose form ticks them; only the
+    # author's own count, which shared.post.make_post holds (app.connections.dispatch.record_choices)
+    crosspost_to = SelectMultipleField(_l('Also post to'), coerce=int, validate_choice=False, default=[])
     submit = SubmitField(_l('Post'))
 
 

@@ -14,6 +14,7 @@ from werkzeug.datastructures import MultiDict
 from app import db, plugins, ui
 from app.activitypub.util import find_microblogging_community
 from app.community.forms import CreateDiscussionForm
+from app.connections.dispatch import offered_connections
 from app.constants import POST_STATUS_REVIEWING, POST_TYPE_ARTICLE, SRC_WEB
 from app.main.forms import NoteForm
 from app.models import Instance, utcnow
@@ -33,9 +34,23 @@ class _NoteDiscussion(CreateDiscussionForm):
     content_warning = StringField()
 
 
+def _with_connections(form: NoteForm) -> NoteForm:
+    """`form` with the connected accounts it offers (`form.connections`, (connection, service) pairs), as the full
+    compose form offers them for a post in the microblogs community."""
+    form.connections = offered_connections(current_user, POST_TYPE_ARTICLE)
+    return form
+
+
 def _note_form() -> NoteForm:
-    """A fresh composer: "this server only" starts as the member's own setting (User.microblogs_private)."""
-    return NoteForm(formdata=None, private_microblog='private' if current_user.microblogs_private else 'public')
+    """A fresh composer: "this server only" starts as the member's own setting (User.microblogs_private), and the
+    connected accounts ticked as the full compose form ticks them (a microblog post always to Bluesky, ATProto spec
+    A5), as the quick post box sends it."""
+    form = _with_connections(NoteForm(formdata=None,
+                                      private_microblog='private' if current_user.microblogs_private else 'public'))
+    microblogs = find_microblogging_community()
+    form.crosspost_to.data = [connection.id for connection, service in form.connections
+                              if service.ticked(connection, microblogs)]
+    return form
 
 
 def _modern() -> bool:
@@ -128,7 +143,7 @@ def timeline_post():
     microblogs = _microblogs()
     if microblogs is None:
         abort(403)
-    form = NoteForm()
+    form = _with_connections(NoteForm())
     if not form.validate_on_submit():
         if request.headers.get('HX-Request'):   # 200: htmx swaps no 4xx, and the errors are the answer
             return render_template('timeline/_composer.html', form=form)
@@ -140,6 +155,8 @@ def timeline_post():
         fields['language_id'] = str(language_id)
     if form.private_microblog.data in ('public', 'private'):
         fields['private_microblog'] = form.private_microblog.data
+    # the accounts the author ticked; none ticked is none (dispatch.form_choice), and only their own count
+    fields.setlist('crosspost_to', [str(connection_id) for connection_id in form.crosspost_to.data or []])
     shared = _NoteDiscussion(formdata=fields, meta={'csrf': False})
     del shared.flair
     try:

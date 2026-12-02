@@ -682,3 +682,76 @@ class TestTranslateOnTheCard:
         button = soup.find('button', class_='m-note-translate')
         assert button['hx-post'] == f'/post_reply/{reply.id}/translate?card=note'
         assert button['hx-target'] == 'closest .m-note-text'
+
+
+class TestComposerConnectedAccounts:
+    """The composer offers the author's connected accounts and sends to those ticked: it sent none, so a note never
+    reached Bluesky. Ticked as the full compose form ticks them, and the quick post box sends them."""
+
+    @staticmethod
+    def connect(member, default_on, name='@me@fake'):
+        from app.connections.tokens import seal_tokens
+        from app.models import SocialConnection
+        connection = SocialConnection(user_id=member.id, service='fake', remote_id=name, remote_name=name,
+                                      default_on=default_on,
+                                      sealed_tokens=seal_tokens({'access': 'tok-1', 'expires_at': None}))
+        db.session.add(connection)
+        db.session.commit()
+        return connection
+
+    @staticmethod
+    def copies(member):
+        from app.models import SocialCrosspost
+        post = Post.query.filter_by(user_id=member.id).order_by(Post.id.desc()).first()
+        return sorted(row.connection_id for row in SocialCrosspost.query.filter_by(post_id=post.id))
+
+    @staticmethod
+    def post(app, world, **data):
+        client, token = signed_in(app, world['member'])
+        return client.post('/timeline/post', data={'body': 'hello', 'visibility': 'public', 'csrf_token': token, **data})
+
+    def test_the_composer_offers_them_ticked_as_the_compose_form_would(self, app, world, fake_service):
+        on = self.connect(world['member'], default_on=True, name='@on@fake')
+        off = self.connect(world['member'], default_on=False, name='@off@fake')
+        _response, soup = fetch(app, '/timeline', world['member'])
+        boxes = {box['value']: box.has_attr('checked')
+                 for box in soup.find('form', id='m-composer').find('fieldset', id='crosspost_to').find_all('input')}
+        assert boxes == {str(on.id): True, str(off.id): False}
+        assert soup.find('fieldset', id='crosspost_to').find('legend').get_text() == 'Also post to'
+
+    def test_a_microblog_service_is_always_ticked(self, app, world, fake_service, monkeypatch):
+        """As Bluesky: ticked on every local microblog post whatever the connection's default (ATProto spec A5)."""
+        monkeypatch.setattr(fake_service, 'ticks_microblog', True, raising=False)
+        connection = self.connect(world['member'], default_on=False)
+        _response, soup = fetch(app, '/timeline/write', world['member'])
+        assert soup.find('input', attrs={'name': 'crosspost_to', 'value': str(connection.id)}).has_attr('checked')
+
+    def test_no_connections_no_fieldset(self, app, world, fake_service):
+        _response, soup = fetch(app, '/timeline', world['member'])
+        assert soup.find('form', id='m-composer') and not soup.find('fieldset', id='crosspost_to')
+
+    def test_a_note_goes_to_the_ticked_accounts(self, app, world, fake_service):
+        on = self.connect(world['member'], default_on=True, name='@on@fake')
+        off = self.connect(world['member'], default_on=False, name='@off@fake')
+        assert self.post(app, world, crosspost_to=[str(on.id), str(off.id)]).status_code == 302
+        assert self.copies(world['member']) == sorted([on.id, off.id])
+
+    def test_none_ticked_is_none(self, app, world, fake_service):
+        self.connect(world['member'], default_on=True)
+        assert self.post(app, world).status_code == 302
+        assert self.copies(world['member']) == []
+
+    def test_someone_elses_account_is_not_used(self, app, world, fake_service):
+        mine = self.connect(world['member'], default_on=True)
+        theirs = self.connect(world['friend'], default_on=True, name='@friend@fake')
+        self.post(app, world, crosspost_to=[str(mine.id), str(theirs.id)])
+        assert self.copies(world['member']) == [mine.id]
+
+    def test_a_refused_note_keeps_the_ticks(self, app, world, fake_service):
+        on = self.connect(world['member'], default_on=True, name='@on@fake')
+        off = self.connect(world['member'], default_on=False, name='@off@fake')
+        client, token = signed_in(app, world['member'])
+        response = client.post('/timeline/post', data={'body': '', 'visibility': 'public', 'csrf_token': token,
+                                                       'crosspost_to': [str(off.id)]}, headers=MODERN)
+        boxes = {box['value']: box.has_attr('checked') for box in soup_of(response).find('fieldset', id='crosspost_to').find_all('input')}
+        assert boxes == {str(on.id): False, str(off.id): True}
