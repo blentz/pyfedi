@@ -382,8 +382,30 @@ class TestChrome:
     def test_visitors_get_log_in_and_register(self, app, people):
         configure(default_ui='modern')
         rail = page(client_for(app)).find('nav', class_='m-rail')
-        assert rail.find('a', href='/auth/login') and rail.find('a', href='/auth/instance_chooser')
+        assert rail.find('a', href='/auth/login') and not rail.find('a', href='/auth/instance_chooser')   # Join: header
         assert not rail.find('a', href='/notifications')
+
+    def test_a_visitor_sees_join_in_the_header_and_the_ways_in_in_the_site_menu(self, app, people):
+        configure(default_ui='modern')
+        soup = page(client_for(app))
+        join = soup.find(class_='m-tools').find('a', class_='m-join')
+        assert join['href'] == '/auth/instance_chooser' and join.get_text(strip=True) == 'Join'
+        assert 'm-button' in join['class']
+        account = soup.find('details', id='m-site-menu').find('ul', class_='m-site-menu-account')
+        assert [(a['href'], a.get_text(strip=True)) for a in account.find_all('a')] == [
+            ('/auth/login', 'Log in'), ('/auth/instance_chooser', 'Join')]
+        assert not soup.find(class_='m-site-menu-who') and not soup.find('a', href='/auth/logout')
+
+    def test_a_member_logs_out_from_the_site_menu(self, app, people):
+        configure(default_ui='modern')
+        member = people['member']
+        soup = page(client_for(app, member))
+        assert not soup.find('a', class_='m-join')
+        menu = soup.find('details', id='m-site-menu')
+        assert menu.find('p', class_='m-site-menu-who').get_text(strip=True) == f'Signed in as {member.display_name()}'
+        account = menu.find('ul', class_='m-site-menu-account')
+        assert [(a['href'], a.get_text(strip=True)) for a in account.find_all('a')] == [('/auth/logout', 'Log out')]
+        assert not menu.find('a', href='/auth/login')
 
     def test_members_get_their_navigation_and_an_unread_count(self, app, people):
         configure(default_ui='modern')
@@ -414,7 +436,7 @@ class TestChrome:
         search = soup.find('form', attrs={'role': 'search'})
         assert search['action'] == '/search' and search['method'] == 'get'
         assert soup.find('label', attrs={'for': 'm-search-q'}) and search.find('input', attrs={'name': 'q'})
-        switch = soup.find('details', id='m-site-menu').find('form', class_='m-menu-switch')
+        switch = soup.find('details', id='m-site-menu').find('form', class_='m-site-menu-switch')
         assert switch['action'] == '/ui/switch' and switch['method'] == 'post'
         assert switch.find('input', attrs={'name': 'ui'})['value'] == 'classic'
         assert switch.find('input', attrs={'name': 'csrf_token'})['value']
@@ -428,12 +450,17 @@ class TestChrome:
         tools = header.find(class_='m-tools')
         assert tools.find_previous_sibling('nav')['class'] == ['m-modes']
         menu = tools.find('details', id='m-site-menu')
+        # its own class names: the post and comment action menus' .m-menu rules must not reach it, nor its theirs
+        assert menu['class'] == ['m-site-menu'] and not menu.find(class_=re.compile(r'^m-menu'))
+        css = (Path(app.static_folder) / 'css' / 'modern' / 'components.css').read_text()
+        site_rules = [line for line in css.splitlines() if '.m-site-menu' in line or '.m-tool' in line]
+        assert site_rules and not any(re.search(r'\.m-menu\b', line) for line in site_rules)
         summary = menu.find('summary')
         assert summary.find(class_='m-visually-hidden').get_text(strip=True) == 'Site menu'
         assert summary.find('svg')['aria-hidden'] == 'true'
         links = [a['href'] for a in menu.find('nav', attrs={'aria-label': 'Site'}).find_all('a')]
         assert links == ['/about', '/instances', '/modlog', '/privacy', '/keyboard_shortcuts']
-        assert menu.find('p', class_='m-menu-version').find('a').get_text(strip=True).startswith('PieFed v')
+        assert menu.find('p', class_='m-site-menu-version').find('a').get_text(strip=True).startswith('PieFed v')
 
     def test_the_site_menu_has_the_terms_and_the_footer_pages_when_set(self, app, people):
         from tests.test_cms_page_members_only import a_page
