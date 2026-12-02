@@ -183,11 +183,45 @@ class TestRendering:
         assert main.find(id='outer_container').find(string=re.compile('Keyboard shortcuts', re.I))
         assert soup.find('nav', class_='m-rail') and soup.find('nav', class_='m-modes')
         assert not soup.find(id='navbarSupportedContent')   # classic chrome is gone
-        hrefs = [link['href'] for link in soup.find_all('link', rel='stylesheet')]
-        assert hrefs[0].startswith('/static/css/modern/modern.css')   # it fixes the layer order, so first
-        assert any('classic-compat.css' in href for href in hrefs)
+        # modern.css fixes the layer order, so it comes first, before every linked sheet and the compat sheet
+        sheets = soup.head.find_all(['style', 'link'])
+        sheets = [tag for tag in sheets if tag.name == 'style' or 'stylesheet' in (tag.get('rel') or [])]
+        assert sheets[0]['id'] == 'm-modern-css' and '@layer classic, reset' in sheets[0].string
+        compat = soup.head.find('style', id='m-classic-compat-css')
+        assert sheets.index(compat) == 1 and '@layer components {' in compat.string
+        assert re.search(r'@import url\("/static/styles\.css\?changed=[0-9.]+"\) layer\(classic\)', compat.string)
         scripts = [script.get('src', '') for script in soup.find_all('script')]
         assert any('bootstrap' in src for src in scripts) and any('js/scripts.js' in src for src in scripts)
+
+    def test_each_imported_sheet_carries_its_own_version(self, app, people):
+        """Static files are cached immutable: an imported sheet that kept its URL across an upgrade was served stale
+        (the colour scheme button's three icons stacked, without components.css's new rules)."""
+        configure(default_ui='modern')
+        css = page(client_for(app)).head.find('style', id='m-modern-css').string
+        static = Path(app.static_folder)
+        for name in ('reset', 'tokens.default', 'base', 'components', 'utilities', 'viewer'):
+            changed = (static / 'css' / 'modern' / f'{name}.css').stat().st_mtime
+            assert f'@import url("/static/css/modern/{name}.css?changed={changed}")' in css
+        assert css.index('@layer classic,') < css.index('@import')
+
+    def test_versioned_imports_leaves_other_imports_alone(self, app, tmp_path, monkeypatch):
+        monkeypatch.setattr(app, 'static_folder', str(tmp_path))
+        (tmp_path / 'css').mkdir()
+        (tmp_path / 'css' / 'here.css').write_text('a {}')
+        (tmp_path / 'top.css').write_text('b {}')
+        (tmp_path / 'css' / 'sheet.css').write_text(
+            '@import url("here.css") layer(x);\n@import url("../top.css");\n@import url("/static/top.css");\n'
+            '@import url("/bootstrap/static/b.css") layer(classic);\n@import url("https://elsewhere.example/e.css");\n'
+            '@import url("gone.css");\n.x { color: red; }')
+        here = (tmp_path / 'css' / 'here.css').stat().st_mtime
+        top = (tmp_path / 'top.css').stat().st_mtime
+        with app.test_request_context('/'):
+            css = str(ui.versioned_imports('css/sheet.css'))
+        assert css == (f'@import url("/static/css/here.css?changed={here}") layer(x);\n'
+                       f'@import url("/static/top.css?changed={top}");\n@import url("/static/top.css?changed={top}");\n'
+                       '@import url("/bootstrap/static/b.css") layer(classic);\n'
+                       '@import url("https://elsewhere.example/e.css");\n'
+                       '@import url("/static/css/gone.css");\n.x { color: red; }')
 
     def test_every_script_carries_the_nonce(self, app, people):
         configure(default_ui='modern')
@@ -348,8 +382,30 @@ class TestChrome:
     def test_visitors_get_log_in_and_register(self, app, people):
         configure(default_ui='modern')
         rail = page(client_for(app)).find('nav', class_='m-rail')
-        assert rail.find('a', href='/auth/login') and rail.find('a', href='/auth/instance_chooser')
+        assert rail.find('a', href='/auth/login') and not rail.find('a', href='/auth/instance_chooser')   # Join: header
         assert not rail.find('a', href='/notifications')
+
+    def test_a_visitor_sees_join_in_the_header_and_the_ways_in_in_the_site_menu(self, app, people):
+        configure(default_ui='modern')
+        soup = page(client_for(app))
+        join = soup.find(class_='m-tools').find('a', class_='m-join')
+        assert join['href'] == '/auth/instance_chooser' and join.get_text(strip=True) == 'Join'
+        assert 'm-button' in join['class']
+        account = soup.find('details', id='m-site-menu').find('ul', class_='m-site-menu-account')
+        assert [(a['href'], a.get_text(strip=True)) for a in account.find_all('a')] == [
+            ('/auth/login', 'Log in'), ('/auth/instance_chooser', 'Join')]
+        assert not soup.find(class_='m-site-menu-who') and not soup.find('a', href='/auth/logout')
+
+    def test_a_member_logs_out_from_the_site_menu(self, app, people):
+        configure(default_ui='modern')
+        member = people['member']
+        soup = page(client_for(app, member))
+        assert not soup.find('a', class_='m-join')
+        menu = soup.find('details', id='m-site-menu')
+        assert menu.find('p', class_='m-site-menu-who').get_text(strip=True) == f'Signed in as {member.display_name()}'
+        account = menu.find('ul', class_='m-site-menu-account')
+        assert [(a['href'], a.get_text(strip=True)) for a in account.find_all('a')] == [('/auth/logout', 'Log out')]
+        assert not menu.find('a', href='/auth/login')
 
     def test_members_get_their_navigation_and_an_unread_count(self, app, people):
         configure(default_ui='modern')
@@ -373,15 +429,80 @@ class TestChrome:
         assert form.find('input', attrs={'name': 'ui'})['value'] == 'classic'
         assert form.find('input', attrs={'name': 'csrf_token'})['value']
 
-    def test_the_header_searches_and_the_footer_switches_too(self, app, people):
-        """P1 task 5: search in the header; the phone's tab bar hides the switch, so the footer carries one too."""
+    def test_the_header_searches_and_the_site_menu_switches_too(self, app, people):
+        """P1 task 5: search in the header; the phone's tab bar hides the switch, so the site menu carries one too."""
         configure(default_ui='modern')
         soup = page(client_for(app))
         search = soup.find('form', attrs={'role': 'search'})
         assert search['action'] == '/search' and search['method'] == 'get'
         assert soup.find('label', attrs={'for': 'm-search-q'}) and search.find('input', attrs={'name': 'q'})
-        switch = soup.find('form', class_='m-footer-switch')
-        assert switch['action'] == '/ui/switch' and switch.find('input', attrs={'name': 'csrf_token'})['value']
+        switch = soup.find('details', id='m-site-menu').find('form', class_='m-site-menu-switch')
+        assert switch['action'] == '/ui/switch' and switch['method'] == 'post'
+        assert switch.find('input', attrs={'name': 'ui'})['value'] == 'classic'
+        assert switch.find('input', attrs={'name': 'csrf_token'})['value']
+
+    def test_the_footer_links_are_in_a_site_menu_beside_the_mode_pill(self, app, people):
+        """The footer is gone: its links are in a <details> menu after the mode pill, which works with scripts off."""
+        configure(default_ui='modern')
+        soup = page(client_for(app))
+        assert not soup.find('footer') and not soup.find(class_='m-footer')
+        header = soup.find('header', class_='m-header')
+        tools = header.find(class_='m-tools')
+        assert tools.find_previous_sibling('nav')['class'] == ['m-modes']
+        menu = tools.find('details', id='m-site-menu')
+        # its own class names: the post and comment action menus' .m-menu rules must not reach it, nor its theirs
+        assert menu['class'] == ['m-site-menu'] and not menu.find(class_=re.compile(r'^m-menu'))
+        css = (Path(app.static_folder) / 'css' / 'modern' / 'components.css').read_text()
+        site_rules = [line for line in css.splitlines() if '.m-site-menu' in line or '.m-tool' in line]
+        assert site_rules and not any(re.search(r'\.m-menu\b', line) for line in site_rules)
+        summary = menu.find('summary')
+        assert summary.find(class_='m-visually-hidden').get_text(strip=True) == 'Site menu'
+        assert summary.find('svg')['aria-hidden'] == 'true'
+        links = [a['href'] for a in menu.find('nav', attrs={'aria-label': 'Site'}).find_all('a')]
+        assert links == ['/about', '/instances', '/modlog', '/privacy', '/keyboard_shortcuts']
+        assert menu.find('p', class_='m-site-menu-version').find('a').get_text(strip=True).startswith('PieFed v')
+
+    def test_the_site_menu_has_the_terms_and_the_footer_pages_when_set(self, app, people):
+        from tests.test_cms_page_members_only import a_page
+        configure(default_ui='modern')
+        site = first_config()
+        site.tos_url = 'https://example.com/terms'
+        db.session.commit()
+        a_page(url='/rules', title='Rules', in_footer=True)
+        db.session.commit()
+        links = [a['href'] for a in page(client_for(app)).find('details', id='m-site-menu').find('nav').find_all('a')]
+        assert links[:2] == ['/about', '/rules'] and 'https://example.com/terms' in links
+
+    def test_the_colour_scheme_button_is_drawn_hidden_for_the_script(self, app, people):
+        """Light/dark (and back to the system): shown by modern_chrome.js, so it is never a dead control (MU1)."""
+        configure(default_ui='modern')
+        soup = page(client_for(app))
+        button = soup.find(class_='m-tools').find('button', id='m-scheme')
+        assert button['type'] == 'button' and button.has_attr('hidden') and button['data-choice'] == 'auto'
+        assert [button[f'data-{s}'] for s in ('auto', 'light', 'dark')] == [
+            'Color scheme: system', 'Color scheme: light', 'Color scheme: dark']
+        assert button.find(class_='m-visually-hidden').get_text(strip=True) == 'Color scheme: system'
+        assert [svg['class'][1] for svg in button.find_all('svg')] == ['m-scheme-auto', 'm-scheme-light', 'm-scheme-dark']
+
+    def test_the_rail_collapses_to_icons(self, app, people):
+        configure(default_ui='modern')
+        rail = page(client_for(app, people['member'])).find('nav', class_='m-rail')
+        toggle = rail.find('button', id='m-rail-toggle')
+        assert rail['id'] == 'm-rail' and toggle is rail.find(class_='m-nav')   # first in the rail
+        assert toggle.has_attr('hidden') and toggle['type'] == 'button' and 'm-nav-more' in toggle['class']
+        assert toggle['data-collapsed'] == 'false' and toggle.find('span').get_text(strip=True) == 'Collapse menu'
+        assert (toggle['data-collapse'], toggle['data-expand']) == ('Collapse menu', 'Expand menu')
+        # every link keeps its name as text, which the collapsed rail only hides visually
+        for link in rail.find_all('a', class_='m-nav'):
+            assert link.find('span').get_text(strip=True)
+
+    def test_the_stored_choices_load_before_paint_and_the_controls_after(self, app, people):
+        configure(default_ui='modern')
+        soup = page(client_for(app))
+        prefs = soup.head.find('script', src=re.compile(r'/static/js/modern_prefs\.js'))
+        assert prefs and not prefs.has_attr('type') and not prefs.has_attr('defer') and prefs.has_attr('nonce')
+        chrome = soup.body.find('script', src=re.compile(r'/static/js/modern_chrome\.js'))
+        assert chrome['type'] == 'module' and chrome.has_attr('nonce')
 
     def test_the_search_box_keeps_the_query_on_the_results(self, app, people):
         configure(default_ui='modern')

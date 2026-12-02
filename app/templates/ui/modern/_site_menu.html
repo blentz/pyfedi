@@ -1,0 +1,43 @@
+{#- The site menu: the account (log in and join, or log out) and what used to be the footer's links, in a menu
+    beside the mode pill. A <details>, so it opens and
+    closes with scripts off (MU1); modern_chrome.js only closes it on Escape and on a click outside. It carries a
+    switch to classic, since the phone's tab bar hides the rail's. -#}
+<details class="m-site-menu" id="m-site-menu">
+  <summary class="m-tool" title="{{ _('Site menu') }}"><svg class="m-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span class="m-visually-hidden">{{ _('Site menu') }}</span></summary>
+  <div class="m-site-menu-panel">
+    {#- the account: who is signed in and the way out, or the ways in #}
+    {%- if current_user.is_authenticated %}
+    <p class="m-site-menu-who">{{ _('Signed in as %(name)s', name=current_user.display_name()) }}</p>
+    <ul class="m-site-menu-list m-site-menu-account">
+      <li><a href="/auth/logout">{{ _('Log out') }}</a></li>
+    </ul>
+    {%- else %}
+    <ul class="m-site-menu-list m-site-menu-account">
+      <li><a href="/auth/login">{{ _('Log in') }}</a></li>
+      <li><a href="/auth/instance_chooser">{{ _('Join') }}</a></li>
+    </ul>
+    {%- endif %}
+    <nav aria-label="{{ _('Site') }}">
+      <ul class="m-site-menu-list">
+        <li><a href="/about">{{ _('About') }}</a></li>
+        {%- for link in cms_nav_links(current_user.is_authenticated).footer %}
+        <li><a href="{{ link.url }}">{{ link.title }}</a></li>
+        {%- endfor %}
+        <li><a href="/instances">{{ _('Instances') }}</a></li>
+        <li><a href="/modlog">{{ _('Modlog') }}</a></li>
+        {%- if g.site.tos_url %}
+        <li><a href="{{ g.site.tos_url }}">{{ _('Terms of service') }}</a></li>
+        {%- endif %}
+        <li><a href="/privacy">{{ _('Privacy policy') }}</a></li>
+        <li><a href="/keyboard_shortcuts">{{ _('Keyboard shortcuts') }}</a></li>
+      </ul>
+    </nav>
+    <form class="m-site-menu-switch" method="post" action="{{ url_for('ui.switch') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="ui" value="classic">
+      <button type="submit" class="m-link-button">{{ _('Switch to classic') }}</button>
+    </form>
+    {% set links = project_links() -%}
+    <p class="m-site-menu-version"><a href="{{ links.source_url }}">{{ _('PieFed v%(version)s is free and open source', version=VERSION) }}</a></p>
+  </div>
+</details>

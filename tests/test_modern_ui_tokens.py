@@ -408,7 +408,9 @@ class TestPrecedence:
         forget_login()
         soup = BeautifulSoup(app.test_client().get('/keyboard_shortcuts').get_data(as_text=True), 'html.parser')
         hrefs = [link['href'] for link in soup.find_all('link', rel='stylesheet')]
-        assert hrefs[0].startswith('/static/css/modern/modern.css') and '/tokens/domain/1.css?v=1' in hrefs
+        assert '/tokens/domain/1.css?v=1' in hrefs
+        modern = soup.head.find('style', id='m-modern-css')   # modern.css, inline: it fixes the layer order
+        assert modern.find_next('link', href='/tokens/domain/1.css?v=1')
 
 
 # --- the stylesheets themselves ---
@@ -429,6 +431,17 @@ def test_every_rule_in_modern_css_is_in_a_layer():
             assert wrapped.startswith('@layer ') and wrapped.endswith('}'), imported.group(1)
     compat = re.sub(r'/\*.*?\*/', '', (folder / 'classic-compat.css').read_text(), flags=re.S)
     assert re.findall(r'@import url\("[^"]+"\) layer\(classic\);', compat) and '@layer components {' in compat
+
+
+def test_every_modern_stylesheet_is_balanced():
+    """A stray brace makes the browser drop the rule after it, silently: every sheet's blocks open and close."""
+    for css in (REPO / 'app' / 'static' / 'css' / 'modern').glob('*.css'):
+        text = re.sub(r'/\*.*?\*/', '', css.read_text(), flags=re.S)
+        depth = 0
+        for char in text:
+            depth += {'{': 1, '}': -1}.get(char, 0)
+            assert depth >= 0, css.name
+        assert depth == 0, css.name
 
 
 def test_fonts_are_served_from_this_site_with_their_licences():

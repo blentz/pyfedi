@@ -14,8 +14,9 @@
         {% block page_meta %}<meta name="pf-ui" content="modern">{% endblock %}
         <title>{% if title %}{{ title }}{% else %}{{ branding.name or _('PieFed') }}{% endif %}</title>
         <link rel="preload" href="{{ url_for('static', filename='fonts/inter/InterVariable.woff2') }}" as="font" type="font/woff2" crossorigin>
-        {#- modern.css first: it declares the cascade layers' order, which the first sheet to name a layer fixes #}
-        <link href="{{ url_for('static', filename='css/modern/modern.css', changed=getmtime('css/modern/modern.css')) }}" rel="stylesheet">
+        {#- modern.css first: it declares the cascade layers' order, which the first sheet to name a layer fixes. Inline,
+            so each sheet it imports carries its own version: static files are cached immutable (app.ui.versioned_imports) #}
+        <style id="m-modern-css">{{ versioned_imports('css/modern/modern.css') }}</style>
         {% block styles -%}
         {% endblock -%}
         {% for href in token_stylesheets(context_tokens) -%}
@@ -49,6 +50,8 @@
             <link rel="alternate" type="application/json+oembed" href="{{ url_for('post.post_oembed', post_id=post.id, _external=True) }}" title="{{ post.title }}">
         {% endif -%}
         {% include 'ui/modern/_viewer_styles.html' %}
+        {#- the stored colour scheme and menu width, before the first paint #}
+        <script src="{{ url_for('static', filename='js/modern_prefs.js', changed=getmtime('js/modern_prefs.js')) }}" nonce="{{ nonce }}"></script>
     {% endblock -%}
     {% block schema_org %}{% endblock %}
   </head>
@@ -58,7 +61,7 @@
     <div id="sr_status" class="m-visually-hidden" role="status" aria-live="polite"
          data-upvoted="{{ _('Upvoted') }}" data-downvoted="{{ _('Downvoted') }}" data-cleared="{{ _('Vote removed') }}"></div>
     {% endif -%}
-    <div class="m-app">
+    <div class="m-app" data-mode="{{ mode }}">
     {% block navbar -%}
       {% include 'ui/modern/_chrome.html' %}
     {% endblock %}
@@ -68,11 +71,11 @@
         {% block app_content %}{% endblock %}
       </main>
     {% endblock -%}
-    {% include 'ui/modern/_footer.html' %}
     </div>
     {% block scripts -%}
     {% endblock -%}
     <script src="{{ url_for('static', filename='js/htmx.min.js') }}" nonce="{{ nonce }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/modern_chrome.js', changed=getmtime('js/modern_chrome.js')) }}" nonce="{{ nonce }}"></script>
     <script type="module" src="{{ url_for('static', filename='js/hovercard.js', changed=getmtime('js/hovercard.js')) }}" nonce="{{ nonce }}"></script>
     {% block compat_scripts %}{% endblock %}
     {% set preview_bridge = token_preview_bridge() -%}

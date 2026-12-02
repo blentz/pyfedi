@@ -1,22 +1,19 @@
 /* Components, from the mockups (MU22). Every class is m- prefixed, so nothing meets Bootstrap's inside the shell. */
 
 /* Layout: a rail beside the page on wide screens; a header and a bottom bar on narrow ones, from the same markup. */
-.m-app { display: grid; grid-template-columns: var(--m-rail) minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "header header" "rail main" "rail footer"; min-height: 100vh; }   /* rows fixed: a short page's spare height goes to main, not the header */
+.m-app { display: grid; grid-template-columns: var(--m-rail) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "header header" "rail main"; min-height: 100vh; }   /* rows fixed: a short page's spare height goes to main, not the header */
 .m-header { grid-area: header; display: flex; flex-wrap: wrap; align-items: center; gap: var(--m-space); padding: calc(var(--m-space) * 0.75) var(--m-space); background: var(--m-color-surface-raised); border-bottom: var(--m-border, 1px) solid var(--m-color-border); }
 .m-rail { grid-area: rail; display: flex; flex-direction: column; gap: 0.25rem; padding: var(--m-space); position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; }
-.m-main { grid-area: main; min-width: 0; padding: calc(var(--m-space) * 1.5) var(--m-space); }
+.m-main { grid-area: main; min-width: 0; padding: calc(var(--m-space) * 1.5) var(--m-space); container: m-main / inline-size; }   /* the wide layouts below ask how much room the page has, rail collapsed or not */
 .m-main:focus { outline: none; }
-.m-footer { grid-area: footer; padding: calc(var(--m-space) * 2) var(--m-space); color: var(--m-color-text-muted); font-size: 0.875rem; }
-.m-footer nav { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
-.m-footer a { color: var(--m-color-text-muted); display: inline-block; min-height: 1.5rem; padding-block: 0.125rem; }   /* WCAG 2.5.8: 24 px targets */
 
 @media (max-width: 52rem) {
   html.m-ui { scroll-padding-bottom: 5rem; }   /* WCAG 2.4.11: focus never hides under the bottom bar */
-  .m-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto auto; grid-template-areas: "header" "main" "footer" "rail"; }
+  .m-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "header" "main" "rail"; }
   .m-rail { position: sticky; bottom: 0; top: auto; flex-direction: row; overflow-x: auto; max-height: none; padding: 0.25rem; background: var(--m-color-surface-raised); border-top: var(--m-border, 1px) solid var(--m-color-border); }
   .m-rail .m-nav { flex-direction: column; gap: 0.125rem; font-size: 0.75rem; min-width: 4.5rem; justify-content: center; text-align: center; }
   .m-switch { align-self: center; }
-  /* The mockup's five: Home, Search, Write, Alerts, Profile. The rest stay a tap away in the footer and settings. */
+  /* The mockup's five: Home, Search, Write, Alerts, Profile. The rest stay a tap away in the site menu and settings. */
   .m-rail .m-nav-more { display: none; }
   .m-rail { justify-content: space-around; }
   .m-nav-search { order: 1; }
@@ -39,6 +36,35 @@
 a.m-mode:hover { color: var(--m-color-text); }
 .m-soon { font-size: 0.75rem; font-weight: 500; }
 
+/* Header tools: the colour scheme button and the site menu, after the mode pill */
+.m-tools { display: inline-flex; align-items: center; gap: 0.25rem; }
+.m-tool { display: inline-flex; align-items: center; justify-content: center; width: var(--m-target); height: var(--m-target); border: 0; border-radius: 999px; background: none; color: var(--m-color-text-muted); cursor: pointer; list-style: none; }
+.m-tool:hover, .m-site-menu[open] > .m-tool { background: var(--m-color-surface); color: var(--m-color-text); }
+.m-tool::-webkit-details-marker { display: none; }
+.m-scheme .m-icon { display: none; }
+.m-scheme[data-choice="auto"] .m-scheme-auto, .m-scheme[data-choice="light"] .m-scheme-light, .m-scheme[data-choice="dark"] .m-scheme-dark { display: block; }
+.m-join { min-height: 2.5rem; padding: 0 1.125rem; }
+/* The site menu: its own names, apart from the post and comment action menus' .m-menu */
+.m-site-menu { position: relative; }
+.m-site-menu-panel { position: absolute; inset-inline-end: 0; top: calc(100% + 0.5rem); z-index: 20; width: max-content; min-width: 14rem; max-width: min(20rem, calc(100vw - 2rem)); display: flex; flex-direction: column; gap: 0.5rem; padding: 0.5rem; background: var(--m-color-surface-raised); color: var(--m-color-text); border: var(--m-border, 1px) solid var(--m-color-border); border-radius: var(--m-radius-small); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); font-size: 0.9375rem; }
+.m-site-menu-list { list-style: none; margin: 0; padding: 0; }
+.m-site-menu-list a { display: flex; align-items: center; min-height: 2.5rem; padding: 0 0.75rem; border-radius: var(--m-radius-small); color: var(--m-color-text); text-decoration: none; }
+.m-site-menu-list a:hover { background: var(--m-color-surface); text-decoration: underline; }
+.m-site-menu-account { padding-bottom: 0.5rem; border-bottom: var(--m-border, 1px) solid var(--m-color-border); }
+.m-site-menu-who { margin: 0; padding: 0.25rem 0.75rem; color: var(--m-color-text-muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.m-site-menu-switch { margin: 0; padding-top: 0.5rem; border-top: var(--m-border, 1px) solid var(--m-color-border); }
+.m-site-menu-switch .m-link-button { display: flex; align-items: center; width: 100%; min-height: 2.5rem; padding: 0 0.75rem; border-radius: var(--m-radius-small); color: var(--m-color-text); text-decoration: none; text-align: start; }
+.m-site-menu-switch .m-link-button:hover { background: var(--m-color-surface); text-decoration: underline; }
+.m-site-menu-version { margin: 0; padding: 0 0.75rem; font-size: 0.8125rem; text-align: start; }
+.m-site-menu-version a { color: var(--m-color-text-muted); display: inline-block; min-height: 1.5rem; padding-block: 0.125rem; }   /* WCAG 2.5.8: 24 px targets */
+/* On a phone the site menu opens across the header's width, not from its button, which may sit anywhere on a wrapped
+   line. */
+@media (max-width: 52rem) {
+  .m-header { position: relative; }
+  .m-site-menu { position: static; }
+  .m-site-menu-panel { inset-inline: var(--m-space); top: calc(100% + 0.25rem); width: auto; max-width: none; }
+}
+
 /* Rail navigation */
 .m-nav { display: flex; align-items: center; gap: 0.875rem; min-height: 3rem; padding: 0 0.875rem; border-radius: var(--m-radius-small); color: var(--m-color-text); text-decoration: none; font-weight: 500; }
 .m-nav:hover { background: var(--m-color-surface-raised); }
@@ -46,8 +72,22 @@ a.m-mode:hover { color: var(--m-color-text); }
 .m-nav-primary { background: var(--m-color-accent); color: var(--m-color-accent-text); justify-content: center; margin-top: 0.75rem; }
 .m-nav-primary:hover { background: var(--m-color-accent); text-decoration: underline; }
 .m-icon { width: 1.375rem; height: 1.375rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.m-badge { margin-inline-start: auto; padding: 0.0625rem 0.5rem; border-radius: 999px; background: var(--m-color-accent); color: var(--m-color-accent-text); font-size: 0.8125rem; font-weight: 700; }
+.m-badge { margin-inline-start: auto; padding: 0.0625rem 0.5rem; border-radius: 999px; background: var(--m-color-accent); color: var(--m-color-accent-text); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; }
 .m-switch { margin-top: auto; padding-top: var(--m-space); }
+.m-rail-toggle { border: 0; background: none; font: inherit; color: var(--m-color-text-muted); cursor: pointer; text-align: start; }
+
+/* The rail collapsed to its icons (modern_chrome.js, kept by modern_prefs.js): wide screens only, since a phone has
+   the bottom bar. Each name stays as visually hidden text, so the links keep their accessible names. */
+@media (width > 52rem) {
+  html[data-rail="collapsed"] { --m-rail: 4.75rem; }
+  html[data-rail="collapsed"] .m-rail { padding-inline: 0.5rem; align-items: center; }
+  html[data-rail="collapsed"] .m-rail .m-nav { position: relative; justify-content: center; width: 3rem; padding: 0; }
+  html[data-rail="collapsed"] .m-rail .m-nav > span:not(.m-badge) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  html[data-rail="collapsed"] .m-rail .m-badge { position: absolute; top: 0.375rem; inset-inline-end: 0.375rem; width: 0.625rem; height: 0.625rem; padding: 0; margin: 0; font-size: 0; overflow: hidden; }
+  html[data-rail="collapsed"] .m-rail .m-nav-primary { border-radius: 999px; }
+  html[data-rail="collapsed"] .m-rail-toggle .m-icon { transform: scaleX(-1); }
+  html[data-rail="collapsed"] .m-switch { display: none; }   /* the site menu carries it */
+}
 
 /* Skip link and screen-reader-only text */
 .m-skip { position: absolute; inset-inline-start: 0.5rem; top: -10rem; z-index: 10; padding: 0.75rem 1rem; background: var(--m-color-surface-raised); color: var(--m-color-text); border-radius: var(--m-radius-small); }
@@ -95,6 +135,27 @@ a.m-mode:hover { color: var(--m-color-text); }
 .m-page { display: flex; flex-direction: column; gap: var(--m-space); }
 .m-page-with-side { display: grid; grid-template-columns: minmax(0, var(--m-column)) minmax(14rem, 20rem); gap: calc(var(--m-space) * 2); align-items: start; }
 @media (max-width: 72rem) { .m-page-with-side { grid-template-columns: minmax(0, 1fr); } }
+/* Wide windows, Community and Microblog modes: the feeds and the timeline use the room the page has. First a wider
+   column and side, centred; then the posts in as many columns of cards as fit, three at most, in reading order across. A post's own
+   page keeps its reading width. Container queries, so collapsing the rail gives the page its room at once. */
+@container m-main (min-width: 70rem) {
+  :is(.m-app[data-mode="community"], .m-app[data-mode="microblog"]) :is(.m-page-feed, .m-page-timeline) {
+    --m-column: 52rem; grid-template-columns: minmax(0, var(--m-column)) minmax(16rem, 24rem); justify-content: center;
+  }
+}
+@container m-main (min-width: 92rem) {
+  :is(.m-app[data-mode="community"], .m-app[data-mode="microblog"]) :is(.m-page-feed, .m-page-timeline) {
+    --m-column: none; grid-template-columns: minmax(0, 1fr) 24rem;
+  }
+  :is(.m-app[data-mode="community"], .m-app[data-mode="microblog"]) .m-page-feed .m-feed:not(.m-feed-tiles) {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(max(30rem, calc((100% - 2 * var(--m-space)) / 3)), 1fr)); align-items: start;
+  }
+  :is(.m-app[data-mode="community"], .m-app[data-mode="microblog"]) :is(.m-page-feed, .m-page-timeline) .m-timeline {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(max(28rem, calc((100% - 1.5rem) / 3)), 1fr)); align-items: start;
+  }
+  :is(.m-page-feed, .m-page-timeline) :is(.m-feed, .m-timeline) > :is(.m-empty, .m-caught-up, .m-timeline-more, .m-timeline-end) { grid-column: 1 / -1; }
+  .m-page-timeline .m-composer { max-width: 52rem; }
+}
 .m-column { display: flex; flex-direction: column; gap: var(--m-space); min-width: 0; max-width: var(--m-column); }
 .m-side { display: flex; flex-direction: column; gap: var(--m-space); min-width: 0; }
 .m-side-card { display: flex; flex-direction: column; gap: 0.5rem; }
