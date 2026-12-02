@@ -142,8 +142,8 @@ def test_a_status_is_streamed_exactly_when_its_rest_timeline_lists_it(world, str
     subscription, path, query = STREAMS[stream](world, post)
     listed = _rest_lists(world, path, query, post)
     assert _streamed(world, post, subscription) is listed
-    # the home timeline is by person, with no block on authors, and a local community's post stays local
-    shown_anyway = {('user', 'author blocked'), ('public:local', 'instance blocked')}
+    # a local community's post stays local (an author blocked leaves home too, followed or not)
+    shown_anyway = {('public:local', 'instance blocked')}
     if hide in ('deleted', 'unpublished', 'site hidden', 'author blocked', 'author muted', 'instance blocked', 'followers only') \
             and (stream, hide) not in shown_anyway:
         assert listed is False   # each reason does hide it: the comparison above is not of two empty answers

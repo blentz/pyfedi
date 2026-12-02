@@ -289,10 +289,13 @@ def _scope(b: _Builder, user_id, restrictions: Restrictions, listing: Listing, n
         boosts = select(PostBoost.post_id).where(PostBoost.user_id.in_(listing.boosted_by or (0,)))
         b.posts = in_communities(Post.id.in_(boosts))
     elif listing.person_id or listing.person_ids is not None:
-        b.narrowed()   # an author's posts, or a set of authors', with no block on authors
+        # an author's posts (a profile, shown with no block on its author), or a set of authors' (a home timeline: the
+        # people followed, whom a block still leaves out, as every timeline's people)
+        b.narrowed()
         profile_listing = True
-        authors = Post.user_id == listing.person_id if listing.person_id else Post.user_id.in_(listing.person_ids)
-        b.posts = Post.query.filter(*published, community, domain, instance, authors). \
+        authors = (Post.user_id == listing.person_id,) if listing.person_id else \
+            (Post.user_id.in_(listing.person_ids), person)
+        b.posts = Post.query.filter(*published, community, domain, instance, *authors). \
             join(Community, Community.id == Post.community_id).filter(community_instance)
     elif listing.query:
         # a search is not the front page: every community the reader may read, a microblogs community (not on the

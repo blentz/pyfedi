@@ -531,6 +531,19 @@ consumers and event order without real time or a real Redis.
 - The tag timeline ignored `local` and `remote` (`/api/v1/timelines/tag/:tag?local=true` listed every server's
   posts); it now narrows as the public timeline does, which `hashtag:local` needs.
 
+### 9.10 Open items
+
+- **Fixed 2026-12-02 (`fix/home-blocked-followed`): the home timeline listed the posts of a person the viewer follows
+  and had also blocked, and the `user` stream delivered them, as it mirrors home.** The shared post listing
+  (`app.reads.posts`) treated a set of authors (`person_ids`, the home timeline's) as a profile, which is shown with
+  no block on its author. A set of authors now leaves out the people the viewer blocked; a single author's profile
+  still shows. Comments were already filtered (`comment_listing`), and so was an instance the viewer blocked, and a
+  muted person. The same rule now holds for boosts in the web home's Subscribed feed (`FOLLOWED_BOOSTER_SQL`: a
+  booster the viewer blocked, or one on an instance they blocked or that banned them, brings no post; another
+  followed booster still does) and in Microblog mode's Following (a booster on a blocked instance). Tests:
+  `tests/test_mastodon_timelines.py`, `tests/test_mastodon_streaming_visibility.py` (the `user` stream's exemption for
+  a blocked author is gone), `tests/test_subscribed_feed_microblogs.py`, `tests/test_reads_timeline.py`.
+
 ## 10. The Mastodon version PieFed reports (2026-11-30)
 
 `MASTODON_COMPAT` is raised from `4.0.0` to `4.3.0`, and `/api/v2/instance` gains `api_versions: {"mastodon": 2}`,

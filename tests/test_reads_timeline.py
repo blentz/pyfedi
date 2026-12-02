@@ -11,8 +11,8 @@ from app import db
 from app.constants import COMMUNITY_KIND_MICROBLOGS, POST_STATUS_REVIEWING, VISIBILITY_FOLLOWERS
 from app.models import PostBoost, UserMute, utcnow
 from app.reads import timeline
-from tests.factories import (make_community, make_community_member, make_follow, make_instance, make_post,
-                             make_post_reply, make_user, make_user_block)
+from tests.factories import (make_community, make_community_member, make_follow, make_instance, make_instance_block,
+                             make_post, make_post_reply, make_user, make_user_block)
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -536,3 +536,22 @@ class TestLiveFollowing:
 
     def test_the_cursor_starts_at_nothing(self, world):
         assert timeline.following_cursor(world['viewer']) == (0, 0)
+
+
+class TestBlockedFollowed:
+    """An author or booster the viewer blocked, or whose instance they blocked, is left out even though they are
+    followed (the Mastodon home timeline's open item, 2026-12-02)."""
+
+    def test_a_boost_by_a_followed_person_on_a_blocked_instance_is_left_out(self, world):
+        group_post = world['note'](world['neighbour'], 60, community=world['group'])   # a local author
+        boost(world['friend'], group_post, 5)
+        assert ids(timeline.following(world['viewer'])) == [('boost', group_post.id)]   # the control
+        make_instance_block(world['viewer'], world['friend'].instance)
+        assert timeline.following(world['viewer']).entries == []
+
+    def test_a_followed_person_on_a_blocked_instance_leaves_posts_and_replies(self, world):
+        world['note'](world['friend'], 1)
+        make_post_reply(world['note'](world['neighbour'], 9), world['friend'], 'hi')
+        make_instance_block(world['viewer'], world['friend'].instance)
+        assert [entry.post.user_id for entry in timeline.following(world['viewer']).entries] == \
+            [world['neighbour'].id]

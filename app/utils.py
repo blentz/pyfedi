@@ -6612,12 +6612,21 @@ _FOLLOWED_AUTHOR = """(EXISTS (SELECT 1 FROM user_follower uf
                                   AND uf.remote_user_id = p.user_id AND uf.is_inward is false
                                   AND uf.is_accepted is true)
                                   AND """
+# A booster the viewer blocked, or one on an instance they blocked or that banned them, brings nothing: following
+# someone does not lift a block (Microblog mode's Following has the same rule, app.reads.timeline).
 _FOLLOWED_BOOSTER = """(EXISTS (SELECT 1 FROM post_boost pb
                                   INNER JOIN user_follower uf2 ON uf2.remote_user_id = pb.user_id
+                                  INNER JOIN "user" ub ON ub.id = pb.user_id
                                   WHERE pb.post_id = p.id
                                   AND uf2.local_user_id = :local_user_id
                                   AND uf2.is_inward is false
-                                  AND uf2.is_accepted is true)
+                                  AND uf2.is_accepted is true
+                                  AND NOT EXISTS (SELECT 1 FROM user_block ubk
+                                                  WHERE ubk.blocker_id = :local_user_id AND ubk.blocked_id = pb.user_id)
+                                  AND (ub.instance_id IS NULL OR ub.instance_id NOT IN (
+                                      SELECT ibk.instance_id FROM instance_block ibk WHERE ibk.user_id = :local_user_id
+                                      UNION SELECT ibn.instance_id FROM instance_ban ibn
+                                      WHERE ibn.user_id = :local_user_id)))
                                   AND """
 FOLLOWED_AUTHOR_SQL = _FOLLOWED_AUTHOR + visible_to_sql('p') + ')'
 FOLLOWED_BOOSTER_SQL = _FOLLOWED_BOOSTER + visible_to_sql('p') + ')'

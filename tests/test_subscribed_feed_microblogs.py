@@ -23,7 +23,7 @@ from app.activitypub.util import record_boost
 from app.utils import get_deduped_post_ids
 from tests.factories import feed_ids as _feed_ids
 from tests.factories import (make_community, make_community_member, make_feed_viewer, make_follow,
-                             make_instance, make_post, make_user)
+                             make_instance, make_instance_block, make_post, make_user, make_user_block)
 
 
 def subscribed_feed_ids(app, viewer, community):
@@ -96,6 +96,51 @@ def test_microblog_is_in_the_feed_when_the_viewer_follows_its_booster(app, subsc
     record_boost(microblog, booster)
 
     assert microblog.id in subscribed_feed_ids(app, viewer, community)
+
+
+@pytest.mark.parametrize('block', ['person', 'instance'])
+def test_a_blocked_booster_followed_does_not_surface_a_boost(app, subscribed, block):
+    """Following someone does not lift a block: neither their own posts nor their boosts reach the feed, as
+    Microblog mode's Following leaves both out. A block of their instance is a block of them."""
+    viewer, community, _, microblog, _ = subscribed
+    far = make_instance('booster.example')
+    booster = make_user(far, 'booster')
+    make_follow(viewer, booster)
+    record_boost(microblog, booster)
+    assert microblog.id in subscribed_feed_ids(app, viewer, community)   # the control
+    if block == 'person':
+        make_user_block(viewer, booster)
+    else:
+        make_instance_block(viewer, far)
+
+    assert microblog.id not in subscribed_feed_ids(app, viewer, community)
+
+
+def test_a_boost_still_surfaces_through_a_second_followed_booster_not_blocked(app, subscribed):
+    """The block leaves out the blocked booster's boost, not the post: another followed booster still brings it."""
+    viewer, community, _, microblog, _ = subscribed
+    blocked = make_user(make_instance('blocked.example'), 'blockedbooster')
+    kept = make_user(make_instance('kept.example'), 'keptbooster')
+    for booster in (blocked, kept):
+        make_follow(viewer, booster)
+        record_boost(microblog, booster)
+    make_user_block(viewer, blocked)
+
+    assert microblog.id in subscribed_feed_ids(app, viewer, community)
+
+
+@pytest.mark.parametrize('block', ['person', 'instance'])
+def test_a_blocked_author_followed_is_not_in_the_feed(app, subscribed, block):
+    viewer, community, author, microblog, ordinary = subscribed
+    make_follow(viewer, author)
+    assert microblog.id in subscribed_feed_ids(app, viewer, community)   # the control
+    if block == 'person':
+        make_user_block(viewer, author)
+    else:
+        make_instance_block(viewer, author.instance)
+
+    ids = subscribed_feed_ids(app, viewer, community)
+    assert microblog.id not in ids and ordinary.id not in ids
 
 
 def test_a_follow_does_not_open_microblogs_by_other_authors(app, subscribed):

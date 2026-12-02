@@ -139,10 +139,9 @@ def _authors(user) -> tuple[int, ...]:
 
 def _following_posts(user, restrictions, authors, muted):
     """Following's posts: the authors' microblog posts the viewer may list."""
-    # an author's listing leaves the person block out (a profile is still shown); a timeline does not, as its replies
-    # (comment_listing) and boosts do not (security review)
+    # a set of authors' listing leaves out whom the viewer blocked, as its replies (comment_listing) and boosts do
     posts = _posts(user, restrictions, Listing(sort='', person_ids=authors, ignore_sticky=True)) \
-        .filter(_microblog_posts(), feed_posts_clause(), Post.user_id.not_in(restrictions.blocked_person_ids))
+        .filter(_microblog_posts(), feed_posts_clause())
     return posts.filter(Post.user_id.not_in(muted)) if muted else posts
 
 
@@ -184,6 +183,9 @@ def following(user, before: tuple | None = None, limit: int = PAGE) -> Timeline:
         boosts = boosts.filter(PostBoost.user_id.not_in(muted))
     if restrictions.blocked_person_ids:
         boosts = boosts.filter(PostBoost.user_id.not_in(restrictions.blocked_person_ids))
+    if restrictions.blocked_instance_ids:   # a booster on an instance the viewer blocked, followed or not
+        boosts = boosts.filter(PostBoost.user_id.not_in(
+            select(User.id).where(User.instance_id.in_(restrictions.blocked_instance_ids))))
 
     replied_at = func.coalesce(PostReply.posted_at, PostReply.created_at)
     post_rows = _cut(posts, Post.posted_at, Post.id, 0, before, take).all()
@@ -297,8 +299,7 @@ def quiet_friends(user, shown: int = QUIET_SHOWN) -> list[tuple[User, Post]]:
     now = utcnow()
     restrictions = Restrictions(user.id)
     posts = _posts(user, restrictions, Listing(sort='', person_ids=people, ignore_sticky=True)) \
-        .filter(_microblog_posts(), feed_posts_clause(), Post.posted_at > now - QUIET_SINCE,
-                Post.user_id.not_in(restrictions.blocked_person_ids))
+        .filter(_microblog_posts(), feed_posts_clause(), Post.posted_at > now - QUIET_SINCE)
     recent = func.count(case((Post.posted_at > now - QUIET_WINDOW, 1)))
     rows = posts.order_by(None).with_entities(Post.user_id, recent, func.max(Post.posted_at)) \
         .group_by(Post.user_id).all()

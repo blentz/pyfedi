@@ -11,8 +11,8 @@ from app.constants import COMMUNITY_KIND_MICROBLOGS, POST_TYPE_IMAGE, VISIBILITY
 from app.mastodon import ids
 from app.models import Tag
 from app.oauth_server import tokens
-from tests.factories import make_community, make_community_member, make_file, make_follow, make_instance, make_post, \
-    make_post_reply, make_user
+from tests.factories import make_community, make_community_member, make_file, make_follow, make_instance, \
+    make_instance_block, make_post, make_post_reply, make_user, make_user_block
 
 _SERIAL = count()
 START = datetime(2030, 1, 1, 12, 0, 0)   # newer than anything the shared baseline seeds
@@ -212,6 +212,27 @@ def test_a_followers_only_post_reaches_a_followers_home_only(world):
     hidden = _post(world, author=world['friend'], visibility=VISIBILITY_FOLLOWERS)
     assert _ids(_get(world, '/api/v1/timelines/home')) == _sid(hidden)
     assert _ids(_get(world, '/api/v1/timelines/public'), (hidden,)) == []
+
+
+def test_home_leaves_out_a_followed_person_the_viewer_blocked(world):
+    """Following someone does not lift a block: their posts and comments leave home, as every other timeline's do."""
+    post = _post(world, author=world['friend'], minutes=1)
+    comment = _reply(world, post, world['friend'], minutes=2)
+    mine = _post(world, author=world['me'], minutes=3)
+    assert _ids(_get(world, '/api/v1/timelines/home'), (post, comment, mine)) == _sid(mine, comment, post)
+    make_user_block(world['me'], world['friend'])
+    assert _ids(_get(world, '/api/v1/timelines/home'), (post, comment, mine)) == _sid(mine)
+
+
+def test_home_leaves_out_a_followed_person_on_an_instance_the_viewer_blocked(world):
+    far = make_instance('far.example')
+    remote = make_user(far, 'tlfar')
+    make_follow(world['me'], remote)
+    post = _post(world, author=remote, minutes=1, instance_id=far.id)
+    comment = _reply(world, _post(world, author=world['me'], minutes=2), remote, minutes=3)
+    assert _ids(_get(world, '/api/v1/timelines/home'), (post, comment)) == _sid(comment, post)
+    make_instance_block(world['me'], far)
+    assert _ids(_get(world, '/api/v1/timelines/home'), (post, comment)) == []
 
 
 def test_a_joined_community_is_a_list_with_its_posts(world):
