@@ -98,7 +98,7 @@
 {% macro note_item(post) -%}
 {#- A post as a note in a list: its list item, or nothing when the viewer's filters hide it. -#}
 {% set card = note(post) -%}
-{% if card | trim %}<li class="m-timeline-entry">{{ card }}</li>{% endif %}
+{% if card | trim %}<li class="m-timeline-entry" id="entry-post-{{ post.id }}">{{ card }}</li>{% endif %}
 {%- endmacro %}
 
 {% macro discussion(post) -%}

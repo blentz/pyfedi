@@ -204,3 +204,34 @@ class TestTheFragment:
             assert response.status_code in (200, 204) and f'post_{theirs.id}' not in html
         else:
             assert response.status_code == 200 and f'post_{theirs.id}' in html   # a teaser, as Live renders it there
+
+
+class TestTheMicroblogsCommunity:
+    """The microblogs community in the modern UI lists its posts as notes, and its Live (classic's, `?sort=live`) is
+    that list's: it once showed the Live chip over a list nothing fed. Its fragment answers with notes, as Federated's
+    (a server view's posts are a part of Federated)."""
+
+    @pytest.mark.parametrize('path, actor', [('/c/microblogs?sort=live', 'microblogs'),
+                                             ('/c/microblogs@remote.example?sort=live', 'microblogs@remote.example')])
+    def test_its_notes_are_the_live_list(self, app, world, path, actor):
+        theirs = world['note'](world['friend'], 2)
+        _response, soup = fetch(app, path, world['member'])
+        feed = soup.find('ol', class_='m-timeline', attrs={'data-live-feed': True})
+        assert feed['data-live-item'] == 'm-timeline-entry'
+        assert feed['data-posts-url'] == f'/community/{actor}/live/posts?timeline=federated'
+        assert feed['data-cursor'] == str(theirs.id)
+        assert [li['id'] for li in feed.find_all('li', class_='m-timeline-entry')] == [f'entry-post-{theirs.id}']
+        assert soup.find(id='live_status') and soup.find('script', src=lambda v: v and 'live_feed.js' in v)
+
+    def test_not_live_it_is_a_plain_list(self, app, world):
+        world['note'](world['friend'], 2)
+        _response, soup = fetch(app, '/c/microblogs', world['member'])
+        assert soup.find('ol', class_='m-timeline') and not soup.find(attrs={'data-live-feed': True})
+
+    def test_a_server_views_fragment_is_that_servers_notes(self, app, world):
+        theirs = world['note'](world['friend'], 2)
+        world['note'](world['member'], 1)
+        client, _token = signed_in(app, world['member'])
+        response = client.get('/community/microblogs@remote.example/live/posts?after=0&timeline=federated', headers=PAGE)
+        assert response.status_code == 200 and response.headers['X-Live-Cursor'] == str(theirs.id)
+        assert [li['id'] for li in soup_of(response).find_all('li')] == [f'entry-post-{theirs.id}']

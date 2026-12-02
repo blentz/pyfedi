@@ -156,6 +156,9 @@ visual design, density options, card and list layouts.
   arrives live. Any other request gets the classic fragment. Only new posts arrive live: boosts and replies, which
   classic Live has no cursor for, appear on the next load. Following's arrivals are the Subscribed tab's posts that
   Following lists, which leaves out the viewer's own posts from elsewhere (the composer adds those it posts).
+  The microblogs community's own page (and a server view's), which lists its posts as notes, takes its Live the same
+  way: its list is the live one and its fragment is asked for `?timeline=federated` (fixed 2026-12-01: the notes list
+  had shown the Live chip over a list nothing fed).
 
 **Tube.**
 - **Home:** a video grid with Trending, Recent, Subscriptions and Local, mirroring the PeerTube kiosks of the API (W2.1).

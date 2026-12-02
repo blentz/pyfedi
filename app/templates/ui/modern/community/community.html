@@ -147,7 +147,14 @@
       {% endif -%}
       {% if as_notes and (sticky_posts or (posts and posts.items)) -%}
       {% if microblog and not view_actor and current_user.is_authenticated and may_post %}<p><a class="m-button" href="{{ url_for('ui.timeline_write') }}">{{ _('Write a post') }}</a></p>{% endif %}
-      <ol class="m-timeline" aria-label="{{ _('Posts') }}">
+      {#- Live here is the microblogs community's or a server view's: its fragment answers this list with notes, as
+          Federated's (app.timeline_live) #}
+      <ol class="m-timeline" aria-label="{{ _('Posts') }}"{% if live %} data-live-feed data-live-item="m-timeline-entry"
+          data-posts-url="{{ url_for('community.live_posts_fragment', actor=view_actor or community.link(), timeline='federated') }}"
+          data-cursor="{{ live_cursor }}"
+          data-sse-url="{{ notif_server ~ '/live/stream?feed=' ~ live_sse_feed if notif_server else '' }}"
+          data-str-live="{{ _('Live') }}" data-str-paused="{{ _('Paused') }}"
+          data-str-new-posts="{{ _('New posts: %(num)s', num='%d') }}"{% endif %}>
         {%- for post in sticky_posts or [] %}{{ note_item(post) }}{% endfor -%}
         {%- for post in posts.items %}{{ note_item(post) }}{% endfor -%}
       </ol>
