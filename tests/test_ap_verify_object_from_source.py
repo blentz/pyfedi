@@ -96,6 +96,7 @@ the two now return different reasons, each test can say which copy ran.
 from unittest.mock import Mock
 
 import httpx
+import json
 import pytest
 
 import time
@@ -119,6 +120,9 @@ NO_HOST = 'the object URI has no host'
 ACTOR_MISMATCH = 'the announcing actor is on a different host than the object URI'
 FETCH_FAILED = 'the object could not be fetched'
 NOT_JSON = 'the object response was not JSON'
+NOT_AN_OBJECT = 'the fetched object is not a JSON object'
+# Nested deeper than the JSON decoder goes on an 8 MiB C stack (see test_a_deeply_nested_body_refuses_rather_than_raising).
+DEEP = b'[' * 100000 + b']' * 100000
 SIGNED_FETCH_FAILED = 'the object could not be fetched with a signed request'
 SIGNED_NOT_JSON = 'the signed object response was not JSON'
 NO_SIGNING_SITE = 'the object needs a signed fetch and there is no instance key to sign it'
@@ -668,7 +672,24 @@ class TestCappedFetch:
         assert ['signature' in call.request.headers for call in route.calls] == [False, True, True]
 
     def test_a_deeply_nested_body_refuses_rather_than_raising(self, app, db_session, http_mock):
-        http_mock.get(URI).respond(200, content=b'[' * 100000 + b']' * 100000)
+        """How deep the JSON decoder goes depends on the C stack, not on sys.getrecursionlimit() (Python 3.14 guards C
+        recursion by the stack it has left): with an 8 MiB stack this body raises RecursionError, with 64 MiB or an
+        unlimited one it decodes to a list. It is refused either way, and never raises."""
+        http_mock.get(URI).respond(200, content=DEEP)
+
+        assert verify_object_from_source(announce_activity()) in ((None, NOT_JSON), (None, NOT_AN_OBJECT))
+
+    def test_a_body_the_decoder_runs_out_of_stack_on_refuses(self, app, db_session, http_mock, monkeypatch):
+        """The RecursionError branch whatever the stack: the decoder runs out of it on this body."""
+        real_loads = json.loads
+
+        def loads(document, *args, **kwargs):
+            if (document if isinstance(document, bytes) else document.encode()) == DEEP:
+                raise RecursionError('maximum recursion depth exceeded while decoding a JSON array')
+            return real_loads(document, *args, **kwargs)
+
+        monkeypatch.setattr(json, 'loads', loads)
+        http_mock.get(URI).respond(200, content=DEEP)
 
         assert verify_object_from_source(announce_activity()) == (None, NOT_JSON)
 

@@ -71,6 +71,12 @@ services:
     working_dir: /app
     volumes:
       - ./:/app:z
+    # The C stack, pinned to the Linux default of 8 MiB. From Python 3.14 the JSON decoder (and other C recursion) is
+    # guarded by the stack it has left, not by sys.getrecursionlimit(): a body nested 100,000 deep raises RecursionError
+    # with 8 MiB but decodes with 64 MiB or an unlimited stack. The suite's deep-nesting tests and the coverage of the
+    # RecursionError branches would otherwise depend on whatever stack limit the host hands the container.
+    ulimits:
+      stack: 8388608
     command: ["sleep", "infinity"]
     networks:
       - pf_test_network
