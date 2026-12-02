@@ -2,4 +2,6 @@
     the title out of band. -#}
 <div lang="{{ language }}">{{ body }}</div>
 <p class="m-hint">{{ _('Machine translated') }}</p>
+{%- if request.args.get('card') != 'note' %}{#- a note card's translation is its body alone: no page heading to replace #}
 <h1 class="m-thread-title" id="post_heading" hx-swap-oob="true" lang="{{ language }}">{{ title or _('Post by %(name)s', name=post.author.display_name()) }}</h1>
+{%- endif %}
