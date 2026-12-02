@@ -5,7 +5,7 @@ these routes turn forms into its calls and its refusals into form errors.
 """
 from datetime import datetime, time
 
-from flask import abort, flash, redirect, render_template, request, url_for
+from flask import abort, flash, redirect, request, url_for
 from flask_babel import _
 from flask_login import current_user, login_required
 from flask_wtf import FlaskForm
@@ -21,7 +21,7 @@ from app.permissions import CATALOGUE, SCOPABLE_PERMISSIONS
 from app.roles import (RoleError, change_expiry, create_role, delete_role, grant_role, holder_ids, permission_scopes,
                        revoke_grant, update_role)
 from app.storefront import domain_rows
-from app.utils import admin_required, safe_redirect_target
+from app.utils import admin_required, render_template, safe_redirect_target
 
 
 def catalogue_groups():

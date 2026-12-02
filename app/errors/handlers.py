@@ -35,6 +35,19 @@ def api_routing_error(status: int):
     return None
 
 
+def page(template: str, **context):
+    """An error or CMS page in the interface the visitor uses: the modern UI's shell where it is on, through
+    app.utils.render_template, as every other page. Only once the request is set up (g.site): before that, or if the
+    modern render itself fails, the classic page, which needs nothing the request has not got."""
+    if 'site' in g:
+        import app.utils as utils   # here, not at the top: app.utils is imported late in the app's start
+        try:
+            return utils.render_template(template, **context)
+        except Exception as e:   # an error page must still answer; the session is the handler's to roll back
+            current_app.logger.warning('%s fell back to the classic page: %r', template, e)
+    return render_template(template, **context)
+
+
 @bp.app_errorhandler(404)
 def not_found_error(error):
     answer = api_routing_error(404)
@@ -55,7 +68,7 @@ def not_found_error(error):
         return render_template('errors/404.html'), 404
     cms_page = CmsPage.query.filter(CmsPage.url == request.path).first()
     if cms_page:
-        return members_only_refusal(cms_page) or render_template('cms_page.html', page=cms_page)
+        return members_only_refusal(cms_page) or page('cms_page.html', page=cms_page)
 
     # Fall back to standard 404 page. This used to return the bare string
     # 'not found', which meant the branch above -- the one that exists to SKIP
@@ -72,7 +85,7 @@ def not_found_error(error):
     # abort arrives without.
     if request.url_rule is not None or 'site' not in g:
         return render_template('errors/404.html'), 404
-    return render_template('errors/404_page.html'), 404
+    return page('errors/404_page.html'), 404
 
 
 @bp.app_errorhandler(405)
@@ -91,7 +104,7 @@ def internal_error_500(error):
 @bp.app_errorhandler(401)
 def internal_error_401(error):
     db.session.rollback()
-    return render_template('errors/401.html'), 401
+    return page('errors/401.html'), 401
 
 
 @bp.app_errorhandler(413)
@@ -99,7 +112,7 @@ def request_too_large_413(error):
     # R207: a body over MAX_CONTENT_LENGTH. Flask prefers this code handler to the API blueprints' own, so it answers them in their JSON shape
     if request.path.startswith('/api/'):
         return jsonify({"code": 413, "message": "request too large", "status": error.name}), 413
-    return render_template('errors/413.html'), 413
+    return page('errors/413.html'), 413
 
 
 def _retry_after(error) -> int | None:
@@ -134,6 +147,7 @@ def rate_limited_429(error):
             response.headers['Retry-After'] = str(retry_after)
         return response, 429
     # The page says how long to wait in words, and the header says it to the browser
+    # Flask's own render, never the app's: the page extends no base, and must cost no database round trip
     response = current_app.make_response(render_template('errors/429.html', error=error, retry_after=retry_after,
                                                          lang=get_locale()))
     if retry_after:
