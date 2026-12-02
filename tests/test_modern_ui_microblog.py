@@ -147,6 +147,9 @@ class TestTimelines:
         assert composer['action'] == '/timeline/post' and composer.find('textarea', attrs={'data-count': True})
         assert soup.find('script', src=lambda v: v and 'compose_count.js' in v)
         assert soup.find(class_='m-timeline-end')
+        box = soup.find('details', id='m-composer-box')   # folds away; open on a plain timeline
+        assert box.has_attr('open') and box.find('summary').get_text(strip=True) == 'Write a post'
+        assert box.find('form', id='m-composer')
 
     def test_caught_up_marks_what_was_seen_last_time(self, app, world):
         world['note'](world['friend'], 30)
@@ -181,7 +184,7 @@ class TestTimelines:
         world['note'](world['member'])
         response, soup = fetch(app, '/timeline/local')
         assert response.status_code == 200 and soup.find('article', class_='m-note')
-        assert not soup.find('form', id='m-composer')
+        assert not soup.find('form', id='m-composer') and not soup.find('details', id='m-composer-box')
         assert [a.get_text() for a in soup.find('nav', class_='m-tabs').find_all('a')] == ['This server', 'Federated']
         assert not soup.find('form', class_='m-like')
 
@@ -239,6 +242,7 @@ class TestComposer:
     def test_htmx_gets_the_note_and_a_fresh_composer(self, app, world):
         soup = soup_of(self.post(app, world, {'body': 'from htmx', 'visibility': 'public'}, MODERN))
         assert soup.find('form', id='m-composer').find('textarea').get_text().strip() == ''
+        assert not soup.find('details', id='m-composer-box')   # only the form is swapped: the box keeps its state
         oob = soup.find('ol', attrs={'hx-swap-oob': 'afterbegin:#m-timeline'})
         assert 'from htmx' in oob.get_text()
         assert soup.find(id='m-posted-status').get_text() == 'Posted.'

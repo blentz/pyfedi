@@ -155,7 +155,7 @@ a.m-mode:hover { color: var(--m-color-text); }
     display: grid; grid-template-columns: repeat(auto-fill, minmax(max(28rem, calc((100% - 1.5rem) / 3)), 1fr)); align-items: start;
   }
   :is(.m-page-feed, .m-page-timeline) :is(.m-feed, .m-timeline) > :is(.m-empty, .m-caught-up, .m-timeline-more, .m-timeline-end) { grid-column: 1 / -1; }
-  .m-page-timeline .m-composer { max-width: 52rem; }
+  .m-page-timeline :is(.m-composer, .m-composer-box) { max-width: 52rem; }
 }
 .m-column { display: flex; flex-direction: column; gap: var(--m-space); min-width: 0; max-width: var(--m-column); }
 .m-side { display: flex; flex-direction: column; gap: var(--m-space); min-width: 0; }

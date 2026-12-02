@@ -23,7 +23,14 @@
     {%- elif live_button %}
     <p class="m-live-bar"><a class="m-button m-button-secondary" id="live_link" href="{{ url_for(request.endpoint, live=1) }}" aria-label="{{ _('Live: show new posts as they arrive') }}">{{ _('Live') }}</a></p>
     {%- endif %}
-    {% if form %}{% include 'ui/modern/timeline/_composer.html' %}{% endif %}
+    {% if form -%}
+    {#- The composer folds away: open on a plain timeline, closed on a live one so the arriving notes show. htmx swaps
+        only the form inside, so a box opened to post stays open. #}
+    <details class="m-more-options m-composer-box" id="m-composer-box"{% if not live %} open{% endif %}>
+      <summary>{{ _('Write a post') }}</summary>
+      {% include 'ui/modern/timeline/_composer.html' %}
+    </details>
+    {%- endif %}
     <p class="m-visually-hidden" role="status" id="m-posted-status"></p>
     <ol class="m-timeline" id="m-timeline" aria-label="{{ title }}"{% if live %} data-live-feed data-live-item="{{ live_item }}"
         data-posts-url="{{ live_posts_url }}" data-cursor="{{ live_cursor }}"

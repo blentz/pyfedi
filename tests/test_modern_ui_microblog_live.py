@@ -100,6 +100,8 @@ class TestTheLivePage:
         assert stop['href'] == TABS[tab] and stop.get_text(strip=True) == 'Stop live updates'
         assert not soup.find('a', id='live_link')
         assert soup.find('script', src=lambda v: v and 'live_feed.js' in v)
+        box = soup.find('details', id='m-composer-box')   # folded, so the arriving notes show
+        assert not box.has_attr('open') and box.find('form', id='m-composer')
 
     def test_without_a_notification_server_it_polls(self, app, world, monkeypatch):
         monkeypatch.setitem(app.config, 'NOTIF_SERVER', '')
