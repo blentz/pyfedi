@@ -433,6 +433,17 @@ def test_every_rule_in_modern_css_is_in_a_layer():
     assert re.findall(r'@import url\("[^"]+"\) layer\(classic\);', compat) and '@layer components {' in compat
 
 
+def test_every_modern_stylesheet_is_balanced():
+    """A stray brace makes the browser drop the rule after it, silently: every sheet's blocks open and close."""
+    for css in (REPO / 'app' / 'static' / 'css' / 'modern').glob('*.css'):
+        text = re.sub(r'/\*.*?\*/', '', css.read_text(), flags=re.S)
+        depth = 0
+        for char in text:
+            depth += {'{': 1, '}': -1}.get(char, 0)
+            assert depth >= 0, css.name
+        assert depth == 0, css.name
+
+
 def test_fonts_are_served_from_this_site_with_their_licences():
     fonts = REPO / 'app' / 'static' / 'fonts' / 'modern'
     assert {p.name for p in fonts.iterdir()} >= {'Fraunces-latin-wght.woff2', 'SourceSerif4-latin-wght.woff2',
