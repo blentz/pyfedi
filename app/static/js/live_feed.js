@@ -16,6 +16,9 @@ export const MAX_BACKOFF_MS = 120000;
 export const SSE_ERROR_LIMIT = 3;
 export const HIGHLIGHT_MS = 2000;
 export const COMPACT_MAX_ITEMS = 10;
+// The held count is announced through its own polite status region at most this often (modern UI spec §9): a busy
+// feed would otherwise talk over the reader on every poll.
+export const ANNOUNCE_MS = 15000;
 // scripts.js setups that are safe to re-run over the whole page: some skip what they already
 // bound; setupVotableElements and setupVideoSpoilers re-bind their listeners on every call, but
 // the effect is idempotent. setupDynamicContent needs no call: scripts.js's
@@ -66,7 +69,7 @@ export function itemClassOf(list, ui) {
     return list?.dataset.liveItem || (ui ? 'm-post' : 'post_teaser');
 }
 
-export function createLiveFeed({ list, pill, status, fetch, EventSource, document, window, setTimeout,
+export function createLiveFeed({ list, pill, status, announcer, fetch, EventSource, document, window, setTimeout,
                                  clearTimeout, now, parse, config }) {
     let cursor = config.cursor;
     let held = [];
@@ -80,6 +83,9 @@ export function createLiveFeed({ list, pill, status, fetch, EventSource, documen
     let inFlight = false;
     let paused = false;
     let stopped = false;
+    let announced = 0;              // the count the announcer last said
+    let lastAnnounce = -Infinity;
+    let announceTimer = null;
     // compact: the sidebar box. Nothing is held back while the reader scrolls (it is not the page they
     // read), the list keeps the newest few, and its items are titles, with no teaser behaviour to set up.
     const compact = Boolean(config.compact);
@@ -118,8 +124,30 @@ export function createLiveFeed({ list, pill, status, fetch, EventSource, documen
         for (let extra = trimCount(list.children.length, maxItems); extra > 0; extra--) list.lastElementChild.remove();
     }
 
+    // Say the held count, once per count: the pill is a button, not a live region, so this is what a screen reader hears.
+    function announce() {
+        announceTimer = null;
+        if (held.length === announced) return;
+        announced = held.length;
+        lastAnnounce = now();
+        announcer.textContent = config.strings.newPosts.replace('%d', held.length);
+    }
+
+    function scheduleAnnounce() {
+        if (!announcer || announceTimer !== null) return;
+        const wait = Math.max(0, lastAnnounce + ANNOUNCE_MS - now());
+        if (wait === 0) announce();
+        else announceTimer = setTimeout(announce, wait);
+    }
+
     function flush() {
         pill.hidden = true;
+        if (announcer) {   // the posts are in: nothing is waiting to be said
+            clearTimeout(announceTimer);
+            announceTimer = null;
+            announced = 0;
+            if (announcer.textContent) announcer.textContent = '';
+        }
         if (held.length === 0) return;
         const nodes = held;
         held = [];
@@ -134,6 +162,7 @@ export function createLiveFeed({ list, pill, status, fetch, EventSource, documen
             held = nodes.concat(held).slice(0, MAX_TEASERS);
             pill.textContent = config.strings.newPosts.replace('%d', held.length);
             pill.hidden = false;
+            scheduleAnnounce();
         } else {
             insert(nodes);
         }
@@ -246,10 +275,10 @@ if (typeof window !== 'undefined') {
     const ui = window.document.querySelector('meta[name="pf-ui"]')?.content;
     const fetchPage = ui ? (url, options) => window.fetch(url, { ...options, headers: { 'X-PF-UI': ui } })
                          : window.fetch.bind(window);
-    const boot = (list, pill, status, className, compact, itemClass) => {
+    const boot = (list, pill, status, className, compact, itemClass, announcer) => {
         if (!list) return;
         createLiveFeed({
-            list, pill, status,
+            list, pill, status, announcer,
             fetch: fetchPage,
             EventSource: window.EventSource,
             document: window.document,
@@ -278,7 +307,7 @@ if (typeof window !== 'undefined') {
     // One module run serves both: a page with the Live view and the sidebar box loads this file once.
     const list = findLiveList(page);
     boot(list, page.getElementById('live_pill'), page.getElementById('live_status'), itemClassOf(list, ui), false,
-         list?.dataset.liveItem);
+         list?.dataset.liveItem, page.getElementById('live_announce'));
     boot(page.getElementById('sidebar_live_feed'), null, page.getElementById('sidebar_live_status'),
          'live_item', true);
 }

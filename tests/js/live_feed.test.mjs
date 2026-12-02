@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
     createLiveFeed, shouldHold, nextBackoff, dedupeNodes, trimCount, teaserNodes, liveUrl, findLiveList, itemClassOf,
     POLL_MS, SAFETY_POLL_MS, COALESCE_MS, MAX_BACKOFF_MS, HIGHLIGHT_MS, MAX_TEASERS, TEASER_SETUPS, COMPACT_MAX_ITEMS,
+    ANNOUNCE_MS,
 } from '../../app/static/js/live_feed.js';
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -81,7 +82,7 @@ function makeEventSource() {
 // A reply that is an Error makes the fetch reject.
 function setup({ replies = [], ids = ['post_1'], sseUrl = '', EventSource, lowBandwidth = false,
                  hidden = false, scrollY = 0, withHelpers = true, compact = undefined, itemClass = undefined,
-                 postsUrl = '/live/posts' } = {}) {
+                 postsUrl = '/live/posts', announcer = undefined } = {}) {
     const clock = fakeClock();
     const list = new FakeList(ids);
     const pill = Object.assign(new FakeTarget(), { hidden: true, textContent: '' });
@@ -104,7 +105,7 @@ function setup({ replies = [], ids = ['post_1'], sseUrl = '', EventSource, lowBa
     };
     const parse = html => (html ? html.split(',').map(id => new FakeNode(id)) : []);
     const feed = createLiveFeed({
-        list, pill, status, fetch, EventSource, document, window, parse,
+        list, pill, status, announcer, fetch, EventSource, document, window, parse,
         setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, now: clock.now,
         config: { postsUrl, cursor: 1, sseUrl, lowBandwidth, compact, itemClass,
                   strings: { live: 'Live', paused: 'Paused', newPosts: 'New posts: %d' } },
@@ -564,4 +565,82 @@ test('with an item class, only items count against the cap and only items go', a
     assert.equal(list.lastElementChild.id, 'more');
     assert.ok(!list.ids().includes(`e${MAX_TEASERS - 1 + 9}`));
     assert.deepEqual(list.ids().slice(0, 2), ['n1', 'n2']);
+});
+
+// The pill's count, announced politely (modern UI spec §9): through a separate status element, only when the count
+// changes, at most once per ANNOUNCE_MS, the latest count at the end of a quiet spell; cleared when the posts go in.
+test('held posts are announced once per count, throttled, and the announcement clears on flush', async () => {
+    const said = [];
+    const announcer = { get textContent() { return said.at(-1) ?? ''; }, set textContent(v) { said.push(v); } };
+    const { FakeEventSource, instances } = makeEventSource();
+    const { feed, clock, pill } = setup({
+        scrollY: 500, announcer, sseUrl: 'https://n.example/live/stream?feed=microblog', EventSource: FakeEventSource,
+        replies: [response(200, { body: 'post_2', cursor: '2' }), response(200, { body: 'post_3', cursor: '3' }),
+                  response(200, { body: 'post_4', cursor: '4' }), response(200, { body: 'post_2', cursor: '4' }),
+                  response(200, { body: 'post_5', cursor: '5' })],
+    });
+    const wake = async () => { instances[0].onmessage(); await clock.advance(COALESCE_MS); };
+    feed.start();
+    await settle();
+    assert.deepEqual(said, ['New posts: 1']);                       // the first count at once
+    await wake();                                                   // 5 s: a second post inside the throttle
+    await wake();                                                   // 10 s: a third, the announcement still waiting
+    assert.equal(pill.textContent, 'New posts: 3');
+    assert.deepEqual(said, ['New posts: 1']);
+    await clock.advance(ANNOUNCE_MS - 2 * COALESCE_MS);             // 15 s: once, with the latest count
+    assert.deepEqual(said, ['New posts: 1', 'New posts: 3']);
+    await wake();                                                   // a repeat post: the count did not change
+    await clock.advance(ANNOUNCE_MS);
+    assert.deepEqual(said, ['New posts: 1', 'New posts: 3']);
+    await wake();                                                   // post_5: a new count, past the throttle: at once
+    assert.deepEqual(said, ['New posts: 1', 'New posts: 3', 'New posts: 4']);
+    pill.fire('click');                                             // inserted: the region is emptied, silently
+    assert.deepEqual(said.slice(3), ['']);
+    pill.fire('click');                                             // already empty: nothing is written
+    assert.deepEqual(said.slice(3), ['']);
+});
+
+test('a flush cancels a pending announcement', async () => {
+    const announcer = { textContent: '' };
+    const { FakeEventSource, instances } = makeEventSource();
+    const { feed, clock, window } = setup({
+        scrollY: 500, announcer, sseUrl: 'https://n.example/live/stream?feed=microblog', EventSource: FakeEventSource,
+        replies: [response(200, { body: 'post_2', cursor: '2' }), response(200, { body: 'post_3', cursor: '3' })],
+    });
+    feed.start();
+    await settle();
+    instances[0].onmessage();
+    await clock.advance(COALESCE_MS);                               // 2 held, its announcement waiting
+    assert.equal(announcer.textContent, 'New posts: 1');
+    window.scrollY = 0;
+    window.fire('scroll');                                          // back at the top: inserted
+    await clock.advance(ANNOUNCE_MS);
+    assert.equal(announcer.textContent, '');
+});
+
+test('posts inserted at once, and a feed without an announcer, announce nothing', async () => {
+    const announcer = { textContent: '' };
+    const top = setup({ announcer, replies: [response(200, { body: 'post_2', cursor: '2' })] });
+    top.feed.start();
+    await settle();
+    assert.equal(announcer.textContent, '');
+    const none = setup({ scrollY: 500, replies: [response(200, { body: 'post_2', cursor: '2' })] });
+    none.feed.start();
+    await settle();
+    assert.equal(none.pill.textContent, 'New posts: 1');
+    none.pill.fire('click');
+});
+
+test('a held buffer at its cap does not announce the same count again', async () => {
+    const said = [];
+    const announcer = { get textContent() { return said.at(-1) ?? ''; }, set textContent(v) { said.push(v); } };
+    const batch = start => Array.from({ length: MAX_TEASERS }, (_, i) => `n${start + i}`).join(',');
+    const { feed, clock } = setup({
+        scrollY: 500, announcer,
+        replies: [response(200, { body: batch(0), cursor: '2' }), response(200, { body: batch(1000), cursor: '3' })],
+    });
+    feed.start();
+    await settle();
+    await clock.advance(POLL_MS);
+    assert.deepEqual(said, [`New posts: ${MAX_TEASERS}`]);
 });

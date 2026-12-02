@@ -1,6 +1,7 @@
 // The keyboard order of the chrome (MU13): the skip link first, then the brand and the mode switch, the header's
 // scheme button and site menu, the rail, and the main content; and every focused element shows a focus ring.
 import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { visit } from './pages.mjs';
 
 test('chrome focus order and focus rings', async ({ page, context }) => {
@@ -74,3 +75,69 @@ test('a timeline goes live and back by keyboard', async ({ page, context }) => {
   await expect(page).toHaveURL(/\/timeline\/local$/);
   await expect(page.locator('#live_link')).toBeVisible();
 });
+
+// Every Live view's held posts (modern UI spec §9): the count is said through a polite status region, not by the pill,
+// and the pill inserts the posts by keyboard (Enter). The fragment route is answered here, and the page's clock is ours.
+const HELD = [
+  { name: 'timeline', path: '/timeline/local?live=1', route: '**/community/microblogs/live/posts**', item: 'li',
+    id: 'entry-post-999999', cls: 'm-timeline-entry' },
+  { name: 'microblogs community', path: '/c/microblogs?sort=live', route: '**/community/microblogs/live/posts**',
+    item: 'li', id: 'entry-post-999999', cls: 'm-timeline-entry' },
+  { name: 'home', path: '/home/live/subscribed', route: '**/home/live_posts/subscribed**', item: 'article',
+    id: 'post_999999', cls: 'm-post' },
+  { name: 'classic community', path: '/c/microblogs?sort=live', classic: true,
+    route: '**/community/microblogs/live/posts**', item: 'div', id: 'post_999999', cls: 'post_teaser' },
+];
+for (const view of HELD) {
+  test(`live: held posts are announced and inserted by keyboard (${view.name})`, async ({ page, context }) => {
+    await page.clock.install();
+    let calls = 0;
+    await page.route(view.route, async (route) => {
+      calls += 1;
+      if (calls === 1) {
+        await route.fulfill({ status: 204, body: '' });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: 'text/html', headers: { 'X-Live-Cursor': '999999' },
+        body: `<${view.item} class="${view.cls}" id="${view.id}"><p>A fresh post</p></${view.item}>` });
+    });
+    await visit(page, context, { path: view.path, signedIn: true, classic: view.classic });
+    // Scrolled down past the top threshold, however short the page: a reader further down gets the pill, not a jump.
+    // A spacer gives the room, and the scroll is instant (classic's Bootstrap scrolls smoothly unless motion is
+    // reduced). The page's own layout may still be settling (its timers are this test's clock), so the scroll is
+    // repeated until it holds.
+    await expect.poll(() => page.evaluate(() => {
+      if (!document.getElementById('ui-check-spacer')) {
+        const spacer = document.createElement('div');
+        spacer.id = 'ui-check-spacer';
+        spacer.style.height = '2000px';
+        document.body.append(spacer);
+      }
+      window.scrollTo({ top: 300, behavior: 'instant' });
+      return window.scrollY;
+    })).toBeGreaterThan(100);
+    await page.clock.fastForward(16000);
+    const pill = page.locator('#live_pill');
+    const said = page.locator('#live_announce');
+    await expect(pill).toBeVisible();
+    await expect(pill).toHaveText('New posts: 1');
+    await expect(said).toHaveText('New posts: 1');
+    await expect(said).toHaveAttribute('role', 'status');
+    await expect(pill).not.toHaveAttribute('aria-live', /.*/);
+    if (!view.classic && test.info().project.name.startsWith('desktop')) {   // WCAG 2.2 AA with the pill showing
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+      expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+    }
+    // The pill sits in the live bar at the top of the tab order: tabbing up to it scrolls to the top, which inserts
+    // the posts by itself. Here the pill takes the focus where it floats (it is fixed, so nothing scrolls), and Enter
+    // works it.
+    await pill.focus();
+    await expect(pill).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+    await page.keyboard.press('Enter');
+    await expect(page.locator(`#${view.id}`)).toBeVisible();
+    await expect(pill).toBeHidden();
+    await expect(said).toHaveText('');
+  });
+}

@@ -206,6 +206,31 @@ class TestTheFragment:
             assert response.status_code == 200 and f'post_{theirs.id}' in html   # a teaser, as Live renders it there
 
 
+class TestTheAnnouncer:
+    """The pill's count is announced through its own polite status region (modern UI spec §9), in every Live view:
+    classic (its live bar, shared by home, community and tag pages), modern Community mode and Microblog mode."""
+
+    @pytest.mark.parametrize('ui, path, hidden', [
+        ('classic', '/home/live/subscribed', 'visually-hidden'),
+        ('classic', '/c/microblogs?sort=live', 'visually-hidden'),
+        ('modern', '/home/live/subscribed', 'm-visually-hidden'),
+        ('modern', '/c/microblogs?sort=live', 'm-visually-hidden'),
+        ('modern', '/timeline/local?live=1', 'm-visually-hidden'),
+        ('modern', '/timeline?live=1', 'm-visually-hidden')])
+    def test_every_live_view_has_one(self, app, world, ui, path, hidden):
+        configure(default_ui=ui)
+        response, soup = fetch(app, path, world['member'])
+        assert response.status_code == 200
+        announcer = soup.find(id='live_announce')
+        assert announcer['role'] == 'status' and hidden in announcer['class'] and announcer.get_text() == ''
+        assert soup.find(id='live_pill') and announcer.find_parent() is not soup.find(id='live_pill')
+        assert not soup.find(id='live_pill').has_attr('aria-live')   # the button itself is not a live region
+
+    def test_a_page_that_is_not_live_has_none(self, app, world):
+        _response, soup = fetch(app, '/timeline/local', world['member'])
+        assert not soup.find(id='live_announce')
+
+
 class TestTheMicroblogsCommunity:
     """The microblogs community in the modern UI lists its posts as notes, and its Live (classic's, `?sort=live`) is
     that list's: it once showed the Live chip over a list nothing fed. Its fragment answers with notes, as Federated's

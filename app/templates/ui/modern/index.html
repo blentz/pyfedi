@@ -40,6 +40,7 @@
 
     {% if live -%}
     <p class="m-live-bar"><span id="live_status" class="m-chip" role="status">{{ _('Live') }}</span>
+      <span id="live_announce" class="m-visually-hidden" role="status"></span>
       <button type="button" id="live_pill" class="m-button m-live-pill" hidden></button></p>
     {% endif -%}
     <div class="m-feed h-feed" {% if live %}id="live_feed"

@@ -18,6 +18,7 @@
     {% if live -%}
     <p class="m-live-bar"><span id="live_status" class="m-chip" role="status">{{ _('Live') }}</span>
       <a class="m-button m-button-secondary" id="live_stop" href="{{ url_for(request.endpoint) }}">{{ _('Stop live updates') }}</a>
+      <span id="live_announce" class="m-visually-hidden" role="status"></span>
       <button type="button" id="live_pill" class="m-button m-live-pill" hidden></button></p>
     {%- elif live_button %}
     <p class="m-live-bar"><a class="m-button m-button-secondary" id="live_link" href="{{ url_for(request.endpoint, live=1) }}" aria-label="{{ _('Live: show new posts as they arrive') }}">{{ _('Live') }}</a></p>

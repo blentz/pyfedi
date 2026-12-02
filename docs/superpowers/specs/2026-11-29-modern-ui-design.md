@@ -159,6 +159,10 @@ visual design, density options, card and list layouts.
   The microblogs community's own page (and a server view's), which lists its posts as notes, takes its Live the same
   way: its list is the live one and its fragment is asked for `?timeline=federated` (fixed 2026-12-01: the notes list
   had shown the Live chip over a list nothing fed).
+- **Announcing held posts (added 2026-12-01):** in every Live view, classic and modern, the "New posts: N" pill is
+  a plain button and the count is said through a separate visually hidden `role="status"` element (`#live_announce`),
+  by `live_feed.js`: only when the count changes, at once and then at most every 15 s (the latest count at the end of
+  a quiet spell), and emptied silently when the posts go in (§9, "Live content").
 
 **Tube.**
 - **Home:** a video grid with Trending, Recent, Subscriptions and Local, mirroring the PeerTube kiosks of the API (W2.1).
