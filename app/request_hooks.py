@@ -34,6 +34,7 @@ from app.domain_config import site_view
 from app.models import utcnow
 from app.onion import is_onion_request, stamp_activity
 from app.onion_guard import require_onion_session, resolve_onion_api_rate_key
+from app.usage_stats import record_visit
 from app.hidden_routes import refuse_hidden_route, unread_shown
 from app.local_names import content_hidden, content_link, hidden_note, instance_link, report_target_hidden, \
     reporter_link, stored_feed_path, target_hidden, target_link
@@ -253,6 +254,7 @@ def register_request_hooks(app):
     app.before_request(refuse_hidden_route)   # follow-up F6: a route naming a row hidden here answers as for none
     # Registered before after_request below, so it runs after it (Flask runs them in reverse) and before Flask-Compress
     app.after_request(rewrite_response_for_storefront)
+    app.after_request(record_visit)   # the admin home's 24-hour usage counts (app/usage_stats.py)
 
     @app.before_request
     def cap_media_upload():

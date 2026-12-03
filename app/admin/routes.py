@@ -66,6 +66,7 @@ from app.admin.roles_routes import user_grants_panel
 from app.domain_config import effective, own_config
 from app.admin.scope import SESSION_KEY, creatable_domains, scope_for
 from app.admin.dashboard import pending_registrations, work_cards
+from app.usage_stats import anonymous_visitors_24h, users_seen_24h
 from app.admin.navigation import admin_sections
 from app.admin.settings_form import NO, YES, Setting, load, offer_inheritance, save, sister_form
 from app.admin.audit import allowlist_text, blocklist_text, log_settings_changes, row_changes, row_snapshot, \
@@ -177,6 +178,7 @@ def admin_home():
 
     return render_template('admin/home.html', title=_('Admin'), load1=load1, load5=load5, load15=load15,
                            num_cores=num_cores, disk_usage=disk_usage,
+                           anonymous_visitors=anonymous_visitors_24h(), users_seen=users_seen_24h(),
                            plugins=plugins, plugin_hooks=plugin_hooks,
                            translation_languages=translation_languages, work_cards=work_cards(),
                            sections=admin_sections())

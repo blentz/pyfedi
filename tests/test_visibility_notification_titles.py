@@ -2,6 +2,7 @@
 body names a neutral "a followers-only post" for a recipient who may not view that object."""
 import contextlib
 from datetime import timedelta
+from unittest.mock import MagicMock
 
 import pytest
 from flask import current_app
@@ -30,6 +31,9 @@ class _LockOnlyRedis:
 
     def get(self, *args, **kwargs):
         return None
+
+    def pipeline(self, *args, **kwargs):   # app.usage_stats.record_visit, after every request
+        return MagicMock()
 
 
 @pytest.fixture

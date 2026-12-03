@@ -460,7 +460,8 @@ def db_session(app, request):
         # and a two-factor secret waiting for its first code, kept by user id (app.shared.account), which a later test's
         # account of the same id found and confirmed against; and a sign-up's code, kept by address (R5)
         for pattern in ('votes_cast_*', 'honeypot:*', 'ban:*', 'gpodder_login_fail:*',   # gpodder's per address
-                        'lemmy-totp-pending:*', 'signup-code:*', 'signup-sends:*'):
+                        'lemmy-totp-pending:*', 'signup-code:*', 'signup-sends:*',
+                        'usage:*'):   # the admin home's usage counts (app/usage_stats.py), recorded by every request
             stale.extend(redis_client.keys(pattern))
         if stale:
             redis_client.delete(*stale)

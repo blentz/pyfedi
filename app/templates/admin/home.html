@@ -65,6 +65,13 @@
         {% endif -%}
         </p>
         <p>{{ disk_usage | safe }}</p>
+        <h3>{{ _('Usage in the last 24 hours') }}</h3>
+        <p id="usage-users-seen">{{ _('Signed-in users seen: %(count)d', count=users_seen) }}</p>
+        <p id="usage-anonymous">{% if anonymous_visitors is none -%}
+            {{ _('Anonymous visitors (unique IP addresses): unavailable') }}
+        {%- else -%}
+            {{ _('Anonymous visitors (unique IP addresses): %(count)d', count=anonymous_visitors) }}
+        {%- endif %}</p>
         {% if translation_languages %}
             <h3>{{ _('Post translation available:') }}</h3>
             <ul>
