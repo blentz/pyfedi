@@ -6236,11 +6236,16 @@ class Report(db.Model):
 @event.listens_for(Session, 'do_orm_execute')
 def _without_deleted_reports(execute_state):
     """A deleted report (app.shared.report.delete_report) is in no list or count: every ORM read of reports leaves it
-    out, but one made with the execution option `include_deleted_reports`."""
+    out, but one made with the execution option `include_deleted_reports`.
+
+    Not propagated to loaders: this hook adds it to every ORM execution, lazy and relationship loads included, so it
+    needn't ride along. Propagated, it was kept in every loaded object's state, holding the Report mapper, and no
+    loaded object could be pickled: every cache.memoize returning model objects missed and logged a traceback."""
     if execute_state.is_select and not execute_state.is_column_load \
             and not execute_state.execution_options.get('include_deleted_reports', False):
         execute_state.statement = execute_state.statement.options(
-            with_loader_criteria(Report, Report.deleted_at.is_(None), include_aliases=True))
+            with_loader_criteria(Report, Report.deleted_at.is_(None), include_aliases=True,
+                                 propagate_to_loaders=False))
 
 
 class NotificationSubscription(db.Model):
