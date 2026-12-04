@@ -68,11 +68,41 @@
         {% if usage -%}
         <h3>{{ _('Usage in the last 24 hours') }}</h3>
         <p id="usage-users-seen">{{ _('Signed-in users seen: %(count)d', count=usage.users_seen) }}</p>
-        <p id="usage-anonymous">{% if usage.anonymous_visitors is none -%}
-            {{ _('Anonymous visitors (unique IP addresses): unavailable') }}
-        {%- else -%}
-            {{ _('Anonymous visitors (unique IP addresses): %(count)d', count=usage.anonymous_visitors) }}
-        {%- endif %}</p>
+        {% set anonymous = usage.anonymous -%}
+        {% if anonymous is none -%}
+        <p id="usage-anonymous">{{ _('Anonymous visitors (unique IP addresses): unavailable') }}</p>
+        {% else -%}
+        <p id="usage-anonymous">{{ _('Anonymous visitors (unique IP addresses, approximate): %(count)d', count=anonymous.visitors) }}</p>
+        <p id="usage-page-views">{{ _('Pages served to them: %(count)d', count=anonymous.page_views) }}</p>
+        {% if anonymous.hours < 24 -%}
+        <p id="usage-hours" class="text-muted">{{ _('Recorded for %(hours)d of the last 24 hours.', hours=anonymous.hours) }}</p>
+        {% endif -%}
+        {% if anonymous.agents -%}
+        <div class="table-responsive">
+            <table class="table table-sm table-striped" id="usage-agents">
+                <caption>{{ _('Anonymous visitors by browser or app (the %(count)d with the most pages)', count=anonymous.agents | length) }}</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">{{ _('Browser or app') }}</th>
+                        <th scope="col" class="text-end">{{ _('Unique addresses') }}</th>
+                        <th scope="col" class="text-end">{{ _('Pages') }}</th>
+                        <th scope="col" class="text-end">{{ _('Pages per address') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in anonymous.agents -%}
+                    <tr>
+                        <td>{{ row.agent }}</td>
+                        <td class="text-end">{{ row.addresses }}</td>
+                        <td class="text-end">{{ row.page_views }}</td>
+                        <td class="text-end">{{ '%.1f' % (row.page_views / row.addresses) if row.addresses else '-' }}</td>
+                    </tr>
+                    {% endfor -%}
+                </tbody>
+            </table>
+        </div>
+        {% endif -%}
+        {% endif -%}
         {% endif -%}
         {% if translation_languages %}
             <h3>{{ _('Post translation available:') }}</h3>

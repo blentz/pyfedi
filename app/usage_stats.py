@@ -1,18 +1,27 @@
 """Basic usage statistics for the admin home page: how many anonymous visitors and how many signed-in users the
-instance saw in the last 24 hours.
+instance saw in the last 24 hours, and which browsers and apps the anonymous visitors used.
 
 Users seen are counted from `user.last_seen`, which every signed-in request stamps (`app.onion.stamp_activity`).
 
 Anonymous visitors are unique client addresses that loaded a page without being signed in and did not sign in from
-that address in the same window. Nothing else records them, so `record_visit` (an after_request hook) keeps two
-Redis sets per UTC hour: addresses that were served an HTML page while signed out, and addresses that made a
-signed-in request. The count is the union of the anonymous sets for the window, less the union of the signed-in
-ones.
+that address in the same window. Nothing else records them, so `record_visit` (an after_request hook) keeps, per UTC
+hour, Redis HyperLogLogs of the addresses served an HTML page while signed out and of those that made a signed-in
+request; and for the signed-out page views, per browser or app family (`agent_family`), a HyperLogLog of addresses
+and a count of page views. The count is |anonymous ∪ signed in| - |signed in| over the window.
+
+HyperLogLogs, not sets: a HyperLogLog takes at most 12 KB however many addresses it counts, at a standard error of
+0.81%. Sets of every address took several MB an hour once crawlers rotating through proxy addresses came by, in the
+cache Redis, which evicts what it has least recently used when it fills: they pushed out the app's cache and their
+own older hours. For the same reason `keep_window_warm` touches the window's keys every few minutes, and the counts
+say how many of the window's hours they found.
+
+At most AGENTS_PER_HOUR families are kept an hour; the page views of any further family count under OTHER, so a
+client inventing user agents cannot grow the keyspace.
 
 Privacy: no address is stored. Each is reduced to a keyed hash (HMAC-SHA256 with the app's SECRET_KEY, truncated to
-128 bits, in hex),
-an IPv6 address to its /64 first, since one client may hold a whole /64. The sets expire an hour after they leave
-the window. An onion request has no address of its own (`app.get_ip_address` answers '') and is not counted.
+128 bits, in hex), an IPv6 address to its /64 first, since one client may hold a whole /64, and only that hash goes
+into a HyperLogLog, which keeps no element at all. Everything expires an hour after it leaves the window. An onion
+request has no address of its own (`app.get_ip_address` answers '') and is not counted.
 
 Not counted as visitors: crawlers that say so in their user agent (`app.utils.is_bot`), error responses, and
 anything that is not an HTML page (static files, ActivityPub and API JSON, feeds, media).
@@ -22,13 +31,16 @@ from __future__ import annotations
 import hashlib
 import hmac
 import ipaddress
-import uuid
+import re
+import time
 from datetime import datetime, timedelta
+from typing import NamedTuple
 
 from flask import current_app, request
 from flask_login import current_user
 from redis import RedisError
 from sqlalchemy import text
+from ua_parser import parse as parse_user_agent
 
 import app as app_pkg
 from app import db
@@ -36,10 +48,39 @@ from app.clock import utcnow
 from app.utils import is_bot
 
 WINDOW_HOURS = 24
-ANON_KEY = 'usage:anon:{hour}'
-SIGNED_IN_KEY = 'usage:signed-in:{hour}'
+ANON_KEY = 'usage:hll:anon:{hour}'
+SIGNED_IN_KEY = 'usage:hll:signed-in:{hour}'
+AGENT_KEY = 'usage:hll:agent:{hour}:{agent}'
+VIEWS_KEY = 'usage:views:{hour}'   # a hash: family -> page views that hour
 TTL_SECONDS = (WINDOW_HOURS + 1) * 3600   # a bucket outlives the window by an hour, so the window is always whole
 DIGEST_BYTES = 16
+AGENTS_PER_HOUR = 50
+OTHER = 'Other'
+NO_AGENT = '(none)'
+AGENTS_SHOWN = 20
+WARM_EVERY_SECONDS = 300
+
+# Fediverse software fetching a page (a link preview, mostly) names itself, often inside another client's product
+# token ("http.rb/5.1.1 (Mastodon/4.3.0; +https://example.com/)"), which ua-parser reads as no browser
+FEDIVERSE = ('Mastodon', 'Misskey', 'Sharkey', 'Iceshrimp', 'Firefish', 'Pleroma', 'Akkoma', 'Lemmy', 'PieFed',
+             'Mbin', 'Friendica', 'Hubzilla', 'GoToSocial', 'Pixelfed', 'PeerTube', 'BookWyrm', 'WriteFreely')
+PRODUCT = re.compile(r'[A-Za-z][A-Za-z0-9._-]{0,39}')
+AGENT_LENGTH = 80
+
+_last_warmed = 0.0   # per process: when keep_window_warm last ran (time.monotonic)
+
+
+class AgentUsage(NamedTuple):
+    agent: str
+    addresses: int   # approximate
+    page_views: int
+
+
+class AnonymousUsage(NamedTuple):
+    visitors: int     # approximate
+    page_views: int
+    hours: int        # how many of the window's hours had anything recorded
+    agents: list[AgentUsage]   # the most page views first, at most AGENTS_SHOWN
 
 
 def hour_bucket(now: datetime) -> str:
@@ -53,7 +94,7 @@ def window_buckets(now: datetime) -> list[str]:
 
 
 def address_digest(address: str) -> str | None:
-    """The keyed hash stored for `address`; None for no address or one that does not parse."""
+    """The keyed hash counted for `address`; None for no address or one that does not parse."""
     try:
         parsed = ipaddress.ip_address(address.strip())
     except ValueError:
@@ -68,6 +109,28 @@ def address_digest(address: str) -> str | None:
     return hmac.new(key, parsed.packed, hashlib.sha256).hexdigest()[:DIGEST_BYTES * 2]
 
 
+def agent_family(user_agent: str) -> str:
+    """A browser or app family for `user_agent`, coarse enough to group by: the browser and its major version and
+    the operating system ("Chrome 131 / Windows"), the fediverse software named in it, or else its first product
+    token ("curl", "python-requests")."""
+    user_agent = (user_agent or '').strip()
+    if not user_agent:
+        return NO_AGENT
+    lowered = user_agent.lower()
+    for software in FEDIVERSE:
+        if software.lower() + '/' in lowered:
+            return f'{software} (fediverse)'
+    parsed = parse_user_agent(user_agent)
+    browser, system = parsed.user_agent, parsed.os
+    if browser is not None and browser.family != 'Other':
+        family = browser.family + (f' {browser.major}' if browser.major else '')
+        if system is not None and system.family != 'Other':
+            family += f' / {system.family}'
+        return family[:AGENT_LENGTH]
+    product = PRODUCT.match(user_agent)
+    return product.group(0) if product else OTHER
+
+
 def counts_as_page_view(response) -> bool:
     if response.status_code >= 400 or response.mimetype != 'text/html':
         return False
@@ -75,8 +138,8 @@ def counts_as_page_view(response) -> bool:
 
 
 def record_visit(response):
-    """after_request: note the client's address as signed in, or, for an HTML page served signed out, as anonymous.
-    A Redis failure is logged and the response goes out as it was."""
+    """after_request: note the client's address as signed in, or, for an HTML page served signed out, as anonymous
+    with its browser or app family. A Redis failure is logged and the response goes out as it was."""
     redis = app_pkg.redis_client
     if redis is None:
         return response
@@ -86,35 +149,88 @@ def record_visit(response):
     digest = address_digest(app_pkg.get_ip_address())
     if digest is None:
         return response
-    key = (SIGNED_IN_KEY if signed_in else ANON_KEY).format(hour=hour_bucket(utcnow()))
+    now = utcnow()
+    hour = hour_bucket(now)
     try:
-        pipe = redis.pipeline(transaction=False)
-        pipe.sadd(key, digest)
-        pipe.expire(key, TTL_SECONDS)
-        pipe.execute()
+        if signed_in:
+            pipe = redis.pipeline(transaction=False)
+            pipe.pfadd(SIGNED_IN_KEY.format(hour=hour), digest)
+            pipe.expire(SIGNED_IN_KEY.format(hour=hour), TTL_SECONDS)
+            pipe.execute()
+        else:
+            record_page_view(redis, hour, digest, agent_family(request.user_agent.string))
+        keep_window_warm(redis, now)
     except RedisError as e:
         current_app.logger.warning(f'usage stats: could not record a visit: {e}')
     return response
 
 
-def anonymous_visitors_24h(now: datetime | None = None) -> int | None:
-    """Unique anonymous addresses in the window, or None when Redis cannot say."""
+def record_page_view(redis, hour: str, digest: str, agent: str) -> None:
+    views = VIEWS_KEY.format(hour=hour)
+    pipe = redis.pipeline(transaction=False)
+    pipe.hexists(views, agent)
+    pipe.hlen(views)
+    known, families = pipe.execute()
+    if not known and families >= AGENTS_PER_HOUR:
+        agent = OTHER   # two requests may both take the last place: the cap is approximate, and that is enough
+    keys = (ANON_KEY.format(hour=hour), AGENT_KEY.format(hour=hour, agent=agent), views)
+    pipe = redis.pipeline(transaction=False)
+    pipe.pfadd(keys[0], digest)
+    pipe.pfadd(keys[1], digest)
+    pipe.hincrby(views, agent, 1)
+    for key in keys:
+        pipe.expire(key, TTL_SECONDS)
+    pipe.execute()
+
+
+def keep_window_warm(redis, now: datetime) -> None:
+    """Touch every key of the window, at most every WARM_EVERY_SECONDS in this process, so a full cache evicts the
+    app's idle entries before the window's older hours, which nothing reads or writes until the admin home asks."""
+    global _last_warmed
+    if time.monotonic() - _last_warmed < WARM_EVERY_SECONDS:
+        return
+    _last_warmed = time.monotonic()
+    buckets = window_buckets(now)
+    pipe = redis.pipeline(transaction=False)
+    for bucket in buckets:
+        pipe.hkeys(VIEWS_KEY.format(hour=bucket))
+    keys = []
+    for bucket, agents in zip(buckets, pipe.execute()):
+        keys += [ANON_KEY.format(hour=bucket), SIGNED_IN_KEY.format(hour=bucket), VIEWS_KEY.format(hour=bucket)]
+        keys += [AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
+    redis.touch(*keys)
+
+
+def anonymous_usage_24h(now: datetime | None = None) -> AnonymousUsage | None:
+    """The window's anonymous visitors, page views and families, or None when Redis cannot say."""
     redis = app_pkg.redis_client
     if redis is None:
         return None
     buckets = window_buckets(now or utcnow())
-    anon = f'usage:tmp:{uuid.uuid4().hex}:anon'
-    signed_in = f'usage:tmp:{uuid.uuid4().hex}:signed-in'
+    anon = [ANON_KEY.format(hour=bucket) for bucket in buckets]
+    signed_in = [SIGNED_IN_KEY.format(hour=bucket) for bucket in buckets]
     try:
-        pipe = redis.pipeline(transaction=True)
-        pipe.sunionstore(anon, [ANON_KEY.format(hour=bucket) for bucket in buckets])
-        pipe.sunionstore(signed_in, [SIGNED_IN_KEY.format(hour=bucket) for bucket in buckets])
-        pipe.sdiffstore(anon, [anon, signed_in])
-        pipe.delete(anon, signed_in)
-        return int(pipe.execute()[2])
+        pipe = redis.pipeline(transaction=False)
+        pipe.pfcount(*anon, *signed_in)
+        pipe.pfcount(*signed_in)
+        pipe.exists(*anon)
+        for bucket in buckets:
+            pipe.hgetall(VIEWS_KEY.format(hour=bucket))
+        either, signed, hours, *hourly_views = pipe.execute()
+        views: dict[str, int] = {}
+        for hour_views in hourly_views:
+            for agent, count in hour_views.items():
+                agent = agent.decode() if isinstance(agent, bytes) else agent
+                views[agent] = views.get(agent, 0) + int(count)
+        shown = sorted(views, key=lambda agent: (-views[agent], agent))[:AGENTS_SHOWN]
+        pipe = redis.pipeline(transaction=False)
+        for agent in shown:
+            pipe.pfcount(*[AGENT_KEY.format(hour=bucket, agent=agent) for bucket in buckets])
+        agents = [AgentUsage(agent, addresses, views[agent]) for agent, addresses in zip(shown, pipe.execute())]
     except RedisError as e:
         current_app.logger.warning(f'usage stats: could not count anonymous visitors: {e}')
         return None
+    return AnonymousUsage(max(0, either - signed), sum(views.values()), hours, agents)
 
 
 def users_seen_24h() -> int:

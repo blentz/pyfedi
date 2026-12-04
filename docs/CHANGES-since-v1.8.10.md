@@ -1917,11 +1917,15 @@ commit each:
 
 - **Usage counts on the admin home.** Beside resource usage, the admin home shows how many local accounts were
   active in the last 24 hours (`user.last_seen`) and how many anonymous visitors there were: unique client addresses
-  served an HTML page while signed out that did not sign in from the same address in the window. Crawlers that name
-  themselves, error responses and non-page answers are not counted; neither are onion visitors, who have no address.
-  Addresses are never stored: each is an HMAC of the address (an IPv6 one's /64) under `SECRET_KEY`, kept in hourly
-  Redis sets that expire after 25 hours (`app/usage_stats.py`). The counts are the whole instance's, so only holders
-  of `change instance settings` (which can't be limited to some domains) see them. No migration.
+  served an HTML page while signed out that did not sign in from the same address in the window, with the pages
+  served to them and a table of the browser or app families they used (`ua-parser`, e.g. "Chrome 131 / Windows",
+  "Mastodon (fediverse)", "curl"), each with its unique addresses, pages and pages per address, so that crawlers
+  rotating through proxy addresses stand out. Crawlers that name themselves, error responses and non-page answers are
+  not counted; neither are onion visitors, who have no address. Addresses are never stored: each is an HMAC of the
+  address (an IPv6 one's /64) under `SECRET_KEY`, counted in hourly Redis HyperLogLogs (about ±1%, at most 12 KB an
+  hour each) that expire after 25 hours, at most 50 families an hour (`app/usage_stats.py`). The counts are the whole
+  instance's, so only holders of `change instance settings` (which can't be limited to some domains) see them. No
+  migration.
 - **Mastodon streaming.** Apps signed in through the Mastodon API get live updates: the ten
   `/api/v1/streaming/*` operations and the WebSocket, from a separate uvicorn process fed by Redis, each event
   checked against the REST read it stands for. Off until `STREAMING_URL` is set. The Mastodon API now reports
