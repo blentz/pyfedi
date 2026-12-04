@@ -176,9 +176,15 @@ def admin_home():
         tasks_str = ", ".join(overdue_tasks)
         flash(_('Some cron tasks have not been run recently: %(tasks)s', tasks=tasks_str), 'warning')  # D910
 
+    # The usage counts are the whole instance's, every domain's: shown only to whoever may change its settings, which
+    # no grant limited to some domains can carry, and not counted for anyone else
+    usage = None
+    if user_access('change instance settings', current_user.get_id()):
+        usage = {'users_seen': users_seen_24h(), 'anonymous_visitors': anonymous_visitors_24h()}
+
     return render_template('admin/home.html', title=_('Admin'), load1=load1, load5=load5, load15=load15,
                            num_cores=num_cores, disk_usage=disk_usage,
-                           anonymous_visitors=anonymous_visitors_24h(), users_seen=users_seen_24h(),
+                           usage=usage,
                            plugins=plugins, plugin_hooks=plugin_hooks,
                            translation_languages=translation_languages, work_cards=work_cards(),
                            sections=admin_sections())

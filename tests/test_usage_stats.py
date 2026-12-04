@@ -13,11 +13,11 @@ from redis import RedisError
 import app as app_pkg
 from app import db
 from app.clock import utcnow
-from app.models import Site
+from app.models import Site, SiteDomain
 from app.usage_stats import ANON_KEY, SIGNED_IN_KEY, TTL_SECONDS, address_digest, anonymous_visitors_24h, \
     hour_bucket, record_visit, users_seen_24h, window_buckets
 from tests.conftest import forget_login
-from tests.factories import make_instance, make_user
+from tests.factories import grant_permission, limit_role, make_instance, make_user, staff_role
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -296,3 +296,51 @@ def test_the_admin_home_says_when_the_anonymous_count_is_unavailable(admin_home)
     with patch('app.admin.routes.anonymous_visitors_24h', return_value=None):
         html = admin_home.get('/admin/').get_data(as_text=True)
     assert _usage(html)[1] == 'Anonymous visitors (unique IP addresses): unavailable'
+
+
+def _client_for(app, user):
+    forget_login()
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['_user_id'] = str(user.id)
+        session['_fresh'] = True
+    return client
+
+
+def test_a_holder_of_change_instance_settings_sees_the_counts(app, admin_home, local):
+    """Not only user 1: an instance-wide grant of the permission."""
+    settings = make_user(local, 'settings', local=True)
+    settings.verified = True
+    db.session.commit()
+    grant_permission(settings, 'change instance settings')
+    with patch('app.admin.routes.anonymous_visitors_24h', return_value=4), \
+            patch('app.admin.routes.users_seen_24h', return_value=2):
+        html = _client_for(app, settings).get('/admin/').get_data(as_text=True)
+    assert _usage(html) == ('Signed-in users seen: 2', 'Anonymous visitors (unique IP addresses): 4')
+
+
+@pytest.mark.parametrize('give', ['staff', 'domain admin'])
+def test_others_on_the_dashboard_get_no_counts_and_none_are_made(app, admin_home, local, give):
+    """The counts are the whole instance's: Staff, and an admin whose grants reach only some domains, open the
+    dashboard but neither see them nor cause them to be counted (security review, 2026-12-03)."""
+    holder = make_user(local, 'holder', local=True)
+    holder.verified = True
+    if give == 'staff':
+        holder.roles.append(staff_role())
+        db.session.commit()
+    else:
+        db.session.commit()
+        role = grant_permission(holder, 'administer all users')
+        hosted = SiteDomain(domain='hosted.example', scheme='https', federates=True)
+        db.session.add(hosted)
+        db.session.commit()
+        limit_role(role, hosted)   # an admin of one hosted domain
+    with patch('app.admin.routes.anonymous_visitors_24h') as anonymous, \
+            patch('app.admin.routes.users_seen_24h') as seen:
+        response = _client_for(app, holder).get('/admin/')
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert 'Resource usage' in html
+    assert 'Usage in the last 24 hours' not in html and 'usage-anonymous' not in html
+    anonymous.assert_not_called()
+    seen.assert_not_called()

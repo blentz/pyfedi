@@ -1920,7 +1920,8 @@ commit each:
   served an HTML page while signed out that did not sign in from the same address in the window. Crawlers that name
   themselves, error responses and non-page answers are not counted; neither are onion visitors, who have no address.
   Addresses are never stored: each is an HMAC of the address (an IPv6 one's /64) under `SECRET_KEY`, kept in hourly
-  Redis sets that expire after 25 hours (`app/usage_stats.py`). No migration.
+  Redis sets that expire after 25 hours (`app/usage_stats.py`). The counts are the whole instance's, so only holders
+  of `change instance settings` (which can't be limited to some domains) see them. No migration.
 - **Mastodon streaming.** Apps signed in through the Mastodon API get live updates: the ten
   `/api/v1/streaming/*` operations and the WebSocket, from a separate uvicorn process fed by Redis, each event
   checked against the REST read it stands for. Off until `STREAMING_URL` is set. The Mastodon API now reports
