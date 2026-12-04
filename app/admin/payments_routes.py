@@ -25,6 +25,7 @@ from app.models import DomainConfig, MemberSubscription, Offer, OfferDomain, Pay
 from app.local_names import local_named, split_local_name
 from app.payments.adapters import adapter_for
 from app.payments.adapters.base import ProviderError
+from app.payments.screening import blocked_countries
 from app.payments.adapters.btcpay_adapter import REQUIRED_EVENTS as BTCPAY_EVENTS, REQUIRED_PERMISSIONS as BTCPAY_PERMISSIONS, \
     from_minor, to_minor
 from app.payments.adapters.stripe_adapter import REQUIRED_EVENTS
@@ -83,7 +84,9 @@ def _stored_btcpay(kind='btcpay') -> dict:
 
 def _btcpay_form() -> BtcpayCredentialsForm:
     row = PaymentProvider.query.filter_by(kind='btcpay').first()
-    return BtcpayCredentialsForm(enabled=row.enabled if row else True, **(row.settings or {} if row else {}))
+    settings = dict(row.settings or {}) if row else {}
+    settings['blocked_countries'] = ' '.join(sorted(blocked_countries(settings)))   # the default until one is saved
+    return BtcpayCredentialsForm(enabled=row.enabled if row else True, **settings)
 
 
 def _paypal_form() -> PaypalCredentialsForm:
@@ -213,7 +216,8 @@ def admin_payments_btcpay():
         flash(_('Credentials cannot be stored until PAYMENT_SECRETS_KEY is set.'), 'error')
         return redirect(url_for('admin.admin_payments'))
     row = PaymentProvider.query.filter_by(kind='btcpay').first() or PaymentProvider(kind='btcpay')
-    settings = {'url': form.url.data or '', 'onion_url': form.onion_url.data or '', 'store_id': form.store_id.data or ''}
+    settings = {'url': form.url.data or '', 'onion_url': form.onion_url.data or '', 'store_id': form.store_id.data or '',
+                'blocked_countries': form.blocked_countries.data or ''}
     secrets = {**_stored_btcpay(), **{name: field.data for name, field in (('api_key', form.api_key),
                                                                            ('webhook_secret', form.webhook_secret)) if field.data}}
     if form.enabled.data:

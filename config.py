@@ -337,6 +337,8 @@ class Config(object):
 
     # Country Header sourcing
     COUNTRY_SOURCE_HEADER = os.environ.get('COUNTRY_SOURCE_HEADER') or ''
+    # A local MaxMind-format country database (.mmdb), for sanctions screening of bitcoin checkouts
+    GEOIP_COUNTRY_DB = os.environ.get('GEOIP_COUNTRY_DB') or ''
 
     # render a post+replies to json and delete from DB after this many months
     ARCHIVE_POSTS = int(os.environ.get('ARCHIVE_POSTS') or 0)

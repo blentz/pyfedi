@@ -326,6 +326,16 @@ class TestJoining:
         logged = ' '.join(str(arg) for call in warning.call_args_list for arg in call.args)
         assert 'BTCPay unreachable: ConnectTimeout' in logged and f'offer {env.duke.id}' in logged
 
+    def test_a_checkout_refused_by_sanctions_screening_is_not_made(self, env, provider):
+        """The screening itself, on a real bitcoin checkout, is in test_payments_btcpay.py."""
+        self.register(env, tier=env.duke.id)
+        provider.reset_mock()
+        with env.app.test_request_context('/', base_url=env.base), \
+                patch('app.payments.registration.sanctions_refusal', return_value=('refused', 451)) as screening:
+            g.site = env.site
+            assert registration_checkout(joiner()) == ('refused', 451)
+        assert screening.call_args.args[0].id == env.duke.id and not provider.called
+
     def test_a_tier_no_longer_offered_falls_back_to_the_domains(self, env, provider):
         self.register(env, tier=env.duke.id)
         env.duke.active = False

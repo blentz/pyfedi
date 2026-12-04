@@ -15,6 +15,7 @@ from app.payments.adapters import adapter_for
 from app.payments.adapters.base import ProviderError
 from app.payments.discounts import reserve, usable
 from app.payments.offers import offers_here
+from app.payments.screening import sanctions_refusal
 from app.payments.summary import Lapsed, lapse_of, summarise
 from app.payments.tasks import cancel_at_provider
 from app.storefront import current_storefront, paid_registration
@@ -63,6 +64,8 @@ def registration_checkout(user: User):
         discount = code if code is not None and usable(code) and reserve(user, code, offer) is not None else None
         lapsed = lapse_of(code, user, offer) or Lapsed(code.code, 'not_for_this', None) \
             if code is not None and discount is None else None
+        if (refusal := sanctions_refusal(offer, user)) is not None:
+            return refusal
         url = adapter_for(offer.provider_kind).checkout(
             offer, user, url_for('payments.result', result='success', _external=True),
             url_for('payments.result', result='failure', _external=True), discount=discount)

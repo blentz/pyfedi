@@ -359,6 +359,7 @@ New or changed settings in `env.sample`, `env.docker.sample` and `config.py`:
 | Setting | Default | Effect |
 |---|---|---|
 | `TRUSTED_CLIENT_IP_HEADER` | empty | Where the client IP is read from for rate limiting, IP bans, the honeypot ban, geolocation and the `user.ip_address` audit column. Empty means `request.remote_addr`, which `ProxyFix(x_for=1)` already takes from the last `X-Forwarded-For` entry your proxy appended. **Behind a single Caddy or nginx proxy, leave it empty.** Behind Cloudflare or a similar CDN, set it to the CDN's header (for example `CF-Connecting-IP`), and only if clients cannot reach PieFed directly. If the header holds a list, the last entry is used. Previously PieFed read `CF-Connecting-IP` and then the *first* `X-Forwarded-For` entry, which the client controls. (`6acda199`) |
+| `GEOIP_COUNTRY_DB` | empty | Path to a local country database in MaxMind's `.mmdb` format (DB-IP "IP to Country Lite" or MaxMind GeoLite2 Country), read with the `maxminddb` package. Used only to screen bitcoin checkouts (see 5, BTCPay Server). No address is sent anywhere. Empty, or a file that cannot be opened (logged once), means every payer's country is unknown. Keep the file current; both sources publish monthly. |
 | `WEBHOOK_SECRET` | empty | Shared secret for the plugin `/webhook` endpoint. Empty disables the endpoint (it answers 404). When set, a request must carry it in an `X-Webhook-Secret` header (compared in constant time) or it is refused with 403. **If you use a webhook plugin, set this and configure the sender, or the plugin stops receiving calls.** `docs/PLUGINS.md` is updated to match. (R223, `5a912e27`) |
 | `MAX_CONTENT_LENGTH` | `104857600` (100 MB) | Largest request body accepted, in bytes. Larger requests are refused with 413 before the body is read (a rendered page on the web, JSON under `/api/`). Image uploads are separately capped at 10 MB, so raise this only if you allow large video uploads. (`82301ada`) |
 | `SKIP_RATE_LIMIT_IPS` | `127.0.0.1` | Parsing changed. It is now always a list: a comma-separated string from the environment is split and trimmed. Previously, once set from the environment it was a plain string and the membership test was a *substring* test, so `192.168.1.10` also exempted `92.168.1.1` and `2.168.1.1` from the login rate limits (D1396, `0228d697`). Existing comma-separated values keep working. |
@@ -1955,6 +1956,12 @@ commit each:
 - **BTCPay Server.** Admins connect their own server at Admin > Payments and take crypto for
   donations and prepaid periods, which members renew by paying again. It can be offered on an
   onion domain if it has an `.onion` address of its own. See `INSTALL.md`.
+  Checkouts are screened against sanctions by the payer's location: a payer whose address (or the operator's
+  `COUNTRY_SOURCE_HEADER`) puts them in a country on the list at Admin > Payments > BTCPay Server is refused with
+  451 before any invoice is made, at `/donations` and at paid registration. The list starts as BY, CU, IR, KP, RU,
+  VE until an admin saves their own; an empty list turns the screening off. A payer whose country cannot be told
+  (an onion request, a private address, no `GEOIP_COUNTRY_DB`) goes on, and the log says so. Stripe and PayPal
+  checkouts are not screened: those providers screen their own side.
 - **PayPal.** Admins connect it at Admin > Payments, for subscriptions and one-off donations. It
   hasn't been run against PayPal yet, so try the sandbox first. See `INSTALL.md`.
 - **Private and paid domains.** "Require login to browse" is now per domain, and refuses everything

@@ -15,6 +15,7 @@ flask-babel~=4.0.0
 flask-bcrypt~=1.0.1
 psycopg2
 httpx[http2]~=0.28.1
+maxminddb~=3.3.0
 pyjwt==2.15.1
 SQLAlchemy-Searchable==3.0.0
 SQLAlchemy-Utils==0.42.1

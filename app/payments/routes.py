@@ -16,6 +16,7 @@ from app.onion import clearnet_only, is_onion_request
 from app.payments import bp
 from app.payments.adapters import adapter_for
 from app.payments.adapters.base import InvalidWebhook, ProviderError
+from app.payments.screening import sanctions_refusal
 from app.payments.core import active_subscriptions_of, apply_event, cancel_subscription
 from app.payments.discounts import HELD_CODE, find_discount_code, reserve
 from app.payments.forms import RedeemCodeForm
@@ -194,7 +195,10 @@ def _member_checkout(offer):
 
 
 def _provider_url(offer, user, discount=None):
-    """(the provider's checkout address, None), or (None, the page saying the provider is unavailable)."""
+    """(the provider's checkout address, None), or (None, the page saying the provider is unavailable, or that it cannot
+    be used from where the payer is)."""
+    if (refusal := sanctions_refusal(offer, user)) is not None:
+        return None, refusal
     try:
         return adapter_for(offer.provider_kind).checkout(offer, user,
                                                          url_for('payments.result', result='success', _external=True),

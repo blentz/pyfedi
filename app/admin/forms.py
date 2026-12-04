@@ -13,6 +13,7 @@ from wtforms.validators import ValidationError, DataRequired, EqualTo, InputRequ
     NumberRange, Optional, Regexp, AnyOf
 from flask_babel import _, lazy_gettext as _l
 
+from app.payments.screening import parse_countries
 from app.project_links import MAX_LENGTH, UPSTREAM_BUG_REPORT, UPSTREAM_GET_INVOLVED, UPSTREAM_SOURCE, is_web_url
 from app import db
 from app.constants import DOWNVOTE_ACCEPT_ALL, DOWNVOTE_ACCEPT_MEMBERS, DOWNVOTE_ACCEPT_INSTANCE, \
@@ -895,6 +896,12 @@ class BtcpayCredentialsForm(FlaskForm):
     webhook_secret = PasswordField(_l('Webhook secret'), validators=[Optional(), Length(max=255)],
                                    render_kw={'autocomplete': 'off'})
     enabled = BooleanField(_l('BTCPay is enabled'), default=True)
+    blocked_countries = TextAreaField(_l('Countries refused at checkout'), validators=[Optional(), Length(max=2000)],
+                                      render_kw={'rows': 2},
+                                      description=_l('Two-letter country codes, separated by spaces or commas. A payer '
+                                                     'located in one of them by their address is refused before an '
+                                                     'invoice is made; one whose country cannot be told is let through '
+                                                     'and logged. Empty turns the screening off. Needs GEOIP_COUNTRY_DB.'))
     save_btcpay = SubmitField(_l('Save'))
 
     def validate_url(self, field):
@@ -902,6 +909,12 @@ class BtcpayCredentialsForm(FlaskForm):
 
     def validate_onion_url(self, field):
         field.data = _web_address(field.data, onion=True)
+
+    def validate_blocked_countries(self, field):
+        try:
+            field.data = ' '.join(parse_countries(field.data))
+        except ValueError as error:
+            raise ValidationError(_l('Not a two-letter country code: %(codes)s', codes=str(error)))
 
 
 class BtcpayOfferForm(FlaskForm):

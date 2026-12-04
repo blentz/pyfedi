@@ -592,6 +592,27 @@ class TestThePage:
 
         assert pay_link(response) == f'{URL}/i/inv1'
 
+    @respx.mock
+    def test_a_payer_in_a_refused_country_gets_no_invoice(self, env):
+        connect()
+        route = respx.post(f'{URL}/api/v1/stores/{STORE}/invoices').mock(return_value=httpx.Response(200, json={'id': 'inv1'}))
+
+        with patch('app.payments.screening.country_of_ip', return_value='RU'):
+            response = env.client.post(f'/donations/checkout/{env.gift.id}')
+
+        assert response.status_code == 451 and not route.called
+        assert 'cannot be accepted from your location' in response.get_data(as_text=True)
+
+    @respx.mock
+    def test_a_payer_whose_country_is_unknown_pays(self, env):
+        connect()
+        respx.post(f'{URL}/api/v1/stores/{STORE}/invoices').mock(return_value=httpx.Response(200, json={'id': 'inv1'}))
+
+        with patch('app.payments.screening.country_of_ip', return_value=''):
+            response = env.client.post(f'/donations/checkout/{env.gift.id}')
+
+        assert pay_link(response) == f'{URL}/i/inv1'
+
 
 class TestAdmin:
     @pytest.fixture
@@ -664,6 +685,34 @@ class TestAdmin:
         env.client.post('/admin/payments/btcpay', data=self.form(admin, api_key='', webhook_secret=''))
 
         assert PaymentProvider.query.filter_by(kind='btcpay').one().credentials == 'garbage'   # no key to ask with
+
+    def test_the_page_shows_the_default_list_until_one_is_saved(self, env, admin):
+        body = env.client.get('/admin/payments').get_data(as_text=True)
+
+        assert 'Countries refused at checkout' in body and 'BY CU IR KP RU VE' in body
+
+    def test_the_page_shows_the_saved_list(self, env, admin):
+        db.session.add(PaymentProvider(kind='btcpay', enabled=False, settings={'url': URL, 'blocked_countries': 'CU KP'}))
+        db.session.commit()
+
+        assert 'CU KP</textarea>' in env.client.get('/admin/payments').get_data(as_text=True)
+
+    def test_the_list_is_saved_tidied(self, env, admin):
+        env.client.post('/admin/payments/btcpay', data=self.form(admin, enabled='', blocked_countries='ru, cu\nir ru'))
+
+        assert PaymentProvider.query.filter_by(kind='btcpay').one().settings['blocked_countries'] == 'CU IR RU'
+
+    def test_an_empty_list_is_saved_and_turns_screening_off(self, env, admin):
+        env.client.post('/admin/payments/btcpay', data=self.form(admin, enabled='', blocked_countries=''))
+
+        assert PaymentProvider.query.filter_by(kind='btcpay').one().settings['blocked_countries'] == ''
+
+    def test_a_list_with_a_wrong_code_is_refused(self, env, admin, monkeypatch):
+        monkeypatch.setitem(current_app.config, 'WTF_CSRF_ENABLED', True)
+        body = env.client.post('/admin/payments/btcpay',
+                               data=self.form(admin, enabled='', blocked_countries='RU Russia')).get_data(as_text=True)
+
+        assert PaymentProvider.query.filter_by(kind='btcpay').first() is None and 'RUSSIA' in body
 
     def test_saving_with_nothing_entered_stores_no_secret(self, env, admin):
         env.client.post('/admin/payments/btcpay', data=self.form(admin, url='', store_id='', api_key='', webhook_secret='', enabled=''))
