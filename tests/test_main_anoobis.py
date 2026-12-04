@@ -33,6 +33,8 @@ uses it now, which is why this file asserts the four bypasses AND the agreement
 between the route and the function -- a third implementation appearing is the thing
 to catch.
 """
+import re
+
 import pytest
 from flask import current_app, g
 
@@ -158,12 +160,13 @@ class TestTheRouteAgreesWithTheCanonicalCheck:
 
 
 class TestThePageItself:
-    def test_the_difficulties_are_rendered(self, env, monkeypatch):
-        """The two config values the challenge needs; a page served without them
-        cannot be solved, so the visitor would be stuck at the interstitial."""
+    def test_the_challenge_is_rendered_for_the_script(self, env, monkeypatch):
+        """The signed challenge, its salt and bits, `next` and where to send the answer: a page served without
+        them cannot be solved, so the visitor would be stuck at the interstitial (app/static/js/anoobis.js)."""
         monkeypatch.setitem(current_app.config, 'ANOOBIS_DIFFICULTY_DESKTOP', 17)
-        monkeypatch.setitem(current_app.config, 'ANOOBIS_DIFFICULTY_MOBILE', 13)
 
-        response = served(env, '/c/news')
+        html = served(env, '/c/news').get_data(as_text=True)
 
-        assert b'17' in response.data and b'13' in response.data
+        assert re.search(r'data-token="[^"]{20,}" data-salt="[0-9a-f]{32}"\s+data-bits="17" '
+                         r'data-next="/c/news" data-pass="/anoobis/pass"', html)
+        assert 'js/anoobis.js' in html and 'noscript' in html

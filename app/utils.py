@@ -59,6 +59,7 @@ from wtforms.validators import ValidationError
 from markupsafe import Markup
 import boto3
 from app import db, cache, httpx_client, celery, get_ip_address, plugins, shaped_memo_name
+from app.anoobis import challenge_needed
 from app.onion import is_onion_request, stamp_activity
 from app.onion_store import onion_store_needed, onion_store_optional, request_redis
 from app.pinned_http import fetch_deadline, is_refused_address
@@ -3789,10 +3790,7 @@ def auth_required_if_private(func):
 def check_anoobis(func):
     @wraps(func)
     def decorated_view(*args, **kwargs):
-        whitelist = ['Mastodon', 'Friendica', 'Synapse', 'PieFed', 'Bridgy', 'Lemmy', 'FlipboardProxy', 'Googlebot', 'GoogleOther', 'Kagibot', 'bingbot', 'Discordbot']
-        if current_user.is_anonymous and current_app.config['ANOOBIS'] and \
-                request.cookies.get('anoobis3') is None and \
-                not any(item in request.user_agent.string for item in whitelist):
+        if challenge_needed():   # app/anoobis.py: who is asked, and the signed pass that lets them through
             return redirect(url_for('main.anoobis', next=request.path))
         return func(*args, **kwargs)
 

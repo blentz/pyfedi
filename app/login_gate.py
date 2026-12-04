@@ -29,7 +29,7 @@ OPEN = frozenset({
     'auth.google_login', 'auth.google_authorize', 'auth.mastodon_login', 'auth.mastodon_authorize', 'auth.discord_login',
     'auth.discord_authorize', 'auth.onboarding_instance_chooser',
     'main.login', 'main.about_page', 'main.privacy', 'main.robots', 'main.security', 'main.rsl', 'main.health', 'main.health2',
-    'main.honey_pot', 'main.content_warning', 'main.anoobis', 'main.bot_challenge_result', 'main.service_worker',
+    'main.honey_pot', 'main.content_warning', 'main.anoobis', 'main.anoobis_pass', 'main.usage_script', 'main.bot_challenge_result', 'main.service_worker',
     'main.static_manifest', 'main.receive_webhook',
     'main.index_rss',   # refuses a logged-out reader itself, with the 404 a feed reader expects
     'user.user_newsletter_unsubscribe', 'user.user_email_notifs_unsubscribe',   # an emailed link, with its own token

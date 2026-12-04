@@ -12,6 +12,9 @@ from sqlalchemy.orm import joinedload
 from ua_parser import parse as uaparse
 
 from app import db, cache, limiter, plugins
+from app import anoobis as anoobis_challenge
+from app.cookies import cookie_secure
+from app.usage_stats import record_script_run
 from app.cms import members_only_refusal
 from app.branding import current_branding, onion_url, own_value
 from app.activitypub.util import users_total, active_month, local_posts, local_communities, \
@@ -1920,14 +1923,38 @@ def anoobis():
     # rejects all four, accepts a relative path and this server's own host, and
     # honours the admin's `redirect_policy` as every other redirect does.
     if next and is_safe_redirect_target(next):
-        return render_template('anoobis.html', next=next, diff_desktop=current_app.config['ANOOBIS_DIFFICULTY_DESKTOP'],
-                               diff_mobile=current_app.config['ANOOBIS_DIFFICULTY_MOBILE'])
+        return render_template('anoobis.html', next=next, challenge=anoobis_challenge.issue_challenge())
     else:
         # abort(403), which is what the line below the raise always meant. The
         # raise turned a refused open-redirect attempt -- the guard working --
         # into a 500 and a Sentry event, with the attacker's own host echoed
         # into the message, and left the abort unreachable behind it.
         abort(403)
+
+
+@bp.route('/anoobis/pass')
+@limiter.limit('20 per 1 minutes')
+def anoobis_pass():
+    """The challenge page's answer (app/anoobis.py): a solved challenge sets the signed pass cookie and goes on to
+    `next`. A wrong, stale or forged one gets a fresh challenge for the same `next`; an unsafe `next` is refused, as
+    on the challenge page."""
+    next = request.args.get('next') or '/'
+    if not is_safe_redirect_target(next):
+        abort(403)
+    if not anoobis_challenge.verify(request.args.get('token'), request.args.get('nonce')):
+        return redirect(url_for('main.anoobis', next=next))
+    response = redirect(next)
+    response.set_cookie(anoobis_challenge.COOKIE, anoobis_challenge.pass_token(),
+                        max_age=anoobis_challenge.PASS_MAX_AGE, httponly=True, samesite='Lax',
+                        secure=cookie_secure(current_app.config['SESSION_COOKIE_SECURE']))
+    return response
+
+
+@bp.route('/usage/script', methods=['POST'])
+def usage_script():
+    """app/static/js/usage_beacon.js: a signed-out browser ran the page's script (app/usage_stats.py)."""
+    record_script_run()
+    return '', 204
 
 
 @bp.route('/bot_challenge/<uuid>')

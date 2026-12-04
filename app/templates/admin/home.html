@@ -73,7 +73,11 @@
         <p id="usage-anonymous">{{ _('Anonymous visitors (unique IP addresses): unavailable') }}</p>
         {% else -%}
         <p id="usage-anonymous">{{ _('Anonymous visitors (unique IP addresses, approximate): %(count)d', count=anonymous.visitors) }}</p>
+        <p id="usage-ran-script">{{ _("Of these, ran the page's script (browsers, most likely people): %(count)d", count=anonymous.ran_script) }}</p>
         <p id="usage-page-views">{{ _('Pages served to them: %(count)d', count=anonymous.page_views) }}</p>
+        {% if anonymous.turned_away -%}
+        <p id="usage-turned-away">{{ _('Sent to the bot challenge and never got a page: %(count)d', count=anonymous.turned_away) }}</p>
+        {% endif -%}
         {% if anonymous.hours < 24 -%}
         <p id="usage-hours" class="text-muted">{{ _('Recorded for %(hours)d of the last 24 hours.', hours=anonymous.hours) }}</p>
         {% endif -%}
@@ -85,6 +89,7 @@
                     <tr>
                         <th scope="col">{{ _('Browser or app') }}</th>
                         <th scope="col" class="text-end">{{ _('Unique addresses') }}</th>
+                        <th scope="col" class="text-end">{{ _('Ran the script') }}</th>
                         <th scope="col" class="text-end">{{ _('Pages') }}</th>
                         <th scope="col" class="text-end">{{ _('Pages per address') }}</th>
                     </tr>
@@ -94,6 +99,7 @@
                     <tr>
                         <td>{{ row.agent }}</td>
                         <td class="text-end">{{ row.addresses }}</td>
+                        <td class="text-end">{{ row.ran_script }}</td>
                         <td class="text-end">{{ row.page_views }}</td>
                         <td class="text-end">{{ '%.1f' % (row.page_views / row.addresses) if row.addresses else '-' }}</td>
                     </tr>

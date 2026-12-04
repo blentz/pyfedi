@@ -1926,6 +1926,21 @@ commit each:
   hour each) that expire after 25 hours, at most 50 families an hour (`app/usage_stats.py`). The counts are the whole
   instance's, so only holders of `change instance settings` (which can't be limited to some domains) see them. No
   migration.
+  Only a signed-out GET answered 200 with HTML counts as a page: redirects did, and so did other servers' POSTs to
+  the inbox, which pyfedi answers 200 with an empty `text/html` body (they made Lemmy and PeerTube the largest
+  "visitors"). To tell people from crawlers, a signed-out page loads `usage_beacon.js`, which POSTs to
+  `/usage/script` at most once an hour per browser: the addresses that did are shown as having run the page's script,
+  in total and per family. With the bot challenge on, addresses served the challenge page that got no page in the
+  window are shown as turned away.
+- **The bot challenge checks its proof.** `ANOOBIS`'s challenge page solved a puzzle nobody checked and set
+  `anoobis3=ok` itself, and `check_anoobis` only asked whether the cookie existed, so any client could skip it. Now
+  the page gets a challenge signed by the server (the onion forms' proof-of-work: `sha256("salt:nonce")` with leading
+  zero bits, solved by `onion_pow.js`'s `solve` through `anoobis.js`), `/anoobis/pass` checks the answer and sets the
+  cookie to a signed pass good for 30 days (HttpOnly, SameSite=Lax), and only a pass signed here lets a browser
+  through. The server picks the difficulty from the user agent (phone or not). Onion visitors are not challenged
+  (Tor Browser's safer modes run no script), the allowlist of link previewers and search engines grows (Misskey,
+  Sharkey, Akkoma, GoToSocial, Bluesky, Slack, Telegram, WhatsApp and others), and the page says what to do without
+  JavaScript (`app/anoobis.py`).
 - **Mastodon streaming.** Apps signed in through the Mastodon API get live updates: the ten
   `/api/v1/streaming/*` operations and the WebSocket, from a separate uvicorn process fed by Redis, each event
   checked against the REST read it stands for. Off until `STREAMING_URL` is set. The Mastodon API now reports

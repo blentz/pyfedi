@@ -18,9 +18,9 @@ import app.usage_stats as usage_stats
 from app import db
 from app.clock import utcnow
 from app.models import Site, SiteDomain
-from app.usage_stats import AGENT_KEY, ANON_KEY, NO_AGENT, OTHER, SIGNED_IN_KEY, TTL_SECONDS, VIEWS_KEY, \
-    AgentUsage, AnonymousUsage, address_digest, agent_family, anonymous_usage_24h, hour_bucket, keep_window_warm, \
-    record_visit, users_seen_24h, window_buckets
+from app.usage_stats import AGENT_KEY, ANON_KEY, CHALLENGED_KEY, NO_AGENT, OTHER, SCRIPT_AGENT_KEY, SCRIPT_KEY, \
+    SIGNED_IN_KEY, TTL_SECONDS, VIEWS_KEY, AgentUsage, AnonymousUsage, address_digest, agent_family, \
+    anonymous_usage_24h, hour_bucket, keep_window_warm, record_script_run, record_visit, users_seen_24h, window_buckets
 from tests.conftest import forget_login
 from tests.factories import grant_permission, limit_role, make_instance, make_user, staff_role
 
@@ -63,10 +63,10 @@ def page(status=200, mimetype='text/html'):
     return Response('<p>hi</p>', status=status, mimetype=mimetype)
 
 
-def visit(app, address='203.0.113.7', user=None, response=None, user_agent=CHROME, when=NOW):
-    """record_visit for one request from `address`, signed in as `user` or signed out."""
+def visit(app, address='203.0.113.7', user=None, response=None, user_agent=CHROME, when=NOW, path='/', method='GET'):
+    """record_visit for one `method` request for `path` from `address`, signed in as `user` or signed out."""
     response = response or page()
-    with app.test_request_context('/', environ_base={'REMOTE_ADDR': address},
+    with app.test_request_context(path, method=method, environ_base={'REMOTE_ADDR': address},
                                   headers={'User-Agent': user_agent}):
         if user is not None:
             login_user(user)
@@ -76,9 +76,24 @@ def visit(app, address='203.0.113.7', user=None, response=None, user_agent=CHROM
             assert record_visit(response) is response
 
 
+def ran_script(app, address='203.0.113.7', user=None, user_agent=CHROME, when=NOW):
+    """record_script_run for one beacon from `address`, signed in as `user` or signed out."""
+    with app.test_request_context('/usage/script', method='POST', environ_base={'REMOTE_ADDR': address},
+                                  headers={'User-Agent': user_agent}):
+        if user is not None:
+            login_user(user)
+        else:
+            logout_user()
+        with patch('app.usage_stats.utcnow', return_value=when):
+            record_script_run()
+
+
 def broken_redis():
     class Broken:
         def pipeline(self, transaction):
+            raise RedisError('down')
+
+        def hexists(self, key, field):
             raise RedisError('down')
     return Broken()
 
@@ -197,15 +212,41 @@ def test_a_signed_in_request_is_counted_as_signed_in(app, redis, local):
 
 @pytest.mark.parametrize('response', [page(status=404), page(status=500), page(mimetype='application/activity+json'),
                                       page(mimetype='application/json'), page(mimetype='text/css'),
-                                      page(mimetype='application/rss+xml')])
+                                      page(mimetype='application/rss+xml'), page(status=302), page(status=301),
+                                      page(status=304), page(status=204), page(status=206)])
 def test_only_a_page_served_counts_as_a_visit(app, redis, response):
+    """A redirect is not a page: it used to count, so a crawler sent to the login page counted twice."""
     visit(app, response=response)
     assert redis.keys('usage:*') == []
 
 
-def test_a_redirect_counts(app, redis):
-    visit(app, response=page(status=302))
-    assert redis.pfcount(ANON_KEY.format(hour=HOUR)) == 1
+@pytest.mark.parametrize('method', ['POST', 'HEAD', 'PUT'])
+def test_only_a_get_counts_as_a_visit(app, redis, method):
+    """Other servers' deliveries to the inbox are POSTs that pyfedi answers 200 with an empty text/html body: they
+    made the fediverse software the largest "visitors" by pages."""
+    visit(app, method=method, path='/inbox', user_agent=MASTODON)
+    assert redis.keys('usage:*') == []
+
+
+def test_the_bot_challenge_is_not_a_page_but_its_address_is_noted(app, redis):
+    visit(app, path='/anoobis?next=/c/news')
+    visit(app, path='/anoobis?next=/c/news')
+    assert redis.keys('usage:*') == [CHALLENGED_KEY.format(hour=HOUR)]
+    assert redis.pfcount(CHALLENGED_KEY.format(hour=HOUR)) == 1
+    assert 0 < redis.ttl(CHALLENGED_KEY.format(hour=HOUR)) <= TTL_SECONDS
+
+
+@pytest.mark.parametrize('kwargs', [{'response': page(status=403)}, {'method': 'HEAD'}])
+def test_a_challenge_not_served_is_not_noted(app, redis, kwargs):
+    visit(app, path='/anoobis?next=/c/news', **kwargs)
+    assert redis.keys('usage:*') == []
+
+
+def test_a_signed_in_member_on_the_challenge_counts_as_signed_in(app, redis, local):
+    user = make_user(local, 'reader', local=True)
+    db.session.commit()
+    visit(app, user=user, path='/anoobis?next=/c/news')
+    assert redis.keys('usage:*') == [SIGNED_IN_KEY.format(hour=HOUR)]
 
 
 @pytest.mark.parametrize('user_agent', ['Googlebot/2.1', 'meta-externalagent/1.1', 'Mozilla/5.0 (compatible; bingbot)'])
@@ -273,7 +314,7 @@ def test_the_hook_records_a_real_request(app, redis, local):
         client.get('/admin/', environ_base={'REMOTE_ADDR': '198.51.100.4'})
     usage = anonymous_usage_24h(utcnow())
     assert usage.visitors == 0   # it signed in, so it is no longer anonymous
-    assert usage.page_views == 1 and usage.agents == [AgentUsage('Firefox 133 / Linux', 1, 1)]
+    assert usage.page_views == 1 and usage.agents == [AgentUsage('Firefox 133 / Linux', 1, 0, 1)]
 
 
 # --- keep_window_warm -------------------------------------------------------------------------------------------------
@@ -287,9 +328,11 @@ def test_the_windows_keys_are_touched_at_most_every_few_minutes(monkeypatch):
 
     keep_window_warm(redis, NOW)
     keys = redis.touch.call_args.args
-    assert len(keys) == 24 * 3 + 1
+    assert len(keys) == 24 * 5 + 2
     assert {ANON_KEY.format(hour=HOUR), SIGNED_IN_KEY.format(hour=HOUR), VIEWS_KEY.format(hour=HOUR),
+            SCRIPT_KEY.format(hour=HOUR), CHALLENGED_KEY.format(hour=HOUR),
             AGENT_KEY.format(hour=HOUR, agent='Chrome 131 / Windows'),
+            SCRIPT_AGENT_KEY.format(hour=HOUR, agent='Chrome 131 / Windows'),
             ANON_KEY.format(hour='2026022801')} <= set(keys)
 
     keep_window_warm(redis, NOW)   # 100 s later: not again
@@ -338,7 +381,7 @@ def test_a_sign_in_outside_the_window_does_not_count(app, redis, local):
 
 
 def test_no_visits_count_none(app, redis):
-    assert anonymous_usage_24h(NOW) == AnonymousUsage(0, 0, 0, [])
+    assert anonymous_usage_24h(NOW) == AnonymousUsage(0, 0, 0, 0, 0, [])
 
 
 def test_the_window_ends_now_by_default(app, redis):
@@ -353,9 +396,10 @@ def test_families_are_listed_by_pages_with_their_unique_addresses(app, redis):
     for _ in range(4):                                               # a reader: four pages from one address
         visit(app, address='198.51.100.9', user_agent=FIREFOX, when=NOW - timedelta(hours=2))
     visit(app, address='198.51.100.10', user_agent=MASTODON)
-    assert anonymous_usage_24h(NOW).agents == [AgentUsage('Firefox 133 / Linux', 1, 4),
-                                               AgentUsage('Chrome 131 / Windows', 3, 3),
-                                               AgentUsage('Mastodon (fediverse)', 1, 1)]
+    ran_script(app, address='198.51.100.9', user_agent=FIREFOX, when=NOW - timedelta(hours=2))
+    assert anonymous_usage_24h(NOW).agents == [AgentUsage('Firefox 133 / Linux', 1, 1, 4),
+                                               AgentUsage('Chrome 131 / Windows', 3, 0, 3),
+                                               AgentUsage('Mastodon (fediverse)', 1, 0, 1)]
 
 
 def test_only_the_families_with_the_most_pages_are_listed(app, redis, monkeypatch):
@@ -372,7 +416,7 @@ def test_only_the_families_with_the_most_pages_are_listed(app, redis, monkeypatc
 def test_a_redis_answering_bytes_is_read_as_text(app, monkeypatch):
     monkeypatch.setattr(app_pkg, 'redis_client', fakeredis.FakeRedis())   # decode_responses off
     visit(app)
-    assert anonymous_usage_24h(NOW).agents == [AgentUsage('Chrome 131 / Windows', 1, 1)]
+    assert anonymous_usage_24h(NOW).agents == [AgentUsage('Chrome 131 / Windows', 1, 0, 1)]
 
 
 def test_without_redis_the_count_is_unknown(app, monkeypatch):
@@ -385,6 +429,89 @@ def test_a_redis_failure_makes_the_count_unknown(app, monkeypatch, caplog):
     with app.app_context(), caplog.at_level(logging.WARNING):
         assert anonymous_usage_24h(NOW) is None
     assert 'usage stats: could not count anonymous visitors: down' in caplog.text
+
+
+def test_visitors_that_ran_the_script_and_addresses_turned_away(app, redis, local):
+    user = make_user(local, 'reader', local=True)
+    db.session.commit()
+    for address in ('203.0.113.1', '203.0.113.2', '203.0.113.3'):
+        visit(app, address=address)
+    ran_script(app, address='203.0.113.1')
+    ran_script(app, address='203.0.113.2', when=NOW - timedelta(hours=3))
+    visit(app, address='203.0.113.2', user=user)   # signed in later: no longer anonymous, nor counted here
+    for address in ('192.0.2.1', '192.0.2.2', '203.0.113.3'):   # challenged; one of them then got a page
+        visit(app, address=address, path='/anoobis?next=/c/news')
+    usage = anonymous_usage_24h(NOW)
+    assert (usage.visitors, usage.ran_script, usage.turned_away) == (2, 1, 2)
+
+
+# --- record_script_run ------------------------------------------------------------------------------------------------
+
+def test_a_script_run_is_counted_under_the_family_its_pages_counted_under(app, redis):
+    visit(app)
+    ran_script(app)
+    ran_script(app)
+    assert redis.pfcount(SCRIPT_KEY.format(hour=HOUR)) == 1
+    assert redis.pfcount(SCRIPT_AGENT_KEY.format(hour=HOUR, agent='Chrome 131 / Windows')) == 1
+    for key in (SCRIPT_KEY.format(hour=HOUR), SCRIPT_AGENT_KEY.format(hour=HOUR, agent='Chrome 131 / Windows')):
+        assert 0 < redis.ttl(key) <= TTL_SECONDS
+
+
+def test_a_script_run_of_a_family_not_kept_this_hour_counts_as_other(app, redis):
+    """A family with no page views this hour (capped, or the hour turned since the page) does not get a key."""
+    ran_script(app, user_agent=FIREFOX)
+    assert redis.pfcount(SCRIPT_AGENT_KEY.format(hour=HOUR, agent=OTHER)) == 1
+    assert redis.exists(SCRIPT_AGENT_KEY.format(hour=HOUR, agent='Firefox 133 / Linux')) == 0
+
+
+def test_a_signed_in_script_run_is_not_counted(app, redis, local):
+    user = make_user(local, 'reader', local=True)
+    db.session.commit()
+    ran_script(app, user=user)
+    assert redis.keys('usage:*') == []
+
+
+def test_a_script_run_without_an_address_or_redis_records_nothing(app, redis, monkeypatch):
+    with patch('app.get_ip_address', return_value=''):
+        ran_script(app)
+    assert redis.keys('usage:*') == []
+    monkeypatch.setattr(app_pkg, 'redis_client', None)
+    ran_script(app)
+
+
+def test_a_redis_failure_on_a_script_run_is_logged(app, monkeypatch, caplog):
+    monkeypatch.setattr(app_pkg, 'redis_client', broken_redis())
+    with caplog.at_level(logging.WARNING):
+        ran_script(app)
+    assert 'usage stats: could not record a script run: down' in caplog.text
+
+
+def test_the_beacon_route_records_a_script_run(app, redis, local):
+    forget_login()
+    client = app.test_client()
+    assert client.get('/about', environ_base={'REMOTE_ADDR': '198.51.100.4'},
+                      headers={'User-Agent': FIREFOX}).status_code == 200
+    response = client.post('/usage/script', environ_base={'REMOTE_ADDR': '198.51.100.4'},
+                           headers={'User-Agent': FIREFOX})
+    assert response.status_code == 204 and response.data == b''
+    usage = anonymous_usage_24h(utcnow())
+    assert (usage.visitors, usage.ran_script, usage.page_views) == (1, 1, 1)   # the beacon is not a page
+
+
+@pytest.mark.parametrize('template', ['base.html', 'ui/modern/base.html'])
+def test_signed_out_pages_load_the_beacon_and_signed_in_ones_do_not(template):
+    """Both page frames include usage_beacon.js only for a signed-out visitor."""
+    source = open(f'app/templates/{template}').read()
+    found = re.search(r'{% if not current_user.is_authenticated -%}\s*{#-[^#]*-#}\s*<script type="module" '
+                      r'src="{{ url_for\(\'static\', filename=\'js/usage_beacon.js\'[^>]*id="usage-beacon" '
+                      r'data-url="{{ url_for\(\'main.usage_script\'\) }}"></script>\s*{% endif -%}', source)
+    assert found
+
+
+def test_a_signed_out_page_carries_the_beacon(app, redis, local):
+    forget_login()
+    html = app.test_client().get('/about').get_data(as_text=True)
+    assert 'id="usage-beacon" data-url="/usage/script"' in html
 
 
 # --- users_seen_24h ---------------------------------------------------------------------------------------------------
@@ -445,25 +572,30 @@ def _rows(html):
 
 
 def test_the_admin_home_shows_the_counts_beside_resource_usage(admin_home):
-    html = home(admin_home, AnonymousUsage(12, 40, 24, [AgentUsage('Chrome 131 / Windows', 10, 30),
-                                                       AgentUsage('curl', 2, 10)]))
+    html = home(admin_home, AnonymousUsage(12, 7, 500, 40, 24, [AgentUsage('Chrome 131 / Windows', 10, 7, 30),
+                                                               AgentUsage('curl', 2, 0, 10)]))
     assert _text(html, 'usage-users-seen') == 'Signed-in users seen: 3'
     assert _text(html, 'usage-anonymous') == 'Anonymous visitors (unique IP addresses, approximate): 12'
+    assert _text(html, 'usage-ran-script') == \
+        "Of these, ran the page's script (browsers, most likely people): 7"
     assert _text(html, 'usage-page-views') == 'Pages served to them: 40'
+    assert _text(html, 'usage-turned-away') == 'Sent to the bot challenge and never got a page: 500'
     assert _text(html, 'usage-hours') is None   # the whole window was recorded
     assert 'Anonymous visitors by browser or app (the 2 with the most pages)' in html
-    assert _rows(html) == [('Chrome 131 / Windows', '10', '30', '3.0'), ('curl', '2', '10', '5.0')]
+    assert 'Ran the script' in html
+    assert _rows(html) == [('Chrome 131 / Windows', '10', '7', '30', '3.0'), ('curl', '2', '0', '10', '5.0')]
     assert html.index('Resource usage') < html.index('Usage in the last 24 hours') < html.index('Installed Plugins')
 
 
 def test_the_admin_home_says_how_much_of_the_window_was_recorded(admin_home):
-    html = home(admin_home, AnonymousUsage(1, 1, 3, [AgentUsage('Mozilla', 0, 1)]))
+    html = home(admin_home, AnonymousUsage(1, 0, 0, 1, 3, [AgentUsage('Mozilla', 0, 0, 1)]))
     assert _text(html, 'usage-hours') == 'Recorded for 3 of the last 24 hours.'
-    assert _rows(html) == [('Mozilla', '0', '1', '-')]   # an estimate of no addresses divides by nothing
+    assert _text(html, 'usage-turned-away') is None   # no challenge turned anyone away: no line
+    assert _rows(html) == [('Mozilla', '0', '0', '1', '-')]   # an estimate of no addresses divides by nothing
 
 
 def test_the_admin_home_lists_no_families_when_there_are_none(admin_home):
-    html = home(admin_home, AnonymousUsage(0, 0, 0, []))
+    html = home(admin_home, AnonymousUsage(0, 0, 0, 0, 0, []))
     assert _text(html, 'usage-anonymous') == 'Anonymous visitors (unique IP addresses, approximate): 0'
     assert 'usage-agents' not in html
 
@@ -472,6 +604,7 @@ def test_the_admin_home_says_when_the_anonymous_count_is_unavailable(admin_home)
     html = home(admin_home, None)
     assert _text(html, 'usage-anonymous') == 'Anonymous visitors (unique IP addresses): unavailable'
     assert _text(html, 'usage-page-views') is None and 'usage-agents' not in html
+    assert _text(html, 'usage-ran-script') is None
 
 
 def _client_for(app, user):
@@ -489,7 +622,7 @@ def test_a_holder_of_change_instance_settings_sees_the_counts(app, admin_home, l
     settings.verified = True
     db.session.commit()
     grant_permission(settings, 'change instance settings')
-    html = home(_client_for(app, settings), AnonymousUsage(4, 4, 24, []), users_seen=2)
+    html = home(_client_for(app, settings), AnonymousUsage(4, 1, 0, 4, 24, []), users_seen=2)
     assert _text(html, 'usage-users-seen') == 'Signed-in users seen: 2'
     assert _text(html, 'usage-anonymous') == 'Anonymous visitors (unique IP addresses, approximate): 4'
 

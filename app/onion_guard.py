@@ -64,6 +64,7 @@ ONION_SESSION_ENDPOINTS: frozenset[str] = frozenset({
     'payments.donations',
     'main.modlog',
     'main.bot_challenge_result',
+    'main.anoobis_pass',   # the bot challenge's answer; onion visitors are never challenged, so it is no burden there
     'search.run_search',
     'ui.caption_add',   # a signed-in member's caption upload (modern UI P3): their session, not everyone's bucket
 })

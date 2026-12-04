@@ -503,9 +503,10 @@ class TestTheContentWarningAndTheChallenge:
         assert answer == 'through'
         assert reached == [True]
 
-    def test_a_visitor_carrying_the_cookie_is_not_challenged(self, env, monkeypatch):
-        """The other way past it: solving the challenge sets a cookie, and the row asserts the
-        cookie alone is enough -- the value is never read."""
+    def test_a_cookie_the_server_did_not_sign_is_challenged(self, env, monkeypatch):
+        """It used to be enough to carry the cookie, whatever its value, so any client could
+        skip the work by sending `anoobis3=solved`. The value is a pass signed by
+        /anoobis/pass now (app/anoobis.py; tests/test_anoobis.py has the signed one)."""
         from app.utils import check_anoobis
 
         monkeypatch.setitem(env.app.config, 'ANOOBIS', True)
@@ -514,10 +515,10 @@ class TestTheContentWarningAndTheChallenge:
         with env.app.test_request_context('/somewhere',
                                           headers={'User-Agent': 'Mozilla/5.0',
                                                    'Cookie': 'anoobis3=solved'}):
-            answer = view()
+            response = view()
 
-        assert answer == 'through'
-        assert reached == [True]
+        assert response.status_code == 302
+        assert reached == []
 
 
 class TestTheLanguageOfAGivenSite:

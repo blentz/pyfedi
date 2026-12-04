@@ -9,6 +9,16 @@ hour, Redis HyperLogLogs of the addresses served an HTML page while signed out a
 request; and for the signed-out page views, per browser or app family (`agent_family`), a HyperLogLog of addresses
 and a count of page views. The count is |anonymous ∪ signed in| - |signed in| over the window.
 
+Telling people from crawlers: on today's web most signed-out "visitors" are crawlers that rotate through proxy
+addresses, one page per address, so the count alone says little. Two more HyperLogLogs say more:
+
+- **Ran the page's script.** A signed-out page loads app/static/js/usage_beacon.js, which POSTs to
+  `/usage/script` at most once an hour per browser (`record_script_run`). An address that did ran the page's
+  JavaScript: a browser, most likely a person. Crawlers that only fetch HTML never do. Kept per family too.
+- **Turned away by the bot challenge.** When `ANOOBIS` is on (app/anoobis.py), an address served the challenge
+  page is noted (`CHALLENGED_KEY`). Those that never got a page in the window, |challenged ∪ anonymous| -
+  |anonymous|, are what the challenge stopped.
+
 HyperLogLogs, not sets: a HyperLogLog takes at most 12 KB however many addresses it counts, at a standard error of
 0.81%. Sets of every address took several MB an hour once crawlers rotating through proxy addresses came by, in the
 cache Redis, which evicts what it has least recently used when it fills: they pushed out the app's cache and their
@@ -23,8 +33,10 @@ Privacy: no address is stored. Each is reduced to a keyed hash (HMAC-SHA256 with
 into a HyperLogLog, which keeps no element at all. Everything expires an hour after it leaves the window. An onion
 request has no address of its own (`app.get_ip_address` answers '') and is not counted.
 
-Not counted as visitors: crawlers that say so in their user agent (`app.utils.is_bot`), error responses, and
-anything that is not an HTML page (static files, ActivityPub and API JSON, feeds, media).
+Not counted as visitors: crawlers that say so in their user agent (`app.utils.is_bot`), and anything but a GET
+answered 200 with an HTML page. That leaves out redirects, errors, the bot challenge page, static files, ActivityPub
+and API JSON, feeds and media, and the POSTs other servers make to the inbox (pyfedi answers those 200 with an
+empty `text/html` body, so before this rule each delivery counted as a page).
 """
 from __future__ import annotations
 
@@ -52,6 +64,10 @@ ANON_KEY = 'usage:hll:anon:{hour}'
 SIGNED_IN_KEY = 'usage:hll:signed-in:{hour}'
 AGENT_KEY = 'usage:hll:agent:{hour}:{agent}'
 VIEWS_KEY = 'usage:views:{hour}'   # a hash: family -> page views that hour
+SCRIPT_KEY = 'usage:hll:script:{hour}'
+SCRIPT_AGENT_KEY = 'usage:hll:script-agent:{hour}:{agent}'
+CHALLENGED_KEY = 'usage:hll:challenged:{hour}'
+CHALLENGE_ENDPOINT = 'main.anoobis'
 TTL_SECONDS = (WINDOW_HOURS + 1) * 3600   # a bucket outlives the window by an hour, so the window is always whole
 DIGEST_BYTES = 16
 AGENTS_PER_HOUR = 50
@@ -72,12 +88,15 @@ _last_warmed = 0.0   # per process: when keep_window_warm last ran (time.monoton
 
 class AgentUsage(NamedTuple):
     agent: str
-    addresses: int   # approximate
+    addresses: int    # approximate
+    ran_script: int   # approximate: of those addresses, how many ran the page's script
     page_views: int
 
 
 class AnonymousUsage(NamedTuple):
     visitors: int     # approximate
+    ran_script: int   # approximate: visitors whose browser ran the page's script
+    turned_away: int  # approximate: addresses served the bot challenge that got no page
     page_views: int
     hours: int        # how many of the window's hours had anything recorded
     agents: list[AgentUsage]   # the most page views first, at most AGENTS_SHOWN
@@ -132,19 +151,27 @@ def agent_family(user_agent: str) -> str:
 
 
 def counts_as_page_view(response) -> bool:
-    if response.status_code >= 400 or response.mimetype != 'text/html':
+    """A GET answered 200 with an HTML page, to a client that does not say it is a crawler. (`record_visit` notes the
+    bot challenge page first, as `challenge_served`, so it never counts here.)"""
+    if request.method != 'GET' or response.status_code != 200 or response.mimetype != 'text/html':
         return False
     return not is_bot(request.user_agent.string or '')
 
 
+def challenge_served(response) -> bool:
+    return request.endpoint == CHALLENGE_ENDPOINT and request.method == 'GET' and response.status_code == 200
+
+
 def record_visit(response):
-    """after_request: note the client's address as signed in, or, for an HTML page served signed out, as anonymous
-    with its browser or app family. A Redis failure is logged and the response goes out as it was."""
+    """after_request: note the client's address as signed in; or, signed out, as served the bot challenge, or for an
+    HTML page as anonymous with its browser or app family. A Redis failure is logged and the response goes out as
+    it was."""
     redis = app_pkg.redis_client
     if redis is None:
         return response
     signed_in = current_user.is_authenticated
-    if not signed_in and not counts_as_page_view(response):
+    challenged = not signed_in and challenge_served(response)
+    if not signed_in and not challenged and not counts_as_page_view(response):
         return response
     digest = address_digest(app_pkg.get_ip_address())
     if digest is None:
@@ -156,6 +183,11 @@ def record_visit(response):
             pipe = redis.pipeline(transaction=False)
             pipe.pfadd(SIGNED_IN_KEY.format(hour=hour), digest)
             pipe.expire(SIGNED_IN_KEY.format(hour=hour), TTL_SECONDS)
+            pipe.execute()
+        elif challenged:
+            pipe = redis.pipeline(transaction=False)
+            pipe.pfadd(CHALLENGED_KEY.format(hour=hour), digest)
+            pipe.expire(CHALLENGED_KEY.format(hour=hour), TTL_SECONDS)
             pipe.execute()
         else:
             record_page_view(redis, hour, digest, agent_family(request.user_agent.string))
@@ -183,6 +215,31 @@ def record_page_view(redis, hour: str, digest: str, agent: str) -> None:
     pipe.execute()
 
 
+def record_script_run() -> None:
+    """`/usage/script`: a signed-out browser ran the page's script. Its family is the one its page views counted
+    under this hour, or OTHER when that family was not kept (or the hour has turned since its page). A Redis failure
+    is logged."""
+    redis = app_pkg.redis_client
+    if redis is None or current_user.is_authenticated:
+        return
+    digest = address_digest(app_pkg.get_ip_address())
+    if digest is None:
+        return
+    hour = hour_bucket(utcnow())
+    agent = agent_family(request.user_agent.string)
+    try:
+        if not redis.hexists(VIEWS_KEY.format(hour=hour), agent):
+            agent = OTHER
+        keys = (SCRIPT_KEY.format(hour=hour), SCRIPT_AGENT_KEY.format(hour=hour, agent=agent))
+        pipe = redis.pipeline(transaction=False)
+        for key in keys:
+            pipe.pfadd(key, digest)
+            pipe.expire(key, TTL_SECONDS)
+        pipe.execute()
+    except RedisError as e:
+        current_app.logger.warning(f'usage stats: could not record a script run: {e}')
+
+
 def keep_window_warm(redis, now: datetime) -> None:
     """Touch every key of the window, at most every WARM_EVERY_SECONDS in this process, so a full cache evicts the
     app's idle entries before the window's older hours, which nothing reads or writes until the admin home asks."""
@@ -196,8 +253,10 @@ def keep_window_warm(redis, now: datetime) -> None:
         pipe.hkeys(VIEWS_KEY.format(hour=bucket))
     keys = []
     for bucket, agents in zip(buckets, pipe.execute()):
-        keys += [ANON_KEY.format(hour=bucket), SIGNED_IN_KEY.format(hour=bucket), VIEWS_KEY.format(hour=bucket)]
+        keys += [ANON_KEY.format(hour=bucket), SIGNED_IN_KEY.format(hour=bucket), VIEWS_KEY.format(hour=bucket),
+                 SCRIPT_KEY.format(hour=bucket), CHALLENGED_KEY.format(hour=bucket)]
         keys += [AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
+        keys += [SCRIPT_AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
     redis.touch(*keys)
 
 
@@ -209,14 +268,19 @@ def anonymous_usage_24h(now: datetime | None = None) -> AnonymousUsage | None:
     buckets = window_buckets(now or utcnow())
     anon = [ANON_KEY.format(hour=bucket) for bucket in buckets]
     signed_in = [SIGNED_IN_KEY.format(hour=bucket) for bucket in buckets]
+    script = [SCRIPT_KEY.format(hour=bucket) for bucket in buckets]
+    challenged = [CHALLENGED_KEY.format(hour=bucket) for bucket in buckets]
     try:
         pipe = redis.pipeline(transaction=False)
         pipe.pfcount(*anon, *signed_in)
         pipe.pfcount(*signed_in)
+        pipe.pfcount(*script, *signed_in)
+        pipe.pfcount(*challenged, *anon)
+        pipe.pfcount(*anon)
         pipe.exists(*anon)
         for bucket in buckets:
             pipe.hgetall(VIEWS_KEY.format(hour=bucket))
-        either, signed, hours, *hourly_views = pipe.execute()
+        either, signed, script_or_signed, challenged_or_anon, anonymous, hours, *hourly_views = pipe.execute()
         views: dict[str, int] = {}
         for hour_views in hourly_views:
             for agent, count in hour_views.items():
@@ -226,11 +290,14 @@ def anonymous_usage_24h(now: datetime | None = None) -> AnonymousUsage | None:
         pipe = redis.pipeline(transaction=False)
         for agent in shown:
             pipe.pfcount(*[AGENT_KEY.format(hour=bucket, agent=agent) for bucket in buckets])
-        agents = [AgentUsage(agent, addresses, views[agent]) for agent, addresses in zip(shown, pipe.execute())]
+            pipe.pfcount(*[SCRIPT_AGENT_KEY.format(hour=bucket, agent=agent) for bucket in buckets])
+        counts = pipe.execute()
+        agents = [AgentUsage(agent, counts[2 * i], counts[2 * i + 1], views[agent]) for i, agent in enumerate(shown)]
     except RedisError as e:
         current_app.logger.warning(f'usage stats: could not count anonymous visitors: {e}')
         return None
-    return AnonymousUsage(max(0, either - signed), sum(views.values()), hours, agents)
+    return AnonymousUsage(max(0, either - signed), max(0, script_or_signed - signed),
+                          max(0, challenged_or_anon - anonymous), sum(views.values()), hours, agents)
 
 
 def users_seen_24h() -> int:

@@ -77,6 +77,10 @@
     <script src="{{ url_for('static', filename='js/htmx.min.js') }}" nonce="{{ nonce }}"></script>
     <script type="module" src="{{ url_for('static', filename='js/modern_chrome.js', changed=getmtime('js/modern_chrome.js')) }}" nonce="{{ nonce }}"></script>
     <script type="module" src="{{ url_for('static', filename='js/hovercard.js', changed=getmtime('js/hovercard.js')) }}" nonce="{{ nonce }}"></script>
+    {% if not current_user.is_authenticated -%}
+    {#- the admin home's "ran the page's script" count (app/usage_stats.py): at most one POST an hour per browser -#}
+    <script type="module" src="{{ url_for('static', filename='js/usage_beacon.js', changed=getmtime('js/usage_beacon.js')) }}" nonce="{{ nonce }}" id="usage-beacon" data-url="{{ url_for('main.usage_script') }}"></script>
+    {% endif -%}
     {% block compat_scripts %}{% endblock %}
     {% set preview_bridge = token_preview_bridge() -%}
     {% if preview_bridge -%}
