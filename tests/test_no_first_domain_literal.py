@@ -211,6 +211,31 @@ def stem_hit_lines(raw, verdicts):
             if not named.isdisjoint(tokens_of(line))]
 
 
+PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+
+
+def without_png_pixels(raw):
+    """`raw` with the data of a PNG's IDAT chunks blanked (newlines kept, so line numbers hold); anything else as is.
+
+    IDAT is zlib-compressed pixels: no text can be read in it, and a few letters in a row turn up there by chance (a
+    re-recorded screenshot matched the stem). Every other chunk (tEXt, iTXt: where a name could sit) is still scanned,
+    and so is everything from a chunk that does not fit its file on.
+    """
+    if not raw.startswith(PNG_SIGNATURE):
+        return raw
+    blanked = bytearray(raw)
+    position = len(PNG_SIGNATURE)
+    while position + 8 <= len(raw):
+        size = int.from_bytes(raw[position:position + 4], 'big')
+        start, end = position + 8, position + 8 + size
+        if end + 4 > len(raw):
+            break
+        if raw[position + 4:position + 8] == b'IDAT':
+            blanked[start:end] = bytes(10 if byte == 10 else 0 for byte in raw[start:end])
+        position = end + 4   # past the CRC
+    return bytes(blanked)
+
+
 def stem_scan(root, paths, stem_hash, allowed, length=STEM_LENGTH):
     """`path:line` for every line of every regular tracked file in `paths` with a token that starts with the stem.
 
@@ -224,7 +249,7 @@ def stem_scan(root, paths, stem_hash, allowed, length=STEM_LENGTH):
             raw = os.fsencode(os.readlink(full))
         elif os.path.isfile(full):
             with open(full, 'rb') as handle:
-                raw = handle.read()
+                raw = without_png_pixels(handle.read())
         else:
             continue
         hits.extend(f'{path}:{number}' for number in stem_hit_lines(raw, verdicts))
@@ -247,6 +272,37 @@ def test_the_stem_matcher_splits_tokens_folds_case_and_honours_the_allowlist(tmp
     paths = ['clean.txt', 'dirty.txt', 'binary.bin', 'textlink', 'folder', 'gone.txt']
     assert stem_scan(str(tmp_path), paths, fixture_hash, allowed) == [
         'dirty.txt:2', 'dirty.txt:3', 'dirty.txt:4', 'dirty.txt:5', 'dirty.txt:7', 'binary.bin:1', 'textlink:1']
+
+
+def png(*chunks):
+    """A PNG made of (type, data) chunks, CRCs and all."""
+    import zlib
+    return PNG_SIGNATURE + b''.join(len(data).to_bytes(4, 'big') + kind + data
+                                    + zlib.crc32(kind + data).to_bytes(4, 'big') for kind, data in chunks)
+
+
+def test_a_pngs_pixels_are_not_read_as_text_but_its_text_chunks_are(tmp_path):
+    fixture_hash = hashlib.sha256(b'exam').hexdigest()
+    (tmp_path / 'pixels.png').write_bytes(png((b'IHDR', b'\0' * 13), (b'IDAT', b'\x01\n exam \x02'),
+                                              (b'IEND', b'')))
+    (tmp_path / 'text.png').write_bytes(png((b'IDAT', b'\x01\n\n'), (b'tEXt', b'Comment\0exam'), (b'IEND', b'')))
+    (tmp_path / 'cut.png').write_bytes(png((b'IDAT', b'\x01'))[:-6] + b' exam')   # a chunk past the file's end
+    (tmp_path / 'notpng.bin').write_bytes(b'\x00IDAT exam')
+    paths = ['pixels.png', 'text.png', 'cut.png', 'notpng.bin']
+
+    def line_of_exam(name):
+        raw = (tmp_path / name).read_bytes()
+        return raw[:raw.index(b'exam')].count(b'\n') + 1
+
+    assert stem_scan(str(tmp_path), paths, fixture_hash, frozenset()) == [
+        f'text.png:{line_of_exam("text.png")}', f'cut.png:{line_of_exam("cut.png")}', 'notpng.bin:1']
+
+
+def test_blanking_keeps_a_pngs_length_and_lines():
+    raw = png((b'IDAT', b'ab\ncd'), (b'IEND', b''))
+    blanked = without_png_pixels(raw)
+    assert len(blanked) == len(raw) and blanked.count(b'\n') == raw.count(b'\n')
+    assert b'ab' not in blanked and b'cd' not in blanked
 
 
 def test_a_stem_token_is_hashed_once():
