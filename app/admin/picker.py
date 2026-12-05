@@ -19,7 +19,7 @@ from flask_login import current_user
 from app.admin import bp
 from app.admin.scope import SESSION_KEY, domain_choices
 from app.permissions import user_access
-from app.storefront import primary_domain, domain_rows, registration_mode_of
+from app.storefront import default_domain, domain_rows, registration_mode_of
 
 SETTINGS, LIST, INSTANCE = 'settings', 'list', 'instance'
 
@@ -54,7 +54,7 @@ def admin_picker() -> Picker | None:
     """The picker for the page being drawn (admin/_domain_picker.html draws it when it has a choice to offer), or None
     on an instance-wide page the user may not change instance settings on: scoped holders work on lists and settings
     pages, which say which of their domains they are for."""
-    default_id = primary_domain().id or 0
+    default_id = default_domain().id or 0
     tenant = g.get('admin_tenant')
     if tenant is not None:
         only = tenant.domain.domain if not tenant.is_default else None   # a sister's page says whose it is

@@ -86,7 +86,7 @@ from app.models import SETTING_COLUMNS, CronJobLog, Settings, default_config, Do
     RevokedToken, CommunityFavorite, UserFollower, CommunityFlairBlock, s3_key_from_url, Role, RolePermission, \
     ServerViewMember, federation_base, served_path, Blocklist
 from app.local_names import local_named
-from app.storefront import ON_DOMAIN_PARAM, URL_STRIPPED_BY_BROWSERS, DomainInfo, current_storefront, primary_domain, canonicalise_links, canonicalise_text, domain_base_url, \
+from app.storefront import ON_DOMAIN_PARAM, URL_STRIPPED_BY_BROWSERS, DomainInfo, current_storefront, primary_domain, default_domain, canonicalise_links, canonicalise_text, domain_base_url, \
     act_in_this_request, acting_as_primary, acting_domain, domain_authority, \
     boosted_order_by, boosted_top_sql, domain_by_id, hosted_instance_ids, is_hosted_uri, is_local_host, is_local_link, on_domain, storefront_host, storefront_html, storefront_url
 from app.branding import branding_for
@@ -5469,7 +5469,7 @@ def current_theme():
 def domain_default_theme(domain) -> str:
     """The theme `domain`'s pages default to: its own default theme, else the default domain's (app.domain_config: one
     value for the default domain), the first that counts there; else piefed."""
-    themes = (branding_for(domain).default_theme, branding_for(primary_domain()).default_theme)
+    themes = (branding_for(domain).default_theme, branding_for(default_domain()).default_theme)
     return next((theme for theme in themes if theme_counts(theme, domain)), 'piefed')
 
 

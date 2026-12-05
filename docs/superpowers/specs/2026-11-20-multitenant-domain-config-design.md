@@ -2,6 +2,9 @@
 
 Date: 2026-11-20. Status: approved (owner 2026-11-20). Phase 1 built: 1a (the table, `Site`'s and `site_domain`'s columns, `domain_branding`) and 1b (the per-tenant `settings` keys). Phase 2 built: the picker on settings pages; the Site page per domain with Branding folded in (2a); Misc per domain with Domain settings folded in, the first domain's row holding every setting's value (2b); the Sidebar, Chooser and Themes pages (2c). Phase 3 built: the storage rule (3a), one registration vocabulary and login switch (3b, MT6 and MT7), and what a domain publishes read from its own row, the first domain's being the first row (3c).
 
+Amended 2026-12-05 (spec 2026-12-05-default-domain-design.md): the "first domain" below is the **default domain**, which the
+admin chooses; the domain the site federates as is the **primary domain** (`site_domain.is_primary`, was `is_default`).
+
 ## Why
 
 A site answers on several domains (spec 2026-10-19). Until now only the first domain had a full configuration: `Site`

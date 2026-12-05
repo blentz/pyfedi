@@ -171,7 +171,7 @@ def test_duplicate_rejected(app):
     assert db.session.query(SiteDomain).filter_by(domain='abc.onion').count() == 1
 
 
-def test_default_radio_locked(app):
+def test_the_primary_domain_is_locked(app):
     _default_row()
     other = SiteDomain(domain='abc.onion', scheme='http')
     db.session.add(other)
@@ -180,8 +180,8 @@ def test_default_radio_locked(app):
     login(client, _admin())
     token = csrf(app, client)
     html = client.get('/admin/domains').get_data(as_text=True)
-    assert 'type="radio"' in html and 'disabled' in html
-    assert 'changing the primary domain is not supported yet' in html
+    assert 'type="radio"' not in html and html.count('>Primary</span>') == 1
+    assert 'Changing the primary domain is not supported yet.' in html
     # forged POST naming another row as default
     client.post('/admin/domains', data=_form(token, domain='def.onion', is_primary='y',
                                              default=str(other.id)))

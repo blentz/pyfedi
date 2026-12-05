@@ -45,7 +45,7 @@ from app.utils import get_deduped_post_ids
 from app.permissions import STAFF_PERMISSIONS
 def config_of(domain) -> DomainConfig:
     """The configuration row domain `domain` (a DomainInfo or a SiteDomain row) writes to: a sister's own, made empty
-    the first time; the primary domain's is the default domain's (app.domain_config)."""
+    the first time; the default domain's is the row with no domain (app.domain_config)."""
     return db.session.get(SiteDomain, domain.id).config()
 
 

@@ -20,7 +20,7 @@ from app.models import DEFAULT_DOMAIN_VALUES, OWN_COLUMNS, SETTING_COLUMNS, SETT
 from app.storefront import clear_domain_cache, primary_domain, domain_by_id, domain_rows
 from app.utils import get_setting, get_site_as_dict, set_setting
 from tests.factories import config_of, configure
-from tests.schema_history import PrimaryRename, load_revision
+from tests.schema_history import PrimaryAndDefault, load_revision
 from tests.two_domains import FIRST, ONION, request_on
 
 pytestmark = pytest.mark.usefixtures('site')
@@ -120,7 +120,7 @@ def test_only_one_row_may_be_the_default_domains(site):
     default_config()
     db.session.commit()
     db.session.add(DomainConfig(name='A second default row'))
-    with pytest.raises(Exception, match='ix_domain_config_first'):
+    with pytest.raises(Exception, match='ix_domain_config_default'):
         db.session.commit()
     db.session.rollback()
 
@@ -294,7 +294,7 @@ def old_schema(app, db_session):
     connection = db.session.connection()
     try:
         with Operations.context(MigrationContext.configure(connection)):
-            PrimaryRename().downgrade()
+            PrimaryAndDefault().downgrade()
             load_revision('f5b1d8e3a7c9_domain_config_one_registration.py').downgrade()
             migration.downgrade()
             connection.execute(text(
@@ -364,7 +364,7 @@ def test_the_upgrade_without_a_site_or_default_row_makes_no_first_row(app, db_se
     connection = db.session.connection()
     try:
         with Operations.context(MigrationContext.configure(connection)):
-            PrimaryRename().downgrade()
+            PrimaryAndDefault().downgrade()
             load_revision('f5b1d8e3a7c9_domain_config_one_registration.py').downgrade()
             migration.downgrade()
             connection.execute(text('DELETE FROM site'))

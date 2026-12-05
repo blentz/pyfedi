@@ -833,6 +833,11 @@ class TopicImportForm(FlaskForm):
 _DOMAIN_CHARS = re.compile(r'[a-z0-9.-]+')
 
 
+class MakeDefaultDomainForm(FlaskForm):
+    """Confirms making a domain the default domain (spec 2026-12-05-default-domain-design.md, DD4)."""
+    submit = SubmitField(_l('Make it the default domain'))
+
+
 class SiteDomainForm(FlaskForm):
     domain = StringField(_l('Domain'), validators=[DataRequired(), Length(max=255)],
                          description=_l('A host name only: no scheme, no port.'))

@@ -6632,6 +6632,9 @@ class Site(db.Model):
     honeypot = db.Column(db.Boolean, default=True)
     allowlist_mode = db.Column(db.Integer, default=0)   # 0 = weak, 1 = strong, 2 = intense
     require_signed_fetch = db.Column(db.Boolean, default=False, server_default='false', nullable=False)  # S6 secure mode: refuse unsigned AP GETs
+    # The default domain, whose configuration every other domain inherits (spec 2026-12-05-default-domain-design.md,
+    # DD2): NULL is the primary domain. Changed only by app.domain_config.make_default, which moves the rows with it.
+    default_domain_id = db.Column(db.Integer, db.ForeignKey('site_domain.id', name='fk_site_default_domain_id'))
 
     @staticmethod
     def admins() -> List[User]:
@@ -6724,14 +6727,15 @@ class SiteDomain(db.Model):
     # whose instance actor signs with Site row 1's. Read on demand by app.federation_urls, never cached.
     public_key = db.Column(db.Text)
     private_key = db.Column(db.Text)
-    # Its configuration (DomainConfig): a sister domain's own row; the primary domain's is the default domain's row
+    # Its configuration (DomainConfig): its own row, unless it is the default domain, whose is the row with no domain
     own_config = db.relationship('DomainConfig', uselist=False, cascade='all, delete-orphan', passive_deletes=True)
 
     def __init__(self, **kwargs):
-        # Whether it is the default decides which configuration row the other arguments write: set it first
+        # Whether it is the primary decides whether it is the default, which decides which configuration row the other
+        # arguments write: set it first
         if 'is_primary' in kwargs:
             self.is_primary = kwargs.pop('is_primary')
-        if not self.is_primary and 'private_instance' not in kwargs and default_config().private_instance is not False:
+        if not self.is_default and 'private_instance' not in kwargs and default_config().private_instance is not False:
             # A new domain is readable without login until it says otherwise, whatever the default domain's private
             # instance says (MT7), as a new domain always was. Where the default domain's is off, it inherits that.
             kwargs['private_instance'] = False
@@ -6747,9 +6751,16 @@ class SiteDomain(db.Model):
             self.paid_since = None
         self.paid_membership = paid
 
+    @property
+    def is_default(self) -> bool:
+        """Whether this is the default domain, whose configuration is the row with no domain and every other domain's
+        blank setting (spec 2026-12-05-default-domain-design.md, DD2): the one Site names, else the primary."""
+        chosen = chosen_default_id()
+        return self.id is not None and self.id == chosen if chosen is not None else bool(self.is_primary)
+
     def config(self) -> 'DomainConfig':
         """The row this domain's configuration is in, made empty (inheriting everything) the first time it is needed."""
-        if self.is_primary:
+        if self.is_default:
             return default_config()
         if self.own_config is None:
             self.own_config = DomainConfig()
@@ -6787,14 +6798,15 @@ def refuse_a_federating_onion(target) -> None:
 
 class DomainConfig(db.Model):
     """One domain's configuration: the site is multitenant, each domain a tenant (spec 2026-11-20-multitenant-domain-
-    config-design.md, MT1). The one row with no `site_domain_id` is the default domain's, whether or not a
-    `site_domain` row names it, as local rows with no domain are the primary domain's. Every other row is a sister
+    config-design.md, MT1). The one row with no `site_domain_id` is the default domain's: the domain Site names (spec
+    2026-12-05-default-domain-design.md, DD2), else the primary domain, whether or not a `site_domain` row names it, as
+    local rows with no domain are the primary domain's. Every other row is a sister
     domain's: a NULL (or, in a text column, '') there is the default domain's value (MT3), except in `OWN_COLUMNS`, which
     each domain holds for itself. Read through `app.domain_config`."""
     __tablename__ = 'domain_config'
     __table_args__ = (
         # One row with no domain: the default domain's
-        Index('ix_domain_config_first', text('(site_domain_id IS NULL)'), unique=True,
+        Index('ix_domain_config_default', text('(site_domain_id IS NULL)'), unique=True,
               postgresql_where=text('site_domain_id IS NULL')),
     )
     id = db.Column(db.Integer, primary_key=True)
@@ -6949,6 +6961,13 @@ SITE_TENANT_COLUMNS = tuple(name for name in TENANT_COLUMNS if name not in SETTI
 _DEFAULT_CONFIG = 'default_domain_config'
 
 
+def chosen_default_id() -> int | None:
+    """The site_domain row the admin made the default domain (Site row 1's `default_domain_id`), or None: the primary
+    domain is the default. Read from the database, not memoised (app.storefront's DomainInfo carries it for requests)."""
+    with db.session.no_autoflush:
+        return db.session.scalar(select(Site.default_domain_id).where(Site.id == 1))
+
+
 def default_config() -> DomainConfig:
     """The default domain's configuration row, made with DEFAULT_DOMAIN_VALUES the first time it is needed. A row made and not
     yet flushed is kept on the session, so that two writes before a flush land on the same row; a stored one is found
@@ -6989,7 +7008,7 @@ for _name in SITE_TENANT_COLUMNS:
 def _own_value(name: str):
     """A property for SiteDomain's own column `name`: its configuration row's value, or the default when unset."""
     def read(self):
-        row = default_config() if self.is_primary else self.own_config
+        row = default_config() if self.is_default else self.own_config
         value = getattr(row, name) if row is not None else None
         return OWN_COLUMNS[name] if value is None else value
 

@@ -21,6 +21,7 @@ from PIL import Image
 from urllib.parse import urlparse
 from furl import furl
 from wtforms import Label
+from wtforms.fields.core import UnboundField
 
 from app import db, celery, cache
 from app.cms import cms_nav_links_changed
@@ -42,7 +43,7 @@ from app.admin.community_deletion import GRACE_DAYS, deletion_pending, pending_d
 from app.admin.constants import ReportTypes
 from app.payments.offers import offers_on
 from app.payments.status import FILTERS as SUBSCRIPTION_FILTERS, subscription_filter, subscription_statuses
-from app.admin.forms import ADMIN_SCOPE_ROLE_DEFAULT, DeleteCommunityForm, FederationForm, SiteMiscForm, SiteProfileForm, EditCommunityForm, EditUserForm, WarnUserForm, IpBlockForm, EmailDomainBlockForm, EmailBlockForm, \
+from app.admin.forms import ADMIN_SCOPE_ROLE_DEFAULT, MakeDefaultDomainForm, DeleteCommunityForm, FederationForm, SiteMiscForm, SiteProfileForm, EditCommunityForm, EditUserForm, WarnUserForm, IpBlockForm, EmailDomainBlockForm, EmailBlockForm, \
     EditTopicForm, AddUserForm, PreLoadCommunitiesForm, ImportExportBannedListsForm, \
     EditInstanceForm, RemoteInstanceScanForm, MoveCommunityForm, EditBlockedImageForm, AddBlockedImageForm, \
     CmsPageForm, CreateOfflineInstanceForm, InstanceChooserForm, CloseInstanceForm, EmojiForm, TopicImportForm, \
@@ -63,7 +64,7 @@ from app.constants import REPORT_STATE_NEW, REPORT_STATE_ESCALATED, REPORT_STATE
     POST_STATUS_REVIEWING, SRC_WEB
 from app.email import send_registration_approved_email
 from app.admin.roles_routes import user_grants_panel
-from app.domain_config import effective, own_config
+from app.domain_config import default_change, effective, make_default, own_config
 from app.admin.scope import SESSION_KEY, creatable_domains, scope_for
 from app.admin.dashboard import pending_registrations, work_cards
 from app.usage_stats import anonymous_usage_24h, users_seen_24h
@@ -80,12 +81,12 @@ from app.oauth_server import admin_scopes
 from app.permissions import domains_for, holds_any_grant, home_domain_id, may_act_on_user, may_ban
 from app.federation_urls import object_base
 from app.complimentary import complimentary_of
-from app.models import DEFAULT_DOMAIN_VALUES, CanonicalEmailBlock, EmailDomainBlock, IpBan, AllowedInstances, CommunityDeletion, BannedInstances, ActivityPubLog, CronJobLog, utcnow, Site, Community, \
+from app.models import DEFAULT_DOMAIN_VALUES, TENANT_COLUMNS, CanonicalEmailBlock, EmailDomainBlock, IpBan, AllowedInstances, CommunityDeletion, BannedInstances, ActivityPubLog, CronJobLog, utcnow, Site, Community, \
     CommunityMember, \
     User, Instance, File, Report, Topic, UserRegistration, Role, Post, PostReply, Language, Domain, \
     Tag, DefederationSubscription, BlockedImage, CmsPage, Notification, Emoji, user_file, InstanceRole, Conversation, SiteDomain, instance_row_referenced, DomainConfig, Referral, CustomTheme, CustomThemeTemplate
 from app.referral import GENERATOR_CHOICES
-from app.storefront import clear_domain_cache, home_storefront, current_storefront, primary_domain, storefront_url, canonicalise_text, domain_by_id, hosted_instance_ids, instance_id_of, domain_authority, domain_base_url, acting_as_primary, federating_base, is_hosted_uri, registration_mode_of, hidden_instance_ids
+from app.storefront import clear_domain_cache, home_storefront, current_storefront, primary_domain, default_domain, storefront_url, canonicalise_text, domain_by_id, hosted_instance_ids, instance_id_of, domain_authority, domain_base_url, acting_as_primary, federating_base, is_hosted_uri, registration_mode_of, hidden_instance_ids
 from app.onion_media import DEFAULT_CACHE_BYTES
 from app.onion_guard import POW_DIFFICULTY_SETTING, pow_difficulty
 from app.shared.community import hold_community_text
@@ -604,9 +605,50 @@ def admin_domains():
     implicit_primary = primary_domain() if not rows and can_manage else None
     shown = rows + ([implicit_primary] if implicit_primary else [])
     return render_template('admin/domains.html', title=_('Domains'), form=form, rows=rows, can_manage=can_manage,
-                           implicit_primary=implicit_primary,
+                           implicit_primary=implicit_primary, default_id=default_domain().id,
+                           may_choose_default=can_manage and user_access('change instance settings', current_user.get_id()),
                            registration_modes={row.id: registration_mode_of(row) for row in shown},
                            theme_rows={row.id for row in rows if may_manage_themes(row)})
+
+
+@bp.route('/domains/<int:domain_id>/default', methods=['GET', 'POST'])
+@login_required
+@permission_required('manage domains')
+def admin_domains_default(domain_id):
+    """Make a domain the default domain, whose settings every other domain's blank ones are (spec
+    2026-12-05-default-domain-design.md, DD4): the page says what that changes, and its button does it. It changes
+    every domain's inherited settings, so it takes `change instance settings` as well as `manage domains`."""
+    if not user_access('change instance settings', current_user.get_id()):
+        return redirect(url_for('auth.permission_denied'))
+    row = db.session.get(SiteDomain, domain_id) or abort(404)
+    change = default_change(row)
+    form = MakeDefaultDomainForm()
+    if form.validate_on_submit():
+        if change.refusal is not None:
+            flash(change.refusal, 'error')
+            return redirect(url_for('admin.admin_domains'))
+        before = settings_snapshot()
+        make_default(row)
+        db.session.commit()   # which clears every domain's memoised configuration (app.domain_config)
+        cache.delete_memoized(get_site_as_dict)
+        log_settings_changes(current_user, _('Domains'), 'admin/domains', before)
+        flash(_('%(domain)s is the default domain now.', domain=row.domain))
+        return redirect(url_for('admin.admin_domains'))
+    return render_template('admin/domain_default.html', title=_('Make %(domain)s the default domain', domain=row.domain),
+                           form=form, change=change, labels=setting_labels(), primary=primary_domain().domain)
+
+
+def setting_labels() -> dict[str, str]:
+    """Each configuration column as the settings pages name it (its form field's label), else its own name."""
+    labels = {}
+    pages = ((SiteProfileForm, [Setting(name) for name in TENANT_COLUMNS]), (SiteMiscForm, MISC_SETTINGS + JOINING_SETTINGS),
+             (InstanceChooserForm, CHOOSER_SETTINGS))
+    for form_class, settings in pages:
+        for setting in settings:
+            field = getattr(form_class, setting.field, None)
+            if isinstance(field, UnboundField) and setting.name in TENANT_COLUMNS:
+                labels.setdefault(setting.name, str(field.args[0] if field.args else field.kwargs.get('label', setting.name)))
+    return {name: labels.get(name, name.replace('_', ' ').capitalize()) for name in TENANT_COLUMNS}
 
 
 @bp.route('/domains/<int:domain_id>/delete', methods=['POST'])
@@ -616,6 +658,8 @@ def admin_domains_delete(domain_id):
     row = db.session.get(SiteDomain, domain_id) or abort(404)
     if row.is_primary:
         flash(_('The primary domain cannot be deleted.'), 'error')
+    elif row.is_default:
+        flash(_('The default domain cannot be deleted: make another domain the default first.'), 'error')
     elif domain_has_owners(row.id):
         flash(_('A domain with accounts or communities cannot be deleted.'), 'error')
     elif instance_row_referenced(db.session.connection(), row.instance_id):
@@ -653,7 +697,7 @@ def domain_settings_refusal(row: SiteDomain, form: DomainSettingsForm, usable_of
     """Why a domain can't be set to what `form` says, or None (plan S5, S6, S8, S24). Its private instance may be the
     default domain's (MT7), which counts as what it would then be."""
     now = effective(row)['private_instance']
-    private = {YES: True, NO: False}.get(form.private_instance.data, effective(primary_domain())['private_instance'])
+    private = {YES: True, NO: False}.get(form.private_instance.data, effective(default_domain())['private_instance'])
     if private and not now and row.federates:
         return _('A domain that federates cannot require login: what it has federated has already left this server.')
     if form.registration_offer_id.data != (row.registration_offer_id or 0) and not may_choose_offer:
@@ -1151,7 +1195,7 @@ def may_edit_misc(domain) -> bool:
     join it and read it."""
     user_id = current_user.get_id()
     return user_access('change instance settings', user_id) or \
-        (not domain.is_primary and user_access('manage domains', user_id))
+        (not domain.is_default and user_access('manage domains', user_id))
 
 
 def _sister_misc_form(joins: bool) -> type:
@@ -1233,7 +1277,7 @@ def admin_misc():
         form.registration_offer_id.choices = select_choices([(0, _('None'))] + [(offer.id, offer.title) for offer in usable])
         if form.registration_offer_id.data is None:   # none, as the row's NULL; a post that leaves it out keeps it
             form.registration_offer_id.data = 0
-        offer_inheritance(form, form_class, MISC_SETTINGS + JOINING_SETTINGS, effective(primary_domain()))
+        offer_inheritance(form, form_class, MISC_SETTINGS + JOINING_SETTINGS, effective(default_domain()))
     stored = tenant.stored()
     if not sister and close_form.close_submit.data and close_form.validate():
         before = settings_snapshot()
@@ -1316,7 +1360,7 @@ def admin_instance_chooser():
         else InstanceChooserForm
     form = form_class()
     if sister:
-        offer_inheritance(form, form_class, CHOOSER_SETTINGS, effective(primary_domain()))
+        offer_inheritance(form, form_class, CHOOSER_SETTINGS, effective(default_domain()))
     if form.validate_on_submit():
         before = settings_snapshot()
         save(form, form_class, CHOOSER_SETTINGS, tenant.target(), sister)

@@ -27,7 +27,7 @@ from flask.globals import request_ctx
 from flask_babel import _
 from flask_login import current_user
 from sqlakeyset import InvalidPage
-from sqlalchemy import and_, case, desc, func, or_, tuple_
+from sqlalchemy import and_, case, desc, func, or_, select, tuple_
 from sqlakeyset.results import unserialize_bookmark
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -55,6 +55,9 @@ class DomainInfo(NamedTuple):
     lapse_grace_days: int = 7
     paid_since: datetime | None = None   # accounts made before it never lapse (plan M2)
     referral_codes: bool = True   # whether a valid referral code opens signup where it is not open to the public (RC11a)
+    # The default domain: its configuration is the row with no domain, every other domain's blank setting (spec
+    # 2026-12-05-default-domain-design.md, DD2). The primary unless the admin chose another.
+    is_default: bool = False
 
 
 # Made by `flask init-db` as the local instance, row 1 is the primary domain's. Each other domain has a row of its own.
@@ -150,30 +153,33 @@ def _synthesised_primary() -> DomainInfo:
     protocol = current_app.config['HTTP_PROTOCOL']
     scheme = 'https' if protocol in ('https', 'mixed') else protocol
     domain = normalise_host(current_app.config['SERVER_NAME'])
-    return DomainInfo(domain, scheme, True, True, domain.endswith('.onion'), None, PRIMARY_INSTANCE_ID)
+    return DomainInfo(domain, scheme, True, True, domain.endswith('.onion'), None, PRIMARY_INSTANCE_ID, is_default=True)
 
 
 @cache.memoize(timeout=300, make_name=shaped_memo_name)
 def domain_rows() -> tuple[DomainInfo, ...]:
-    # One statement of plain columns: each row with its own configuration columns, the primary row's being the default
-    # domain's (app.domain_config). Only the columns DomainInfo holds, not two whole configuration rows.
+    # One statement of plain columns: each row with its own configuration columns, the default domain's being the row
+    # with no domain (app.domain_config). Only the columns DomainInfo holds, not two whole configuration rows.
     domain, config = models.SiteDomain, models.DomainConfig   # not aliased: an alias proxies all its columns per call
     names = tuple(models.OWN_COLUMNS)
+    # Site row 1's choice in the same statement: the chosen row, else (NULL) the primary
+    chosen = select(models.Site.default_domain_id).where(models.Site.id == 1).scalar_subquery()
+    is_default = func.coalesce(domain.id == chosen, domain.is_primary)
     rows = db.session.query(
         domain.domain, domain.scheme, domain.federates, domain.is_primary, domain.is_onion, domain.id,
-        domain.instance_id, *(getattr(config, name) for name in names)) \
-        .outerjoin(config, or_(and_(domain.is_primary, config.site_domain_id.is_(None)),
-                               and_(~domain.is_primary, config.site_domain_id == domain.id))) \
+        domain.instance_id, is_default.label('is_default'), *(getattr(config, name) for name in names)) \
+        .outerjoin(config, or_(and_(is_default, config.site_domain_id.is_(None)),
+                               and_(~is_default, config.site_domain_id == domain.id))) \
         .order_by(domain.id).all()
     if not rows:
         return (_synthesised_primary(),)
 
     def info(row):
         own = {name: models.OWN_COLUMNS[name] if value is None else value
-               for name, value in zip(names, row[7:])}
+               for name, value in zip(names, row[8:])}
         return DomainInfo(row.domain, row.scheme, row.federates, row.is_primary, row.is_onion, row.id,
                           row.instance_id, own['paid_membership'], own['registration_offer_id'],
-                          own['lapse_grace_days'], own['paid_since'], own['referral_codes'])
+                          own['lapse_grace_days'], own['paid_since'], own['referral_codes'], row.is_default)
     return tuple(info(row) for row in rows)
 
 
@@ -196,6 +202,12 @@ def domain_for_host(host: str) -> DomainInfo | None:
 
 def primary_domain() -> DomainInfo:
     return next((row for row in domain_rows() if row.is_primary), _synthesised_primary())
+
+
+def default_domain() -> DomainInfo:
+    """The default domain: the one whose configuration every other domain's blank setting is (spec
+    2026-12-05-default-domain-design.md). The primary domain unless the admin chose another."""
+    return next((row for row in domain_rows() if row.is_default), primary_domain())
 
 
 def domain_by_id(site_domain_id: int | None) -> DomainInfo:

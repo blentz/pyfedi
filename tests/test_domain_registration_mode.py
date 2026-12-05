@@ -18,7 +18,7 @@ from app.models import SiteDomain, default_config, utcnow
 from app.storefront import (clear_domain_cache, primary_domain, domain_by_id, open_registrations, paid_registration,
                             public_registration_open, registration_mode_of, registration_mode_on, signup_open_to)
 from app.utils import login_required_here
-from tests.schema_history import PrimaryRename, load_revision
+from tests.schema_history import PrimaryAndDefault, load_revision
 from tests.two_domains import request_on
 
 MIGRATION = 'f5b1d8e3a7c9_domain_config_one_registration.py'
@@ -177,7 +177,7 @@ def before(app, site):
     connection = db.session.connection()
     try:
         with Operations.context(MigrationContext.configure(connection)):
-            PrimaryRename().downgrade()
+            PrimaryAndDefault().downgrade()
             migration.downgrade()
             connection.execute(text("UPDATE domain_config SET registration = 'paid' WHERE site_domain_id IS NULL"))
             for name, values in {

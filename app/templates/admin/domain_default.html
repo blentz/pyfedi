@@ -1,0 +1,48 @@
+{% if theme() != 'piefed' and file_exists('app/templates/themes/' + theme() + '/base.html') -%}
+    {% extends 'themes/' + theme() + '/base.html' -%}
+{% else -%}
+    {% extends "base.html" -%}
+{% endif -%}
+{% from 'bootstrap5/form.html' import render_form %}
+{% set active_child = 'admin_domains' %}
+
+{% block app_content %}
+{% include 'admin/_tabbed_nav.html' %}
+<br>
+
+<div class="row">
+    <div class="col-12 col-md-10">
+        <h2>{{ _('Make %(domain)s the default domain', domain=change.new.domain) }}</h2>
+        <p>{{ _("The default domain's settings are every other domain's, wherever that domain leaves a setting blank.") }}</p>
+
+        {% if change.refusal %}
+        <div class="alert alert-danger" role="alert">{{ change.refusal }}</div>
+        {% else %}
+        <h3>{{ _('What changes') }}</h3>
+        <ul>
+            <li>{{ _('%(new)s keeps every setting it shows now. They become the settings the other domains leave blank.', new=change.new.domain) }}</li>
+            <li>{{ _('%(old)s keeps the settings it has now as its own, so later changes to the default domain no longer reach them.', old=change.old.domain) }}
+                {% if change.blanks %}
+                {{ _('Except these, which are blank there now. Blank on a domain that is not the default, they show the default domain\'s value, so they will show %(new)s\'s:', new=change.new.domain) }}
+                <ul id="blanks">
+                    {% for name in change.blanks %}<li>{{ labels[name] }}</li>{% endfor %}
+                </ul>
+                {% endif %}
+            </li>
+            {% for domain, names in change.changes %}
+            <li>{{ _('%(domain)s leaves these settings blank, so it will show %(new)s\'s instead of %(old)s\'s:', domain=domain, new=change.new.domain, old=change.old.domain) }}
+                <ul class="changes">
+                    {% for name in names %}<li>{{ labels[name] }}</li>{% endfor %}
+                </ul>
+            </li>
+            {% else %}
+            <li>{{ _('No other domain shows anything different.') }}</li>
+            {% endfor %}
+            <li>{{ _('The primary domain, the one this site federates as, stays %(primary)s.', primary=primary) }}</li>
+        </ul>
+        {{ render_form(form) }}
+        {% endif %}
+        <p><a href="{{ url_for('admin.admin_domains') }}">{{ _('Back to Domains') }}</a></p>
+    </div>
+</div>
+{% endblock %}

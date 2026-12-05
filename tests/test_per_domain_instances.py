@@ -37,7 +37,7 @@ from tests.test_shared_post_edit import _api_input as _api_input_post
 from tests.test_admin_domains import _admin, _form
 from tests.test_admin_site_profile import csrf, login
 from tests.two_domains import FIRST, ONION, primary_request, onion_request
-from tests.schema_history import PrimaryRename
+from tests.schema_history import PrimaryAndDefault
 
 MIGRATION = Path(__file__).resolve().parent.parent / 'migrations' / 'versions' / 'c8f4d2a6b9e1_per_domain_instance.py'
 
@@ -229,7 +229,7 @@ def _upgrade_then_downgrade(connection, rows, peer_id, *, drop_onion_instance: b
     """Downgrade to plan C1's schema, optionally remove the onion's instance row (prod has none), and upgrade."""
     migration = load_migration()
     with Operations.context(MigrationContext.configure(connection)):
-        PrimaryRename().downgrade()
+        PrimaryAndDefault().downgrade()
         migration.downgrade()
         if drop_onion_instance:
             connection.execute(text("DELETE FROM instance WHERE domain = :d"), {'d': ONION})
@@ -301,7 +301,7 @@ def test_on_a_database_without_row_one_the_default_gets_a_row_of_its_own(app, db
         transaction = connection.begin()
         try:
             with Operations.context(MigrationContext.configure(connection)):
-                PrimaryRename().downgrade()
+                PrimaryAndDefault().downgrade()
                 migration.downgrade()
                 connection.execute(text("INSERT INTO site_domain (domain, scheme, is_default) "
                                         "VALUES (:d, 'https', true)"), {'d': FIRST})
@@ -416,7 +416,7 @@ def test_the_upgrade_refuses_to_take_over_a_server_with_content(app, pre_c2):
         transaction = connection.begin()
         try:
             with Operations.context(MigrationContext.configure(connection)):
-                PrimaryRename().downgrade()
+                PrimaryAndDefault().downgrade()
                 migration.downgrade()
                 connection.execute(text('UPDATE "user" SET instance_id = :i WHERE id = :u'),
                                    {'i': existing, 'u': rows['user']['remote']})
@@ -433,7 +433,7 @@ def test_the_upgrade_takes_the_exactly_spelt_row_first(app, pre_c2):
         transaction = connection.begin()
         try:
             with Operations.context(MigrationContext.configure(connection)):
-                PrimaryRename().downgrade()
+                PrimaryAndDefault().downgrade()
                 migration.downgrade()
                 connection.execute(text('UPDATE instance SET domain = :d WHERE id = :i'),
                                    {'d': ONION.upper(), 'i': existing})
@@ -459,7 +459,7 @@ def test_the_downgrade_leaves_remote_rows_on_a_sister_row_alone(app, pre_c2):
             connection.execute(text('UPDATE post SET instance_id = :i WHERE id = :p'),
                                {'i': existing, 'p': rows['post']['remote']})
             with Operations.context(MigrationContext.configure(connection)):
-                PrimaryRename().downgrade()
+                PrimaryAndDefault().downgrade()
                 migration.downgrade()
             after = (_instance_ids(connection, 'user', [rows['user']['remote']]),
                      _instance_ids(connection, 'post', [rows['post']['remote']]))

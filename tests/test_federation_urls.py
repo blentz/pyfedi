@@ -20,7 +20,7 @@ from app.storefront import clear_domain_cache, primary_domain, domain_for_host
 from tests.factories import (a_keypair, make_chat_message, make_feed, make_instance, make_post, make_post_reply,
                              make_post_reply_vote, make_post_vote, make_user)
 from tests.two_domains import FIRST, ONION, onion_request
-from tests.schema_history import PrimaryRename
+from tests.schema_history import PrimaryAndDefault
 
 SHOP = 'shop.example'
 MIGRATION = Path(__file__).resolve().parent.parent / 'migrations' / 'versions' / 'd3a7e5c1f9b2_site_domain_keys.py'
@@ -266,7 +266,7 @@ def test_the_upgrade_backfills_every_sister_domain_and_is_idempotent(app, shop):
         transaction = connection.begin()
         try:
             with Operations.context(MigrationContext.configure(connection)):
-                PrimaryRename().downgrade()
+                PrimaryAndDefault().downgrade()
                 migration.downgrade()
                 assert 'private_key' not in {c['name'] for c in inspect(connection).get_columns('site_domain')}
                 migration.upgrade()

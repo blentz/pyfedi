@@ -1,13 +1,20 @@
 """Each domain's configuration: the site is multitenant, each domain it answers on a tenant (spec
 2026-11-20-multitenant-domain-config-design.md).
 
-A domain's `DomainConfig` row holds what it sets. The default domain's row (the one with no `site_domain_id`) holds every value; a sister
-domain's NULL, or '' in a text column, is the default domain's value (MT3). `effective` resolves that, once per domain,
-and `site_view` lays it over `Site`'s instance-wide columns as the request's `g.site`, so code reading
-`g.site.<name>` reads the value of the domain the request is on.
+A domain's `DomainConfig` row holds what it sets. The default domain's row (the one with no `site_domain_id`) holds
+every value; a sister domain's NULL, or '' in a text column, is the default domain's value (MT3). `effective` resolves
+that, once per domain, and `site_view` lays it over `Site`'s instance-wide columns as the request's `g.site`, so code
+reading `g.site.<name>` reads the value of the domain the request is on.
+
+The default domain is the primary domain until the admin chooses another (spec 2026-12-05-default-domain-design.md):
+`make_default` moves the rows so that the chosen domain's row is the one with no domain.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+from typing import NamedTuple
+
+from flask_babel import _
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
@@ -25,22 +32,22 @@ def own_config(site_domain_id: int | None) -> models.DomainConfig | None:
     """The row sister domain `site_domain_id` stores its own values in, or None: for the default domain, which has no
     sister's row, as for a sister that has set nothing yet. Not memoised: admin forms and federation read it."""
     row = db.session.get(models.SiteDomain, site_domain_id) if site_domain_id is not None else None
-    return None if row is None or row.is_primary else row.own_config
+    return None if row is None or row.is_default else row.own_config
 
 
 def own_row(domain) -> models.DomainConfig | None:
-    """The row `domain` (a DomainInfo or a SiteDomain row) stores its own values in: the default domain's row for the
-    primary domain (MT1), a sister's own row or None. What a domain publishes as its own is read here."""
-    return models.default_config() if domain.is_primary else own_config(domain.id)
+    """The row `domain` (a DomainInfo or a SiteDomain row) stores its own values in: the row with no domain for the
+    default domain (MT1), a sister's own row or None. What a domain publishes as its own is read here."""
+    return models.default_config() if domain.is_default else own_config(domain.id)
 
 
 def _inherits(value) -> bool:
     return value is None or value == ''
 
 
-def resolve(row: models.DomainConfig | None, first: models.DomainConfig) -> dict:
-    """Sister row `row`'s values over `first`'s (MT3); `first`'s own when `row` is None. Its logo's sized copies and its
-    dark logo are its own alone once it has a logo (or dark logo) of its own."""
+def resolve(row: models.DomainConfig | None, default: models.DomainConfig) -> dict:
+    """Sister row `row`'s values over the default domain's row `default` (MT3); `default`'s own when `row` is None. Its
+    logo's sized copies and its dark logo are its own alone once it has a logo (or dark logo) of its own."""
     own_logo = row is not None and not _inherits(row.logo)
     own_dark = own_logo or (row is not None and not _inherits(row.logo_dark))
 
@@ -48,20 +55,19 @@ def resolve(row: models.DomainConfig | None, first: models.DomainConfig) -> dict
         if (own_logo and name in ICON_COLUMNS) or (own_dark and name in DARK_COLUMNS):
             return getattr(row, name) or ''
         mine = getattr(row, name) if row is not None else None
-        return getattr(first, name) if _inherits(mine) else mine
+        return getattr(default, name) if _inherits(mine) else mine
     return {name: value(name) for name in models.TENANT_COLUMNS}
 
 
 @cache.memoize(timeout=300, make_name=shaped_memo_name)
-def _effective(site_domain_id: int | None, is_primary: bool) -> dict:
-    first = models.default_config()
-    return resolve(None if is_primary else own_config(site_domain_id), first)
+def _effective(site_domain_id: int | None, is_default: bool) -> dict:
+    return resolve(None if is_default else own_config(site_domain_id), models.default_config())
 
 
 def effective(domain) -> dict:
     """What domain `domain` (a DomainInfo or a SiteDomain row) is configured with: every TENANT_COLUMNS value,
     inherited ones filled in. Memoised per domain; `storefront.clear_domain_cache` clears it."""
-    return _effective(domain.id, domain.is_primary)
+    return _effective(domain.id, domain.is_default)
 
 
 def clear() -> None:
@@ -69,8 +75,8 @@ def clear() -> None:
 
 
 def here(name: str):
-    """`name` as the domain the request is on has it; outside a request (a Celery task), as the primary domain has it.
-    For code that reads a setting about what the user in front of it does or sees, and may run without `g.site`."""
+    """`name` as the domain the request is on has it; outside a request (a Celery task), as the primary domain has it,
+    the storefront outside a request. For code that reads a setting about what the user in front of it does or sees, and may run without `g.site`."""
     import app.storefront as storefront   # cycle: storefront imports this module
     return effective(storefront.current_storefront())[name]
 
@@ -79,7 +85,7 @@ def every_domains(name: str) -> list:
     """`name` as each domain has it: the default domain's, then each sister's."""
     import app.storefront as storefront   # cycle: storefront imports this module
     return [getattr(models.default_config(), name),
-            *(effective(row)[name] for row in storefront.domain_rows() if not row.is_primary)]
+            *(effective(row)[name] for row in storefront.domain_rows() if not row.is_default)]
 
 
 def any_domain(name: str) -> bool:
@@ -92,6 +98,79 @@ def every_domain(name: str) -> bool:
     """The storage rule for a filter that drops incoming content (a gif reply, a "this" comment, a chan image): it is
     dropped only when every domain has the filter on, as a domain without it would show what was dropped."""
     return all(bool(value) for value in every_domains(name))
+
+
+class DefaultChange(NamedTuple):
+    """What making `new` the default domain would do (spec 2026-12-05-default-domain-design.md, DD3 to DD5)."""
+    old: models.SiteDomain | None   # the default domain until now
+    new: models.SiteDomain
+    refusal: str | None             # why it cannot be done, or None
+    blanks: list[str]               # the old default's settings it cannot keep: blank there, they become the new one's
+    changes: list[tuple[str, list[str]]]   # each other domain whose inherited settings change, and which
+
+
+def _differing(before: dict, after: dict) -> list[str]:
+    return [name for name in models.TENANT_COLUMNS if before[name] != after[name]]
+
+
+def default_change(new: models.SiteDomain) -> DefaultChange:
+    """Making `new` the default domain, worked out and not done (DD3): its values (its own over the default domain's)
+    become the row with no domain, the old default's become its own row, and every other domain's blank settings are
+    then the new default's. A text the old default leaves blank has no way to stay blank on a sister (MT3), and is
+    listed in `blanks`."""
+    rows = db.session.query(models.SiteDomain).order_by(models.SiteDomain.id).all()
+    old = next((row for row in rows if row.is_default), None)
+    default = models.default_config()
+    before = resolve(None, default)
+    after = resolve(new.own_config, default)
+    new_default = SimpleNamespace(**after)
+    others = [row for row in rows if row is not old and row is not new]
+    changes = [(row.domain, names) for row in others
+               if (names := _differing(resolve(row.own_config, default), resolve(row.own_config, new_default)))]
+    blanks = _differing(before, resolve(SimpleNamespace(**before), new_default))
+    return DefaultChange(old, new, _refusal(old, new, others, new_default), blanks, changes)
+
+
+def _refusal(old, new, others, new_default) -> str | None:
+    if old is None or db.session.get(models.Site, 1) is None:
+        return _('No domain is the default domain yet: the site has no primary domain row.')
+    if new is old:
+        return _('%(domain)s is already the default domain.', domain=new.domain)
+    if new.is_onion:
+        return _('An onion domain cannot be the default domain: off the onion it is invisible, admins included, so its '
+                 'settings could not be changed from anywhere else.')
+    # MT7: a federating domain may not come to require login, by its own value or the default domain's
+    locked = [row.domain for row in others if row.federates and not effective(row)['private_instance'] and
+              resolve(row.own_config, new_default)['private_instance']]
+    if locked:
+        return _('%(new)s requires login, and %(domains)s would inherit that: a domain that federates cannot come to '
+                 'require login. Set who may read on those domains first.', new=new.domain, domains=', '.join(locked))
+    return None
+
+
+def make_default(new: models.SiteDomain) -> DefaultChange:
+    """Make `new` the default domain (DD3): the row with no domain takes its values, the old default's values become
+    the old default's own row, `new`'s own row goes, and Site names `new` (None when it is the primary). Every domain
+    keeps what it showed except where `blanks` and `changes` say. Raises ValueError when it is refused; the caller
+    commits, which clears every domain's memoised values."""
+    change = default_change(new)
+    if change.refusal is not None:
+        raise ValueError(change.refusal)
+    default = models.default_config()
+    kept = change.old.own_config or models.DomainConfig()
+    for name in (*models.TENANT_COLUMNS, *models.OWN_COLUMNS):
+        setattr(kept, name, getattr(default, name))
+    values = resolve(new.own_config, default)
+    for name in models.TENANT_COLUMNS:
+        setattr(default, name, values[name])
+    for name, unset in models.OWN_COLUMNS.items():
+        own = getattr(new.own_config, name) if new.own_config is not None else None
+        setattr(default, name, unset if own is None else own)
+    new.own_config = None   # deleted with the flush (delete-orphan)
+    change.old.own_config = kept
+    db.session.get(models.Site, 1).default_domain_id = None if new.is_primary else new.id
+    db.session.flush()
+    return change
 
 
 class SiteView:
