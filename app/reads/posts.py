@@ -26,8 +26,8 @@ from app.local_only import found_here, hidden_here_sql, without_local_only
 from app.models import Community, CommunityMember, Feed, FeedItem, Post, PostBoost, Tag, Topic, User, hidden_posts, \
     read_posts, utcnow
 from app.reads.viewer import Restrictions
-from app.storefront import BOOST_WINDOW, ON_DOMAIN_PARAM, boosted_top_sql, current_storefront, on_domain, \
-    on_domain_sql
+from app.storefront import BOOST_WINDOW, boosted_top_sql, current_storefront, local_feed_sql, on_domain, \
+    on_local_feed_domains
 from app.utils import feed_readable_by, filtered_out_communities, recently_upvoted_posts, user_filters_home, \
     user_filters_posts
 from app.visibility import listable_clause, listable_sql, visible_to_clause, visible_to_sql
@@ -246,11 +246,11 @@ def _scope(b: _Builder, user_id, restrictions: Restrictions, listing: Listing, n
         b.posts = in_communities(named_community if listing.community_name else Community.id == listing.community_id)
         content_filters = user_filters_posts(user_id) if user_id else {}
     elif listing.type == 'Local':
-        storefront = current_storefront()
+        # the local feed domains' own communities: this domain's, or every domain's when it says so
         b.posts = Post.query.filter(*published, person, domain, community). \
             join(Community, Community.id == Post.community_id).filter(Community.ap_id == None). \
-            filter(on_domain(storefront, Community))
-        b.sql(f'c.ap_id is null AND {on_domain_sql(storefront)}', **{ON_DOMAIN_PARAM: storefront.id})
+            filter(on_local_feed_domains(Community))
+        b.sql(f'c.ap_id is null AND {local_feed_sql()}')
     elif listing.type == 'Popular':
         b.posts = in_communities(Community.show_popular == True, Post.score > 100)
         b.sql('score > 100')

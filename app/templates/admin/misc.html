@@ -27,6 +27,8 @@
             <p class="small field_hint">{{ _('JavaScript in this field will be added to every page. Do not include &lt;script&gt; tags.') }}</p>
             {{ f(form.default_filter) }}
             <p class="small field_hint">{{ _('This is for anonymous users. Logged-in users always default to Subscribed') }}</p>
+            {{ f(form.local_feed_all_domains) }}
+            <p class="small field_hint">{{ _('Off: the Local feeds on this domain (posts, comments, microblogs, videos, their RSS and the apps\' Local) list only this domain\'s own communities and people. On: they list those of every domain this server hosts. A local-only domain\'s content is still shown only on that domain.') }}</p>
             {{ f(form.oauth_admin_role) }}
             {{ f(form.enable_downvotes) }}
             {{ f(form.enable_gif_reply_rep_decrease) }}

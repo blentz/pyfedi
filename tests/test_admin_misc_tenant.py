@@ -201,3 +201,21 @@ def test_the_old_domain_settings_page_is_gone(admin_domain_branding_admin, admin
     body = get(admin_domain_branding_admin[0], '/admin/domains')
     assert f"/admin/misc?domain={admin_domain_branding_domains['onion'].id}" in body
     clear_domain_cache()
+
+
+def test_a_sisters_local_feeds_may_take_the_first_domains_scope_or_their_own(admin_domain_branding_admin,
+                                                                             admin_domain_branding_domains, english):
+    shop = admin_domain_branding_domains['shop']
+    first_config().local_feed_all_domains = True
+    db.session.commit()
+    body = get(admin_domain_branding_admin[0], f'/admin/misc?domain={shop.id}')
+    assert options(body, 'local_feed_all_domains')[0] == ('', "The first domain's: Yes", True)
+    assert "This server&#39;s feeds include every domain on the server" in body or \
+        "This server's feeds include every domain on the server" in body
+    assert effective(domain_for_host(SHOP))['local_feed_all_domains'] is True
+    post(admin_domain_branding_admin, shop, local_feed_all_domains='n')
+    assert own_row(shop).local_feed_all_domains is False
+    assert effective(domain_for_host(SHOP))['local_feed_all_domains'] is False
+    post(admin_domain_branding_admin, shop, local_feed_all_domains='')
+    assert own_row(shop).local_feed_all_domains is None
+    assert effective(domain_for_host(SHOP))['local_feed_all_domains'] is True

@@ -983,3 +983,24 @@ def test_a_cron_task_due_exactly_now_is_not_yet_overdue(app, db_session):
                 client.get('/admin/')
 
     assert flashed.call_args_list == []
+
+
+@pytest.mark.parametrize('posted,stored', [('y', True), (None, False)])
+def test_the_first_domain_saves_whether_its_local_feeds_take_in_every_domain(app, db_session, posted, stored):
+    """The Misc page's "This server's feeds include every domain on the server" (app.storefront.local_feed_domains):
+    a checkbox, so a post without it is off."""
+    from app.models import first_config
+
+    instance, ordinary = _seed()
+    client = app.test_client()
+    login(client, _settings_admin(instance))
+    payload = _valid_misc_payload(_language())
+    payload.pop('local_feed_all_domains', None)
+    if posted is not None:
+        payload['local_feed_all_domains'] = posted
+    payload.update({'submit': 'Save', 'csrf_token': csrf(app, client)})
+    with patch('app.admin.routes.render_template', return_value='rendered') as rt:
+        client.post('/admin/misc', data=payload)
+    assert rt.call_args.kwargs['form'].errors == {}
+    db.session.expire_all()
+    assert first_config().local_feed_all_domains is stored

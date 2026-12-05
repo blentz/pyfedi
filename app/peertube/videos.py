@@ -18,7 +18,7 @@ from app.branding import own_value
 from app.federation_urls import domain_site_name
 from app.local_only import hidden_here
 from app.mastodon.entities import timestamp
-from app.storefront import current_storefront, hosted_instance_ids, storefront_url
+from app.storefront import current_storefront, local_feed_instance_ids, storefront_url
 from app.visibility import can_view
 
 SORTS = {
@@ -41,8 +41,8 @@ def videos(listing: Listing, sort: str | None = None):
     """The videos `listing` names, as the request's sort orders them and its window pages them."""
     posts = post_listing(entities.viewer(), Restrictions(entities.viewer_id()), listing, KEYSET_PAGES).posts.filter(
         entities.playable_clause())
-    if request.args.get('isLocal', '').lower() == 'true':
-        posts = posts.filter(Post.instance_id.in_(hosted_instance_ids()))
+    if request.args.get('isLocal', '').lower() == 'true':   # the local feed domains' (app.storefront)
+        posts = posts.filter(Post.instance_id.in_(local_feed_instance_ids()))
     order = SORTS.get(sort or request.args.get('sort', '-publishedAt'), SORTS['-publishedAt'])
     if request.args.get('isLive', '').lower() == 'true':   # PieFed has no live streams
         posts = posts.filter(false())

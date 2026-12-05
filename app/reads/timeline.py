@@ -20,7 +20,7 @@ from app.models import Community, Post, PostBoost, PostReply, User, UserFollower
 from app.reads.posts import KEYSET_PAGES, Listing, post_listing
 from app.reads.replies import CommentListing, comment_listing
 from app.reads.viewer import Restrictions
-from app.storefront import hosted_instance_ids
+from app.storefront import local_feed_instance_ids
 from app.local_only import hidden_here
 from app.mastodon.readable import readable
 from app.visibility import can_view, visible_to_clause
@@ -221,7 +221,7 @@ def _public_microblogs(user, local: bool, before: tuple | None, limit: int) -> T
 
 
 def _public_posts(user, local: bool):
-    """This server's (`local`) or every server's public microblog posts the viewer may list; None without a microblogs
+    """This server's (`local`: the local feed domains' people's) or every server's public microblog posts the viewer may list; None without a microblogs
     community."""
     community_id = _microblogs_id()
     if community_id is None:
@@ -229,7 +229,7 @@ def _public_posts(user, local: bool):
     restrictions = Restrictions(user.id if user else None)
     posts = _posts(user, restrictions, Listing(sort='', community_id=community_id, ignore_sticky=True))
     if local:
-        posts = posts.filter(Post.instance_id.in_(sorted(hosted_instance_ids())))
+        posts = posts.filter(Post.instance_id.in_(local_feed_instance_ids()))
     if muted := _muted(user):
         posts = posts.filter(Post.user_id.not_in(muted))
     return posts

@@ -33,7 +33,7 @@ from app.reads.replies import WHOLE_THREAD, CommentListing, comment_listing, rep
 from app.reads.viewer import Restrictions
 from app.shared import featured
 from app.shared import user as shared_user
-from app.storefront import current_storefront, hosted_instance_ids, on_domain
+from app.storefront import hosted_instance_ids, on_local_feed_domains
 from app.visibility import can_view
 from app.profiles import pinned_posts_for
 
@@ -93,8 +93,9 @@ def _only_media(query, wanted: bool):
 
 
 def _local_communities(posts):
-    """`posts` in this domain's own communities: the public timeline's `local` (Listing type Local)."""
-    return posts.filter(Community.ap_id.is_(None), on_domain(current_storefront(), Community))
+    """`posts` in the local feed domains' own communities (this domain's, or every domain's when it says so): the
+    public timeline's `local` (Listing type Local)."""
+    return posts.filter(Community.ap_id.is_(None), on_local_feed_domains(Community))
 
 
 def _placed(posts, local: bool, remote: bool):

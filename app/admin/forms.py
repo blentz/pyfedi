@@ -193,6 +193,7 @@ class SiteMiscForm(FlaskForm):
                ]
     default_filter = SelectField(_l('Default home filter'), choices=select_choices(filters), validators=[DataRequired()], coerce=str,
                                  render_kw={'class': 'form-select'})
+    local_feed_all_domains = BooleanField(_l("This server's feeds include every domain on the server"))
     cache_remote_images_locally = BooleanField(_l('Cache remote images locally'))
     enable_report_em_dash_replies = BooleanField(_l('Report comments containing an em dash (—) from newly created users - likely spam / AI.'))
     limit_one_em_report_per_user = BooleanField(_l('Limit em dash reports to just the first occurence per user'))

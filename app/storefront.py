@@ -447,6 +447,45 @@ def on_domain_sql(domain: DomainInfo, alias: str = 'c') -> str:
     return f'({column} = :{ON_DOMAIN_PARAM} OR {column} IS NULL)'
 
 
+def local_feed_domains() -> tuple[DomainInfo, ...]:
+    """The domains whose own communities and people the request's "this server" feeds (Local) list: the storefront
+    alone, or, when its `local_feed_all_domains` is on, every hosted domain shown here as well. Another local-only
+    domain is never one (`hidden_instance_ids`): off its own domain it is invisible. The storefront comes first."""
+    here = current_storefront()
+    if not domain_config.here('local_feed_all_domains'):
+        return (here,)
+    hidden = hidden_instance_ids()
+    return (here, *(row for row in domain_rows() if row.id != here.id and instance_id_of(row) not in hidden))
+
+
+def local_feed_instance_ids() -> tuple[int, ...]:
+    """The instance rows of `local_feed_domains`, sorted: the posts their people wrote carry one of them."""
+    return tuple(sorted({instance_id_of(row) for row in local_feed_domains()}))
+
+
+def on_local_feed_domains(model=None):
+    """`on_domain` over every one of `local_feed_domains`: a filter for the local rows of `model` (users by default)
+    that a "this server" feed lists. Like `on_domain`, it does not say the row is local: put the local test beside it."""
+    return or_(*(on_domain(row, model) for row in local_feed_domains()))
+
+
+def local_feed_sql(alias: str = 'c') -> str:
+    """`on_local_feed_domains` for raw SQL over a community (or user) table aliased `alias`, as `on_domain_sql` is
+    `on_domain`'s. Nothing to bind: the ids are this server's own integers. It does not say the row is local either."""
+    domains = local_feed_domains()
+    column = f'{alias}.site_domain_id'
+    ids = sorted({row.id for row in domains if row.id is not None})
+    arms = [f'{column} IN ({", ".join(str(int(i)) for i in ids)})'] if ids else []
+    if any(row.is_default for row in domains):
+        arms.append(f'{column} IS NULL')   # the default domain's unstamped rows, as on_domain_sql has them
+    return f'({" OR ".join(arms)})'
+
+
+def local_feed_instances_sql(alias: str = 'c') -> str:
+    """Raw SQL: the row aliased `alias` is on one of `local_feed_instance_ids`."""
+    return f'{alias}.instance_id IN ({", ".join(str(int(i)) for i in local_feed_instance_ids())})'
+
+
 def domain_base_url(info: DomainInfo) -> str:
     """The origin that identifies accounts and communities owned by `info`, for ActivityPub URLs stored at creation.
     The default domain is SERVER_URL itself, so its identity stays byte-for-byte what it was before storefronts."""

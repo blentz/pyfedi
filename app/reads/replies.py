@@ -23,7 +23,7 @@ from app.models import Community, Post, PostReply, User, utcnow
 import app.profile_privacy as profile_privacy
 import app.reads.post as reads_post   # a module, looked up when called: app.reads.post's own imports lead back here
 from app.reads.viewer import Restrictions
-from app.storefront import current_storefront, domain_base_url, domain_rows, on_domain
+from app.storefront import domain_base_url, domain_rows, on_local_feed_domains
 from app.permissions import user_access
 from app.utils import joined_communities, moderating_communities_ids
 from app.visibility import listable_clause, visible_to_clause
@@ -276,9 +276,9 @@ def _listing(replies, user_id, restrictions: Restrictions, listing: CommentListi
                                                                  for row in domain_rows()]))
         # a reply by any hosted domain's account is stored under the default domain's base URL (object ids on the
         # author's own domain are not shipped), so it is local when it is on any hosted base; and its author belongs to
-        # this domain, wherever it was posted
+        # one of the local feed domains (this one, or every one when it says so), wherever it was posted
         replies = replies.filter(PostReply.user_id.in_(
-            db.session.query(User.id).filter(User.ap_id == None, on_domain(current_storefront()))))
+            db.session.query(User.id).filter(User.ap_id == None, on_local_feed_domains())))
     elif listing.type == 'Moderating' or listing.type == 'ModeratorView':
         if user_id:
             replies = replies.filter(PostReply.community_id.in_(moderating_communities_ids(user_id=user_id)))

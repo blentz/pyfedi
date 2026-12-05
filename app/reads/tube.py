@@ -12,7 +12,7 @@ from app.discovery import MEDIA_SOFTWARE
 from app.models import Post
 from app.reads.posts import KEYSET_PAGES, Listing, post_listing
 from app.reads.viewer import Restrictions
-from app.storefront import hosted_instance_ids
+from app.storefront import local_feed_instance_ids
 
 KIOSKS = ('trending', 'recent', 'subscriptions', 'local')
 PAGE = 24
@@ -71,7 +71,7 @@ def kiosk(user, name: str, page: int = 1, per_page: int = PAGE):
     scope = 'Subscribed' if name == 'subscriptions' else 'All'
     posts = _listing(user, Listing(type=scope, sort='', ignore_sticky=True))
     if name == 'local':
-        posts = posts.filter(Post.instance_id.in_(sorted(hosted_instance_ids())))
+        posts = posts.filter(Post.instance_id.in_(local_feed_instance_ids()))   # this domain's, or every one's
     order = (desc(Post.ranking), desc(Post.posted_at)) if name == 'trending' else (desc(Post.posted_at),)
     return posts.order_by(None).order_by(*order, desc(Post.id)).paginate(page=page, per_page=per_page, error_out=False)
 

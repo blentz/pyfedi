@@ -6825,6 +6825,9 @@ class DomainConfig(db.Model):
     default_ui = db.Column(db.String(10))      # 'classic' or 'modern': what visitors and undecided members get
     offer_modern_ui = db.Column(db.Boolean)    # members may choose the modern UI (modern UI spec §11)
     show_scores = db.Column(db.String(12))     # 'always' or 'after_vote': scores on modern pages (MU23)
+    # whether this domain's "this server" feeds (Local) list every hosted domain's content, not its own alone
+    # (app.storefront.local_feed_domains)
+    local_feed_all_domains = db.Column(db.Boolean)
     additional_css = db.Column(db.Text)
     additional_js = db.Column(db.Text)
     home_sidebar = db.Column(db.Text)        # the home page sidebar's boxes in order (app/sidebar.py)
@@ -6897,7 +6900,8 @@ FIRST_DEFAULTS = {
     'legal_information': '', 'legal_information_html': '', 'tos_url': None, 'source_url': '', 'bug_report_url': '',
     'get_involved_url': '', 'join_url': '', 'contact_email': '', 'logo': '', 'logo_180': '', 'logo_152': '', 'logo_32': '',
     'logo_16': '', 'logo_192': None, 'logo_512': None, 'logo_dark': '', 'logo_dark_152': '', 'default_theme': '',
-    'default_filter': '', 'default_ui': 'classic', 'offer_modern_ui': False, 'show_scores': 'always', 'additional_css': None, 'additional_js': None, 'home_sidebar': '', 'community_sidebar': '',
+    'default_filter': '', 'default_ui': 'classic', 'offer_modern_ui': False, 'show_scores': 'always',
+    'local_feed_all_domains': False, 'additional_css': None, 'additional_js': None, 'home_sidebar': '', 'community_sidebar': '',
     'language_id': None, 'show_inoculation_block': True, 'registration_mode': 'Closed', 'application_question': '',
     'auto_decline_referrers': 'rdrama.net\nahrefs.com\nkiwifarms.net\nkiwifarms.st', 'private_instance': True,
     'enable_downvotes': True, 'enable_gif_reply_rep_decrease': False, 'enable_chan_image_filter': False,

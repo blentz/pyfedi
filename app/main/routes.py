@@ -58,9 +58,9 @@ from app.local_names import local_named, split_local_name
 from app.visibility import listable_clause, modlog_domain_clause, modlog_local_only_clause, modlog_open_clause, \
     visible_to_clause
 from app.federation_urls import admins_shown_on, domain_site_name, federating_storefront, instance_actor_public_key, instance_actor_url
-from app.storefront import ON_DOMAIN_PARAM, current_instance_id, current_storefront, default_domain, domain_authority, \
-    domain_base_url, hidden_instance_ids, hosted_instance_ids, on_domain, on_domain_sql, storefront_host, storefront_cache_key, \
-    storefront_link, storefront_url
+from app.storefront import current_instance_id, current_storefront, default_domain, domain_authority, \
+    domain_base_url, hidden_instance_ids, hosted_instance_ids, local_feed_instance_ids, local_feed_instances_sql, \
+    local_feed_sql, on_domain, storefront_host, storefront_cache_key, storefront_link, storefront_url
 from app.utils import can_create_post, validation_required, approval_required, show_ban_message, user_ip_banned
 from app.utils import render_template, ensure_rss_token, get_setting, request_etag_matches, return_304, blocked_domains, \
     site_last_active, \
@@ -218,13 +218,14 @@ def home_feed_source(view_filter: str):
                                            {'user_id': current_user.id}).scalars()
     elif view_filter == 'local':
         microblog_community = find_microblogging_community()
-        # Local is this domain's own communities: the local test (its instance row) and the domain test both hold, because
-        # a legacy community on the default row may be stamped with another domain's site_domain_id
-        on_this_domain = on_domain_sql(current_storefront())   # bound by get_deduped_post_ids
+        # Local is the local feed domains' own communities (this domain's, or every domain's when it says so): the
+        # local test (their instance rows) and the domain test both hold, because a legacy community on the default row
+        # may be stamped with another domain's site_domain_id
+        on_these_domains = f'{local_feed_instances_sql()} AND {local_feed_sql()}'
         if current_user.is_anonymous:
-            community_sql = f'c.private is false and c.instance_id = {current_instance_id()} AND {on_this_domain} and c.id != {microblog_community.id} {low_quality_filter}'
+            community_sql = f'c.private is false and {on_these_domains} and c.id != {microblog_community.id} {low_quality_filter}'
         else:
-            community_sql = f'(c.private is false OR c.id IN {private_communities}) and c.id != {microblog_community.id} AND c.instance_id = {current_instance_id()} AND {on_this_domain} {low_quality_filter}'
+            community_sql = f'(c.private is false OR c.id IN {private_communities}) and c.id != {microblog_community.id} AND {on_these_domains} {low_quality_filter}'
         community_ids = [0]
     elif view_filter == 'popular':
         if current_user.is_anonymous:
@@ -1704,7 +1705,9 @@ def index_rss(feed_type=None):
         abort(404)
 
     # If nothing has changed since their last visit, return HTTP 304
-    current_etag = f"home_{feed_type or 'local'}_{storefront_host()}_{site_last_active()}"
+    # the local feed's domains are in it: widening or narrowing them changes the feed without new content
+    scope = '-'.join(str(i) for i in local_feed_instance_ids())
+    current_etag = f"home_{feed_type or 'local'}_{storefront_host()}_{scope}_{site_last_active()}"
     if request_etag_matches(current_etag):
         return return_304(current_etag, 'application/rss+xml')
 
@@ -1744,8 +1747,7 @@ def index_rss(feed_type=None):
         community_ids = [-1]  # Special value to indicate 'All'
     elif feed_type == 'local' or feed_type == 'subscribed':
         community_ids = db.session.execute(
-            text(f'SELECT id FROM community as c WHERE c.private is false and c.instance_id = {current_instance_id()} AND {on_domain_sql(current_storefront())} {low_quality_filter}'),
-            {ON_DOMAIN_PARAM: current_storefront().id}).scalars()
+            text(f'SELECT id FROM community as c WHERE c.private is false AND {local_feed_instances_sql()} AND {local_feed_sql()} {low_quality_filter}')).scalars()
 
     community_ids = list(community_ids)
 
