@@ -565,8 +565,9 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 .m-colour-table td { text-align: start; }
 .m-colour-input { inline-size: 3rem; block-size: var(--m-target); padding: 0.125rem; border: var(--m-border, 1px) solid var(--m-color-control-border); border-radius: 0.5rem; background: var(--m-color-surface-raised); }
 
-/* A community's header style (P5): a narrow strip of the banner */
-.m-front-compact .m-front-banner { max-height: 5rem; }
+/* A community's header style (P5): a narrow strip of the banner. The header carries m-front-header-<style>, never a
+   bare m-front-<style>, which for "banner" would be the image's own class and cap the whole header at its height */
+.m-front-header-compact .m-front-banner { max-height: 5rem; }
 
 /* The flair palette (P5): a flair whose own colours are missing or too faint takes a slot of the community's
    palette, whose contrast with text is checked when its token set is published */

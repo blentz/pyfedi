@@ -1,10 +1,13 @@
 """A local community's appearance (modern UI plan P5 task 4; spec §7, MU8): checking and reading it, the appearance
 page and its sidebar buttons, and the community page honouring the header, banner, sidebar order, sort and mode."""
+from pathlib import Path
+
 import pytest
 from bs4 import BeautifulSoup
 
 from app import db
 from app import community_look as look
+from app.community_look import HEADER_STYLES
 from app.models import File
 from tests import test_token_sets
 from tests.factories import make_post
@@ -142,7 +145,7 @@ class TestTheCommunityPage:
         db.session.commit()
         client, _token = signed_in(app, world['mod'])
         shown = page(client.get(f'/c/{community.name}'))
-        assert 'm-front-compact' in shown.find('header', class_='m-front')['class']
+        assert 'm-front-header-compact' in shown.find('header', class_='m-front')['class']
         banner = shown.find('img', class_='m-front-banner')
         assert banner['alt'] == 'Oak shavings' and banner['style'] == 'object-position: 20% 80%'
         assert shown.find(id='appearance-link')['href'] == f'/community/{community.id}/appearance'
@@ -151,6 +154,22 @@ class TestTheCommunityPage:
         assert page(client.get(f'/c/{community.name}')).find('img', class_='m-front-banner') is None
         member, _token = signed_in(app, world['member'])
         assert page(member.get(f'/c/{community.name}')).find(id='appearance-link') is None
+
+    @pytest.mark.parametrize('style', HEADER_STYLES)
+    def test_the_header_style_class_is_not_a_class_inside_it(self, app, world, style):
+        """The header's style modifier must not share a class with anything it holds: as m-front-banner it took the
+        banner image's max-height, and the header's title, facts and merged line spilled under the tabs and sorts."""
+        community = world['community']
+        community.image = File(source_url='https://cdn.example/banner.jpg')
+        community.appearance = {'header': style}
+        db.session.commit()
+        client, _token = signed_in(app, world['mod'])
+        header = page(client.get(f'/c/{community.name}')).find('header', class_='m-front')
+        assert f'm-front-header-{style}' in header['class']
+        inside = {name for tag in header.find_all(class_=True) for name in tag['class']}
+        assert not (set(header['class']) & inside)
+        css = (Path(app.static_folder) / 'css' / 'modern' / 'components.css').read_text()
+        assert '.m-front-header-compact .m-front-banner' in css and '.m-front-compact' not in css
 
     def test_the_sidebar_follows_the_moderators_order(self, app, world):
         community = world['community']
