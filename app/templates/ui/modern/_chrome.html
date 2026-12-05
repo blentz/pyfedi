@@ -1,11 +1,15 @@
-{#- The modern chrome (plan P0 task 4, mockups Main and Mobile): the brand, the mode pill (MU24) and the main
-    navigation. Plain links and one form: it works with scripts off (MU1). On a phone the same markup lays out as a
+{#- The modern chrome (plan P0 task 4, mockups Main and Mobile): the brand and one of the domain's taglines at random,
+    then at the far end the search, the mode pill (MU24) and the tools; and the main navigation. Plain links and one form: it works with scripts off (MU1). On a phone the same markup lays out as a
     header and a bottom bar, by CSS alone. -#}
 <header class="m-header">
   <a class="m-brand" href="/">
     {%- if branding.header_logo and not low_bandwidth %}<img src="{{ branding.header_logo }}" alt="" width="32" height="32">{% endif -%}
     <span>{{ branding.name }}</span>
   </a>
+  {%- set tagline = branding.tagline %}
+  {%- if tagline %}
+  <p class="m-tagline" title="{{ tagline }}">{{ tagline }}</p>
+  {%- endif %}
   <form class="m-search" role="search" method="get" action="/search">
     <label class="m-visually-hidden" for="m-search-q">{{ _('Search') }}</label>
     <input class="m-input" id="m-search-q" type="search" name="q" placeholder="{{ _('Search') }}" autocomplete="off"{% if request.path == '/search' and request.args.get('q') %} value="{{ request.args.get('q') }}"{% endif %}>

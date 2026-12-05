@@ -27,7 +27,8 @@ class DomainConfigMigrations:
                       load_revision('a3f7c1e9d2b4_domain_config_default_ui.py'),
                       load_revision('d6a0f4b2c8e3_domain_config_show_scores.py'),
                       load_revision('c7e2a9f4b1d3_domain_config_join_url.py'),
-                      load_revision('e8b4d2f6a1c9_domain_config_local_feed_all_domains.py')]
+                      load_revision('e8b4d2f6a1c9_domain_config_local_feed_all_domains.py'),
+                      load_revision('f2c6a8e1b4d7_domain_config_taglines.py')]
 
     def downgrade(self):
         for migration in reversed(self.later):

@@ -57,6 +57,10 @@ def no_nul(form, field):
 LOGO_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'svg']
 
 
+# The header taglines' room: a few dozen lines, each shown whole or cut short to fit the header
+TAGLINES_MAX_LENGTH = 4000
+
+
 class SiteProfileForm(FlaskForm):
     """One domain's profile and look (spec 2026-11-20-multitenant-domain-config MT4): the picked domain's, the first
     domain's included. On a sister domain a blank field is the first domain's value. The logos have no FileAllowed: an
@@ -64,6 +68,8 @@ class SiteProfileForm(FlaskForm):
     the first domain only, which the route checks."""
     name = StringField(_l('Site Name'), validators=[Length(max=256), no_nul])
     description = StringField(_l('Tagline'), validators=[Length(max=256), no_nul])
+    taglines = TextAreaField(_l('Header taglines'), validators=[Length(max=TAGLINES_MAX_LENGTH), no_nul],
+                             render_kw={'rows': 5})
     logo = FileField(_l('Logo'), validators=[FileAllowed(LOGO_EXTENSIONS, 'Images only!')],
                      render_kw={'accept': 'image/*'})
     remove_logo = BooleanField(_l('Remove the logo'))

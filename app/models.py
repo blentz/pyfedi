@@ -6798,6 +6798,7 @@ class DomainConfig(db.Model):
     # Profile
     name = db.Column(db.String(256))
     description = db.Column(db.String(256))
+    taglines = db.Column(db.Text)   # the modern header's taglines, one a line: each page shows one at random
     sidebar = db.Column(db.Text)
     sidebar_html = db.Column(db.Text)
     about = db.Column(db.Text)
@@ -6896,7 +6897,7 @@ OWN_COLUMNS = {'paid_membership': False, 'registration_offer_id': None, 'referra
 
 # What the first domain starts with: these were Site's defaults. A sister domain's row starts empty, inheriting all.
 FIRST_DEFAULTS = {
-    'name': None, 'description': None, 'sidebar': '', 'sidebar_html': '', 'about': '', 'about_html': '',
+    'name': None, 'description': None, 'taglines': '', 'sidebar': '', 'sidebar_html': '', 'about': '', 'about_html': '',
     'legal_information': '', 'legal_information_html': '', 'tos_url': None, 'source_url': '', 'bug_report_url': '',
     'get_involved_url': '', 'join_url': '', 'contact_email': '', 'logo': '', 'logo_180': '', 'logo_152': '', 'logo_32': '',
     'logo_16': '', 'logo_192': None, 'logo_512': None, 'logo_dark': '', 'logo_dark_152': '', 'default_theme': '',

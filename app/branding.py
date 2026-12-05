@@ -1,5 +1,5 @@
-"""What each domain looks like: its name, description, logos, theme, CSS, sidebar and about text, and the order of
-its sidebars' boxes (project 4).
+"""What each domain looks like: its name, description, taglines, logos, theme, CSS, sidebar and about text, and the
+order of its sidebars' boxes (project 4).
 
 A domain's branding is part of its configuration (app.domain_config): a sister domain's `DomainConfig` row holds only
 what it sets, and every field it leaves NULL or blank is the first domain's.
@@ -28,6 +28,7 @@ import app.storefront as storefront
 class Branding(NamedTuple):
     name: str
     description: str
+    taglines: str        # the modern header's taglines, one a line: `tagline` picks one
     logo: str
     logo_180: str
     logo_152: str
@@ -54,6 +55,18 @@ class Branding(NamedTuple):
         return _header_image(self.logo_dark, self.logo_dark_152) or self.header_logo
 
     @property
+    def tagline_list(self) -> list[str]:
+        """The taglines, one a line, each trimmed, blank lines skipped."""
+        return [line.strip() for line in self.taglines.splitlines() if line.strip()]
+
+    @property
+    def tagline(self) -> str:
+        """One of the taglines at random, as a fortune program picks one: '' when there are none. Each read picks
+        again, so a template reads it once."""
+        taglines = self.tagline_list
+        return secrets.choice(taglines) if taglines else ''
+
+    @property
     def embed_logo(self) -> str:
         """What an embedded post shows: the logo of at most 100 pixels (or an SVG), else PieFed's."""
         return self.logo or PIEFED_LOGO
@@ -66,7 +79,7 @@ class Branding(NamedTuple):
 
 PIEFED_LOGO = '/static/images/piefed_logo_full_t_300x300.svg'
 # What templates may read of a Branding besides its fields (app/request_hooks.py's BrandingOnUse)
-DERIVED_FIELDS = ('header_logo', 'header_logo_dark', 'embed_logo', 'embed_logo_dark')
+DERIVED_FIELDS = ('header_logo', 'header_logo_dark', 'embed_logo', 'embed_logo_dark', 'tagline_list', 'tagline')
 
 
 def _header_image(logo: str, logo_152: str) -> str:

@@ -420,7 +420,7 @@ def flash_unfinished_warning(fields: list[str]) -> None:
 
 # The Site page (MT4): one domain's profile and look. `edit domain branding` on a sister domain lets its holder change
 # BRANDING_FIELDS and its logos; the rest, and anything on the first domain, take `change instance settings`.
-BRANDING_FIELDS = ('name', 'description', 'default_theme', 'additional_css', 'sidebar', 'about')
+BRANDING_FIELDS = ('name', 'description', 'taglines', 'default_theme', 'additional_css', 'sidebar', 'about')
 PROFILE_FIELDS = ('announcement', 'legal_information', 'contact_email', 'tos_url', 'source_url', 'bug_report_url',
                   'get_involved_url', 'join_url')
 # Each Markdown source is stored with the HTML made from it, never one without the other

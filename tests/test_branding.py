@@ -21,7 +21,8 @@ from app.domain_config import own_config
 
 pytestmark = pytest.mark.usefixtures('site')
 
-SITE_VALUES = dict(name='Site name', description='Site description', logo='site.png', logo_180='site180.png',
+SITE_VALUES = dict(name='Site name', description='Site description', taglines='Site tagline',
+                   logo='site.png', logo_180='site180.png',
                    logo_152='site152.png', logo_32='site32.png', logo_16='site16.png', logo_dark='site_dark.png',
                    logo_dark_152='site_dark152.png', default_theme='site-theme',
                    additional_css='.site{}', sidebar='site sidebar', sidebar_html='<p>site sidebar</p>',
