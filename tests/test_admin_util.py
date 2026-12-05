@@ -95,7 +95,7 @@ class TestDeletingAnAccount:
         assert send.call_args.args[1]['type'] == 'Delete'
 
     def test_leaving_local_communities_of_two_domains_sends_nothing(self, env):
-        """C4: an account in a first-domain and a shop.example community leaves both with no Leave, no delivery and no
+        """C4: an account in a primary-domain and a shop.example community leaves both with no Leave, no delivery and no
         'empty uri' or 'hosted domain' failure row; both memberships are gone."""
         Instance.query.update({Instance.inbox: None})   # the account's own Delete goes nowhere either
         first = make_community('firstcommunity')

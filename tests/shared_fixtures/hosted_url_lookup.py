@@ -23,9 +23,9 @@ from tests.test_no_http_to_hosted import SERVER, _getaddrinfo_without_the_networ
 
 @pytest.fixture
 def hosted_url_lookup_env(db_session):
-    """The first domain (SERVER_NAME) and shop.example, each with an alice and a den: local names are unique per domain
-    (C1), so the same name on both is two rows. A shop post in shop's den with a first-domain reply, a site-wide feed, and a
-    legacy first-domain post whose ap_id is a URL no path form matches."""
+    """The primary domain (SERVER_NAME) and shop.example, each with an alice and a den: local names are unique per domain
+    (C1), so the same name on both is two rows. A shop post in shop's den with a primary-domain reply, a site-wide feed, and a
+    legacy primary-domain post whose ap_id is a URL no path form matches."""
     local = make_instance(SERVER, software='piefed')
     if db.session.query(SiteDomain).filter_by(is_primary=True).first() is None:
         db.session.add(SiteDomain(domain=SERVER, is_primary=True))

@@ -1,10 +1,10 @@
 """Each federating domain answers WebFinger, host-meta, NodeInfo and the site documents for itself (plan C3, task 4).
 
-shop.example federates beside the first domain and holds a goldie and a goldart of its own (`shop_rows`). Owner ruling:
-nothing a sister domain publishes names the first domain, so with Site.name what prod's is ('the first domain', `site_named_first`)
-no shop body holds the first domain's host at all: the shop's site name is its own domain. WebFinger answers only for a row
+shop.example federates beside the primary domain and holds a goldie and a goldart of its own (`shop_rows`). Owner ruling:
+nothing a sister domain publishes names the primary domain, so with Site.name what prod's is ('the primary domain', `site_named_first`)
+no shop body holds the primary domain's host at all: the shop's site name is its own domain. WebFinger answers only for a row
 on the domain the request came in on, NodeInfo counts only that domain's accounts and content, and every cached copy is
-keyed by the host, so neither domain is ever answered with the other's. the first domain's own documents stay their golden
+keyed by the host, so neither domain is ever answered with the other's. the primary domain's own documents stay their golden
 copies (tests/test_c3_golden_documents.py). The onion is local-only: it answers none of these to anyone."""
 import json
 
@@ -46,7 +46,7 @@ def get(app, path, host=SHOP):
 def shop_body(app, path) -> bytes:
     response = get(app, path)
     assert response.status_code == 200, path
-    assert FIRST.encode() not in response.data   # the first domain's host is nowhere in the shop's answer
+    assert FIRST.encode() not in response.data   # the primary domain's host is nowhere in the shop's answer
     return response.data
 
 
@@ -143,7 +143,7 @@ def test_the_shops_nodeinfo_index_links_the_shops_nodeinfo(app):
 
 @pytest.fixture
 def shop_post(app, golden_site, shop_rows):
-    """A post by the shop's goldie: the shop's post count differs from the first domain's."""
+    """A post by the shop's goldie: the shop's post count differs from the primary domain's."""
     shop, user, community = shop_rows
     make_post(community, user, f'{SHOP_BASE}/post/1')
     cache.clear()
@@ -156,7 +156,7 @@ def test_nodeinfo_counts_each_domains_own_accounts_and_content(app, path):
     first = json.loads(get(app, path, host=FIRST).data)['usage']
     assert shop == {'users': {'total': 1, 'activeHalfyear': 1, 'activeMonth': 1}, 'localPosts': 1,
                     'localComments': 0}
-    # the first domain counts its own goldie only, not the shop's as well (it counted every federating domain's before Task 4)
+    # the primary domain counts its own goldie only, not the shop's as well (it counted every federating domain's before Task 4)
     assert first == {'users': {'total': 1, 'activeHalfyear': 1, 'activeMonth': 1}, 'localPosts': 0,
                     'localComments': 0}
 
@@ -167,7 +167,7 @@ def test_the_shops_mastodon_instance_document_is_the_shops(app):
     assert {key: document[key] for key in ('title', 'uri', 'stats', 'registrations', 'approval_required')} == {
         'title': SHOP, 'uri': SHOP, 'stats': {'user_count': 1, 'status_count': 1, 'domain_count': 1},
         'registrations': False, 'approval_required': False}
-    # The rest of Mastodon's (plan W1.1): nothing of the first domain's site
+    # The rest of Mastodon's (plan W1.1): nothing of the primary domain's site
     assert document['short_description'] == '' and document['description'] == '' and document['email'] == ''
     assert document['thumbnail'].endswith('/static/images/piefed_logo_icon_t_512.png')
     assert json.loads(get(app, '/api/v1/instance', host=FIRST).data)['stats']['status_count'] == 0
@@ -186,7 +186,7 @@ def test_the_shops_lemmy_site_document_is_the_shops(app, shop_rows):
     assert site['description'] == 'Fixed for the golden copies'   # the description is shared
     counts = document['site_view']['counts']
     assert (counts['users'], counts['posts'], counts['comments'], counts['communities']) == (1, 1, 0, 1)
-    assert document['admins'] == []   # The first domain's admin is the first domain's account: the shop names none of the first domain's
+    assert document['admins'] == []   # The primary domain's admin is the primary domain's account: the shop names none of the primary domain's
 
 
 def test_the_shops_custom_emojis_are_served_on_the_shop(app):
@@ -241,12 +241,12 @@ def test_the_onion_answers_no_discovery_document(app, path):
     client = app.test_client()
     a_session(client)
     assert onion_get(client, path, headers={}).status_code == 404
-    assert get(app, path, host=FIRST).status_code == 200   # and the 404 is not the first domain's cached answer
+    assert get(app, path, host=FIRST).status_code == 200   # and the 404 is not the primary domain's cached answer
 
 
 @pytest.mark.parametrize('name, path', sorted(DISCOVERY_PATHS.items()))
-def test_first_domains_discovery_documents_stay_their_golden_copies_beside_the_shops(app, name, path):
-    """The first domain's answers are unchanged by the shop's goldie and goldart (the counts are the first domain's own: one account), with
+def test_default_domains_discovery_documents_stay_their_golden_copies_beside_the_shops(app, name, path):
+    """The primary domain's answers are unchanged by the shop's goldie and goldart (the counts are the primary domain's own: one account), with
     the site named as the golden copies were captured."""
     db.session.get(Site, 1).name = 'Golden Site'
     db.session.commit()
@@ -278,7 +278,7 @@ def alpha_get(app, path, host):
 
 @pytest.mark.usefixtures('alpha_api')
 def test_the_shops_alpha_site_documents_name_only_the_shop(app, two_domains, shop_rows):
-    """I1: the shop names none of the first domain's admins, and counts its own accounts (two, the first domain has one)."""
+    """I1: the shop names none of the primary domain's admins, and counts its own accounts (two, the primary domain has one)."""
     two_domains.local_user('extra', shop_rows[0])
     site = alpha_get(app, '/api/alpha/site', SHOP)
     assert FIRST.encode() not in site.data
@@ -287,7 +287,7 @@ def test_the_shops_alpha_site_documents_name_only_the_shop(app, two_domains, sho
     chooser = alpha_get(app, '/api/alpha/site/instance_chooser', SHOP)
     assert FIRST.encode() not in chooser.data
     assert (chooser.get_json()['name'], chooser.get_json()['mau']) == (SHOP, 2)
-    # The first domain's are as they were: its own admin, name and counts
+    # The primary domain's are as they were: its own admin, name and counts
     first_site = alpha_get(app, '/api/alpha/site', FIRST).get_json()
     assert [admin['person']['actor_id'] for admin in first_site['admins']] == [f'https://{FIRST}/u/goldie']
     assert (first_site['site']['name'], first_site['site']['user_count']) == (FIRST, 1)
@@ -297,7 +297,7 @@ def test_the_shops_alpha_site_documents_name_only_the_shop(app, two_domains, sho
 
 @pytest.fixture
 def shop_admin_only(app, golden_site, shop_rows):
-    """Sign-up open on the first domain, the shop's accounts made by an admin only (its registration mode Closed)."""
+    """Sign-up open on the default domain, the shop's accounts made by an admin only (its registration mode Closed)."""
     db.session.get(Site, 1).registration_mode = 'RequireApplication'
     db.session.get(SiteDomain, shop_rows[0].id).registration_mode = 'Closed'
     db.session.commit()
@@ -307,7 +307,7 @@ def shop_admin_only(app, golden_site, shop_rows):
 
 @pytest.mark.usefixtures('shop_admin_only')
 def test_a_shop_that_takes_no_sign_ups_says_so(app):
-    """I2: the domain's own registration, not the Site row's: the first domain is open (by application), the shop is closed."""
+    """I2: the domain's own registration, not the Site row's: the default domain is open (by application), the shop is closed."""
     for path in ('/nodeinfo/2.0', '/nodeinfo/2.1'):
         assert json.loads(shop_body(app, path))['openRegistrations'] is False
         assert json.loads(get(app, path, host=FIRST).data)['openRegistrations'] is True
@@ -349,7 +349,7 @@ def test_the_feeds_document_is_each_federating_domains_own(app):
 @pytest.mark.parametrize('first_first', [True, False])
 def test_the_onion_serves_no_block_or_peer_list(app, path, first_first):
     """The onion federates with no one, so it lists no server's blocks or peers: 404, whichever host is asked first,
-    and the first domain's cached copy never answers it."""
+    and the primary domain's cached copy never answers it."""
     client = app.test_client()
     a_session(client)
     for host in ((FIRST, ONION) if first_first else (ONION, FIRST)) * 2:

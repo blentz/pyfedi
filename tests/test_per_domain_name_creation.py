@@ -1,6 +1,6 @@
 """A local name is unique per domain at creation, through every path (plan C1 task 5).
 
-`bob` on the first domain and `bob` on the onion are two accounts: a name another domain holds no longer refuses a
+`bob` on the primary domain and `bob` on the onion are two accounts: a name another domain holds no longer refuses a
 creation, and a name the same domain holds still does. Feed names are per domain too (per-domain feeds, task 9).
 Every test asserts the effect, the second row existing or the refusal happening, not a mock of the check."""
 from unittest.mock import MagicMock, patch
@@ -214,7 +214,7 @@ def test_the_add_community_form_checks_the_domain_it_is_on(app, two_domains):
     first, onion = two_domains.domains
     two_domains.local_community('pets', first)
     two_domains.local_user('wakko', first)
-    creator = two_domains.local_user('creator', first)   # a first-domain account, on the onion
+    creator = two_domains.local_user('creator', first)   # a primary-domain account, on the onion
     assert _community_form(app, creator, 'pets', onion) == (True, [])
     assert _community_form(app, creator, 'wakko', onion) == (True, [])
     two_domains.local_community('toys', onion)

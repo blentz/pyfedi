@@ -69,7 +69,7 @@ def policy(db_session):
     try:
         yield set_policy
     finally:
-        set_setting(REDIRECT_POLICY_SETTING, original)   # the first domain's; None is no policy, as no key was
+        set_setting(REDIRECT_POLICY_SETTING, original)   # the default domain's; None is no policy, as no key was
 
 
 @pytest.fixture

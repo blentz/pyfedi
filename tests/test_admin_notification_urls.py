@@ -71,7 +71,7 @@ def row(url, targets=None):
     return Notification(title='t', url=url, notif_type=NOTIF_REPORT, targets=targets)
 
 
-def test_an_old_bare_url_resolves_to_the_first_domains_account(app, bobs):
+def test_an_old_bare_url_resolves_to_the_default_domains_account(app, bobs):
     with onion_request(app):
         assert notification_href(row('/u/bob')) == f'/user/{bobs.first.id}'
 

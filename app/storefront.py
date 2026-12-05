@@ -66,7 +66,7 @@ REFERRAL_MODE = 'ReferralCode'
 
 def registration_mode_of(storefront: DomainInfo) -> str:
     """Who may register on `storefront` (spec 2026-11-20-multitenant-domain-config MT6): its `registration_mode`, a
-    sister's blank one being the first domain's."""
+    sister's blank one being the default domain's."""
     return domain_config.effective(storefront)['registration_mode']
 
 
@@ -155,7 +155,7 @@ def _synthesised_primary() -> DomainInfo:
 
 @cache.memoize(timeout=300, make_name=shaped_memo_name)
 def domain_rows() -> tuple[DomainInfo, ...]:
-    # One statement of plain columns: each row with its own configuration columns, the primary row's being the first
+    # One statement of plain columns: each row with its own configuration columns, the primary row's being the default
     # domain's (app.domain_config). Only the columns DomainInfo holds, not two whole configuration rows.
     domain, config = models.SiteDomain, models.DomainConfig   # not aliased: an alias proxies all its columns per call
     names = tuple(models.OWN_COLUMNS)

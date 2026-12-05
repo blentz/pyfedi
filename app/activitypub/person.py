@@ -20,7 +20,7 @@ def _image(url: str, base: str) -> dict:
 
 
 def person_document(user) -> dict:
-    home = owner_domain(user)   # a sister domain's account names none of the first domain's URLs
+    home = owner_domain(user)   # a sister domain's account names none of the primary domain's URLs
     base = domain_base_url(home)
     actor = {'@context': default_context(),
              'type': 'Person' if not user.bot else 'Service',

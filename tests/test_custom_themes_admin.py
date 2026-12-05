@@ -1,6 +1,6 @@
 """The admin Themes page: list, copy, rename, retire, delete (custom themes plan, Task 5; spec §3.2, §3.5, §3.6).
 
-Theme holders of a domain are `edit domain branding` holders on it, or for the first domain `change instance
+Theme holders of a domain are `edit domain branding` holders on it, or for the default domain `change instance
 settings` holders (CT4). Every route checks that, and a theme is reached only through the domain that owns it."""
 import hashlib
 import os
@@ -105,7 +105,7 @@ def test_a_holder_cannot_reach_another_domains_themes(custom_themes_admin_world)
     assert db.session.query(CustomTheme).count() == 2
 
 
-def test_the_first_domains_themes_need_change_instance_settings(app, custom_themes_admin_world):
+def test_the_default_domains_themes_need_change_instance_settings(app, custom_themes_admin_world):
     branding_only = custom_themes_admin_world['two_domains'].local_user('brandingonly', custom_themes_admin_world['default'])
     grant_permission(branding_only, 'edit domain branding')
     actor = Actor(app, branding_only)
@@ -287,7 +287,7 @@ def test_a_theme_in_use_is_not_deleted(app, custom_themes_admin_world, use, said
     assert said in page.replace('&#39;', "'")
 
 
-def test_the_site_default_counts_as_a_use_of_a_first_domain_theme(custom_themes_admin_world):
+def test_the_site_default_counts_as_a_use_of_a_default_domain_theme(custom_themes_admin_world):
     day = custom_themes_admin_world['day']
     db.session.get(Site, 1).default_theme = custom_identifier(day.id)
     db.session.commit()

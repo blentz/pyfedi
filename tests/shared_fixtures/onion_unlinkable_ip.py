@@ -11,7 +11,7 @@ from tests.test_onion_unlinkable_ip import WORLD
 
 @pytest.fixture
 def onion_unlinkable_ip_world(two_domains):
-    """A community and a post on the first domain, a site row, and `g.site`."""
+    """A community and a post on the primary domain, a site row, and `g.site`."""
     first, onion = two_domains.domains
     WORLD['community'] = two_domains.local_community('talk', first)
     quiet = two_domains.local_community('quiet', first)

@@ -84,7 +84,7 @@ def world(app, twins, two_domains):
 
 def add_feeds(rows, peer):
     """Feeds on each domain, by each domain's account, a remote one, and legacy rows filed under no domain: one an onion
-    account owns (ruling N-m8), one with no owner, and a first-domain feed an onion account owns."""
+    account owns (ruling N-m8), one with no owner, and a primary-domain feed an onion account owns."""
     first, onion, shop = (domain_for_host(host) for host in (FIRST, ONION, SHOP))
     rows.onion_feed = make_local_feed('onionfeed', True, onion, rows.onion_bob)
     rows.first_feed = make_local_feed('firstfeed', True, first, rows.first_bob)

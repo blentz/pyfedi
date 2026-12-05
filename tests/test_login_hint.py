@@ -1,5 +1,5 @@
 """On a storefront that is not the primary domain, the login form says how an account from another domain logs in
-(final fix F3). A bare name there means that storefront's own account, so a first-domain member typing their bare
+(final fix F3). A bare name there means that storefront's own account, so a primary-domain member typing their bare
 name on the onion gets "Login failed" with no clue why. The passkey button reads the same user name field.
 
 The hint names only the domain being visited: it never names another of the site's domains, so one storefront's

@@ -10,7 +10,7 @@
         <option value="0"{{ ' selected' if not picker.selected }}>{{ picker.all_label }}</option>
         {% endif -%}
         {% for domain_id, domain in picker.choices -%}
-        <option value="{{ domain_id }}"{{ ' selected' if picker.selected == domain_id }}>{{ domain }}{{ ' (' + _('first domain') + ')' if domain_id == picker.first_id else '' }}</option>
+        <option value="{{ domain_id }}"{{ ' selected' if picker.selected == domain_id }}>{{ domain }}{{ ' (' + _('default domain') + ')' if domain_id == picker.default_id else '' }}</option>
         {% endfor -%}
     </select>
     <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">{{ _('Show') }}</button></noscript>

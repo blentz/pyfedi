@@ -9,7 +9,7 @@ from tests.test_branding_pages import CREATED, PROXY, SITE_VALUES
 
 @pytest.fixture
 def branded(app, two_domains, monkeypatch):
-    """The first domain's Site values, all fixed, an onion beside it, and a community on the first domain."""
+    """The default domain's Site values, all fixed, an onion beside it, and a community on the default domain."""
     site = db.session.get(Site, 1)
     for field, value in SITE_VALUES.items():
         setattr(site, field, value)

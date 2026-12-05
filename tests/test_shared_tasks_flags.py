@@ -577,11 +577,11 @@ def test_two_instances_with_inboxes_both_receive_the_flag(
     """
     s = _seed(with_keys=True)
     _make_deliverable(s)
-    first, first_id = _reporting_instance(s, http_mock)
+    first, default_id = _reporting_instance(s, http_mock)
     second, second_id = _reporting_instance(
         s, http_mock, inbox=OTHER_INBOX, domain='second.example')
 
-    report_post(None, s.user.id, s.post.id, 'spam', [first_id, second_id])
+    report_post(None, s.user.id, s.post.id, 'spam', [default_id, second_id])
 
     assert _delivered_inboxes(first, second) == {PEER_INBOX, OTHER_INBOX}
     assert len(first.calls) == 1

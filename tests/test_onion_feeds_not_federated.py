@@ -1,6 +1,6 @@
 """An onion feed never federates (plan F4, task 7; spec goal 8): no Accept or Reject for a Follow of it, no Announce,
 no actor, no listing, and a URL of ours naming it names nothing off the onion. The same holds for a legacy feed filed
-under the first domain that an onion account owns (ruling N-m8)."""
+under the primary domain that an onion account owns (ruling N-m8)."""
 import pytest
 
 import app.shared.feed as shared_feed

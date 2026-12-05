@@ -13,12 +13,12 @@ def test_a_local_feeds_owner_is_its_home_domain(app, three_domains, three_domain
         feed = three_domains.local_feed('news', domain)
         assert owner_domain(feed) == domain
         assert owner_base(feed) == owner_base(domain)
-        assert owned_elsewhere(feed) == (domain != three_domains.first)   # the request here is on the first domain
+        assert owned_elsewhere(feed) == (domain != three_domains.first)   # the request here is on the primary domain
         assert activity_id('Create', feed).startswith(owner_base(domain))
     assert owner_domain(make_feed(three_domains_peer, local=False)) is None
 
 
-def test_feed_identity_for_the_first_domain_is_todays_strings(app, three_domains):
+def test_feed_identity_for_the_default_domain_is_todays_strings(app, three_domains):
     base = f'https://{FIRST}/f/news'
     assert feed_identity(three_domains.first, 'news') == {
         'ap_profile_id': base, 'ap_public_url': base, 'ap_followers_url': f'{base}/followers',

@@ -128,7 +128,7 @@ def test_a_feed_name_does_not_block_a_user_or_community_on_another_domain(app, t
     assert _community_form(app, firster, 'news', d.first) == (True, [])
 
 
-def test_an_onion_feed_name_blocks_no_first_domain_name(app, three_domains):
+def test_an_onion_feed_name_blocks_no_default_domain_name(app, three_domains):
     """No name check off the onion tells that a name is taken there (Review Focus 4)."""
     d = three_domains
     d.local_feed('secret', d.onion, d.account('onioner', d.onion))
@@ -155,7 +155,7 @@ def test_a_rename_is_checked_on_the_feeds_own_domain(app, three_domains):
     admin = d.account('boss', d.first)
     make_admin(admin)
     shopper = d.account('shopper', d.shop)
-    d.local_feed('news', d.first)        # a first-domain name does not stop a shop feed taking it
+    d.local_feed('news', d.first)        # a primary-domain name does not stop a shop feed taking it
     d.local_feed('taken', d.shop)        # a shop name does
     feed = d.local_feed('oldname', d.shop, owner=shopper)
     assert url_errors(app, admin, f'/feed/{feed.id}/edit', url='Taken', title='Taken') == \

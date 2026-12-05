@@ -172,7 +172,7 @@ def test_the_admin_pickers_offer_their_domains_themes(app, two_domains, themes):
 
 def test_the_new_community_form_offers_the_themes_of_the_domain_it_is_on(app, two_domains, themes):
     """The community is made where the form is (owner 2026-11-19), so it offers that domain's themes: an onion account
-    on the first domain sees the first domain's, not its own home's."""
+    on the default domain sees the default domain's, not its own home's."""
     creator = two_domains.local_user('creator', two_domains.domains[1])
     able_to_create(creator)
     db.session.commit()

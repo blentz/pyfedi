@@ -1044,7 +1044,7 @@ def test_verify_password_hash_is_total(app):
 def test_an_onion_429_has_the_onion_policy_and_is_an_onion_response(limits):
     """A real 429: /auth/login's limit, which Flask-Limiter checks as the view is called, once every before_request has
     run. It has the onion's policy, with the request's own nonce, and is rewritten for the onion. A clearnet 429 is the
-    first domain's, with no policy, as before."""
+    primary domain's, with no policy, as before."""
     client = limits.test_client()
     a_session(client)
     rewritten = []

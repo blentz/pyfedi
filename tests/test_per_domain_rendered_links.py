@@ -1,6 +1,6 @@
 """The links and redirects a page builds name the row it shows, from either storefront (plan C1, final fix wave).
 
-`bob` and `art` are on the first domain and on the onion (`world`, from test_per_domain_html_routes). Each test reads a URL
+`bob` and `art` are on the primary domain and on the onion (`world`, from test_per_domain_html_routes). Each test reads a URL
 the app built, from the page or the redirect, and follows it: a link built from the bare name names the storefront's
 own namesake, so following it acts on, or shows, the wrong row on one of the two storefronts."""
 import glob
@@ -90,8 +90,8 @@ def titled(per_domain_html_routes_world):
 
 @pytest.mark.parametrize('reporter_host', [ONION, FIRST])
 def test_a_report_about_the_onions_bob_links_to_the_onions_bob_on_first(app, titled, reporter_host):
-    """Important 3. A report written on either storefront about the onion's bob: the admin queue on the first domain links
-    to the onion's bob, not the first domain's namesake. (Written on the onion, a storefront-relative spelling stores it bare.)"""
+    """Important 3. A report written on either storefront about the onion's bob: the admin queue on the primary domain links
+    to the onion's bob, not the primary domain's namesake. (Written on the onion, a storefront-relative spelling stores it bare.)"""
     world = titled
     client = signed_in(app, world.viewers[reporter_host], reporter_host)
     target = 'bob' if reporter_host == ONION else f'bob@{ONION}'
@@ -106,7 +106,7 @@ def test_a_report_about_the_onions_bob_links_to_the_onions_bob_on_first(app, tit
     suspect, reporter = profile_links(html)
     assert shows(app, world, ONION, suspect) == {ONION}
     assert reporter == f'/user/{world.viewers[reporter_host].id}'
-    with primary_request(app):   # follow-up F6: on the first domain both onion accounts are text, with the note
+    with primary_request(app):   # follow-up F6: on the primary domain both onion accounts are text, with the note
         html = render_template('admin/reports/user_report.html', report=report)
     assert profile_links(html) == [] and 'Open this on the onion to see it.' in html
 
@@ -117,12 +117,12 @@ def test_a_follow_notification_from_the_onions_bob_links_to_the_onions_bob(app, 
     follower = signed_in(app, world.bob[ONION], ONION)
     assert follower.post(f'/u/{watcher.user_name}@{FIRST}/follow').status_code in (200, 302)
     page = signed_in(app, watcher, FIRST).get('/notifications').get_data(as_text=True)
-    # follow-up F6: on the first domain the onion's bob is named as text, with the note
+    # follow-up F6: on the primary domain the onion's bob is named as text, with the note
     assert f'/user/{world.bob[ONION].id}"' not in page and 'Open this on the onion to see it.' in page
 
 
 def test_a_stored_name_is_the_same_on_every_storefront(app, per_domain_html_routes_world):
-    """Bare on the primary domain (the first domain's stored data stays byte-identical), `name@domain` on another."""
+    """Bare on the primary domain (the primary domain's stored data stays byte-identical), `name@domain` on another."""
     for request_on in (primary_request, onion_request):
         with request_on(app):
             assert per_domain_html_routes_world.bob[FIRST].stored_link() == 'bob'
@@ -159,8 +159,8 @@ def community_shown(app, world, host, path) -> set[str]:
 
 
 def test_creating_a_community_on_the_onion_lands_on_the_new_community(app, per_domain_html_routes_world, two_domains):
-    """A first-domain account creating on the onion makes an onion community (owner 2026-11-19), and the redirect
-    lands on it, not on the first domain's community of the same name."""
+    """A primary-domain account creating on the onion makes an onion community (owner 2026-11-19), and the redirect
+    lands on it, not on the primary domain's community of the same name."""
     creator = per_domain_html_routes_world.viewers[FIRST]
     able_to_create(creator)
     two_domains.local_community('fresh', two_domains.domains[0]).title = 'First fresh'

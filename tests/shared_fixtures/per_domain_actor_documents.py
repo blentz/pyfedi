@@ -10,7 +10,7 @@ from tests.test_per_domain_actor_documents import SHOP_BASE
 
 @pytest.fixture
 def shop_rows(app):
-    """goldie and goldart again, on shop.example: the same names as the first domain's, so a lookup or URL that ignores the
+    """goldie and goldart again, on shop.example: the same names as the primary domain's, so a lookup or URL that ignores the
     domain shows."""
     shop = domain_for_host(SHOP)
     avatar, cover = File(file_path='app/static/media/users/sh/op/avatar.webp'), \

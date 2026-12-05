@@ -520,7 +520,7 @@ def while_probing(monkeypatch, change):
 
 
 def setting_off(name):
-    def change(other):   # the first domain's configuration (app.domain_config)
+    def change(other):   # the default domain's configuration (app.domain_config)
         setattr(other.query(DomainConfig).filter(DomainConfig.site_domain_id.is_(None)).one(), name, 'no')
     return change
 
@@ -784,20 +784,20 @@ def test_a_post_the_sweep_cannot_reload_after_its_error_is_still_logged(sweep, m
     """The rollback after an error expires the post, so reading post.id in the handler would go back to the database:
     with the row gone (or the connection dropped) that raises out of the handler and stops the sweep."""
     first, second = stuck(sweep, 'processing', title='first'), stuck(sweep, 'processing', title='second')
-    first_id = first.id
+    default_id = first.id
     real_sweep = media_tasks._sweep
 
     def row_gone(post, now):
-        if post.id == first_id:
+        if post.id == default_id:
             with Session(bind=db.engine) as other:
-                other.execute(text('DELETE FROM post WHERE id = :id'), {'id': first_id})
+                other.execute(text('DELETE FROM post WHERE id = :id'), {'id': default_id})
                 other.commit()
             raise ConnectionError('the database went away')
         real_sweep(post, now)
     monkeypatch.setattr(media_tasks, '_sweep', row_gone)
     requeue_stuck_media()
     assert sweep.queued == [second.id]
-    assert f'requeue_stuck_media: post {first_id}: ' in caplog.text and 'the database went away' in caplog.text
+    assert f'requeue_stuck_media: post {default_id}: ' in caplog.text and 'the database went away' in caplog.text
 
 
 @pytest.mark.parametrize('case', ['uploaded just now', 'queued again just now'])

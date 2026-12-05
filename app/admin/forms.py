@@ -62,10 +62,10 @@ TAGLINES_MAX_LENGTH = 4000
 
 
 class SiteProfileForm(FlaskForm):
-    """One domain's profile and look (spec 2026-11-20-multitenant-domain-config MT4): the picked domain's, the first
-    domain's included. On a sister domain a blank field is the first domain's value. The logos have no FileAllowed: an
+    """One domain's profile and look (spec 2026-11-20-multitenant-domain-config MT4): the picked domain's, the default
+    domain's included. On a sister domain a blank field is the default domain's value. The logos have no FileAllowed: an
     upload the route will not take is a 400 (`save_logo_upload`), not a form error. The contact address is required of
-    the first domain only, which the route checks."""
+    the default domain only, which the route checks."""
     name = StringField(_l('Site Name'), validators=[Length(max=256), no_nul])
     description = StringField(_l('Tagline'), validators=[Length(max=256), no_nul])
     taglines = TextAreaField(_l('Header taglines'), validators=[Length(max=TAGLINES_MAX_LENGTH), no_nul],
@@ -842,7 +842,7 @@ class SiteDomainForm(FlaskForm):
     federates = BooleanField(_l('Federates'), default=False,
                              description=_l('Fixed once the domain has accounts or communities.'))
     registration_mode = SelectField(_l('Who may register'), default='',
-                                    choices=select_choices([('', _l("As the first domain's registration mode")),
+                                    choices=select_choices([('', _l("As the default domain's registration mode")),
                                                             ('Closed', _l('Closed'))]),
                                     description=_l('A paid domain is set up on its Misc page, once it is added.'))
     submit = SubmitField(_l('Add domain'))

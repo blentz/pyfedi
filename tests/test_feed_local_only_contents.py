@@ -48,8 +48,8 @@ class World:
 
 @pytest.fixture
 def world(app, three_domains):
-    """A public first-domain feed `mixed` holding a first-domain and an onion community. Each community has one post,
-    and an onion account has written one more in the first-domain community (stamped local-only, as it would be)."""
+    """A public primary-domain feed `mixed` holding a primary-domain and an onion community. Each community has one post,
+    and an onion account has written one more in the primary-domain community (stamped local-only, as it would be)."""
     d = three_domains
     w = World()
     w.d = d
@@ -79,7 +79,7 @@ def test_a_clearnet_feed_hides_its_onion_community_off_the_onion(app, world):
     html = page(app, world.first_account, '/f/mixed', FIRST)
     assert 'first post' in html
     assert 'onion post' not in html and 'oniongroup' not in html
-    assert 'onion author post' not in html   # an onion account's post in a first-domain community goes with it
+    assert 'onion author post' not in html   # an onion account's post in a primary-domain community goes with it
 
 
 def test_the_onion_shows_it_to_a_signed_in_reader(app, world):
@@ -194,7 +194,7 @@ def test_an_onion_community_in_a_clearnet_feed_is_never_announced(app, world, th
 
     announce_feed_add_remove_to_subscribers(action, world.feed.id, getattr(world, group).id)
 
-    assert len(sends) == expected   # the first-domain community is announced, so the silence above is the rule's
+    assert len(sends) == expected   # the primary-domain community is announced, so the silence above is the rule's
 
 
 # --- membership: a feed never joins a member to a community outside the member's domain -----------------------------
@@ -239,7 +239,7 @@ def test_an_add_auto_follows_a_local_member_only_into_communities_of_their_domai
 
 
 def test_an_onion_feed_does_not_join_a_clearnet_member_to_an_onion_community(app, world, subscribed):
-    """The reverse case: an onion feed can hold a clearnet community and an onion one. A first-domain account that joins
+    """The reverse case: an onion feed can hold a clearnet community and an onion one. A primary-domain account that joins
     it on the onion gets the clearnet community, as it could by joining that directly, and not the onion one."""
     onion_feed = world.d.local_feed('onionmixed', world.d.onion, world.onion_account)
     for group in (world.first_group, world.onion_group):

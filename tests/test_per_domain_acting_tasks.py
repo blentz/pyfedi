@@ -181,7 +181,7 @@ def test_a_shop_posts_mention_lookup_is_the_shops_inline_and_queued_alike(app, d
     assert _seen(webfinger, actor) == expected
 
 
-def test_a_first_posts_mention_lookup_is_first_domains(app, domains, router, queued, monkeypatch):
+def test_a_first_posts_mention_lookup_is_default_domains(app, domains, router, queued, monkeypatch):
     monkeypatch.setattr('app.user.utils.time.sleep', lambda seconds: None)
     post = _shop_post_mentioning_dave(domains)
     post.user_id = domains.first_user.id
@@ -291,7 +291,7 @@ def test_an_instance_level_task_a_shop_admin_queues_is_the_defaults(app, domains
                                                                      hook, arguments):
     """Relays, the discovery sync, ban and defederation imports, topic imports and the maintenance probes are the
     instance's housekeeping: queued from a request a shop-home admin makes (stamped shop), each still fetches as
-    The first domain, unsigned and signed."""
+    The primary domain, unsigned and signed."""
     route = router.get(PROBE_URL).mock(side_effect=lambda request: httpx.Response(
         404 if 'Signature' in request.headers else 401))
     monkeypatch.setattr(hook, _probe)
@@ -306,14 +306,14 @@ def test_an_instance_level_task_a_shop_admin_queues_is_the_defaults(app, domains
     with contextlib.suppress(_Stop):   # a task that records its failures (the sync poll) does not re-raise it
         run(entry)
     unsigned, signed = (call.request for call in route.calls)   # the probe ran: two fetches
-    assert unsigned.headers['User-Agent'] == signed.headers['User-Agent'] == first_ua(app)   # ...the work the first domain's
+    assert unsigned.headers['User-Agent'] == signed.headers['User-Agent'] == first_ua(app)   # ...the work the primary domain's
     assert _key_id(signed) == FIRST_KEY_ID
     assert acting_domain() == domains.first and not _runs
 
 
 def test_a_relayed_announce_queued_from_a_shop_inbox_is_fetched_as_the_default(app, domains, router, queued):
     """A relay is the primary domain's: an Announce it delivers to a sister's inbox (an anonymous request there acts
-    as the sister, and the task is stamped so) is still fetched as the first domain. The task's own flow, unpatched."""
+    as the sister, and the task is stamped so) is still fetched as the primary domain. The task's own flow, unpatched."""
     route = router.get(PROBE_URL).mock(side_effect=lambda request: httpx.Response(
         404 if 'Signature' in request.headers else 401))
     with request_on(app, domains.shop):

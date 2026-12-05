@@ -190,7 +190,7 @@ def visit(app, path, onion=True, user=None, client=None):
 
 @pytest.fixture
 def onion_site(app, two_domains, monkeypatch, tmp_path):
-    """The onion beside the first domain, open to visitors, with a community of the first domain (a local-only one,
+    """The onion beside the primary domain, open to visitors, with a community of the primary domain (a local-only one,
     the onion's own, is shown to members only) holding an image post by a remote account with a remote avatar."""
     monkeypatch.setitem(app.config, 'ONION_PROXY_IP', PROXY)
     monkeypatch.setitem(app.config, 'MEDIA_PROXY_DIR', str(tmp_path))
@@ -267,7 +267,7 @@ def test_onion_key_pages_load_nothing_the_policy_refuses(app, onion_site, monkey
                                   '/search?q=cat'])
 def test_onion_key_pages_signed_in_load_nothing_the_policy_refuses(app, onion_site, monkeypatch, path):
     monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)   # a post's reply form renders a token
-    monkeypatch.setitem(app.config, 'NOTIF_SERVER', f'https://{FIRST}')   # as deployed: the first domain's origin
+    monkeypatch.setitem(app.config, 'NOTIF_SERVER', f'https://{FIRST}')   # as deployed: the primary domain's origin
     domains, post = onion_site
     reader = domains.local_user('reader', domains.domains[1])
     body = assert_policy_holds(app, visit(app, path.format(post=post.id), user=reader))
@@ -329,7 +329,7 @@ def test_clearnet_register_page_still_has_no_policy(app, onion_site, monkeypatch
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Review Focus 2: the onion inherits the first domain's sidebar, and the first domain later adds an off-site image
+# Review Focus 2: the onion inherits the default domain's sidebar, and the default domain later adds an off-site image
 
 def test_inherited_offsite_image_is_stripped_on_onion_only(app, onion_site, caplog):
     site = db.session.get(Site, 1)
@@ -458,7 +458,7 @@ def test_an_inherited_tagline_that_leaves_the_onion_is_stripped_on_the_onion_onl
     onion_home = visit(app, '/').get_data(as_text=True)
     assert 'Welcome' in onion_home
     assert f'{ELSEWHERE}/go' not in onion_home
-    assert site.description in visit(app, '/', onion=False).get_data(as_text=True)   # the first domain's, as written
+    assert site.description in visit(app, '/', onion=False).get_data(as_text=True)   # the primary domain's, as written
 
 
 def test_the_onions_own_offsite_value_is_stripped_too(app, onion_site):
@@ -500,7 +500,7 @@ def test_custom_css_can_never_close_its_style_block(app, onion_site, payload, on
         block = body[body.index('.a { color: red }'):]
         assert '.b { color: blue }' in block[:block.lower().index('</style')]   # one style block, never closed early
     if not onion:
-        assert '<\\/' in body   # CSS reads \/ as /: the first domain's CSS is otherwise as written
+        assert '<\\/' in body   # CSS reads \/ as /: the default domain's CSS is otherwise as written
 
 
 def test_onion_safe_drops_css_that_holds_markup_which_loads(app, caplog):
@@ -522,7 +522,7 @@ def test_a_users_own_css_is_left_as_written(app, onion_site):
 
 
 def test_an_onion_post_page_preconnects_to_no_other_host(app, onion_site):
-    """A post page asks the browser to pre-connect to its link's host on the first domain; on the onion it does not."""
+    """A post page asks the browser to pre-connect to its link's host on the primary domain; on the onion it does not."""
     _domains, post = onion_site
     preconnect = f"<link rel=\"preconnect\" href='{REMOTE_IMAGE}'>"
     assert preconnect in visit(app, f'/post/{post.id}', onion=False).get_data(as_text=True)

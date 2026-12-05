@@ -1,11 +1,11 @@
 """Posts, comments, private messages and activities are named on their owner's domain (plan C3, task 3).
 
-shop.example federates beside the first domain (the test app's SERVER_NAME). A post's or comment's id is on its author's
+shop.example federates beside the primary domain (the test app's SERVER_NAME). A post's or comment's id is on its author's
 home domain, whatever community it is in; an activity's id is on its actor's domain (a user, a community, or the
 primary domain for a feed). The send paths run here as Celery runs them: no request, so nothing can come from the
-storefront. Owner ruling: nothing a sister domain federates names the first domain, and an ActivityPub fetch on one of our
+storefront. Owner ruling: nothing a sister domain federates names the primary domain, and an ActivityPub fetch on one of our
 domains for another of our domains' object is the 404 of an unknown object, so no fetch shows the two are one server.
-The first domain's ids keep their shape (golden strings below)."""
+The primary domain's ids keep their shape (golden strings below)."""
 import json
 import re
 import uuid
@@ -121,7 +121,7 @@ def test_a_post_or_comment_is_named_on_its_authors_domain_whatever_the_community
     assert a_reply(in_shop, sites.sam).ap_id.startswith(f'{SHOP_BASE}/comment/')
 
 
-def test_first_domains_ids_keep_their_shape(app, sites):
+def test_default_domains_ids_keep_their_shape(app, sites):
     """Golden strings: the primary domain's ids are built from SERVER_URL exactly as before C3."""
     post = a_post(sites.pit, sites.hal)
     assert post.ap_id == f'https://test.piefed.local/c/pit@test.piefed.local/p/{post.id}/a-post'
@@ -204,11 +204,11 @@ def test_a_shop_microblog_notes_hashtags_and_collections_are_the_shops(app, site
 
 
 # --------------------------------------------------------------------------
-# Review Focus 1: a first-domain user replies in a shop.example community
+# Review Focus 1: a primary-domain user replies in a shop.example community
 # --------------------------------------------------------------------------
 
 def test_a_first_users_reply_in_a_shop_community(app, sites, monkeypatch):
-    """The reply and its Create are the first domain's, signed by hal's key; the community's Announce is the shop's, signed by
+    """The reply and its Create are the primary domain's, signed by hal's key; the community's Announce is the shop's, signed by
     the community's key. Nothing is sent to a domain of ours: sam (on the shop) is told here."""
     other = make_instance('other.example', software='mastodon')
     other.inbox = 'https://other.example/inbox'
@@ -392,7 +392,7 @@ def fetch(app, path, host, headers=AP):
 
 @pytest.fixture
 def owned(sites):
-    """A post, a comment and a private message of each of the first domain's and the shop's, and a public feed of the first domain's."""
+    """A post, a comment and a private message of each of the primary domain's and the shop's, and a public feed of the primary domain's."""
     rows = {}
     for name, community, author in (('first', sites.pit, sites.hal), ('shop', sites.wares, sites.sam)):
         post = a_post(community, author)
@@ -440,7 +440,7 @@ def test_another_of_our_domains_objects_are_unknown_here(app, sites, owned, owne
 
 @pytest.mark.parametrize('path', ['/f/firstfeed', '/f/firstfeed/outbox', '/f/firstfeed/following',
                                   '/f/firstfeed/moderators', '/f/firstfeed/followers'])
-def test_a_feed_is_first_domains_and_unknown_on_the_shop(app, sites, owned, path):
+def test_a_feed_is_default_domains_and_unknown_on_the_shop(app, sites, owned, path):
     assert fetch(app, path, SHOP).status_code == 404
     assert fetch(app, path, FIRST).status_code == 200
 
@@ -474,11 +474,11 @@ def test_an_activity_is_looked_up_on_the_domain_asked(app, sites):
         assert response.status_code == 200 and json.loads(response.data)['id'] == f'{base}/activities/like/{token}'
     db.session.query(ActivityPubLog).filter(ActivityPubLog.activity_id.startswith(SHOP_BASE)).delete()
     db.session.commit()
-    assert fetch(app, f'/activities/like/{token}', SHOP).status_code == 404   # The first domain's is not the shop's
+    assert fetch(app, f'/activities/like/{token}', SHOP).status_code == 404   # The primary domain's is not the shop's
 
 
 def test_a_browser_request_is_answered_as_before(app, sites, owned):
-    """HTML is unaffected: the shop's storefront answers a first-domain post's page as C2 left it (a login first), not 404."""
+    """HTML is unaffected: the shop's storefront answers a primary-domain post's page as C2 left it (a login first), not 404."""
     post_id = owned['first'].post.id
     db.session.get(Site, 1).private_instance = True
     for row in SiteDomain.query:
@@ -571,7 +571,7 @@ def remote_authors_post(sites, community):
 def test_a_moderators_edit_of_a_remote_authors_post_is_announced_by_the_community(app, sites, monkeypatch, where):
     """I3: the community Announces the Update of a remote author's post, signed by the community, as at BASE; only
     what would go out as the author (whose key its own server holds) is skipped. The ids are the community's
-    domain's: the first domain's as before, the shop's for a shop community."""
+    domain's: the primary domain's as before, the shop's for a shop community."""
     community, base = (sites.pit, FIRST_BASE) if where == 'first' else (sites.wares, SHOP_BASE)
     post = remote_authors_post(sites, community)
     mastodon = make_instance('toot.example', software='mastodon')

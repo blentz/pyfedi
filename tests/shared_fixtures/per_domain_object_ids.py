@@ -12,7 +12,7 @@ from tests.test_per_domain_object_ids import SHOP, _keyed
 
 @pytest.fixture
 def sites(app, two_domains):
-    """hal on the first domain, sam on shop.example, a community on each (pit, wares), a peer following both, and rem on
+    """hal on the primary domain, sam on shop.example, a community on each (pit, wares), a peer following both, and rem on
     the peer."""
     first, onion = two_domains.domains
     db.session.add(SiteDomain(domain=SHOP, scheme='https', federates=True))

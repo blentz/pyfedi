@@ -28,7 +28,7 @@ class Picker(NamedTuple):
     kind: str                          # SETTINGS, LIST or INSTANCE
     choices: list[tuple[int, str]]     # the domains offered: (picker value, domain)
     selected: int                      # the picked domain's value; 0 for "All"
-    first_id: int                      # the first domain's value, labelled as the first domain
+    default_id: int                      # the default domain's value, labelled as the default domain
     all_label: str | None              # the "All" option's label; None where a page is for one domain
     only: str | None = None            # with one domain to offer: the domain the page says it is for, if it says
 
@@ -54,22 +54,22 @@ def admin_picker() -> Picker | None:
     """The picker for the page being drawn (admin/_domain_picker.html draws it when it has a choice to offer), or None
     on an instance-wide page the user may not change instance settings on: scoped holders work on lists and settings
     pages, which say which of their domains they are for."""
-    first_id = primary_domain().id or 0
+    default_id = primary_domain().id or 0
     tenant = g.get('admin_tenant')
     if tenant is not None:
-        only = tenant.domain.domain if not tenant.is_first else None   # a sister's page says whose it is
-        return Picker(SETTINGS, tenant.choices, tenant.id, first_id, None, only)
+        only = tenant.domain.domain if not tenant.is_default else None   # a sister's page says whose it is
+        return Picker(SETTINGS, tenant.choices, tenant.id, default_id, None, only)
     scope = g.get('admin_scope')
     if scope is not None:
         only = scope.choices[0][1] if len(scope.choices) == 1 and not scope.unfiltered else None   # a holder's one domain
-        return Picker(LIST, scope.choices, scope.picked or 0, first_id, _('All') if scope.unfiltered else _('All of mine'),
+        return Picker(LIST, scope.choices, scope.picked or 0, default_id, _('All') if scope.unfiltered else _('All of mine'),
                       only)
     if not user_access('change instance settings', current_user.get_id()):
         return None
     choices = domain_choices(None)
     picked = session.get(SESSION_KEY) or 0
     return Picker(INSTANCE, choices, picked if picked in {domain_id for domain_id, _domain in choices} else 0,
-                  first_id, _('All'))
+                  default_id, _('All'))
 
 
 @bp.app_template_global('admin_registration_modes')

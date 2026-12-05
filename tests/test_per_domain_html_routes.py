@@ -1,4 +1,4 @@
-"""Pages and API calls find a local name on its own domain (plan C1, task 4). `bob` and `art` are on the first domain and on
+"""Pages and API calls find a local name on its own domain (plan C1, task 4). `bob` and `art` are on the primary domain and on
 the onion. Each test gives the two rows different, observable effects (a block, a follow, a note, a membership, a
 password, a modlog entry) and checks which row changed, from both storefronts: a lookup that ignores the domain picks
 one row for both, so it acts on the wrong one on one of them."""
@@ -63,7 +63,7 @@ EFFECTS = {
 
 @pytest.mark.parametrize('host', [ONION, FIRST])
 @pytest.mark.parametrize('action', sorted(EFFECTS))
-def test_on_the_onion_a_first_profiles_buttons_act_on_first_domains_account(app, per_domain_html_routes_world, host, action):
+def test_on_the_onion_a_first_profiles_buttons_act_on_default_domains_account(app, per_domain_html_routes_world, host, action):
     """A bare name is the storefront's own bob, a handle the other domain's, whichever storefront the button is on."""
     effect, form = EFFECTS[action]
     viewer = per_domain_html_routes_world.viewers[host]
@@ -153,7 +153,7 @@ def test_a_lookup_of_a_hosted_name_names_that_domain_or_is_404(app, per_domain_h
         else:
             assert response.headers['Location'] == f'/{model_path}/{row}@{other(host)}'
         response = client.get(f'/{kind}/lookup/{row}/{host}')
-        assert response.headers['Location'] == f'/{model_path}/{row}'   # the first domain's own redirect, unchanged
+        assert response.headers['Location'] == f'/{model_path}/{row}'   # the primary domain's own redirect, unchanged
         assert client.get(f'/{kind}/lookup/nobody/{other(host)}').status_code == 404
 
 
@@ -195,7 +195,7 @@ def test_the_modlog_filters_by_the_domains_account(app, per_domain_html_routes_w
     assert listed(f'bob@{other(host)}') == (set() if host == FIRST else {other(host)})
 
 
-def test_the_modlog_shows_a_primary_domain_handle_as_its_bare_name_on_the_first_domain(app, per_domain_html_routes_world):
+def test_the_modlog_shows_a_primary_domain_handle_as_its_bare_name_on_the_default_domain(app, per_domain_html_routes_world):
     text = signed_in(app, per_domain_html_routes_world.viewers[FIRST], FIRST).get(f'/modlog?suspect_user_name=bob@{FIRST}').get_data(as_text=True)
     assert 'value="bob"' in text
     text = signed_in(app, per_domain_html_routes_world.viewers[ONION], ONION).get(f'/modlog?suspect_user_name=bob@{FIRST}').get_data(as_text=True)

@@ -174,7 +174,7 @@ def test_the_feed_alerts_list_leaves_out_a_feed_its_subscriber_may_no_longer_rea
     assert 'secretfeed' not in signed_get(app, member, '/alerts/feeds/all', FIRST).get_data(as_text=True)
 
 
-def test_a_clearnet_account_that_subscribed_on_the_onion_sees_no_onion_feed_in_its_alerts_on_the_first_domain(
+def test_a_clearnet_account_that_subscribed_on_the_onion_sees_no_onion_feed_in_its_alerts_on_the_default_domain(
         app, three_domains):
     d = three_domains
     bob = d.account('clearbob', d.first)

@@ -1,4 +1,4 @@
-"""Feed lists and menus show the viewer's domain, the onion falling back to the first domain's (plan F4, task 5).
+"""Feed lists and menus show the viewer's domain, the onion falling back to the primary domain's (plan F4, task 5).
 
 A list on a storefront shows that domain's feeds and every remote feed. An onion feed is never listed off the onion
 (spec anti-goal 2), whoever is reading and whatever was rendered first."""
@@ -107,9 +107,9 @@ def seen(page, feeds):
 @pytest.mark.parametrize('who, host, expected', [
     (None, FIRST, 'first'), (None, SHOP, 'shop'),
     ('shop', FIRST, 'shop'),                       # an account sees its home domain's feeds anywhere
-    ('first', ONION, 'first'),                     # a first-domain account on the onion
+    ('first', ONION, 'first'),                     # a primary-domain account on the onion
     ('onion', ONION, 'onion'), ('onion', SHOP, 'shop'),   # an onion account off the onion browses as logged out
-    (None, ONION, 'first')])   # the onion's feeds are not for a logged-out reader (C2): the first domain's instead
+    (None, ONION, 'first')])   # the onion's feeds are not for a logged-out reader (C2): the primary domain's instead
 def test_feed_view_domain(app, world, who, host, expected):
     d, people, _feeds = world
     context = as_viewer(app, host, people[who] if who else None)
@@ -138,7 +138,7 @@ def bare_onion(world):
 
 
 @pytest.mark.parametrize('who', ['onion', None])
-def test_the_onion_falls_back_to_the_first_domain_when_it_has_no_feed(app, bare_onion, who):
+def test_the_onion_falls_back_to_the_default_domain_when_it_has_no_feed(app, bare_onion, who):
     d, people, _feeds = bare_onion
     context = as_viewer(app, ONION, people[who] if who else None)
     try:
@@ -161,7 +161,7 @@ def test_a_banned_onion_feed_does_not_count_and_a_shop_without_feeds_does_not_fa
         assert feed_view_domain().domain == SHOP
 
 
-def test_the_onion_lists_the_first_domains_feeds_when_it_has_none_of_its_own(app, bare_onion):
+def test_the_onion_lists_the_default_domains_feeds_when_it_has_none_of_its_own(app, bare_onion):
     _d, people, feeds = bare_onion
     page = signed_get(app, people['onion'], '/feeds', ONION)
     assert seen(page, feeds) == {'first', 'remote'}
@@ -173,7 +173,7 @@ def test_each_storefront_lists_its_own_feeds_and_remote_ones(app, world):
     assert seen(get(app, '/feeds', host=SHOP), feeds) == {'shop', 'remote'}
 
 
-def test_a_sister_account_on_the_first_domain_sees_qualified_links(app, world):
+def test_a_sister_account_on_the_default_domain_sees_qualified_links(app, world):
     _d, people, _feeds = world
     page = signed_get(app, people['shop'], '/feeds', FIRST)
     assert b'href="/f/shopnews@shop.example"' in page.data and b'href="/f/firstnews"' not in page.data
@@ -275,6 +275,6 @@ def test_the_onion_lists_its_own_feeds_to_a_signed_in_reader_only(app, world):
 
 
 @pytest.mark.parametrize('path', ['/feeds', '/feeds_menu', '/explore_menu', '/explore'])
-def test_a_logged_out_onion_visitor_is_shown_the_first_domains_feeds(app, world, path):
+def test_a_logged_out_onion_visitor_is_shown_the_default_domains_feeds(app, world, path):
     _d, _people, feeds = world
     assert seen(signed_get(app, None, path, ONION), feeds) == {'first', 'remote'}, path

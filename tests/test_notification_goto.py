@@ -2,7 +2,7 @@
 
 A new-moderator notification used to store `/c/<stored name>`, which on the onion is the onion's own community of that
 name. A new row stores `/community/<id>`; a row stored before keeps its `/c/<name>` and is resolved when followed: by
-the `community_id` in its targets, else by looking the name up (a bare name is the first domain's). A name that finds
+the `community_id` in its targets, else by looking the name up (a bare name is the primary domain's). A name that finds
 nothing sends the reader to their notifications instead of to a namesake."""
 import pytest
 
@@ -43,7 +43,7 @@ def test_an_old_url_with_the_community_id_in_its_targets_goes_by_that_id(app, wo
         assert notification_href(row) == f'/community/{onion_alpha.id}'
 
 
-def test_an_old_url_without_an_id_goes_to_the_first_domains_community_of_that_name(app, world):
+def test_an_old_url_without_an_id_goes_to_the_default_domains_community_of_that_name(app, world):
     reader, first_alpha, onion_alpha = world
     row = notification(reader, '/c/alpha')
     with onion_request(app):

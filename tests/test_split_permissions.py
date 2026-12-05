@@ -243,13 +243,13 @@ def test_the_upgrade_limits_staff_to_the_primary_domain_and_gives_it_user_admini
     first = SiteDomain(domain='first.split.example', scheme='https', federates=True, is_primary=True)
     db.session.add(first)
     db.session.commit()
-    first_id = first.id
+    default_id = first.id
     staff = _role('Staff', 'moderate all communities', 'manage topics')
     other = _role('Others', 'moderate all communities')
     try:
         _downgrade_to_grant_scope(lambda: None)
-        assert _limits(staff, 'moderate all communities') == [first_id]
-        assert _limits(staff, 'administer all users') == [first_id]
+        assert _limits(staff, 'moderate all communities') == [default_id]
+        assert _limits(staff, 'administer all users') == [default_id]
         assert _limits(staff, 'manage topics') == []   # instance-only: untouched
         wide = db.session.execute(text('SELECT permission, all_domains FROM role_permission WHERE role_id = :r'),
                                   {'r': staff}).all()

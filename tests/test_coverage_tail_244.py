@@ -348,7 +348,7 @@ class TestTheNsfwCountryRestriction:
         """A newline-separated list of country codes."""
         from app.utils import set_setting
 
-        set_setting('nsfw_country_restriction', value)   # the first domain's (app.domain_config)
+        set_setting('nsfw_country_restriction', value)   # the default domain's (app.domain_config)
 
     def test_an_account_in_a_restricted_country_is_restricted(self, env):
         self._restrict(env, 'GB\nFR')

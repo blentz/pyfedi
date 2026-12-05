@@ -56,7 +56,7 @@ HIDDEN = [_followers_only, _draft, _deleted, _banned_community, _private_communi
 
 
 @pytest.mark.parametrize('path', ['/post/{id}', '/c/clearnet/p/{id}/a-post', '/p/{id}'])
-def test_resolve_object_returns_the_local_post_for_a_first_domain_url(app, local_only_invisible_world, path):
+def test_resolve_object_returns_the_local_post_for_a_default_domain_url(app, local_only_invisible_world, path):
     post = _post(app, local_only_invisible_world.clearnet, local_only_invisible_world.bob)
     found = resolve(caller(), f"https://{app.config['SERVER_NAME']}{path.format(id=post.id)}")
     assert found['post']['post']['id'] == post.id

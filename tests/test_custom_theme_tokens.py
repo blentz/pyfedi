@@ -65,7 +65,7 @@ class TestTheOwnerKind:
         holder, admin = world['holder'].user, world['admin'].user
         with primary_request(app):
             assert sets.may_edit('theme', world['night'].id, holder) is True    # the onion's holder
-            assert sets.may_edit('theme', world['day'].id, holder) is False     # not the first domain's
+            assert sets.may_edit('theme', world['day'].id, holder) is False     # not the default domain's
             assert sets.may_edit('theme', world['day'].id, admin) is True
             assert sets.may_edit('theme', 999999, admin) is False
 

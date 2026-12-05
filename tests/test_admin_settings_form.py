@@ -1,4 +1,4 @@
-"""app.admin.settings_form: one form, shown and saved for the first domain or for a sister, whose "the first domain's"
+"""app.admin.settings_form: one form, shown and saved for the default domain or for a sister, whose "the default domain's"
 is NULL (spec 2026-11-20-multitenant-domain-config MT3, MT4)."""
 from types import SimpleNamespace
 
@@ -20,7 +20,7 @@ class Toy(FlaskForm):
     countries = TextAreaField('Countries')
     text = StringField('Some text')
     wide = IntegerField('Instance-wide', validators=[InputRequired()])
-    gone = BooleanField('First domain only')
+    gone = BooleanField('Default domain only')
 
 
 SETTINGS = [Setting('flag'), Setting('mode'), Setting('language', 'language_id'), Setting('size_mb', 'size_bytes', 1024),
@@ -42,7 +42,7 @@ def ctx(app):
         yield
 
 
-def test_the_first_domains_page_shows_its_row(ctx):
+def test_the_default_domains_page_shows_its_row(ctx):
     form = form_of(Toy)
     load(form, Toy, SETTINGS, row(flag=True, mode='b', language_id=2, size_bytes=4096, countries='gb\nfr', text=None),
          sister=False)
@@ -62,22 +62,22 @@ def test_a_sister_shows_its_own_values_and_inherits_the_rest(ctx):
     assert (form.flag.data, form.size_mb.data, form.text.data) == (INHERIT, None, INHERIT)
 
 
-def test_a_sisters_choices_name_the_first_domains_value(ctx):
+def test_a_sisters_choices_name_the_default_domains_value(ctx):
     form_class = sister_form(Toy, SETTINGS)
     form = form_of(form_class)
     form.language.choices = select_choices([(1, 'English'), (2, 'French')])
     offer_inheritance(form, form_class, SETTINGS, {'flag': True, 'mode': 'b', 'language_id': 2, 'size_bytes': 3072})
     assert [(choice.value, choice.label) for choice in form.flag.choices] == \
-        [(INHERIT, "The first domain's: Yes"), (YES, 'Yes'), (NO, 'No')]
+        [(INHERIT, "The default domain's: Yes"), (YES, 'Yes'), (NO, 'No')]
     assert [(choice.value, choice.label) for choice in form.mode.choices] == \
-        [(INHERIT, "The first domain's: Mode B"), ('a', 'Mode A'), ('b', 'Mode B')]
-    assert form.language.choices[0].label == "The first domain's: French"
+        [(INHERIT, "The default domain's: Mode B"), ('a', 'Mode A'), ('b', 'Mode B')]
+    assert form.language.choices[0].label == "The default domain's: French"
     assert form.size_mb.render_kw['placeholder'] == '3'
     offer_inheritance(form, form_class, SETTINGS, {'flag': False, 'size_bytes': None})
-    assert form.flag.choices[0].label == "The first domain's: No" and form.size_mb.render_kw['placeholder'] == ''
+    assert form.flag.choices[0].label == "The default domain's: No" and form.size_mb.render_kw['placeholder'] == ''
 
 
-def test_a_sisters_choice_of_the_first_domains_saves_null(ctx):
+def test_a_sisters_choice_of_the_default_domains_saves_null(ctx):
     form_class = sister_form(Toy, SETTINGS)
     form = form_of(form_class, {'flag': INHERIT, 'mode': INHERIT, 'language': INHERIT, 'size_mb': '',
                                 'countries': '', 'text': '', 'wide': '1'})
@@ -112,20 +112,20 @@ def test_a_sisters_number_keeps_its_range(ctx):
     assert 'size_mb' in form.errors
 
 
-def test_the_first_domains_save(ctx):
+def test_the_default_domains_save(ctx):
     form = form_of(Toy, {'flag': 'y', 'mode': 'a', 'language': '1', 'size_mb': '2', 'countries': 'fr\n', 'text': 'x'})
     form.language.choices = select_choices([(1, 'English')])
     target = row(size_bytes=99)
     save(form, Toy, SETTINGS, target, sister=False)
     assert (target.flag, target.mode, target.language_id, target.size_bytes, target.countries, target.text) == \
         (True, 'a', 1, 2048, 'fr', 'x')
-    form = form_of(Toy, {'mode': 'a'})   # a box not posted is off; a number left out keeps the first domain's own
+    form = form_of(Toy, {'mode': 'a'})   # a box not posted is off; a number left out keeps the default domain's own
     save(form, Toy, SETTINGS, target, sister=False)
     assert (target.flag, target.size_bytes) == (False, 2048)
 
 
 def test_instance_wide_fields_are_shown_on_a_sister_and_need_nothing_posted(ctx):
-    """And a sister's choice left out of a post is the first domain's, as a blank field is."""
+    """And a sister's choice left out of a post is the default domain's, as a blank field is."""
     form_class = sister_form(Toy, SETTINGS, shown_only=('wide',))
     form = form_of(form_class, {'text': 'posted'})
     form.flag.choices = select_choices([(INHERIT, 'first'), (YES, 'Yes'), (NO, 'No')])

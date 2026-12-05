@@ -1,6 +1,6 @@
 """Saving the feed edit form unchanged changes nothing, on any storefront (plan F4, final review I1).
 
-The form names each community by its own home domain, so a shop feed's shop community is `cats@shop`, never the first
+The form names each community by its own home domain, so a shop feed's shop community is `cats@shop`, never the primary
 domain's `cats`: saving it must not drop the shop community, swap in a namesake, send an Add or Remove, or subscribe
 the owner to anything."""
 from unittest.mock import MagicMock
@@ -23,9 +23,9 @@ def _holds(feed):
 
 
 @pytest.mark.parametrize('host, owner_on, community_on', [
-    (SHOP, 'shop', 'shop'),      # a shop feed holding a shop community, and the first domain has a namesake
+    (SHOP, 'shop', 'shop'),      # a shop feed holding a shop community, and the primary domain has a namesake
     (ONION, 'onion', 'onion'),   # an onion feed holding an onion community
-    (FIRST, 'first', 'shop'),    # a first-domain feed holding a shop community
+    (FIRST, 'first', 'shop'),    # a primary-domain feed holding a shop community
 ])
 def test_saving_the_edit_form_unchanged_changes_nothing(app, three_domains, monkeypatch, host, owner_on, community_on):
     d = three_domains

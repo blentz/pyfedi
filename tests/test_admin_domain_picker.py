@@ -7,7 +7,7 @@ import pytest
 
 from app import db
 from app.admin.scope import SESSION_KEY
-from app.models import Offer, OfferDomain, SiteDomain, first_config
+from app.models import Offer, OfferDomain, SiteDomain, default_config
 from app.storefront import clear_domain_cache, domain_for_host
 from tests.conftest import forget_login
 from tests.factories import grant_permission, make_user
@@ -20,7 +20,7 @@ FED = 'fed.example'
 
 @pytest.fixture
 def domains(admin_domain_branding_domains):
-    """The first domain, the local-only shop and onion, and a federating sister: the one the first domain may name."""
+    """The default domain, the local-only shop and onion, and a federating sister: the one the default domain may name."""
     db.session.add(SiteDomain(domain=FED, scheme='https', federates=True))
     db.session.commit()
     clear_domain_cache()
@@ -57,7 +57,7 @@ def test_an_instance_wide_page_offers_every_domain_and_says_its_settings_are_eve
     first, fed = domains['first'], domains['fed']
     body = get(admin_domain_branding_admin[0], path)
     # the shop and the onion are local-only: never named off their own domain, to an admin no more than anyone (F6)
-    assert picker(body) == ('instance', [('0', 'All', True), (str(first.id), f'{first.domain} (first domain)', False),
+    assert picker(body) == ('instance', [('0', 'All', True), (str(first.id), f'{first.domain} (default domain)', False),
                                          (str(fed.id), FED, False)])
     assert 'they apply to every domain' in body
     assert 'js/admin_domain_picker.js' in body   # picking applies at once
@@ -83,13 +83,13 @@ def test_one_pick_follows_from_page_to_page_whatever_the_page(admin_domain_brand
         assert found_kind == kind and (str(fed.id), fed.domain, True) in options, path
 
 
-def test_all_on_a_list_or_an_instance_wide_page_is_the_first_domain_on_a_settings_page(admin_domain_branding_admin,
+def test_all_on_a_list_or_an_instance_wide_page_is_the_default_domain_on_a_settings_page(admin_domain_branding_admin,
                                                                                        domains):
     client, first = admin_domain_branding_admin[0], domains['first']
     kind, options = picker(get(client, '/admin/federation?domain=0'))
     assert options[0] == ('0', 'All', True)
     kind, options = picker(get(client, '/admin/site'))
-    assert kind == 'settings' and options[0] == (str(first.id), f'{first.domain} (first domain)', True)
+    assert kind == 'settings' and options[0] == (str(first.id), f'{first.domain} (default domain)', True)
     assert all(value != '0' for value, _label, _selected in options)   # a settings page is for one domain
 
 
@@ -133,7 +133,7 @@ def test_an_instance_wide_page_shows_no_picker_to_one_who_cannot_change_instance
 
 @pytest.fixture
 def offers(domains):
-    """An offer on every domain (no domains named), one on the federating sister, one on the first domain and the
+    """An offer on every domain (no domains named), one on the federating sister, one on the default domain and the
     onion, and one on the onion alone."""
     def offer(title, *on):
         row = Offer(provider_kind='link', kind='link', title=title, offer_group='links', url='https://pay.example/')
@@ -209,7 +209,7 @@ def test_the_picker_on_the_payments_page_is_offered_to_a_treasurer(app, domains,
 
 def test_the_registration_tabs_are_the_picked_domains(admin_domain_branding_admin, domains):
     client, fed = admin_domain_branding_admin[0], domains['fed']
-    first_config().registration_mode = 'Open'
+    default_config().registration_mode = 'Open'
     db.session.get(SiteDomain, fed.id).config().registration_mode = 'RequireApplication'
     db.session.commit()
     clear_domain_cache()
@@ -222,7 +222,7 @@ def test_the_registration_tabs_are_the_picked_domains(admin_domain_branding_admi
 
 def test_the_referrals_tab_is_the_picked_domains(admin_domain_branding_admin, domains):
     client, fed = admin_domain_branding_admin[0], domains['fed']
-    first_config().registration_mode = 'ReferralCode'
+    default_config().registration_mode = 'ReferralCode'
     db.session.get(SiteDomain, fed.id).config().registration_mode = 'Open'
     db.session.commit()
     clear_domain_cache()

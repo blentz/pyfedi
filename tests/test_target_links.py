@@ -1,9 +1,9 @@
 """A name stored in a notification's or report's `targets` links by id, so it reaches the account it names on whichever
 domain the viewer is on (follow-up F1).
 
-`/u/bob` on the onion is the onion's own `bob`, a namesake of the first domain's. A new row stores the id beside the
+`/u/bob` on the onion is the onion's own `bob`, a namesake of the primary domain's. A new row stores the id beside the
 name and links to `/user/<id>`; a community to `/community/<id>`. A row stored before has the name alone: a bare name
-is the first domain's, `name@domain` is that domain's, and a name that finds nothing is shown as text, never as the
+is the primary domain's, `name@domain` is that domain's, and a name that finds nothing is shown as text, never as the
 ambiguous `/u/<name>`."""
 import pathlib
 import re
@@ -26,20 +26,20 @@ TEMPLATES = pathlib.Path(__file__).resolve().parent.parent / 'app' / 'templates'
 
 @pytest.fixture
 def bobs(two_domains):
-    """`bob` on the first domain and a namesake `bob` on the onion; likewise `alpha`."""
+    """`bob` on the primary domain and a namesake `bob` on the onion; likewise `alpha`."""
     first, onion = two_domains.domains
     return SimpleNamespace(
         first_bob=two_domains.local_user('bob', first), onion_bob=two_domains.local_user('bob', onion),
         first_alpha=two_domains.local_community('alpha', first), onion_alpha=two_domains.local_community('alpha', onion))
 
 
-def test_on_the_onion_a_new_row_links_to_the_first_domains_account_by_id(app, bobs):
+def test_on_the_onion_a_new_row_links_to_the_default_domains_account_by_id(app, bobs):
     targets = {'suspect_user_user_name': 'bob', 'suspect_user_id': bobs.first_bob.id}
     with onion_request(app):
         assert target_href(targets, 'suspect_user_user_name') == f'/user/{bobs.first_bob.id}'
 
 
-def test_a_report_rendered_on_the_onion_links_to_the_first_domains_account(app, bobs):
+def test_a_report_rendered_on_the_onion_links_to_the_default_domains_account(app, bobs):
     """The report an admin on the onion reads, through the real template."""
     report = SimpleNamespace(
         id=1, reasons='spam', description='', suspect_user_id=bobs.first_bob.id, is_local=lambda *a, **k: True, created_at=datetime(2026, 1, 1), updated=datetime(2026, 1, 1),
@@ -52,7 +52,7 @@ def test_a_report_rendered_on_the_onion_links_to_the_first_domains_account(app, 
     assert 'href="/u/' not in html
 
 
-def test_a_notification_rendered_on_the_onion_links_to_the_first_domains_account_and_community(app, bobs):
+def test_a_notification_rendered_on_the_onion_links_to_the_default_domains_account_and_community(app, bobs):
     notification = SimpleNamespace(
         id=1, read=False, created_at=None, subtype=None,
         targets={'author_user_name': 'bob', 'author_id': bobs.first_bob.id, 'community_name': 'alpha',
@@ -64,7 +64,7 @@ def test_a_notification_rendered_on_the_onion_links_to_the_first_domains_account
     assert f'href="/community/{bobs.first_alpha.id}"' in html
 
 
-def test_an_old_row_with_a_bare_name_links_to_the_first_domains_account(app, bobs):
+def test_an_old_row_with_a_bare_name_links_to_the_default_domains_account(app, bobs):
     with onion_request(app):
         assert target_href({'suspect_user_user_name': 'bob'}, 'suspect_user_user_name') == f'/user/{bobs.first_bob.id}'
     with primary_request(app):
@@ -72,14 +72,14 @@ def test_an_old_row_with_a_bare_name_links_to_the_first_domains_account(app, bob
 
 
 def test_an_old_row_with_a_domain_links_to_that_domains_account(app, bobs):
-    """On the first domain the onion's account is hidden (follow-up F6), so there it is text; on the onion, a link."""
+    """On the primary domain the onion's account is hidden (follow-up F6), so there it is text; on the onion, a link."""
     with primary_request(app):
         assert target_href({'author_user_name': 'bob@abc.onion'}, 'author_user_name') is None
     with onion_request(app):
         assert target_href({'author_user_name': 'bob@abc.onion'}, 'author_user_name') == f'/user/{bobs.onion_bob.id}'
 
 
-def test_an_old_row_with_a_bare_community_name_links_to_the_first_domains_community(app, bobs):
+def test_an_old_row_with_a_bare_community_name_links_to_the_default_domains_community(app, bobs):
     with onion_request(app):
         assert target_href({'community_name': 'alpha'}, 'community_name') == f'/community/{bobs.first_alpha.id}'
         assert target_href({'community_name': 'alpha@abc.onion'}, 'community_name') == \

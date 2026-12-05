@@ -89,7 +89,7 @@ def test_init_dbs_rebuild_works_on_a_migrated_database_and_stamps_as_it_does(app
 
 def shapes(world, with_onion, with_first, onion_reply, first_reply):
     """Every kind of link, targets and author a notification is written with (the ~60 `Notification(` sites) and
-    every link `notification_href` follows, about the onion's rows and the first domain's, and the odd spellings."""
+    every link `notification_href` follows, about the onion's rows and the primary domain's, and the odd spellings."""
     post, first_post, in_first = world.post.id, world.first_post.id, world.in_first.id
     bob, first_bob = world.onion_bob.id, world.first_bob.id
     art, first_art = world.onion_art.id, world.first_art.id
@@ -140,7 +140,7 @@ def test_the_python_stamp_covers_every_notification_the_migrations_backfill_stam
     db.session.commit()
     rows = shapes(onion_hidden_on_clearnet_alpha, with_onion.id, with_first.id, onion_hidden_on_clearnet_alpha.reply.id, first_reply.id)
     # a feed's notification names it by `feed_id` (per-domain feeds Task 7), which the backfill predates: the hook
-    # stamps the onion's feed and a first-filed one an onion account owns (N-m8), and not the first domain's own
+    # stamps the onion's feed and a first-filed one an onion account owns (N-m8), and not the primary domain's own
     first, onion_domain = (domain_for_host(host) for host in (FIRST, ONION))
     feeds = [make_local_feed('onionfeed', True, onion_domain, onion_hidden_on_clearnet_alpha.onion_bob),
              make_local_feed('legacyfeed', True, first, onion_hidden_on_clearnet_alpha.onion_bob),
@@ -245,7 +245,7 @@ def test_the_upgrade_commits_the_column_before_the_backfill(app, monkeypatch):
 
 def corrupted(alpha):
     """Three notifications whose stamps are all wrong, as code without the hook leaves them (the first stamped though
-    it names only the first domain's post, the others unstamped though they name the onion's)."""
+    it names only the primary domain's post, the others unstamped though they name the onion's)."""
     rows = [stamped_notice(alpha.first_bob, url) for url in
             (f'/post/{alpha.first_post.id}', f'/post/{alpha.post.id}', f'/u/{ONION_BOB}')]
     db.session.execute(text('UPDATE notification SET local_only = (id = :id)'), {'id': rows[0].id})
@@ -290,7 +290,7 @@ def test_restamping_never_clears_a_stamp(commands, onion_hidden_on_clearnet_alph
     rule regression) stays."""
     ids = corrupted(onion_hidden_on_clearnet_alpha)
     result = commands.invoke(args=['restamp-notifications', '--all'])
-    assert (result.exit_code, stamps_of(ids)[0]) == (0, True)   # the first names only the first domain's post
+    assert (result.exit_code, stamps_of(ids)[0]) == (0, True)   # the first names only the primary domain's post
 
 
 def test_restamping_goes_a_batch_at_a_time(app, onion_hidden_on_clearnet_alpha):

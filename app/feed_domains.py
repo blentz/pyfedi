@@ -66,7 +66,7 @@ def feeds_shown_here_clause(signed_in: bool | None = None):
 
 def feed_local_only(feed: Feed) -> bool:
     """True for a local feed that does not exist to other servers: its home domain does not federate (an onion feed),
-    or its owner is a local-only account (a legacy row filed under the first domain, ruling N-m8). It is the shared
+    or its owner is a local-only account (a legacy row filed under the primary domain, ruling N-m8). It is the shared
     rule's answer for a reader who is not signed in, which every storefront gives alike: the C2 rule for accounts and
     communities, so the federation rule and the display rule share their domain test."""
     return hidden_here(feed, signed_in=False)

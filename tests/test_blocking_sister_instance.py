@@ -47,8 +47,8 @@ def feed(viewer, community):
     return get_post_list(bearer(viewer), {'community_id': community.id})['posts']
 
 
-def test_an_onion_user_blocks_the_first_domains_instance_on_the_web(app, world):
-    """Follow-up F6: the first domain never shows the onion (to anyone), so the sister block is tried from the onion."""
+def test_an_onion_user_blocks_the_default_domains_instance_on_the_web(app, world):
+    """Follow-up F6: the primary domain never shows the onion (to anyone), so the sister block is tried from the onion."""
     viewer = world.viewers[ONION]
     assert len(feed(viewer, world.communities[FIRST])) == 1
     visitor = Visitor(app, viewer, ONION)
@@ -87,7 +87,7 @@ def test_blocking_ones_own_instance_is_refused_through_the_api(app, world, host)
     assert blocked(world.viewers[host]) == set()
 
 
-def test_an_onion_user_blocks_first_domains_instance(app, world):
+def test_an_onion_user_blocks_default_domains_instance(app, world):
     viewer = world.viewers[ONION]
     assert len(feed(viewer, world.communities[FIRST])) == 1
     assert Visitor(app, viewer, ONION).post('/instance/1/block').status_code == 302
@@ -166,7 +166,7 @@ def test_a_profile_on_a_sister_blocks_its_instance_but_not_ones_own(app, world, 
 
 
 def test_a_sisters_profile_blocked_over_htmx_goes_home_when_viewed_on_that_domain(app, world):
-    """From the onion: the first domain never shows the onion's profiles (follow-up F6)."""
+    """From the onion: the primary domain never shows the onion's profiles (follow-up F6)."""
     visitor = Visitor(app, world.viewers[ONION], ONION)
     name = world.viewers[FIRST].user_name
     response = visitor.client.post(f'/u/{name}@{FIRST}/block_instance', data={'csrf_token': visitor.token},

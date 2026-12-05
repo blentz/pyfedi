@@ -2,9 +2,9 @@
 
 Each domain is a tenant with a configuration of its own. A settings page edits one tenant: the domain picker in the
 admin navigation chooses it, and the choice is the one the list pages' picker keeps (app.admin.scope), so a domain
-picked on one page is the domain every page is for. A list's "All" is, on a settings page, the first domain.
+picked on one page is the domain every page is for. A list's "All" is, on a settings page, the default domain.
 
-A field a sister domain leaves blank is the first domain's (MT3): the page shows the first domain's value beside it.
+A field a sister domain leaves blank is the default domain's (MT3): the page shows the default domain's value beside it.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from flask_login import current_user
 from app import db
 from app.admin.scope import SESSION_KEY, domain_choices
 from app.domain_config import effective, own_config
-from app.models import DomainConfig, SiteDomain, first_config
+from app.models import DomainConfig, SiteDomain, default_config
 from app.permissions import user_access
 from app.storefront import DomainInfo, primary_domain, domain_rows
 
@@ -24,29 +24,29 @@ from app.storefront import DomainInfo, primary_domain, domain_rows
 class Tenant(NamedTuple):
     domain: DomainInfo                 # the domain the page edits
     choices: list[tuple[int, str]]     # the domains the picker offers: those the user may edit here
-    first_id: int                      # the first domain's picker value
+    default_id: int                      # the default domain's picker value
 
     @property
-    def is_first(self) -> bool:
+    def is_default(self) -> bool:
         return self.domain.is_primary
 
     @property
     def id(self) -> int:
-        """The picker's value for this domain: its row's id, 0 for a first domain no row names yet."""
+        """The picker's value for this domain: its row's id, 0 for a default domain no row names yet."""
         return self.domain.id or 0
 
     def stored(self) -> DomainConfig | None:
-        """What this domain has set itself: the first domain's row, or a sister's own row (None when it has set
+        """What this domain has set itself: the default domain's row, or a sister's own row (None when it has set
         nothing)."""
-        return first_config() if self.is_first else own_config(self.domain.id)
+        return default_config() if self.is_default else own_config(self.domain.id)
 
     def target(self) -> DomainConfig:
         """The row a save writes to, made for a sister that has none yet."""
-        return first_config() if self.is_first else db.session.get(SiteDomain, self.domain.id).config()
+        return default_config() if self.is_default else db.session.get(SiteDomain, self.domain.id).config()
 
     def inherited(self) -> dict:
-        """What a blank field shows here: the first domain's values; nothing on the first domain itself."""
-        return {} if self.is_first else effective(primary_domain())
+        """What a blank field shows here: the default domain's values; nothing on the default domain itself."""
+        return {} if self.is_default else effective(primary_domain())
 
 
 def may_edit_branding(domain) -> bool:
@@ -61,10 +61,10 @@ def tenant_for(may_edit: Callable[[DomainInfo], bool]) -> Tenant | None:
     """The tenant a settings page edits, of the domains `may_edit` allows, or None when the user may edit none.
 
     A page shown (GET) is for the domain `?domain=<id>` picks, which is kept for the other pages; otherwise for the one
-    picked before, else the first domain, else the first the user may edit.
+    picked before, else the default domain, else the first the user may edit.
 
     A save (POST) writes the domain its form was shown for, which the form names (a hidden `domain` field, else the
-    address it was posted to; neither, the first domain), never the session: another tab, or a link from anywhere, may
+    address it was posted to; neither, the default domain), never the session: another tab, or a link from anywhere, may
     have picked another domain since, and the save would otherwise land on that one. A save for a domain the user may
     not edit is refused (None), never written to another; it never changes the pick.
 

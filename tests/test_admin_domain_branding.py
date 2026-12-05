@@ -1,16 +1,16 @@
 """Admins edit each domain's branding on the Site page with the domain picked (project 4, Task 5; spec §3.4, §3.5;
 spec 2026-11-20-multitenant-domain-config MT4).
 
-`/admin/site?domain=<id>` edits that domain's `DomainConfig` row: a sister's own row, or the first domain's row for the
-first domain. The old `/admin/domains/<id>/branding` address opens it. A sister's blank field inherits the first
+`/admin/site?domain=<id>` edits that domain's `DomainConfig` row: a sister's own row, or the default domain's row for the
+default domain. The old `/admin/domains/<id>/branding` address opens it. A sister's blank field inherits the default
 domain's value again.
 
 A logo upload makes the files the site logo upload makes (`save_logo_upload`), the 192 and 512 pixel manifest icons
 included. Replacing or clearing a domain's logo removes only files that domain's own upload wrote: never a file another
-domain's row names, the first domain's included, or the form names.
+domain's row names, the default domain's included, or the form names.
 
 Off-site references: a save of the onion's branding with one is refused, naming it, and writes nothing; anywhere else,
-the first domain included, the save goes ahead with a warning naming each one.
+the default domain included, the save goes ahead with a warning naming each one.
 
 Each test runs in a scratch directory holding its own `app/static/media` (and the real templates, for the themes), so
 what an upload writes and what a guard removes is only ever this test's."""
@@ -113,7 +113,7 @@ def test_the_old_branding_address_opens_the_site_page_with_the_domain_picked(adm
         assert response.headers['Location'].endswith(f'/admin/site?domain={domain.id}')
 
 
-def test_the_first_domains_branding_is_the_first_domains_row(admin_domain_branding_admin, admin_domain_branding_domains):
+def test_the_default_domains_branding_is_the_default_domains_row(admin_domain_branding_admin, admin_domain_branding_domains):
     response = save(admin_domain_branding_admin, admin_domain_branding_domains['first'], name='The first, renamed',
                     contact_email='admin@example.com')
     first = admin_domain_branding_domains['first']
@@ -288,7 +288,7 @@ def test_a_small_png_upload_is_its_own_logo(admin_domain_branding_admin, admin_d
 
 def test_an_svg_upload_keeps_no_sized_copies_and_the_manifest_falls_back(app, admin_domain_branding_admin, admin_domain_branding_domains, admin_domain_branding_media):
     """As the site logo upload does: an SVG is the logo itself, with no PNG copies, and the manifest never names an
-    SVG as a PNG icon. A domain's own logo is never shown beside the first domain's icons, so it falls back to
+    SVG as a PNG icon. A domain's own logo is never shown beside the default domain's icons, so it falls back to
     PieFed's."""
     set_setting('logo_192', '/static/media/site_192.png')
     set_setting('logo_512', '/static/media/site_512.png')
@@ -301,7 +301,7 @@ def test_an_svg_upload_keeps_no_sized_copies_and_the_manifest_falls_back(app, ad
     assert media_files(admin_domain_branding_media) == {Path(row.logo).name}
     assert manifest_icons(app) == {'192x192': ('/static/images/piefed_logo_icon_t_192.png', 'image/png'),
                                    '512x512': ('/static/images/piefed_logo_icon_t_512.png', 'image/png')}
-    # nor are the page's icons the first domain's: they are PieFed's, as the manifest's are
+    # nor are the page's icons the default domain's: they are PieFed's, as the manifest's are
     site = db.session.get(Site, 1)
     site.logo_32 = '/static/media/site_32.png'
     db.session.commit()
@@ -311,7 +311,7 @@ def test_an_svg_upload_keeps_no_sized_copies_and_the_manifest_falls_back(app, ad
     assert 'href="/static/images/favicon-32x32.png"' in home
 
 
-def test_a_domain_with_no_logo_of_its_own_has_the_first_domains_icons(app, admin_domain_branding_admin, admin_domain_branding_domains):
+def test_a_domain_with_no_logo_of_its_own_has_the_default_domains_icons(app, admin_domain_branding_admin, admin_domain_branding_domains):
     set_setting('logo_192', '/static/media/site_192.png')
     set_setting('logo_512', '/static/media/site_512.png')
     save(admin_domain_branding_admin, admin_domain_branding_domains['shop'])

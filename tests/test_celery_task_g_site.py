@@ -2,7 +2,7 @@
 
 A task that set `g.site` from its own session (get_task_session) left the next task a Site whose session had
 committed and closed: expired and detached. Reading any attribute of it raised DetachedInstanceError -- measured on
-The first domain as 'Instance <Site at 0x...> is not bound to a Session' for 5-30 Creates an hour since 2026-10-10, and
+The primary domain as 'Instance <Site at 0x...> is not bound to a Session' for 5-30 Creates an hour since 2026-10-10, and
 for every relayed robot.villas post, since a post with no language falls back to site_language_id()."""
 import pytest
 from celery.signals import task_prerun
@@ -28,7 +28,7 @@ def test_a_site_left_in_g_by_an_earlier_task_cannot_be_read(app):
     with app.app_context():
         g.site = _site_left_by_an_earlier_task()
         with pytest.raises(DetachedInstanceError):
-            g.site.blocked_phrases   # a column Site still has; site_language_id reads the first domain's row
+            g.site.blocked_phrases   # a column Site still has; site_language_id reads the default domain's row
 
 
 def test_each_task_starts_without_the_previous_tasks_site(app):

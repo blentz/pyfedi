@@ -48,7 +48,7 @@ def payload(app, client, **overrides):
 
 
 def post(app, user, path, **overrides):
-    """POST `path` on the first domain's host as `user`."""
+    """POST `path` on the primary domain's host as `user`."""
     with app.test_client() as client:
         login(client, user)
         with patch('app.shared.feed.form_communities_to_ids', return_value=set()):
@@ -85,7 +85,7 @@ def test_a_feed_belongs_to_its_creators_home_domain(app, three_domains):
     assert feed.ap_outbox_url == f'https://{SHOP}/f/shopnews/outbox'
 
 
-def test_a_first_domain_feed_gets_exactly_todays_ids(app, three_domains):
+def test_a_default_domain_feed_gets_exactly_todays_ids(app, three_domains):
     owner = three_domains.account('firster', three_domains.first)
     assert post(app, owner, '/feed/new', url='x').status_code == 302
     feed = Feed.query.filter_by(name='x').one()

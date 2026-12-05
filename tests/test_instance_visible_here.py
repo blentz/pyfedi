@@ -1,4 +1,4 @@
-"""A local-only domain's instance row stays off every other storefront (plan C2, task 6). Owner ruling: on the first domain
+"""A local-only domain's instance row stays off every other storefront (plan C2, task 6). Owner ruling: on the primary domain
 the onion's row is hidden, so the lists leave it out and `/instance/<onion>` answers 404; on the onion it is shown as a
 sister. A federating sister (shop.example, from `twins`) is listed like any row, but never as "federated". The admin
 instance list leaves it out too (F6)."""
@@ -46,7 +46,7 @@ def test_the_onion_row_is_hidden_everywhere_but_on_the_onion(app, instance_visib
 
 @pytest.mark.parametrize('signed_in', [False, True])
 @pytest.mark.parametrize('query', ['', '?search=onion', '?filters=online', '?filters=trusted'])
-def test_first_domains_instance_list_names_no_onion(app, instance_visible_here_scene, signed_in, query):
+def test_default_domains_instance_list_names_no_onion(app, instance_visible_here_scene, signed_in, query):
     instance_visible_here_scene.onion_row.trusted = instance_visible_here_scene.peer.trusted = True
     db.session.commit()
     response = get(app, f'/instances{query}', user=instance_visible_here_scene.first_bob if signed_in else None)
@@ -70,7 +70,7 @@ def test_a_federating_sister_is_listed_but_not_as_federated(app, instance_visibl
 
 
 @pytest.mark.parametrize('signed_in', [False, True])
-def test_first_domains_federated_instances_apis_name_no_onion(app, instance_visible_here_scene, monkeypatch, signed_in):
+def test_default_domains_federated_instances_apis_name_no_onion(app, instance_visible_here_scene, monkeypatch, signed_in):
     monkeypatch.setitem(app.config, 'ENABLE_ALPHA_API', 'true')
     lemmy = get(app, '/api/v3/federated_instances', user=instance_visible_here_scene.first_bob if signed_in else None)
     forget_login()
@@ -111,7 +111,7 @@ def test_a_federating_sisters_and_a_peers_instance_pages_render_on_first(app, in
 # --- the modlog ---------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize('signed_in', [False, True])
-def test_first_domains_modlog_names_no_onion(app, instance_visible_here_scene, signed_in):
+def test_default_domains_modlog_names_no_onion(app, instance_visible_here_scene, signed_in):
     """The entry is an onion admin's. Follow-up F6: off the onion an entry naming an onion account is not listed at all,
     for any reader (its moderator would otherwise be named to an admin); the onion's modlog lists it (below)."""
     db.session.add(ModLog(user_id=instance_visible_here_scene.onion_bob.id, action='ban_user', link='u/somebody', public=True, type='admin'))
@@ -131,7 +131,7 @@ def test_the_onions_modlog_names_its_own_instance(app, instance_visible_here_sce
 
 # --- the admin instance list --------------------------------------------------------------------------------------
 
-def test_first_domains_admin_instance_list_names_no_onion(app, instance_visible_here_scene):
+def test_default_domains_admin_instance_list_names_no_onion(app, instance_visible_here_scene):
     """Off the onion its row is invisible to admins too (F6; spec 2026-11-20-multitenant-domain-config MT4), as the
     admin APIs (Pixelfed's instances list) and the instance pages' own gate already answer: the list showed it, and
     linked an edit page the gate answers 404. Fixed 2026-11-30; C2 had kept the admin list's every row."""

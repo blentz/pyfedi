@@ -331,7 +331,7 @@ def _apply_price(offer: Offer, price: dict) -> None:
 @login_required
 @permission_required('manage monetization')
 def admin_payments_membership():
-    """The first domain's members pay, or no longer do (`SiteDomain.set_paid_membership`)."""
+    """The default domain's members pay, or no longer do (`SiteDomain.set_paid_membership`)."""
     row = _home_row()
     if row is None:
         flash(_('This site has no domain settings yet: add its domain on the domains page first.'), 'error')

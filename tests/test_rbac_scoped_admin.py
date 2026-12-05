@@ -443,7 +443,7 @@ def seeded(app, db_session):
     clear_domain_cache()
 
 
-def test_seeded_staff_administers_and_moderates_the_first_domain_and_no_other(seeded):
+def test_seeded_staff_administers_and_moderates_the_default_domain_and_no_other(seeded):
     from app.permissions import user_access
     uid = seeded.holder.id
     unstamped, elsewhere = make_user(seeded.local, 'unstamped', local=True), make_user(seeded.local, 'elsewhere', local=True)

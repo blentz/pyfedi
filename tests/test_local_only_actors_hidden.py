@@ -2,8 +2,8 @@
 replies (owner ruling 2026-10-21, plan C2 task 6 fix round 1). They are left out of every listing and the modlog, and
 their pages and feeds answer 404. Follow-up F6 ("yes, hide onion from logged-in clearnet viewers too", 2026-10-26)
 superseded the C2 ruling that a logged-in user still sees them: off the onion nobody does, so a logged-in user sees them
-on the onion only. On the first domain their names read `bob@abc.onion`, so the onion hostname is what each test looks
-for. the first domain's own accounts and communities are the control."""
+on the onion only. On the primary domain their names read `bob@abc.onion`, so the onion hostname is what each test looks
+for. the primary domain's own accounts and communities are the control."""
 from types import SimpleNamespace
 from urllib.parse import quote
 
@@ -45,7 +45,7 @@ def on_onion(path: str) -> str:
 @pytest.fixture
 def entries(local_only_actors_hidden_world):
     """Public `add_mod` entries, their link text a mark: one in the onion's community, one about an onion account in
-    The first domain's community, and the first domain's own."""
+    The primary domain's community, and the primary domain's own."""
     rows = [ModLog(community_id=local_only_actors_hidden_world.onion_art.id, user_id=local_only_actors_hidden_world.onion_bob.id, target_user_id=local_only_actors_hidden_world.first_bob.id,
                    action='add_mod', link='u/bob', link_text='MARK-ONION-COMMUNITY', public=True, type='mod'),
             ModLog(community_id=local_only_actors_hidden_world.first_art.id, user_id=local_only_actors_hidden_world.first_bob.id, target_user_id=local_only_actors_hidden_world.onion_bob.id,
@@ -66,7 +66,7 @@ def test_a_logged_out_modlog_lists_nothing_about_a_local_only_community_or_accou
 
 
 def test_a_logged_in_modlog_lists_them_on_the_onion_only(app, local_only_actors_hidden_world, entries):
-    """Follow-up F6: no longer on the first domain."""
+    """Follow-up F6: no longer on the primary domain."""
     body = visit(app, '/modlog', True, local_only_actors_hidden_world).get_data(as_text=True)
     assert 'MARK-FIRST' in body
     assert 'MARK-ONION-COMMUNITY' not in body and 'MARK-ONION-TARGET' not in body and ONION not in body
@@ -110,7 +110,7 @@ def test_the_modlog_name_suggestions_leave_out_local_only_accounts_when_logged_o
     forget_login()
     logged_out = app.test_client().post('/modlog/search_suggestions', data={'user_name': 'bob'},
                                         base_url=HOSTS[FIRST]).get_data(as_text=True)
-    assert logged_out.count('<option') == 2   # The first domain's and the shop's bob, not the onion's
+    assert logged_out.count('<option') == 2   # The primary domain's and the shop's bob, not the onion's
 
 
 # --- people -------------------------------------------------------------------------------------------------------
@@ -124,7 +124,7 @@ def test_logged_out_people_lists_leave_out_local_only_accounts(app, local_only_a
 
 @pytest.mark.parametrize('path', ['/instance/all/people', '/instance/people/interesting'])
 def test_logged_in_people_lists_show_them_on_the_onion_only(app, local_only_actors_hidden_world, path):
-    """Follow-up F6: no longer on the first domain."""
+    """Follow-up F6: no longer on the primary domain."""
     assert ONION not in visit(app, path, True, local_only_actors_hidden_world).get_data(as_text=True)
     assert 'href="/u/bob"' in visit(app, path, True, local_only_actors_hidden_world, host=ONION).get_data(as_text=True)
 
@@ -134,13 +134,13 @@ def test_logged_in_people_lists_show_them_on_the_onion_only(app, local_only_acto
 @pytest.mark.parametrize('path', ['/communities', '/'])
 def test_logged_out_community_lists_and_sidebars_leave_out_local_only_communities(app, local_only_actors_hidden_world, path):
     body = visit(app, path, False, local_only_actors_hidden_world).get_data(as_text=True)
-    assert '/c/art"' in body or "/c/art'" in body   # The first domain's own
+    assert '/c/art"' in body or "/c/art'" in body   # The primary domain's own
     assert ONION not in body
 
 
 @pytest.mark.parametrize('path', ['/communities', '/'])
 def test_logged_in_community_lists_and_sidebars_show_them_on_the_onion_only(app, local_only_actors_hidden_world, path):
-    """Follow-up F6: no longer on the first domain."""
+    """Follow-up F6: no longer on the primary domain."""
     body = visit(app, path, True, local_only_actors_hidden_world).get_data(as_text=True)
     assert ONION not in body, around(body, ONION)
     body = visit(app, path, True, local_only_actors_hidden_world, host=ONION).get_data(as_text=True)
@@ -162,7 +162,7 @@ def test_a_local_only_community_or_profile_page_is_not_found_when_logged_out(app
 
 @pytest.mark.parametrize('path', [p for p in PAGES if not p.endswith('/feed')])
 def test_a_local_only_community_or_profile_page_renders_when_logged_in_on_its_own_domain_only(app, local_only_actors_hidden_world, path):
-    """C2 let a logged-in user reach them on the first domain. Follow-up F6 ("yes, hide onion from logged-in clearnet
+    """C2 let a logged-in user reach them on the primary domain. Follow-up F6 ("yes, hide onion from logged-in clearnet
     viewers too", owner ruling 2026-10-26) supersedes that: off the onion they are 404 to everyone."""
     assert visit(app, path, True, local_only_actors_hidden_world).status_code == 404
     assert visit(app, on_onion(path), True, local_only_actors_hidden_world, host=ONION).status_code == 200
@@ -178,7 +178,7 @@ def test_a_local_only_feed_answers_an_rss_token_on_its_own_domain_only(app, loca
 
 
 @pytest.mark.parametrize('path', [p.replace(f'@{ONION}', '') for p in PAGES])
-def test_first_domains_own_community_and_profile_pages_are_unchanged_when_logged_out(app, local_only_actors_hidden_world, path):
+def test_default_domains_own_community_and_profile_pages_are_unchanged_when_logged_out(app, local_only_actors_hidden_world, path):
     assert visit(app, path, False, local_only_actors_hidden_world).status_code == 200
 
 
@@ -186,7 +186,7 @@ def test_first_domains_own_community_and_profile_pages_are_unchanged_when_logged
 
 @pytest.fixture
 def grouped(local_only_actors_hidden_world):
-    """The first domain's and the onion's community, both in one topic and one public feed, each with a subscriber."""
+    """The primary domain's and the onion's community, both in one topic and one public feed, each with a subscriber."""
     topic = Topic(machine_name='arts', name='Arts')
     db.session.add(topic)
     db.session.flush()
@@ -211,9 +211,9 @@ def test_logged_out_topic_and_feed_pages_list_no_local_only_community(app, group
 
 @pytest.mark.parametrize('path', ['/topic/arts', '/f/artfeed'])
 def test_logged_in_topic_and_feed_pages_list_them_on_the_onion_only(app, grouped, path):
-    """Follow-up F6: no longer on the first domain."""
+    """Follow-up F6: no longer on the primary domain."""
     assert 'Onion art' not in visit(app, path, True, grouped).get_data(as_text=True)
-    if path == '/topic/arts':   # a feed is its home domain's: the first domain's renders there only (F4)
+    if path == '/topic/arts':   # a feed is its home domain's: the primary domain's renders there only (F4)
         assert 'Onion art' in visit(app, path, True, grouped, host=ONION).get_data(as_text=True)
 
 
@@ -224,7 +224,7 @@ SHARED = 'https://example.com/shared-story'
 
 @pytest.fixture
 def shared(local_only_actors_hidden_world):
-    """A post of the same link in the first domain's community and in the onion's (one written before its domain stopped
+    """A post of the same link in the primary domain's community and in the onion's (one written before its domain stopped
     federating, so the post itself is not stamped local-only: only its community is)."""
     for community, author in ((local_only_actors_hidden_world.first_art, local_only_actors_hidden_world.first_bob), (local_only_actors_hidden_world.onion_art, local_only_actors_hidden_world.onion_bob)):
         post = make_post(community, author, f'https://{FIRST}/post/{community.id}-shared', title='a shared story')
@@ -242,7 +242,7 @@ def test_logged_out_share_lists_no_local_only_community(app, shared):
 
 
 def test_logged_in_share_lists_them_on_the_onion_only(app, shared):
-    """Follow-up F6: no longer on the first domain."""
+    """Follow-up F6: no longer on the primary domain."""
     assert 'Onion art' not in visit(app, f'/share?url={SHARED}', True, shared).get_data(as_text=True)
     assert 'Onion art' in visit(app, f'/share?url={SHARED}', True, shared, host=ONION).get_data(as_text=True)
 
@@ -279,7 +279,7 @@ def test_the_alpha_apis_lists_name_no_local_only_row_to_a_logged_out_caller(app,
 
 @pytest.mark.parametrize('path', API_LISTS)
 def test_the_alpha_apis_lists_name_them_to_a_logged_in_caller_on_the_onion_only(app, api, path):
-    """Follow-up F6: no longer on the first domain."""
+    """Follow-up F6: no longer on the primary domain."""
     response = api_get(app, path, api, True)
     assert response.status_code == 200
     assert ONION not in response.get_data(as_text=True)
@@ -301,7 +301,7 @@ def test_get_suggestion_passes_on_a_refusal_that_is_not_a_failed_login(app, api,
 @pytest.mark.parametrize('query', ['!art', '@bob'])
 def test_suggest_completion_answers_a_token_that_fails_to_authorise_as_logged_out(app, api, monkeypatch, token,
                                                                                     query):
-    """As the first domain always did: the Authorization header is optional here, and a stale one is no error (final wave)."""
+    """As the primary domain always did: the Authorization header is optional here, and a stale one is no error (final wave)."""
     if token == 'expired':
         monkeypatch.setitem(app.config, 'JWT_EXPIRY_DAYS', -1)
         token = f'Bearer {api.first_bob.encode_jwt_token()}'
@@ -315,7 +315,7 @@ def test_suggest_completion_answers_a_token_that_fails_to_authorise_as_logged_ou
 
 @pytest.mark.parametrize('signed_in', [False, True])
 @pytest.mark.parametrize('path', API_GROUPED)
-def test_the_alpha_apis_topic_and_feed_views_list_no_local_only_community_on_the_first_domain(
+def test_the_alpha_apis_topic_and_feed_views_list_no_local_only_community_on_the_default_domain(
         app, api, grouped, path, signed_in):
     """Follow-up F6: not to a logged-in caller either."""
     response = api_get(app, path, api, signed_in)
@@ -330,7 +330,7 @@ def test_the_alpha_apis_single_views_refuse_a_local_only_row_to_a_logged_out_cal
     response = api_get(app, path, api, False)
     assert response.status_code == 400
     assert ONION not in response.get_data(as_text=True)
-    assert api_get(app, path, api, True).status_code == 400   # follow-up F6: on the first domain, to anyone
+    assert api_get(app, path, api, True).status_code == 400   # follow-up F6: on the primary domain, to anyone
     assert api_get(app, path, api, True, host=ONION).status_code == 200
 
 
@@ -362,19 +362,19 @@ def test_a_local_only_community_or_accounts_subpages_are_not_found_when_logged_o
 
 
 def test_they_render_when_logged_in_on_the_onion_only(app, subpages):
-    """Follow-up F6: on the first domain they are 404 to a logged-in user too."""
+    """Follow-up F6: on the primary domain they are 404 to a logged-in user too."""
     for path in subpage_paths(subpages):
         assert visit(app, path, True, subpages).status_code == 404, path
         assert visit(app, on_onion(path), True, subpages, host=ONION).status_code == 200, path
 
 
-def test_first_domains_own_subpages_are_unchanged_when_logged_out(app, subpages):
+def test_default_domains_own_subpages_are_unchanged_when_logged_out(app, subpages):
     for path in subpage_paths(subpages, onion=False):
         assert visit(app, path, False, subpages).status_code == 200, path
 
 
 @pytest.mark.parametrize('signed_in', [False, True])
-def test_first_domains_community_page_names_no_local_only_moderator_or_related_community(app, grouped, signed_in):
+def test_default_domains_community_page_names_no_local_only_moderator_or_related_community(app, grouped, signed_in):
     """Follow-up F6: not to a logged-in reader either; on the onion it does."""
     db.session.add(CommunityMember(user_id=grouped.onion_bob.id, community_id=grouped.first_art.id, is_moderator=True))
     db.session.commit()
@@ -392,16 +392,16 @@ def test_first_domains_community_page_names_no_local_only_moderator_or_related_c
 
 @pytest.mark.parametrize('signed_in', [False, True])
 def test_the_about_page_names_a_local_only_admin_only_to_a_logged_in_reader_on_the_onion(app, api, signed_in):
-    """Follow-up F6: on the first domain to nobody."""
+    """Follow-up F6: on the primary domain to nobody."""
     assert ONION not in visit(app, '/about', signed_in, api).get_data(as_text=True)
     assert ('href="/u/bob"' in visit(app, '/about', signed_in, api, host=ONION).get_data(as_text=True)) == signed_in
 
 
-# --- moderator lists of the first domain's own rows (fix round 2) -------------------------------------------------------------
+# --- moderator lists of the primary domain's own rows (fix round 2) -------------------------------------------------------------
 
 @pytest.fixture
 def cross_moderated(api):
-    """The onion's bob moderates the first domain's community, and the first domain's bob the onion's: the first domain's own rows then name them."""
+    """The onion's bob moderates the primary domain's community, and the primary domain's bob the onion's: the primary domain's own rows then name them."""
     db.session.add(CommunityMember(user_id=api.onion_bob.id, community_id=api.first_art.id, is_moderator=True))
     db.session.add(CommunityMember(user_id=api.first_bob.id, community_id=api.onion_art.id, is_moderator=True))
     db.session.commit()
@@ -410,7 +410,7 @@ def cross_moderated(api):
 
 
 @pytest.mark.parametrize('signed_in', [False, True])
-def test_first_domains_own_api_views_name_no_local_only_moderator_or_community(app, cross_moderated, signed_in):
+def test_default_domains_own_api_views_name_no_local_only_moderator_or_community(app, cross_moderated, signed_in):
     """Follow-up F6: not to a logged-in caller either."""
     for path in ('/api/alpha/community?name=art', '/api/alpha/user?username=bob',
                  f'/api/alpha/post?id={cross_moderated.first_post.id}'):
@@ -420,7 +420,7 @@ def test_first_domains_own_api_views_name_no_local_only_moderator_or_community(a
 
 
 @pytest.mark.parametrize('signed_in', [False, True])
-def test_first_domains_own_profile_names_no_local_only_community_it_moderates(app, cross_moderated, signed_in):
+def test_default_domains_own_profile_names_no_local_only_community_it_moderates(app, cross_moderated, signed_in):
     """Follow-up F6: not to a logged-in reader either."""
     body = visit(app, '/u/bob', signed_in, cross_moderated).get_data(as_text=True)
     assert f'/c/{ONION_ART}' not in body, around(body, f'/c/{ONION_ART}')
@@ -430,7 +430,7 @@ def test_first_domains_own_profile_names_no_local_only_community_it_moderates(ap
 
 @pytest.fixture
 def first_thread(grouped):
-    """A post and a reply in the first domain's community, which the onion's bob moderates and whose topic holds the onion's."""
+    """A post and a reply in the primary domain's community, which the onion's bob moderates and whose topic holds the onion's."""
     db.session.add(CommunityMember(user_id=grouped.onion_bob.id, community_id=grouped.first_art.id, is_moderator=True))
     db.session.commit()
     grouped.post = make_post(grouped.first_art, grouped.first_bob, f'https://{FIRST}/post/thread', title='a first thread')

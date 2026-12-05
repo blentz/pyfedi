@@ -10,7 +10,7 @@ from tests.two_domains import FIRST, ONION
 
 @pytest.fixture
 def per_domain_html_routes_world(app, two_domains, monkeypatch):
-    """Onion rows first, so the heap does not hand the first domain's row to an unscoped lookup by accident of order."""
+    """Onion rows first, so the heap does not hand the primary domain's row to an unscoped lookup by accident of order."""
     first, onion = two_domains.domains
     onion_bob, onion_art = two_domains.local_user('bob', onion), two_domains.local_community('art', onion)
     first_bob, first_art = two_domains.local_user('bob', first), two_domains.local_community('art', first)

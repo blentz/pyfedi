@@ -330,7 +330,7 @@ def hidden_and_missing(world, viewer, kind):
 
 
 def visible(world, viewer, kind, key):
-    """A fresh first-domain row of `kind`, as the case's field names it: the positive control (N6). Fresh, so a control
+    """A fresh primary-domain row of `kind`, as the case's field names it: the positive control (N6). Fresh, so a control
     that acts on it changes nothing a later case reads."""
     first, fresh = world.two_domains.domains[0], next(world.fresh)
     if kind in ('post', 'posts', 'post_url'):
@@ -400,7 +400,7 @@ def visible(world, viewer, kind, key):
         db.session.add(flair)
         db.session.commit()
         return flair.id if kind == 'flair' else [flair.id]
-    else:   # a notification of the viewer's about the first domain's post
+    else:   # a notification of the viewer's about the primary domain's post
         notification = Notification(user_id=viewer.id, title='t', url=f'/post/{world.first_post.id}', notif_type=4,
                                     subtype='new_reply_on_followed_comment', author_id=world.first_bob.id,
                                     targets={'post_id': world.first_post.id})

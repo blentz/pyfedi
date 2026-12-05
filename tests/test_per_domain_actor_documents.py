@@ -1,9 +1,9 @@
 """An account's or community's ActivityPub document names its own domain (plan C3, task 2).
 
-shop.example federates beside the first domain. Owner ruling: nothing a sister domain federates names the first domain, so every
+shop.example federates beside the primary domain. Owner ruling: nothing a sister domain federates names the primary domain, so every
 URL in a shop account's or community's document, its collections, the Group Update it sends and the shop's instance
-actor is on shop.example, and none of those bodies holds the first domain's host (the test app's SERVER_NAME) at all.
-The first domain's own documents are pinned byte for byte in tests/test_c3_golden_documents.py. The onion never federates,
+actor is on shop.example, and none of those bodies holds the primary domain's host (the test app's SERVER_NAME) at all.
+The primary domain's own documents are pinned byte for byte in tests/test_c3_golden_documents.py. The onion never federates,
 so its instance actor answers no other server."""
 import json
 from unittest.mock import MagicMock, patch
@@ -42,8 +42,8 @@ def real_cache(app, monkeypatch):
 
 @pytest.fixture
 def site_named_first(app):
-    """Site row 1 named as prod's is (Site.name 'the first domain'), so a document that copies the site name onto a sister
-    domain names the first domain and the full-body check sees it."""
+    """Site row 1 named as prod's is (Site.name 'the primary domain'), so a document that copies the site name onto a sister
+    domain names the primary domain and the full-body check sees it."""
     db.session.get(Site, 1).name = FIRST
     db.session.commit()
     cache.clear()
@@ -56,7 +56,7 @@ def served(app, path, host=SHOP):
 
 
 def assert_on_shop(body: bytes):
-    assert FIRST.encode() not in body   # the first domain's host is nowhere in the document, in any field
+    assert FIRST.encode() not in body   # the primary domain's host is nowhere in the document, in any field
 
 
 def on_shop(url: str) -> bool:
@@ -135,7 +135,7 @@ def test_the_shops_site_outbox_is_the_shops(app, shop_rows):
 @pytest.mark.parametrize('first', [FIRST, SHOP])
 def test_the_application_document_is_cached_per_host(app, shop_rows, site_named_first, real_cache, first):
     """With a working cache (conftest's NullCache stores nothing), whichever host is asked first, the other's copy
-    is its own: the first domain's never answers the shop, nor the shop's first."""
+    is its own: the primary domain's never answers the shop, nor the shop's first."""
     second = SHOP if first == FIRST else FIRST
     copies = {host: served(app, '/', host=host).data for host in (first, second)}
     assert json.loads(copies[FIRST])['id'] == f'https://{FIRST}/' and json.loads(copies[SHOP])['id'] == f'{SHOP_BASE}/'
@@ -145,7 +145,7 @@ def test_the_application_document_is_cached_per_host(app, shop_rows, site_named_
 
 def test_the_shops_application_document_is_the_shops(app, shop_rows, site_named_first):
     shop = shop_rows[0]
-    first_first = served(app, '/', host=FIRST).data   # The first domain's first, then the shop's (per-host cache: above)
+    first_first = served(app, '/', host=FIRST).data   # The primary domain's first, then the shop's (per-host cache: above)
     response = served(app, '/')
     assert_on_shop(response.data)
     document = json.loads(response.data)
@@ -157,7 +157,7 @@ def test_the_shops_application_document_is_the_shops(app, shop_rows, site_named_
     assert document['publicKey'] == {'id': f'{SHOP_BASE}/#main-key', 'owner': f'{SHOP_BASE}/',
                                      'publicKeyPem': db.session.get(SiteDomain, shop.id).public_key}
     assert document['publicKey']['publicKeyPem']
-    assert served(app, '/', host=FIRST).data == first_first   # and the shop's never answers the first domain
+    assert served(app, '/', host=FIRST).data == first_first   # and the shop's never answers the primary domain
 
 
 @pytest.mark.parametrize('path', ['/actor', '/actor/outbox', '/', '/site_outbox'])
@@ -167,7 +167,7 @@ def test_the_onions_instance_actor_answers_no_other_server(app, path):
     assert onion_get(client, path, headers=AP).status_code == 404
 
 
-def test_first_domains_feed_is_first_domains_and_unknown_to_the_shop(app, shop_rows):
+def test_default_domains_feed_is_default_domains_and_unknown_to_the_shop(app, shop_rows):
     """A feed has no domain of its own: its owner is the primary domain (Task 1's owner_domain). Fetched through the
     shop it is another of our domains' object, so the shop answers the 404 of an unknown one (owner ruling, Task 3)."""
     assert json.loads(served(app, '/f/goldfeed', host=FIRST).data)['id'] == f'https://{FIRST}/f/goldfeed'

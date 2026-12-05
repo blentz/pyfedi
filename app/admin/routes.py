@@ -80,7 +80,7 @@ from app.oauth_server import admin_scopes
 from app.permissions import domains_for, holds_any_grant, home_domain_id, may_act_on_user, may_ban
 from app.federation_urls import object_base
 from app.complimentary import complimentary_of
-from app.models import FIRST_DEFAULTS, CanonicalEmailBlock, EmailDomainBlock, IpBan, AllowedInstances, CommunityDeletion, BannedInstances, ActivityPubLog, CronJobLog, utcnow, Site, Community, \
+from app.models import DEFAULT_DOMAIN_VALUES, CanonicalEmailBlock, EmailDomainBlock, IpBan, AllowedInstances, CommunityDeletion, BannedInstances, ActivityPubLog, CronJobLog, utcnow, Site, Community, \
     CommunityMember, \
     User, Instance, File, Report, Topic, UserRegistration, Role, Post, PostReply, Language, Domain, \
     Tag, DefederationSubscription, BlockedImage, CmsPage, Notification, Emoji, user_file, InstanceRole, Conversation, SiteDomain, instance_row_referenced, DomainConfig, Referral, CustomTheme, CustomThemeTemplate
@@ -355,7 +355,7 @@ def save_logo_upload_after(upload, directory: str, earlier: dict[str, str]) -> d
 
 
 def _logo_paths_in_use() -> set[str]:
-    """The real path of every logo file something names: every domain's configuration row, the first domain's
+    """The real path of every logo file something names: every domain's configuration row, the default domain's
     included, dark logos and icons included."""
     paths = [getattr(row, field) for row in db.session.query(DomainConfig) for field in LOGO_FIELDS + DARK_LOGO_FIELDS]
     return {os.path.realpath(f'app{path}') for path in paths if path}
@@ -367,7 +367,7 @@ def remove_superseded_logos(paths: list[str | None]) -> None:
     - its name is one `save_logo_upload` gives;
     - it is not a symlink, and with every symlink and `..` resolved it is that same name directly inside the media
       directory;
-    - nothing else names it: no domain's configuration row, the first domain's and this one as saved included.
+    - nothing else names it: no domain's configuration row, the default domain's and this one as saved included.
     Anything else is left where it is, and logged. What is unlinked is the path the row names, never a resolved target:
     a symlink named like a logo would otherwise delete whatever it points at."""
     media = os.path.realpath(LOGO_MEDIA)
@@ -421,7 +421,7 @@ def flash_unfinished_warning(fields: list[str]) -> None:
 
 
 # The Site page (MT4): one domain's profile and look. `edit domain branding` on a sister domain lets its holder change
-# BRANDING_FIELDS and its logos; the rest, and anything on the first domain, take `change instance settings`.
+# BRANDING_FIELDS and its logos; the rest, and anything on the default domain, take `change instance settings`.
 BRANDING_FIELDS = ('name', 'description', 'taglines', 'default_theme', 'additional_css', 'sidebar', 'about')
 PROFILE_FIELDS = ('announcement', 'legal_information', 'contact_email', 'tos_url', 'source_url', 'bug_report_url',
                   'get_involved_url', 'join_url')
@@ -430,13 +430,13 @@ MARKDOWN_FIELDS = ('sidebar', 'about', 'announcement', 'legal_information')
 
 
 # The modern UI's domain settings (modern UI spec §11, MU23): select fields, each checked against its own options by
-# ui_setting_values. What the first domain's row holds when nothing valid was posted or stored (MT3).
+# ui_setting_values. What the default domain's row holds when nothing valid was posted or stored (MT3).
 UI_SETTINGS = {'default_ui': 'classic', 'offer_modern_ui': False, 'show_scores': 'always'}
 
 
-def ui_setting_choices(is_first: bool) -> dict[str, list]:
-    """Each modern UI setting's options: a sister domain may also leave each to the first domain ('')."""
-    inherit = [] if is_first else [('', _("The first domain's"))]
+def ui_setting_choices(is_default: bool) -> dict[str, list]:
+    """Each modern UI setting's options: a sister domain may also leave each to the default domain ('')."""
+    inherit = [] if is_default else [('', _("The default domain's"))]
     return {'default_ui': inherit + [('classic', _('Classic')), ('modern', _('Modern'))],
             'offer_modern_ui': inherit + [('no', _('No')), ('yes', _('Yes'))],
             'show_scores': inherit + [('always', _('Always')), ('after_vote', _('After the member votes'))]}
@@ -450,17 +450,17 @@ def ui_setting_form_value(field: str, stored) -> str:
     return value or ''
 
 
-def ui_setting_values(stored, is_first: bool) -> dict:
+def ui_setting_values(stored, is_default: bool) -> dict:
     """The modern UI settings as the form posted them. A value not on offer, or none posted, keeps what is stored; a
-    sister's '' is None, the first domain's value; the first domain's row never holds None."""
+    sister's '' is None, the default domain's value; the default domain's row never holds None."""
     values = {}
-    for field, options in ui_setting_choices(is_first).items():
+    for field, options in ui_setting_choices(is_default).items():
         posted = request.form.get(field)
         if posted in {value for value, _label in options}:
             value = None if posted == '' else (posted == 'yes' if field == 'offer_modern_ui' else posted)
         else:
             value = getattr(stored, field, None)
-        if is_first and value is None:
+        if is_default and value is None:
             value = UI_SETTINGS[field]
         values[field] = value
     return values
@@ -478,7 +478,7 @@ def _markdown_html(field: str, text: str) -> str:
 @login_required
 def admin_site():
     """The picked domain's profile and look (spec 2026-11-20-multitenant-domain-config MT4). A sister domain's blank
-    field is the first domain's. An onion's page may load nothing from another site, so a save that would is refused
+    field is the default domain's. An onion's page may load nothing from another site, so a save that would is refused
     there (branding spec §3.4); elsewhere it is saved with a warning."""
     tenant = tenant_for(may_edit_branding)
     if tenant is None:
@@ -489,13 +489,13 @@ def admin_site():
     stored = tenant.stored()
     form = SiteProfileForm()
     stored_theme = getattr(stored, 'default_theme', None) or ''
-    themes = ([] if tenant.is_first else [('', _("The first domain's"))]) + theme_choices(domain.id, stored_theme)
+    themes = ([] if tenant.is_default else [('', _("The default domain's"))]) + theme_choices(domain.id, stored_theme)
     form.default_theme.choices = select_choices(themes)
-    for field, options in ui_setting_choices(tenant.is_first).items():
+    for field, options in ui_setting_choices(tenant.is_default).items():
         getattr(form, field).choices = options
     if form.validate_on_submit():
         before = settings_snapshot()   # before any value reaches a row: the snapshot reads the same objects
-        # A field the post leaves out is blank, as an emptied one is: on a sister domain it is the first domain's
+        # A field the post leaves out is blank, as an emptied one is: on a sister domain it is the default domain's
         values = {field: canonicalise_text(getattr(form, field).data or '') if field in MARKDOWN_FIELDS
                   else (getattr(form, field).data or '') for field in editable}
         if 'default_theme' not in request.form or values['default_theme'] not in {value for value, _label in themes}:
@@ -520,8 +520,8 @@ def admin_site():
         if domain.is_onion:
             texts['additional_css'] = values['additional_css']
         unfinished = unfinished_fields(texts, found)
-        if tenant.is_first and not values['contact_email']:   # the first domain's page takes the whole permission
-            form.contact_email.errors.append(_('The first domain needs a contact address.'))
+        if tenant.is_default and not values['contact_email']:   # the default domain's page takes the whole permission
+            form.contact_email.errors.append(_('The default domain needs a contact address.'))
         elif (found or unfinished) and domain.is_onion:
             # The onion never loads anything off the onion (spec §3.4): refused, and nothing written
             for field, references in found.items():
@@ -546,7 +546,7 @@ def admin_site():
                     setattr(target, field, dark_logos[field])
             for field, value in values.items():
                 setattr(target, field, value)
-            for field, value in ui_setting_values(stored, tenant.is_first).items():
+            for field, value in ui_setting_values(stored, tenant.is_default).items():
                 setattr(target, field, value)
             for field, value in html.items():
                 setattr(target, f'{field}_html', value)
@@ -592,7 +592,7 @@ def admin_domains():
             implicit = primary_domain()
             db.session.add(SiteDomain(domain=implicit.domain, scheme=implicit.scheme, federates=True, is_primary=True))
         scheme = 'http' if form.domain.data.endswith('.onion') else form.scheme.data
-        # Who may register is the first domain's mode unless it is closed
+        # Who may register is the default domain's mode unless it is closed
         db.session.add(SiteDomain(domain=form.domain.data, scheme=scheme, federates=form.federates.data,
                                   registration_mode=form.registration_mode.data or None, is_primary=False))
         db.session.commit()
@@ -651,7 +651,7 @@ def admin_domain_settings(domain_id):
 
 def domain_settings_refusal(row: SiteDomain, form: DomainSettingsForm, usable_offers: set, may_choose_offer: bool) -> str | None:
     """Why a domain can't be set to what `form` says, or None (plan S5, S6, S8, S24). Its private instance may be the
-    first domain's (MT7), which counts as what it would then be."""
+    default domain's (MT7), which counts as what it would then be."""
     now = effective(row)['private_instance']
     private = {YES: True, NO: False}.get(form.private_instance.data, effective(primary_domain())['private_instance'])
     if private and not now and row.federates:
@@ -1122,7 +1122,7 @@ def admin_domain_branding(domain_id):
 # The Misc page (MT4). MISC_SETTINGS are each domain's. JOINING_SETTINGS, who may register and who may read, are each
 # domain's too (MT6, MT7), and on a sister need `manage domains`, as do whether and how its members pay
 # (DOMAIN_JOINING, never inherited). INSTANCE_WIDE apply to every domain: shown on a sister's page, changed on the
-# first domain's.
+# default domain's.
 MISC_SETTINGS = [Setting(name) for name in (
     'enable_downvotes', 'enable_gif_reply_rep_decrease', 'enable_chan_image_filter', 'enable_this_comment_filter',
     'allow_local_image_posts', 'enable_nsfw', 'enable_nsfl', 'community_creation_admin_only', 'reports_email_admins',
@@ -1136,13 +1136,13 @@ MISC_SETTINGS = [Setting(name) for name in (
     Setting('nsfw_country_restriction', upper=True), Setting('auto_decline_countries', upper=True),
     Setting('max_video_upload_mb', 'max_video_upload_bytes', 1048576),
     Setting('max_audio_upload_mb', 'max_audio_upload_bytes', 1048576)]
-# Who may register and who may read (MT6, MT7): a sister's may be the first domain's, and need `manage domains` there
+# Who may register and who may read (MT6, MT7): a sister's may be the default domain's, and need `manage domains` there
 JOINING_SETTINGS = [Setting('registration_mode'), Setting('private_instance')]
 JOINING = tuple(setting.field for setting in JOINING_SETTINGS)
 INSTANCE_WIDE = ('oauth_admin_role', 'log_activitypub_json', 'honeypot', 'ban_check_servers',
                  'cache_remote_images_locally', 'read_posts_cutoff', 'onion_pow_difficulty', 'remote_image_cache_days',
                  'remote_community_themes', 'onion_media_cache_mb', 'onion_media_image_max_mb', 'onion_media_av_max_mb')
-# Whether and how a sister's members pay: its own, never the first domain's
+# Whether and how a sister's members pay: its own, never the default domain's
 DOMAIN_JOINING = ('paid_membership', 'referral_codes', 'registration_offer_id', 'lapse_grace_days')
 
 
@@ -1155,7 +1155,7 @@ def may_edit_misc(domain) -> bool:
 
 
 def _sister_misc_form(joins: bool) -> type:
-    """A sister's Misc form: its settings able to be the first domain's, the instance-wide ones shown only, and who may
+    """A sister's Misc form: its settings able to be the default domain's, the instance-wide ones shown only, and who may
     join it and read it, which only `manage domains` changes (shown only to anyone else)."""
     return sister_form(SiteMiscForm, MISC_SETTINGS + JOINING_SETTINGS,
                        shown_only=INSTANCE_WIDE + (() if joins else DOMAIN_JOINING + JOINING),
@@ -1204,18 +1204,18 @@ def _save_instance_wide(form, site) -> None:
 @login_required
 def admin_misc():
     """The picked domain's miscellaneous settings (spec 2026-11-20-multitenant-domain-config MT4), and on a sister who
-    may join it and who may read it (plan S4, S24). The instance-wide ones are changed on the first domain's page."""
+    may join it and who may read it (plan S4, S24). The instance-wide ones are changed on the default domain's page."""
     tenant = tenant_for(may_edit_misc)
     if tenant is None:
         return redirect(url_for('auth.permission_denied'))
     user_id = current_user.get_id()
     whole = user_access('change instance settings', user_id)
-    sister = not tenant.is_first
+    sister = not tenant.is_default
     joins = sister and user_access('manage domains', user_id)
     form_class = _sister_misc_form(joins) if sister else SiteMiscForm
     row = db.session.get(SiteDomain, tenant.domain.id) if sister else None
     # whether and how a sister's members pay: one a post leaves out keeps the row's. Its registration mode and private
-    # instance are settings like the rest: left out, they are the first domain's
+    # instance are settings like the rest: left out, they are the default domain's
     form = form_class(data={name: getattr(row, name) for name in DOMAIN_JOINING} if sister else None)
     close_form = CloseInstanceForm()
     site = db.session.get(Site, 1)
@@ -1281,7 +1281,7 @@ def admin_misc():
                                  tenant.domain.id)
             flash(_('Settings saved.'))
     elif request.method == 'GET':
-        load(form, form_class, MISC_SETTINGS + (JOINING_SETTINGS if sister else []), stored, sister, FIRST_DEFAULTS)
+        load(form, form_class, MISC_SETTINGS + (JOINING_SETTINGS if sister else []), stored, sister, DEFAULT_DOMAIN_VALUES)
         _load_instance_wide(form, site)
         if not sister:   # a sister's own payment settings came from its row with the form
             form.registration_mode.data = site.registration_mode
@@ -1311,7 +1311,7 @@ def admin_instance_chooser():
     tenant = tenant_for(may_change_settings)
     if tenant is None:
         return redirect(url_for('auth.permission_denied'))
-    sister = not tenant.is_first
+    sister = not tenant.is_default
     form_class = sister_form(InstanceChooserForm, CHOOSER_SETTINGS, shown_only=CHOOSER_INSTANCE_WIDE) if sister \
         else InstanceChooserForm
     form = form_class()
@@ -1328,7 +1328,7 @@ def admin_instance_chooser():
                              tenant.domain.id)
         flash(_('Settings saved. It might take up to 24 hours before other instances show your changes.'))
     elif request.method == 'GET':
-        load(form, form_class, CHOOSER_SETTINGS, tenant.stored(), sister, FIRST_DEFAULTS)
+        load(form, form_class, CHOOSER_SETTINGS, tenant.stored(), sister, DEFAULT_DOMAIN_VALUES)
         form.main_instance_list.data = get_setting('main_instance_list', 'piefed.social')
         form.crawl_known_instances.data = get_setting('crawl_known_instances', False)
     editable = {setting.field for setting in CHOOSER_SETTINGS} | (set() if sister else set(CHOOSER_INSTANCE_WIDE))

@@ -309,10 +309,10 @@ def test_report_reasons_are_joined_in_the_order_they_were_submitted(app, db_sess
     """
     with app.test_request_context('/'):
         form = form_class(meta={'csrf': False})
-        first_id, first_label = form.reason_choices[0][0], str(form.reason_choices[0][1])
+        default_id, first_label = form.reason_choices[0][0], str(form.reason_choices[0][1])
         third_id, third_label = form.reason_choices[2][0], str(form.reason_choices[2][1])
 
-        result = form.reasons_to_string([third_id, first_id])
+        result = form.reasons_to_string([third_id, default_id])
 
     assert result == f'{third_label}, {first_label}'
 

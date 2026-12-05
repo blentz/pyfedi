@@ -315,7 +315,7 @@ def suggest_topics():
     if not current_user.trustworthy():
         return redirect(url_for('topic.suggestion_denied'))
     if form.validate_on_submit():
-        # mail to the admins, not to an account: named by the first domain (per-domain branding, spec §3.3)
+        # mail to the admins, not to an account: named by the primary domain (per-domain branding, spec §3.3)
         subject = _('New topic suggestion from %(site_name)s', site_name=mail_name())
         recipients = g.site.contact_email
         topic_name = form.topic_name.data

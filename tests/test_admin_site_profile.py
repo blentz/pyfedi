@@ -142,7 +142,7 @@ def media_is_clean():
 
 def _existing_logo():
     """A site that already has a logo: seven files on disk, named as a logo upload
-    names them (only those are ever removed), and the first domain's seven logo
+    names them (only those are ever removed), and the default domain's seven logo
     columns pointing at them. This is the state P1 destroyed."""
     from app.utils import set_setting
 

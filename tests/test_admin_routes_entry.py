@@ -748,7 +748,7 @@ def test_closing_the_instance_without_an_announcement_says_nothing(app, db_sessi
     db.session.expire_all()
     assert db.session.get(Site, 1).registration_mode == 'Open'
     assert redis_double.get('pause_federation') is None
-    assert get_setting('announcement', 'unset') == ''   # the first domain's row holds none
+    assert get_setting('announcement', 'unset') == ''   # the default domain's row holds none
 
 
 def test_the_misc_settings_create_a_site_row_when_there_is_none(app, db_session):
@@ -986,10 +986,10 @@ def test_a_cron_task_due_exactly_now_is_not_yet_overdue(app, db_session):
 
 
 @pytest.mark.parametrize('posted,stored', [('y', True), (None, False)])
-def test_the_first_domain_saves_whether_its_local_feeds_take_in_every_domain(app, db_session, posted, stored):
+def test_the_default_domain_saves_whether_its_local_feeds_take_in_every_domain(app, db_session, posted, stored):
     """The Misc page's "This server's feeds include every domain on the server" (app.storefront.local_feed_domains):
     a checkbox, so a post without it is off."""
-    from app.models import first_config
+    from app.models import default_config
 
     instance, ordinary = _seed()
     client = app.test_client()
@@ -1003,4 +1003,4 @@ def test_the_first_domain_saves_whether_its_local_feeds_take_in_every_domain(app
         client.post('/admin/misc', data=payload)
     assert rt.call_args.kwargs['form'].errors == {}
     db.session.expire_all()
-    assert first_config().local_feed_all_domains is stored
+    assert default_config().local_feed_all_domains is stored

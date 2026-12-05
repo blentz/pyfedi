@@ -1,4 +1,4 @@
-"""the first domain's ActivityPub documents, byte for byte (plan C3, task 2): what the primary domain serves does not change
+"""the primary domain's ActivityPub documents, byte for byte (plan C3, task 2): what the primary domain serves does not change
 while its sister domains learn to name themselves.
 
 Each golden copy in tests/golden/c3/ was captured from the code before C3 touched these documents (BASE b94132dda),
@@ -91,7 +91,7 @@ GOLDEN_PATHS = {
 
 @pytest.mark.usefixtures('golden_site')
 @pytest.mark.parametrize('name, path', sorted(GOLDEN_PATHS.items()))
-def test_first_domains_document_is_its_golden_copy(app, name, path):
+def test_default_domains_document_is_its_golden_copy(app, name, path):
     body = served(app, path).data
     if not (GOLDEN / name).exists():
         capture(GOLDEN / name, body)
@@ -103,13 +103,13 @@ def test_first_domains_document_is_its_golden_copy(app, name, path):
 @pytest.mark.parametrize('path, link', [('/u/goldie', f'<https://{FIRST}/u/goldie>'),
                                         ('/c/goldart', f'<https://{FIRST}/c/goldart>'),
                                         ('/f/goldfeed', f'<https://{FIRST}/f/goldfeed>')])
-def test_first_domains_actor_documents_link_to_first_domains_page(app, path, link):
+def test_default_domains_actor_documents_link_to_default_domains_page(app, path, link):
     assert served(app, path).headers['Link'] == f'{link}; rel="alternate"; type="text/html"'
 
 
-# the first domain's discovery documents (plan C3, task 4): WebFinger, host-meta, NodeInfo and the site documents, captured
+# the primary domain's discovery documents (plan C3, task 4): WebFinger, host-meta, NodeInfo and the site documents, captured
 # from the code before Task 4 made them per domain (BASE b49a5ca83). Only the release is a placeholder. The fixture
-# fixes every count (one account, no posts or comments, one community), and Task 4's count change (the first domain counts only
+# fixes every count (one account, no posts or comments, one community), and Task 4's count change (the primary domain counts only
 # its own accounts) does not show here, as no other domain has an account in this fixture.
 DISCOVERY_PATHS = {
     'host_meta.xml': '/.well-known/host-meta',
@@ -128,7 +128,7 @@ DISCOVERY_PATHS = {
 
 @pytest.mark.usefixtures('golden_site')
 @pytest.mark.parametrize('name, path', sorted(DISCOVERY_PATHS.items()))
-def test_first_domains_discovery_document_is_its_golden_copy(app, name, path):
+def test_default_domains_discovery_document_is_its_golden_copy(app, name, path):
     response = app.test_client().get(path, base_url=f'https://{FIRST}')
     assert response.status_code == 200, path
     if not (GOLDEN / name).exists():

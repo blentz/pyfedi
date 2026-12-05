@@ -1,10 +1,10 @@
 """A domain's uploads are linked on that domain (plan C3, task 6).
 
-shop.example federates beside the first domain (the test app's SERVER_NAME). A new upload's stored URL is on its uploader's
+shop.example federates beside the primary domain (the test app's SERVER_NAME). A new upload's stored URL is on its uploader's
 domain (a community's icon or banner on the community's), and what a peer receives names a local file on the domain
 that federates it: the post's, or for an emoji, the domain serving the document. Owner ruling: nothing a sister domain
-federates names the first domain. The same files are served on every one of our hosts (Caddy imports piefed_routes in every
-site block), so a shop URL resolves. URLs stored before this are never rewritten, and the first domain's are built from
+federates names the primary domain. The same files are served on every one of our hosts (Caddy imports piefed_routes in every
+site block), so a shop URL resolves. URLs stored before this are never rewritten, and the primary domain's are built from
 SERVER_URL as before (golden strings below)."""
 import io
 import json
@@ -121,7 +121,7 @@ def test_a_shop_users_own_upload_can_be_deleted(app, sites):
     url = process_upload(an_image(), user=sites.sam)
     path = 'app' + url[len(SHOP_BASE):]
     assert os.path.isfile(path)
-    process_file_delete(url.replace(SHOP_BASE, FIRST_BASE), sites.sam.id)   # as the media library on the first domain shows it
+    process_file_delete(url.replace(SHOP_BASE, FIRST_BASE), sites.sam.id)   # as the media library on the primary domain shows it
     assert not os.path.exists(path)
     assert File.query.filter_by(source_url=url).first() is None
     assert db.session.query(user_file).filter_by(user_id=sites.sam.id).count() == 0
@@ -163,7 +163,7 @@ def test_a_first_posts_uploaded_image_is_unchanged(app, sites, http_mock):
 
 
 def test_an_image_link_a_shop_user_read_on_first_is_stored_on_the_shop(app, sites, http_mock):
-    """An API client uploads, is shown the URL on the storefront it asked (here the first domain), then posts it."""
+    """An API client uploads, is shown the URL on the storefront it asked (here the primary domain), then posts it."""
     http_mock.head(url__regex=r'.*').respond(200, headers={'Content-Type': 'image/png'})
     post = a_post(sites.wares, sites.sam)
     edit_post(_api_input(url=f'{FIRST_BASE}/static/media/posts/ab/cd/abcdefghijklmno.png'), post, POST_TYPE_IMAGE,
@@ -174,7 +174,7 @@ def test_an_image_link_a_shop_user_read_on_first_is_stored_on_the_shop(app, site
 
 
 @pytest.mark.parametrize('author, typed, stored', [
-    ('sam', f'{FIRST_BASE}/post/5', f'{FIRST_BASE}/post/5'),   # The first domain's post, named on the first domain: the shop would 404 it
+    ('sam', f'{FIRST_BASE}/post/5', f'{FIRST_BASE}/post/5'),   # The primary domain's post, named on the primary domain: the shop would 404 it
     ('sam', f'{FIRST_BASE}/c/pit', f'{FIRST_BASE}/c/pit'),
     ('sam', f'{FIRST_BASE}/u/hal', f'{FIRST_BASE}/u/hal'),
     ('hal', f'{SHOP_BASE}/post/5', f'{SHOP_BASE}/post/5'),
@@ -198,7 +198,7 @@ def test_a_pasted_link_keeps_the_federating_host_typed(app, onion_rows, http_moc
 
 
 def test_a_stored_image_link_sent_back_as_read_on_the_shop_is_kept(app, sites, http_mock):
-    """A shop post whose image was stored on the first domain before C3, edited with its URL as the shop showed it: the same
+    """A shop post whose image was stored on the primary domain before C3, edited with its URL as the shop showed it: the same
     file of ours, so it is kept as stored, not deleted and re-made."""
     http_mock.head(url__regex=r'.*').respond(200, headers={'Content-Type': 'image/png'})
     stored = f'{FIRST_BASE}/static/media/posts/ab/cd/abcdefghijklmno.png'
@@ -247,7 +247,7 @@ def test_a_communitys_icon_stored_on_first_sent_back_as_read_on_the_shop_is_kept
 
 
 def test_a_stored_url_is_not_rewritten(app, sites):
-    """A shop post whose image was stored on the first domain before C3 keeps that URL."""
+    """A shop post whose image was stored on the primary domain before C3 keeps that URL."""
     post = a_post(sites.wares, sites.sam)
     post.type = POST_TYPE_IMAGE
     post.image = File(source_url=f'{FIRST_BASE}/static/media/posts/ab/cd/old.png')
@@ -338,7 +338,7 @@ def test_a_media_upload_and_its_thumbnail_are_on_the_uploaders_domain(app, chann
 
 
 def test_a_shop_media_post_on_first_storage_is_still_its_own(app, channel):
-    """A shop post whose media was stored on the first domain's URL before C3 is still found on disk."""
+    """A shop post whose media was stored on the primary domain's URL before C3 is still found on disk."""
     post = a_post(channel.wares, channel.sam)
     post.type = POST_TYPE_VIDEO
     assert store_uploaded_media(post, a_video(), 'video') is None
@@ -376,7 +376,7 @@ def test_the_media_route_serves_a_file_on_the_shop_host(app, sites):
 
 @pytest.fixture
 def onion_rows(sites, two_domains):
-    """ollie, an onion account, and den, an onion community, beside the shop's and the first domain's."""
+    """ollie, an onion account, and den, an onion community, beside the shop's and the primary domain's."""
     ollie, den = two_domains.local_user('ollie', sites.onion), two_domains.local_community('den', sites.onion)
     ollie.private_key, ollie.public_key = sites.sam.private_key, sites.sam.public_key
     den.kind = COMMUNITY_KIND_VIDEO_CHANNEL
@@ -461,7 +461,7 @@ def test_an_onion_media_upload_and_its_thumbnail_are_on_the_primary_domain(app, 
 
 
 @pytest.mark.parametrize('signed_in', [False, True])
-def test_first_domains_api_and_rss_name_no_onion_host_for_an_onion_users_content(app, onion_rows, http_mock, monkeypatch,
+def test_default_domains_api_and_rss_name_no_onion_host_for_an_onion_users_content(app, onion_rows, http_mock, monkeypatch,
                                                                          signed_in):
     http_mock.head(url__regex=r'.*').respond(200, headers={'Content-Type': 'image/png'})
     monkeypatch.setitem(app.config, 'ENABLE_ALPHA_API', 'true')
@@ -486,7 +486,7 @@ def test_first_domains_api_and_rss_name_no_onion_host_for_an_onion_users_content
         [view['creator'].get('avatar')]
     assert all(url and no_onion(url) for url in media), media
     profile = client.get(f'/api/alpha/user?person_id={ollie.id}', headers=headers, base_url=f'https://{FIRST}')
-    if profile.status_code == 200:   # signed in: shown; out: the onion's account is not the first domain's to show (400)
+    if profile.status_code == 200:   # signed in: shown; out: the onion's account is not the primary domain's to show (400)
         person = profile.get_json()['person_view']['person']
         assert person['avatar'] and no_onion(person['avatar']), person
     else:

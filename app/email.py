@@ -24,7 +24,7 @@ CHARSET = "UTF-8"
 
 def mail_name(user=None) -> str:
     """The name mail to `user` goes by: their home domain's display name, its own or else Site's, as its pages show
-    it; the first domain's for mail to no account (per-domain branding, spec §3.3). Read through `branding_for`, not
+    it; the primary domain's for mail to no account (per-domain branding, spec §3.3). Read through `branding_for`, not
     the request's site row, which a Celery task or a cron job has none of."""
     return branding_for(user.home_domain() if user is not None else primary_domain()).name
 
@@ -119,7 +119,7 @@ def send_registration_approved_email(user):
 
 
 def send_topic_suggestion(communities_for_topic, user, recipients, subject, topic_name):
-    site_name = mail_name()   # mail to the admins, not to an account: the first domain's
+    site_name = mail_name()   # mail to the admins, not to an account: the primary domain's
     with primary_storefront():   # one message to several admins, not to the member suggesting (onion spec §3.4)
         text_body = render_template('email/suggested_topic.txt', site_name=site_name,
                                     current_user_name=user.user_name, topic_name=topic_name,

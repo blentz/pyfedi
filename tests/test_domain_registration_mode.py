@@ -1,7 +1,7 @@
 """One way of saying who may register, and one of who may read (spec 2026-11-20-multitenant-domain-config MT6, MT7).
 
 Each domain has a registration mode (Open, RequireApplication, Closed, ReferralCode) and a private instance switch; a
-sister's blank one is the first domain's. Whether a domain's members pay is its own, never inherited, and a paid
+sister's blank one is the default domain's. Whether a domain's members pay is its own, never inherited, and a paid
 domain's registration mode still applies: closed, nobody new joins while its members go on paying. Migration
 f5b1d8e3a7c9 writes out each domain's behaviour from the columns a sister had before (`registration`,
 `login_required`).
@@ -14,7 +14,7 @@ from sqlalchemy import inspect, text
 
 from app import db
 from app.domain_config import effective, site_view
-from app.models import SiteDomain, first_config, utcnow
+from app.models import SiteDomain, default_config, utcnow
 from app.storefront import (clear_domain_cache, primary_domain, domain_by_id, open_registrations, paid_registration,
                             public_registration_open, registration_mode_of, registration_mode_on, signup_open_to)
 from app.utils import login_required_here
@@ -47,8 +47,8 @@ def change(row, **values):
 # ---------------------------------------------------------------------------------------------------------------------
 # Who may register
 
-def test_a_sisters_blank_mode_is_the_first_domains_and_its_own_is_its_own(sister):
-    change(first_config(), registration_mode='RequireApplication')
+def test_a_sisters_blank_mode_is_the_default_domains_and_its_own_is_its_own(sister):
+    change(default_config(), registration_mode='RequireApplication')
     assert sister.registration_mode is None and registration_mode_of(info(sister)) == 'RequireApplication'
     change(sister, registration_mode='Closed')
     assert registration_mode_of(info(sister)) == 'Closed'
@@ -78,7 +78,7 @@ def test_a_closed_domain_is_opened_by_a_code_only_where_codes_are_on(sister):
     assert signup_open_to(info(sister), True) is False
 
 
-def test_whether_members_pay_is_never_the_first_domains(sister):
+def test_whether_members_pay_is_never_the_default_domains(sister):
     first = db.session.query(SiteDomain).filter_by(is_primary=True).one()
     first.set_paid_membership(True)
     db.session.commit()
@@ -100,9 +100,9 @@ def test_paying_begins_once_and_ends_with_its_date(sister):
 # ---------------------------------------------------------------------------------------------------------------------
 # Who may read
 
-def test_a_new_domain_is_readable_without_login_whatever_the_first_domain_says(app, sister):
-    assert sister.private_instance is None and effective(sister)['private_instance'] is False   # the first domain's
-    change(first_config(), private_instance=True)
+def test_a_new_domain_is_readable_without_login_whatever_the_default_domain_says(app, sister):
+    assert sister.private_instance is None and effective(sister)['private_instance'] is False   # the default domain's
+    change(default_config(), private_instance=True)
     new = SiteDomain(domain='new.example', scheme='https', federates=False)
     given = SiteDomain(domain='another.example', scheme='https', federates=False, private_instance=True)
     db.session.add_all([new, given])
@@ -111,10 +111,10 @@ def test_a_new_domain_is_readable_without_login_whatever_the_first_domain_says(a
     assert given.private_instance is True   # one it is given is kept
 
 
-def test_a_sisters_blank_login_is_the_first_domains(app, sister):
+def test_a_sisters_blank_login_is_the_default_domains(app, sister):
     change(sister, private_instance=None)
     for private in (True, False):
-        change(first_config(), private_instance=private)
+        change(default_config(), private_instance=private)
         with request_on(app, info(sister)):
             g.site = site_view({}, info(sister))   # as before_request makes it
             assert login_required_here() is private
@@ -122,9 +122,9 @@ def test_a_sisters_blank_login_is_the_first_domains(app, sister):
 
 def test_a_federating_domain_cannot_be_made_private_by_inheriting(app, site, admin_domain_branding_admin,
                                                                    admin_domain_branding_domains):
-    """MT7: a federating sister left to the first domain's login is refused when that would require it."""
+    """MT7: a federating sister left to the default domain's login is refused when that would require it."""
     from tests.test_admin_misc_tenant import post
-    first_config().private_instance = True
+    default_config().private_instance = True
     db.session.commit()
     fed = SiteDomain(domain='fed.example', scheme='https', federates=True)
     db.session.add(fed)
@@ -148,15 +148,15 @@ def test_the_domains_page_shows_each_domains_mode_and_whether_its_members_pay(si
     shop = db.session.get(SiteDomain, admin_domain_branding_domains['shop'].id)
     shop.registration_mode = 'Closed'
     shop.paid_membership = True
-    first_config().registration_mode = 'Open'
+    default_config().registration_mode = 'Open'
     db.session.commit()
     body = admin_domain_branding_admin[0].get('/admin/domains').get_data(as_text=True)
     assert '<td>Closed (members pay)</td>' in body and '<td>Open</td>' in body
 
 
-def test_a_site_with_no_domain_rows_shows_the_first_domains_mode(app, site):
+def test_a_site_with_no_domain_rows_shows_the_default_domains_mode(app, site):
     from tests.test_admin_domains import _admin, login
-    first_config().registration_mode = 'RequireApplication'
+    default_config().registration_mode = 'RequireApplication'
     db.session.commit()
     client = app.test_client()
     login(client, _admin())
@@ -169,9 +169,9 @@ def test_a_site_with_no_domain_rows_shows_the_first_domains_mode(app, site):
 
 @pytest.fixture
 def before(app, site):
-    """The schema before the migration: the first domain's row in referral-code mode and paid, and a sister for each
+    """The schema before the migration: the default domain's row in referral-code mode and paid, and a sister for each
     case, one with no configuration row."""
-    first_config().registration_mode = 'ReferralCode'
+    default_config().registration_mode = 'ReferralCode'
     db.session.commit()
     migration = load_revision(MIGRATION)
     connection = db.session.connection()
@@ -217,9 +217,9 @@ def test_the_upgrade_writes_out_each_domains_behaviour(before):
     assert found['opened'] == ('ReferralCode', False, False)
     assert found['refusing'] == ('Closed', False, False)
     assert found['own-open'] == ('Closed', False, False)
-    assert found['paid'] == (None, True, True)   # its mode is still the first domain's
+    assert found['paid'] == (None, True, True)   # its mode is still the default domain's
     assert found['anyone'] == ('Open', False, False)
-    assert found['no-row'] == (None, False, False)   # given a row: the first domain's login is not its own
+    assert found['no-row'] == (None, False, False)   # given a row: the default domain's login is not its own
     columns = {column['name'] for column in inspect(connection).get_columns('domain_config')}
     assert not columns & {'registration', 'login_required'}
 
@@ -233,6 +233,6 @@ def test_the_downgrade_writes_the_old_columns_back(before):
     assert found['opened'] == ('anyone', False, None)   # in referral-code mode a code opens it, as before
     assert found['refusing'] == ('closed', False, None)
     assert found['own-open'] == ('closed', False, None)
-    assert found['paid'] == ('paid', True, None)   # its login back to the first domain's, as sisters' were
+    assert found['paid'] == ('paid', True, None)   # its login back to the default domain's, as sisters' were
     assert found['anyone'] == ('anyone', False, None)
     assert 'paid_membership' not in {column['name'] for column in inspect(connection).get_columns('domain_config')}

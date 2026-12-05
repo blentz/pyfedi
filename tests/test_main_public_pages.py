@@ -50,9 +50,9 @@ class TestWhatCrawlersAskFor:
         name upstream's)."""
         from datetime import datetime, timedelta, timezone
         from app import cache
-        from app.models import first_config
+        from app.models import default_config
         from app.storefront import clear_domain_cache
-        first_config().contact_email = '  security@piefed.example '
+        default_config().contact_email = '  security@piefed.example '
         db.session.commit()
         clear_domain_cache()
         cache.clear()
@@ -73,23 +73,23 @@ class TestWhatCrawlersAskFor:
 
     def test_no_security_txt_without_a_contact(self, env):
         from app import cache
-        from app.models import first_config
+        from app.models import default_config
         from app.storefront import clear_domain_cache
-        first_config().contact_email = ''
+        default_config().contact_email = ''
         db.session.commit()
         clear_domain_cache()
         cache.clear()
         assert env.client.get('/.well-known/security.txt').status_code == 404
 
-    def test_a_sister_domain_never_publishes_the_first_domains_contact(
+    def test_a_sister_domain_never_publishes_the_default_domains_contact(
             self, app, env):
         from app import cache
-        from app.models import SiteDomain, first_config
+        from app.models import SiteDomain, default_config
         from app.storefront import clear_domain_cache
         sister = SiteDomain(domain='sister.example', scheme='https',
                             federates=True)
         db.session.add(sister)
-        first_config().contact_email = 'first@piefed.example'
+        default_config().contact_email = 'first@piefed.example'
         db.session.commit()
         clear_domain_cache()
         cache.clear()

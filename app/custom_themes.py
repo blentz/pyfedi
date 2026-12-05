@@ -56,7 +56,7 @@ def theme_counts(identifier: str | None, domain) -> bool:
 
 def manages_themes(user_id, domain) -> bool:
     """Whether user `user_id` manages domain `domain`'s custom themes (CT4): `edit domain branding` on it, or for the
-    first domain, whose branding is the site settings, `change instance settings`. `domain` is a `DomainInfo` or a
+    default domain, whose branding is the site settings, `change instance settings`. `domain` is a `DomainInfo` or a
     `SiteDomain` row."""
     if domain.is_primary:
         return user_access('change instance settings', user_id)
@@ -238,7 +238,7 @@ def copy_theme(source: str, domain_id: int, user_id: int | None):
 
 
 def uses(theme) -> dict:
-    """Where `theme` is chosen: as its domain's default (the site default for the first domain), and by how many
+    """Where `theme` is chosen: as its domain's default (the site default for the default domain), and by how many
     users and communities. A theme with any use cannot be deleted (CT7)."""
     identifier = custom_identifier(theme.id)
     site = db.session.get(models.Site, 1)

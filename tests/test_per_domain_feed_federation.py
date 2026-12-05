@@ -1,7 +1,7 @@
 """A sister domain's feed federates and answers WebFinger from its own domain (plan F4, task 6).
 
 A shop feed's actor document, collections and activities name the shop, never SERVER_NAME; the shop answers WebFinger
-for it and the first domain does not. The first domain's own feeds are unchanged (tests/test_c3_golden_documents.py
+for it and the primary domain does not. The primary domain's own feeds are unchanged (tests/test_c3_golden_documents.py
 holds their bytes), and the onion's feeds are never federated."""
 import pytest
 
@@ -65,13 +65,13 @@ def test_the_link_header_of_a_shop_feed_names_the_shop(app, three_domains, shopn
     assert response.headers['Link'] == f'<{SHOP_BASE}/f/shopnews>; rel="alternate"; type="text/html"'
 
 
-def test_a_shop_feeds_document_is_404_on_the_first_domain(app, three_domains, shopnews):
+def test_a_shop_feeds_document_is_404_on_the_default_domain(app, three_domains, shopnews):
     """A regression pin, not red-first: owned_elsewhere already answered 404 for it."""
     assert ap_get(app, '/f/shopnews', host=FIRST).status_code == 404
     assert ap_get(app, '/f/shopnews@shop.example', host=FIRST).status_code in (400, 404)
 
 
-def test_a_first_domain_feed_document_is_unchanged_in_kind(app, three_domains):
+def test_a_default_domain_feed_document_is_unchanged_in_kind(app, three_domains):
     owner = three_domains.account('firstowner', three_domains.first)
     three_domains.local_feed('firstnews', three_domains.first, owner)
     assert ap_get(app, '/f/firstnews', host=FIRST).json['id'] == f'https://{FIRST}/f/firstnews'
@@ -88,7 +88,7 @@ def test_webfinger_answers_a_shop_feed_on_shop_only(app, three_domains, shopnews
     assert ap_get(app, f'/.well-known/webfinger?resource={resource}', host=FIRST).status_code == 404
 
 
-def test_the_first_domain_no_longer_answers_webfinger_for_a_shop_feed(app, three_domains, shopnews):
+def test_the_default_domain_no_longer_answers_webfinger_for_a_shop_feed(app, three_domains, shopnews):
     assert ap_get(app, f'/.well-known/webfinger?resource=acct:~shopnews@{FIRST}', host=FIRST).status_code == 404
     assert ap_get(app, f'/.well-known/webfinger?resource=acct:~shopnews@{SHOP}', host=FIRST).status_code == 404
 
@@ -97,7 +97,7 @@ def test_webfinger_without_the_tilde_finds_a_shop_feed_on_shop(app, three_domain
     assert ap_get(app, f'/.well-known/webfinger?resource=acct:shopnews@{SHOP}', host=SHOP).status_code == 200
 
 
-def test_webfinger_still_answers_a_first_domain_feed(app, three_domains):
+def test_webfinger_still_answers_a_default_domain_feed(app, three_domains):
     owner = three_domains.account('firstowner', three_domains.first)
     three_domains.local_feed('firstnews', three_domains.first, owner)
     assert ap_get(app, f'/.well-known/webfinger?resource=acct:~firstnews@{FIRST}', host=FIRST).status_code == 200
@@ -203,8 +203,8 @@ def test_an_onion_owned_public_feed_is_in_no_federated_feed_list(app, three_doma
     assert ap_get(app, '/feeds', host=ONION).status_code == 404
 
 
-def test_an_onion_owned_feed_on_the_first_domain_is_not_in_its_federated_list(app, three_domains):
-    """A feed filed under the first domain but owned by an onion account does not exist to other servers."""
+def test_an_onion_owned_feed_on_the_default_domain_is_not_in_its_federated_list(app, three_domains):
+    """A feed filed under the primary domain but owned by an onion account does not exist to other servers."""
     d = three_domains
     d.local_feed('hidden', d.first, d.account('onionowner', d.onion))
     d.local_feed('firstnews', d.first, d.account('firstowner', d.first))
@@ -212,7 +212,7 @@ def test_an_onion_owned_feed_on_the_first_domain_is_not_in_its_federated_list(ap
     assert listed == [f'https://{FIRST}/f/firstnews']
 
 
-def test_a_shop_readers_session_does_not_change_the_first_domains_federated_list(app, three_domains):
+def test_a_shop_readers_session_does_not_change_the_default_domains_federated_list(app, three_domains):
     """The list a domain tells other servers is that domain's, whoever's cookie came with the request."""
     d = three_domains
     d.local_feed('firstnews', d.first, d.account('firstowner', d.first))
@@ -238,7 +238,7 @@ def test_webfinger_does_not_answer_a_private_or_banned_shop_feed(app, three_doma
     assert ap_get(app, f'/.well-known/webfinger?resource=acct:~shopnews@{SHOP}', host=SHOP).status_code == 404
 
 
-def test_a_follow_of_a_shop_feed_arriving_on_the_first_domain_is_accepted_as_shop(app, three_domains, shopnews, three_domains_peer,
+def test_a_follow_of_a_shop_feed_arriving_on_the_default_domain_is_accepted_as_shop(app, three_domains, shopnews, three_domains_peer,
                                                                                    monkeypatch):
     """The Accept is the feed's domain's whichever host the Follow came in on."""
     acting = []

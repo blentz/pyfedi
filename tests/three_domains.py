@@ -1,4 +1,4 @@
-"""The first domain, a federating sister (shop.example) and the local-only onion, for tests of per-domain feeds (plan F4).
+"""The primary domain, a federating sister (shop.example) and the local-only onion, for tests of per-domain feeds (plan F4).
 
 `three_domains` builds on `tests.two_domains.two_domains` and yields a `ThreeDomains`: the three `DomainInfo` rows, and
 factories that put an account, a feed or a community straight into a domain. The helpers below it are shared by the

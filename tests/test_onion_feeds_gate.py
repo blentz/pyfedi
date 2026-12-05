@@ -32,7 +32,7 @@ def test_a_feed_name_route_answers_an_onion_handle_as_a_missing_one(app, onion_f
     assert answer(hidden) == (missing.status_code, missing.get_data().replace(b'nosuchfeed', b'onionfeed'))
 
 
-def test_a_moderator_edits_and_deletes_an_rss_import_on_the_first_domain_while_an_onion_exists(app, onion_feeds_hidden_world, monkeypatch):
+def test_a_moderator_edits_and_deletes_an_rss_import_on_the_default_domain_while_an_onion_exists(app, onion_feeds_hidden_world, monkeypatch):
     """Review I1: the RSS-import routes' id names an RssFeed, not a Feed, so the gate must not look it up as one (it
     answered 404 for every RSS import with no visible Feed of the same id)."""
     monkeypatch.setitem(app.config, 'RSS_FEEDS', True)

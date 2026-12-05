@@ -1,6 +1,6 @@
 """The header taglines (domain_config.taglines): one per line, set on the Site page; the modern interface's header
 shows one at random after the brand, as a fortune program picks one, and puts the search beside the mode pill at the
-far end. Blank shows none. A sister domain's blank taglines are the first domain's (MT3)."""
+far end. Blank shows none. A sister domain's blank taglines are the default domain's (MT3)."""
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,7 +16,7 @@ from app.admin.forms import TAGLINES_MAX_LENGTH, SiteProfileForm
 from app.admin.routes import BRANDING_FIELDS
 from app.branding import DERIVED_FIELDS, Branding, branding_for
 from app.domain_config import clear as clear_cache
-from app.models import FIRST_DEFAULTS, TENANT_COLUMNS
+from app.models import DEFAULT_DOMAIN_VALUES, TENANT_COLUMNS
 from app.request_hooks import BrandingOnUse
 from tests.conftest import forget_login
 from tests.test_admin_domain_branding import own_row, save
@@ -69,7 +69,7 @@ def test_templates_may_read_the_tagline():
 
 
 def test_each_domain_has_taglines_and_the_first_starts_with_none():
-    assert 'taglines' in TENANT_COLUMNS and FIRST_DEFAULTS['taglines'] == ''
+    assert 'taglines' in TENANT_COLUMNS and DEFAULT_DOMAIN_VALUES['taglines'] == ''
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -166,7 +166,7 @@ def test_the_longest_taglines_are_taken(admin_site_profile_admin_client):
     assert site_row().taglines == longest
 
 
-def test_a_sister_domain_has_its_own_taglines_or_the_first_domains(admin_domain_branding_admin,
+def test_a_sister_domain_has_its_own_taglines_or_the_default_domains(admin_domain_branding_admin,
                                                                    admin_domain_branding_domains):
     shop, first = admin_domain_branding_domains['shop'], admin_domain_branding_domains['first']
     configure(taglines='First one')
@@ -176,7 +176,7 @@ def test_a_sister_domain_has_its_own_taglines_or_the_first_domains(admin_domain_
     assert branding_for(first).tagline_list == ['First one']
     save(admin_domain_branding_admin, shop, taglines='')
     assert own_row(shop).taglines == ''
-    assert branding_for(shop).tagline_list == ['First one']   # blank: the first domain's
+    assert branding_for(shop).tagline_list == ['First one']   # blank: the default domain's
 
 
 # ---------------------------------------------------------------------------------------------------------------------

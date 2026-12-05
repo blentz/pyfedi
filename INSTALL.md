@@ -971,7 +971,7 @@ ledger, before taking real payments.
 
 ### Private and paid domains
 
-Each domain other than the first has its own **Settings** page at **Admin > Domains**. The first domain's "require login to browse"
+Each domain other than the first has its own **Settings** page at **Admin > Domains**. The default domain's "require login to browse"
 is still the private instance setting in the site's settings.
 
 **Require login to browse:** logged-out visitors can reach only the login and registration pages, `/about`, `/privacy` and CMS pages.
@@ -979,7 +979,7 @@ That includes API calls, which need a token. Only a domain that doesn't federate
 added with **Federates** off: what has federated has already left this server.
 
 **Paid registration** needs a subscription offer on that domain, so a provider must be connected first: Stripe, BTCPay Server or PayPal. It
-can't be used on the first domain. On an onion domain it needs BTCPay Server with an `.onion` address.
+can't be used on the primary domain. On an onion domain it needs BTCPay Server with an `.onion` address.
 
 - Someone signing up goes to the provider's page. Their account can't log in until the provider's webhook confirms the payment, and
   no email is sent before then. Coming back from the provider's page confirms nothing.

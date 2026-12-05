@@ -27,7 +27,7 @@ SHOP_URL = f'https://{SHOP}'
 
 @pytest.fixture
 def news(three_domains):
-    """A public feed called `news` on the first domain and one on shop, with titles that tell them apart."""
+    """A public feed called `news` on the primary domain and one on shop, with titles that tell them apart."""
     first = three_domains.local_feed('news', three_domains.first, three_domains.account('firstowner', three_domains.first))
     first.title = 'First news'
     shop = three_domains.local_feed('news', three_domains.shop, three_domains.account('shopowner', three_domains.shop))
@@ -64,7 +64,7 @@ def test_name_at_domain_opens_the_other_domains_feed(app, three_domains, news, p
     assert page.status_code == 200 and b'Shop news' in page.data
 
 
-def test_a_first_domain_feed_named_at_its_own_host_opens_on_shop(app, three_domains, news):
+def test_a_default_domain_feed_named_at_its_own_host_opens_on_shop(app, three_domains, news):
     page = get(app, f'/f/news@{FIRST}', host=SHOP)
     assert page.status_code == 200 and b'First news' in page.data
 
@@ -171,26 +171,26 @@ def test_submit_lists_the_named_domains_feed_communities(app, three_domains, new
 
 
 def test_subscribe_joins_the_named_domains_feed_without_a_request_out(app, three_domains, news, no_http, three_domains_sent):
-    first_id, shop_id = news[0].id, news[1].id
+    default_id, shop_id = news[0].id, news[1].id
     user = three_domains.account('joiner', three_domains.first)
     with app.test_client() as client:
         login(client, user)
         token = csrf(app, client)
         client.post('/feed/news@shop.example/subscribe', data={'csrf_token': token}, base_url=f'https://{FIRST}')
     assert FeedMember.query.filter_by(user_id=user.id, feed_id=shop_id).count() == 1
-    assert FeedMember.query.filter_by(user_id=user.id, feed_id=first_id).count() == 0
+    assert FeedMember.query.filter_by(user_id=user.id, feed_id=default_id).count() == 0
     assert no_http == [] and three_domains_sent == []
 
 
 def test_subscribe_by_a_bare_name_joins_this_storefronts_feed(app, three_domains, news):
-    first_id, shop_id = news[0].id, news[1].id
+    default_id, shop_id = news[0].id, news[1].id
     user = three_domains.account('joiner', three_domains.shop)
     with app.test_client() as client:
         login(client, user, SHOP)
         token = csrf(app, client, SHOP)
         client.post('/feed/news/subscribe', data={'csrf_token': token}, base_url=SHOP_URL)
     assert FeedMember.query.filter_by(user_id=user.id, feed_id=shop_id).count() == 1
-    assert FeedMember.query.filter_by(user_id=user.id, feed_id=first_id).count() == 0
+    assert FeedMember.query.filter_by(user_id=user.id, feed_id=default_id).count() == 0
 
 
 def test_unsubscribe_of_a_handle_on_a_domain_not_hosted_here_is_404(app, three_domains, news, no_http):
@@ -232,7 +232,7 @@ def test_search_for_feed_finds_each_hosted_domains_own_row(app, three_domains, n
     assert no_http == []
 
 
-def test_a_shop_feeds_page_on_the_first_domain_links_it_as_name_at_shop(app, three_domains, news):
+def test_a_shop_feeds_page_on_the_default_domain_links_it_as_name_at_shop(app, three_domains, news):
     user = three_domains.account('viewer', three_domains.first)
     child = three_domains.local_feed('kid', three_domains.shop)
     child.parent_feed_id = news[1].id
@@ -245,7 +245,7 @@ def test_a_shop_feeds_page_on_the_first_domain_links_it_as_name_at_shop(app, thr
     assert '/f/kid@shop.example' in html
 
 
-def test_a_shop_feeds_menu_entries_name_it_at_shop_on_the_first_domain(app, three_domains, news):
+def test_a_shop_feeds_menu_entries_name_it_at_shop_on_the_default_domain(app, three_domains, news):
     news[0].is_instance_feed = news[1].is_instance_feed = True
     db.session.commit()
     cache.delete_memoized(menu_instance_feeds)
@@ -260,7 +260,7 @@ def test_a_shop_feeds_menu_entries_name_it_at_shop_on_the_first_domain(app, thre
 
 def test_every_link_a_feed_renders_resolves_back_to_it(app, three_domains, news, three_domains_peer):
     """A feed's `link()` is bare on its own storefront and `name@host` on another; each, on each storefront, names the
-    same row through actor_to_feed (the first domain's feed on shop was `news@<first host>`, read as a remote one). The
+    same row through actor_to_feed (the primary domain's feed on shop was `news@<first host>`, read as a remote one). The
     onion's feed is found only where it is shown, on the onion (task 7): elsewhere its link names nothing."""
     onion = three_domains.local_feed('onionfeed', three_domains.onion)
     remote = make_feed(three_domains_peer, 'faraway')

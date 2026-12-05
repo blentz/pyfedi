@@ -136,7 +136,7 @@ def test_junk_in_an_object_argument_is_not_a_server_error(app, onion_hidden_on_c
 
 # --- C2: a conversation with an onion account -----------------------------------------------------------------------
 
-def test_the_chat_lists_no_conversation_with_an_onion_account_on_the_first_domain(app, talking, monkeypatch):
+def test_the_chat_lists_no_conversation_with_an_onion_account_on_the_default_domain(app, talking, monkeypatch):
     monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)   # the reply form renders its token
     response = visit(app, talking.first_bob, 'GET', '/chat')
     assert response.status_code == 302 and response.headers['Location'].endswith(f'/chat/{talking.with_admin.id}')
@@ -146,7 +146,7 @@ def test_the_chat_lists_no_conversation_with_an_onion_account_on_the_first_domai
     assert_same(app, talking.first_bob, 'GET', f'/chat/{talking.with_onion.id}', f'/chat/{NOBODY}')
 
 
-def test_the_apis_messages_leave_out_a_conversation_with_an_onion_account_on_the_first_domain(app, talking,
+def test_the_apis_messages_leave_out_a_conversation_with_an_onion_account_on_the_default_domain(app, talking,
                                                                                              monkeypatch):
     monkeypatch.setitem(app.config, 'ENABLE_ALPHA_API', 'true')
     body = api(app, '/api/alpha/private_message/list', talking.first_bob).get_data(as_text=True)
@@ -165,7 +165,7 @@ def test_on_the_onion_the_conversation_is_listed(app, talking, monkeypatch):
     assert 'ONIONCHAT' in body
 
 
-def test_the_api_sends_no_message_to_an_onion_account_on_the_first_domain(app, talking, monkeypatch):
+def test_the_api_sends_no_message_to_an_onion_account_on_the_default_domain(app, talking, monkeypatch):
     monkeypatch.setitem(app.config, 'ENABLE_ALPHA_API', 'true')
     answers = []
     for recipient in (talking.onion_bob.id, NOBODY):
@@ -226,7 +226,7 @@ def test_a_nul_in_any_string_argument_is_not_a_server_error(app, onion_hidden_on
 
 
 def test_an_accounts_own_name_wins_over_an_onion_accounts_alternate_name(app, onion_hidden_on_clearnet_onion):
-    onion_hidden_on_clearnet_onion.onion_bob.alt_user_name = 'bob'   # the first domain's bob's own name
+    onion_hidden_on_clearnet_onion.onion_bob.alt_user_name = 'bob'   # the primary domain's bob's own name
     db.session.commit()
     response = visit(app, onion_hidden_on_clearnet_onion.first_bob, 'GET', '/u/bob')
     assert response.status_code == 200 and ONION not in response.get_data(as_text=True)

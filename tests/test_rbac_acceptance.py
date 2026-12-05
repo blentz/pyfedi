@@ -140,7 +140,7 @@ def test_a_holder_runs_x_and_nothing_else(world):
 
 def test_the_holder_manages_xs_themes_and_not_ys(world):
     """Custom themes spec CT4: theme holders are `edit domain branding` holders, so the composed domain admin manages
-    X's custom themes, and Y's and the first domain's stay out of reach."""
+    X's custom themes, and Y's and the default domain's stay out of reach."""
     build_and_grant(world)
     client = as_grantee(world)
     y_theme = CustomTheme(site_domain_id=world.y.id, name='Why', base_theme='forest')

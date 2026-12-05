@@ -109,7 +109,7 @@ def test_who_may_generate(people, setting, allowed):
 
 
 def test_the_default_is_admins_only(people):
-    assert get_setting('referral_generators', None) == 'admins'   # the first domain's row holds the default
+    assert get_setting('referral_generators', None) == 'admins'   # the default domain's row holds the default
     assert may_generate(people['admin']) is True
     assert may_generate(people['staff']) is False
 
@@ -535,7 +535,7 @@ def test_codes_still_show_the_form_on_a_closed_domain_that_allows_them(app, peop
 
 
 @pytest.mark.parametrize('registration_mode, codes_allowed, referral_mode, expected', [
-    (None, False, False, True),        # public (the first domain's mode): codes have no say
+    (None, False, False, True),        # public (the default domain's mode): codes have no say
     (None, False, True, True),
     ('Closed', True, False, False),    # no referral mode, nothing opens it
     ('Closed', True, True, True),      # RC11
@@ -645,7 +645,7 @@ def test_misc_ignores_an_unknown_generator_value(app, admin_client):
     payload.update({'submit': 'Save', 'csrf_token': admin_client.token, 'referral_generators': 'everyone'})
     with patch('app.admin.routes.render_template', return_value='rendered'):
         admin_client.post('/admin/misc', data=payload)
-    assert get_setting('referral_generators', None) == 'admins'   # the first domain's row holds the default
+    assert get_setting('referral_generators', None) == 'admins'   # the default domain's row holds the default
 
 
 def test_the_admin_referral_list(app, admin_client, people):

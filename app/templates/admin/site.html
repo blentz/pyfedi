@@ -14,7 +14,7 @@
 <br>
 <div class="row">
     <div class="col">
-        <h1>{{ _('Site profile') if tenant.is_first else _('Site profile: %(domain)s', domain=tenant.domain.domain) }}</h1>
+        <h1>{{ _('Site profile') if tenant.is_default else _('Site profile: %(domain)s', domain=tenant.domain.domain) }}</h1>
         {% if tenant.domain.is_onion %}
         <p class="alert alert-info">{{ _('This is an onion: its pages may load nothing from another site. A save that would is refused.') }}</p>
         {% endif %}
@@ -34,7 +34,7 @@
             {% if stored and stored.logo %}
             <p><img src="{{ stored.logo }}" alt="{{ _('The logo') }}" height="50"></p>
             {% elif inherited.get('logo') %}
-            <p><img src="{{ inherited.logo }}" alt="{{ _("The first domain's logo") }}" height="50"> {{ _("The first domain's logo, until this domain has one of its own.") }}</p>
+            <p><img src="{{ inherited.logo }}" alt="{{ _("The default domain's logo") }}" height="50"> {{ _("The default domain's logo, until this domain has one of its own.") }}</p>
             {% endif %}
             {{ render_field(form.logo) }}
             <p class="small field_hint">{{ _('Provide a square image, minimum 50 pixels wide but ideally 152+ pixels.') }}

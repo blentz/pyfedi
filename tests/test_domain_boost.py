@@ -47,7 +47,7 @@ def seed(community, author, title, **fields):
 
 @pytest.fixture
 def world(app, two_domains):
-    """Posts by a first-domain account, an onion account and a remote one, all in the first domain's community, and a viewer on each
+    """Posts by a primary-domain account, an onion account and a remote one, all in the primary domain's community, and a viewer on each
     domain. `put` seeds a post with exactly the ranking fields a test names."""
     first, onion = two_domains.domains
     peer = make_instance('peer.example', software='piefed')
@@ -93,7 +93,7 @@ def test_an_onion_post_just_below_a_first_post_leads_on_the_onion_only(world, so
 
 @pytest.mark.parametrize('sort, field', [('hot', 'ranking'), ('scaled', 'ranking_scaled')])
 def test_a_domains_own_post_leads_a_remote_post_a_little_above_it(world, sort, field):
-    """Without the boost the remote post (5.3) leads; with it the first domain's (6.0) does, and the onion's (5.5) does not."""
+    """Without the boost the remote post (5.3) leads; with it the primary domain's (6.0) does, and the onion's (5.5) does not."""
     world.put('first', **{field: 5.0})
     world.put('onion', **{field: 5.0})
     world.put('remote', **{field: 5.3})
@@ -328,7 +328,7 @@ def test_the_community_list_puts_its_own_domains_community_first(app, two_domain
 
 @pytest.fixture
 def tied(world):
-    """Posts equal on every sort key but the id: five remote ones, then (for `mixed`) the first domain's and the onion's whose
+    """Posts equal on every sort key but the id: five remote ones, then (for `mixed`) the primary domain's and the onion's whose
     boosted ranking equals the remote ones', so a tie runs across the tiers too."""
     stamp = utcnow().replace(microsecond=0) - timedelta(minutes=5)
     for _ in range(5):

@@ -1,7 +1,7 @@
 """ActivityPub and WebFinger routes find a local name on its own domain (plan C1, task 3). `bob` and `art` are on
-The first domain, the onion and a second FEDERATING domain, shop.example. The shop's rows come first in the tables (the
+The primary domain, the onion and a second FEDERATING domain, shop.example. The shop's rows come first in the tables (the
 updates in `twins` keep that order), so a lookup that ignores the domain finds them and, the shop federating, serves
-their document instead of a 404. Each shop row differs from the first domain's in what the document says (its public URL, title,
+their document instead of a 404. Each shop row differs from the primary domain's in what the document says (its public URL, title,
 member count), so serving the wrong one shows."""
 import json
 
@@ -72,7 +72,7 @@ def test_webfinger_for_a_community_names_its_domains_row(app, twins):
 
 def test_webfinger_answers_for_a_row_only_on_its_own_federating_domain(app, twins):
     """Each federating domain answers WebFinger for its own rows, named on it, and for no other domain's (plan C3,
-    task 4): the shop's bob and art are the shop's to answer, the first domain's are the first domain's, and the onion's are no one's."""
+    task 4): the shop's bob and art are the shop's to answer, the primary domain's are the primary domain's, and the onion's are no one's."""
     shop_bob, shop_art = twins[4], twins[5]
     for resource, row in ((f'acct:bob@{SHOP}', shop_bob), (f'acct:art@{SHOP}', shop_art),
                           (f'acct:bob@{SHOP.upper()}', shop_bob), (f'http://{SHOP}/u/bob', shop_bob)):
@@ -138,7 +138,7 @@ def test_find_actor_by_url_takes_a_bare_name_on_the_storefront(app, twins):
         assert find_actor_by_url('BOB') == twins[2]
 
 
-def test_find_actor_by_url_does_not_borrow_first_domains_profile_id_on_the_onion(app, two_domains):
+def test_find_actor_by_url_does_not_borrow_default_domains_profile_id_on_the_onion(app, two_domains):
     first, _ = two_domains.domains
     two_domains.local_user('solo', first)
     with onion_request(app):

@@ -1,15 +1,15 @@
 """Emails, the PWA manifest and what other servers and clients read name a domain by its own branding (project 4,
 Task 3; spec §3.3).
 
-- Mail is named by the recipient account's home domain, or the first domain's for mail to no account, with the
+- Mail is named by the recipient account's home domain, or the primary domain's for mail to no account, with the
   pages' fallback: a blank field is Site's. A Celery task or a cron job has no request and no `g.site`, so mail reads
   `branding_for`, never `g.site`.
 - /manifest.json is per request host, with the pages' fallback.
 - NodeInfo, the Lemmy site document, the ActivityPub Application document and the alpha API's site documents publish
-  a sister domain's own value where it set one, and exactly today's otherwise. The first domain's do not change by a
-  byte (tests/test_c3_golden_documents.py), and a sister never names the first domain.
+  a sister domain's own value where it set one, and exactly today's otherwise. The primary domain's do not change by a
+  byte (tests/test_c3_golden_documents.py), and a sister never names the primary domain.
 
-shop.example federates beside the first domain (`golden_site`, `shop_rows`); Site row 1 is named as the first
+shop.example federates beside the primary domain (`golden_site`, `shop_rows`); Site row 1 is named as the primary
 domain's host (`site_named_first`), so a document that copies the site's name onto the shop shows in its body."""
 import json
 from datetime import timedelta
@@ -88,7 +88,7 @@ SINGLE_ACCOUNT_MAILS = [pytest.param(send_password_reset_email, id='password res
 @pytest.mark.parametrize('send_mail', SINGLE_ACCOUNT_MAILS)
 def test_email_sender_names_recipients_home_domain(app, shop_rows, send_mail):
     """Review Focus 4: the From name and the logo are the recipient's home domain's, in a call with no request
-    context and no g.site; the first domain's account is named by Site."""
+    context and no g.site; the primary domain's account is named by Site."""
     shop, shop_user, _ = shop_rows
     first_user = db.session.query(User).filter_by(site_domain_id=domain_for_host(FIRST).id).one()
     brand(shop, **SHOP_OWN)
@@ -130,8 +130,8 @@ def test_an_approval_with_no_from_address_sends_as_the_contact_with_no_g_site(ap
 
 
 @pytest.mark.usefixtures('mail_site')
-def test_mail_to_no_account_is_the_first_domains(app, shop_rows):
-    """A topic suggestion goes to the admins, not to an account: the first domain's name and logo."""
+def test_mail_to_no_account_is_the_default_domains(app, shop_rows):
+    """A topic suggestion goes to the admins, not to an account: the primary domain's name and logo."""
     shop, shop_user, community = shop_rows
     brand(shop, **SHOP_OWN)
     assert mail_name() == FIRST
@@ -145,8 +145,8 @@ def test_mail_to_no_account_is_the_first_domains(app, shop_rows):
     assert '/static/media/site_100.png' in kwargs['html_body'] and 'shop_100' not in kwargs['html_body']
 
 
-def test_a_topic_suggestion_is_titled_by_the_first_domain(app, shop_rows):
-    """The subject names the first domain, whichever domain the member suggests it on."""
+def test_a_topic_suggestion_is_titled_by_the_default_domain(app, shop_rows):
+    """The subject names the primary domain, whichever domain the member suggests it on."""
     shop, shop_user, _ = shop_rows
     brand(shop, **SHOP_OWN)
     shop_user.reputation = 100
@@ -264,7 +264,7 @@ def test_manifest_is_per_host(app, shop_rows):
 
 def test_a_sister_with_only_an_svg_logo_has_piefeds_manifest_icons(app, shop_rows):
     """An SVG upload stores no sized PNGs (app/admin/routes.py), as the site's does: the manifest never names the SVG
-    under its PNG type, and never shows the first domain's icons beside the domain's own logo (Task 5)."""
+    under its PNG type, and never shows the default domain's icons beside the domain's own logo (Task 5)."""
     brand(shop_rows[0], logo='/static/media/shop.svg')
     assert icons(manifest(app, SHOP)) == {'192x192': '/static/images/piefed_logo_icon_t_192.png',
                                           '512x512': '/static/images/piefed_logo_icon_t_512.png'}
@@ -298,7 +298,7 @@ def test_sister_with_own_name_publishes_it_in_nodeinfo_actor_api(app, shop_rows)
     brand(shop_rows[0], **SHOP_OWN)
     bodies = documents(app)
     for path, body in bodies.items():
-        assert FIRST.encode() not in body, path   # a sister never names the first domain
+        assert FIRST.encode() not in body, path   # a sister never names the primary domain
     assert json.loads(bodies['/api/v1/instance'])['title'] == 'Shop Branded'
 
     lemmy = json.loads(bodies['/api/v3/site'])['site_view']['site']
@@ -365,8 +365,8 @@ FIRST_DOMAIN = [(name, path, AP) for name, path in sorted(GOLDEN_PATHS.items())]
 
 
 @pytest.mark.parametrize('name, path, headers', FIRST_DOMAIN)
-def test_first_domain_documents_unchanged(app, two_domains, shop_rows, name, path, headers):
-    """The first domain's documents stay their golden copies beside a branded sister."""
+def test_default_domain_documents_unchanged(app, two_domains, shop_rows, name, path, headers):
+    """The primary domain's documents stay their golden copies beside a branded sister."""
     db.session.get(Site, 1).name = 'Golden Site'   # as the golden copies were captured
     db.session.commit()
     brand(shop_rows[0], **SHOP_OWN)

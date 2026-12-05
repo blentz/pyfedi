@@ -1,6 +1,6 @@
-"""No tracked file names the first domain's host.
+"""No tracked file names the primary domain's host.
 
-The repository must work for any operator's domain, so the first domain's host
+The repository must work for any operator's domain, so the primary domain's host
 is written nowhere in it. Writing it here would defeat the point, so this file
 holds only the SHA-256 of the host. In every host-like token on every line of
 every tracked file, every candidate that starts and ends at a `.`/`-` boundary
@@ -116,9 +116,9 @@ def scan(root, paths, target_hash, length):
     return hits
 
 
-def test_no_tracked_file_names_the_first_domain():
+def test_no_tracked_file_names_the_default_domain():
     hits = scan(REPO_ROOT, tracked_paths(REPO_ROOT), FIRST_DOMAIN_SHA256, FIRST_DOMAIN_LENGTH)
-    assert not hits, 'the first domain is named at:\n' + '\n'.join(hits)
+    assert not hits, 'the primary domain is named at:\n' + '\n'.join(hits)
 
 
 def test_the_matcher_finds_a_host_its_sub_hosts_and_mixed_case(tmp_path):
@@ -162,7 +162,7 @@ def test_tracked_paths_lists_the_repository_files():
     assert 'run_tests.sh' in tracked_paths(REPO_ROOT)
 
 
-# The first domain's bare stem: the first STEM_LENGTH letters of a token are hashed, so a token that starts with
+# The primary domain's bare stem: the first STEM_LENGTH letters of a token are hashed, so a token that starts with
 # the stem is found without the stem being written here. A token is a run of letters; digits, underscores, dots
 # and hyphens end one, and lower-casing makes `CamelCase` one token that still starts with the stem.
 FIRST_DOMAIN_STEM_SHA256 = '0ebdc3317b75839f643387d783535adc360ca01f33c75f7c1e7373adcd675c0b'
@@ -258,7 +258,7 @@ def stem_scan(root, paths, stem_hash, allowed, length=STEM_LENGTH):
 
 def test_no_tracked_file_has_a_token_that_starts_with_the_stem():
     hits = stem_scan(REPO_ROOT, tracked_paths(REPO_ROOT), FIRST_DOMAIN_STEM_SHA256, ALLOWED_STEM_TOKENS)
-    assert not hits, 'the first domain is nicknamed at:\n' + '\n'.join(hits)
+    assert not hits, 'the primary domain is nicknamed at:\n' + '\n'.join(hits)
 
 
 def test_the_stem_matcher_splits_tokens_folds_case_and_honours_the_allowlist(tmp_path):

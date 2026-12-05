@@ -39,7 +39,7 @@ def counted():
 
 
 def feeds_of(d, how_many):
-    """`how_many` public first-domain feeds, each with its own owner, holding a first-domain and an onion community."""
+    """`how_many` public primary-domain feeds, each with its own owner, holding a primary-domain and an onion community."""
     shown, hidden = d.local_community('shown', d.first), d.local_community('hidden', d.onion)
     feeds = []
     for number in range(how_many):

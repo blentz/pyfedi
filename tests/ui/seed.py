@@ -15,7 +15,7 @@ from app.clock import utcnow
 from app.constants import (COMMUNITY_KIND_PODCAST, COMMUNITY_KIND_VIDEO_CHANNEL, NOTIF_COMMUNITY, NOTIF_POST, POST_TYPE_LINK,
                            POST_TYPE_VIDEO)
 from app.models import (Community, CommunityMember, MediaCaption, Notification, PostBoost, ProfileFeature, ProfilePin,
-                        UserExtraField, UserFollower, first_config)
+                        UserExtraField, UserFollower, default_config)
 from tests.factories import make_community, make_instance, make_post, make_post_reply, make_site, make_user
 
 FIXED = datetime(2026, 11, 30, 9, 12)
@@ -175,7 +175,7 @@ def seed() -> None:
     # Every community's ages: shown as "3 days ago", the same on every run
     for each in Community.query.all():
         each.last_active = each.created_at = utcnow() - AGE
-    config = first_config()
+    config = default_config()
     config.default_ui, config.offer_modern_ui, config.private_instance = 'modern', True, False
     db.session.commit()
     print(f'seeded: community {community.id}, post {post.id}, user {ana.user_name}, channel {channel.id}')

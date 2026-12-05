@@ -1,8 +1,8 @@
 """Each domain's configuration: the site is multitenant, each domain it answers on a tenant (spec
 2026-11-20-multitenant-domain-config-design.md).
 
-A domain's `DomainConfig` row holds what it sets. The first domain's row (the one with no `site_domain_id`) holds every value; a sister
-domain's NULL, or '' in a text column, is the first domain's value (MT3). `effective` resolves that, once per domain,
+A domain's `DomainConfig` row holds what it sets. The default domain's row (the one with no `site_domain_id`) holds every value; a sister
+domain's NULL, or '' in a text column, is the default domain's value (MT3). `effective` resolves that, once per domain,
 and `site_view` lays it over `Site`'s instance-wide columns as the request's `g.site`, so code reading
 `g.site.<name>` reads the value of the domain the request is on.
 """
@@ -15,23 +15,23 @@ from app import cache, db, shaped_memo_name
 import app.models as models
 
 # A logo's sized copies: a domain with a logo of its own shows only its own (branding spec §5, how a blank logo falls
-# back), a blank size being PieFed's default, never the first domain's icon beside the domain's own logo
+# back), a blank size being PieFed's default, never the default domain's icon beside the domain's own logo
 ICON_COLUMNS = frozenset({'logo_180', 'logo_152', 'logo_32', 'logo_16'})
-# A domain with a logo or a dark logo of its own never shows the first domain's dark logo: a blank one is its own logo
+# A domain with a logo or a dark logo of its own never shows the default domain's dark logo: a blank one is its own logo
 DARK_COLUMNS = frozenset({'logo_dark', 'logo_dark_152'})
 
 
 def own_config(site_domain_id: int | None) -> models.DomainConfig | None:
-    """The row sister domain `site_domain_id` stores its own values in, or None: for the first domain, which has no
+    """The row sister domain `site_domain_id` stores its own values in, or None: for the default domain, which has no
     sister's row, as for a sister that has set nothing yet. Not memoised: admin forms and federation read it."""
     row = db.session.get(models.SiteDomain, site_domain_id) if site_domain_id is not None else None
     return None if row is None or row.is_primary else row.own_config
 
 
 def own_row(domain) -> models.DomainConfig | None:
-    """The row `domain` (a DomainInfo or a SiteDomain row) stores its own values in: the first domain's row for the
+    """The row `domain` (a DomainInfo or a SiteDomain row) stores its own values in: the default domain's row for the
     primary domain (MT1), a sister's own row or None. What a domain publishes as its own is read here."""
-    return models.first_config() if domain.is_primary else own_config(domain.id)
+    return models.default_config() if domain.is_primary else own_config(domain.id)
 
 
 def _inherits(value) -> bool:
@@ -54,7 +54,7 @@ def resolve(row: models.DomainConfig | None, first: models.DomainConfig) -> dict
 
 @cache.memoize(timeout=300, make_name=shaped_memo_name)
 def _effective(site_domain_id: int | None, is_primary: bool) -> dict:
-    first = models.first_config()
+    first = models.default_config()
     return resolve(None if is_primary else own_config(site_domain_id), first)
 
 
@@ -69,16 +69,16 @@ def clear() -> None:
 
 
 def here(name: str):
-    """`name` as the domain the request is on has it; outside a request (a Celery task), as the first domain has it.
+    """`name` as the domain the request is on has it; outside a request (a Celery task), as the primary domain has it.
     For code that reads a setting about what the user in front of it does or sees, and may run without `g.site`."""
     import app.storefront as storefront   # cycle: storefront imports this module
     return effective(storefront.current_storefront())[name]
 
 
 def every_domains(name: str) -> list:
-    """`name` as each domain has it: the first domain's, then each sister's."""
+    """`name` as each domain has it: the default domain's, then each sister's."""
     import app.storefront as storefront   # cycle: storefront imports this module
-    return [getattr(models.first_config(), name),
+    return [getattr(models.default_config(), name),
             *(effective(row)[name] for row in storefront.domain_rows() if not row.is_primary)]
 
 

@@ -11,9 +11,9 @@ from tests.factories import make_community, make_instance, make_user
 
 @pytest.fixture
 def local_only_invisible_world(app, db_session):
-    """The first domain (the primary domain) and an onion that does not federate, each with an account and a community.
+    """The primary domain (the primary domain) and an onion that does not federate, each with an account and a community.
 
-    alice and bob are the first domain accounts; onionite is the onion's. `clearnet` is the first domain's community, `hidden`
+    alice and bob are the primary domain accounts; onionite is the onion's. `clearnet` is the primary domain's community, `hidden`
     the onion's. alice owns both communities."""
     make_instance(app.config['SERVER_NAME'])   # the local instance, id 1
     default = db.session.query(SiteDomain).filter_by(is_primary=True).first()

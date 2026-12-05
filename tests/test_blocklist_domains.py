@@ -149,7 +149,7 @@ def test_the_grant_test_in_sql_agrees_with_holds_any_grant(app, sites):
 
 
 def test_a_communitys_following_instances_leave_out_every_hosted_domain(app, sites):
-    make_community_member(sites.sam, sites.pit)   # a shop account in a first-domain community
+    make_community_member(sites.sam, sites.pit)   # a shop account in a primary-domain community
     make_community_member(sites.hal, sites.pit)
     assert _community_following_instance_ids(sites.pit.id, False) == [sites.peer.id]
 

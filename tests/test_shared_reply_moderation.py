@@ -144,7 +144,7 @@ bucket of 8 that the 159 total does not admit -- and 20 operand-drops and
 operator-swaps over the six `BoolOp` nodes. Both line lists were derived with `ast.walk` over each
 `FunctionDef`: the statement list counts the `def` line and so runs one longer
 per function than the table above (115, not 109), and the continuation list is
-every non-first physical line of a NON-COMPOUND statement, which is the only
+every non-default physical line of a NON-COMPOUND statement, which is the only
 definition that does not sweep in blank lines, comments and bare `else:`.
 146 died, 13 live. Those 13 are listed below with reproduction recipes so that
 they are findable from the repository rather than only from a planning

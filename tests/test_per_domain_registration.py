@@ -25,7 +25,7 @@ def _mode(mode):
 
 
 def _onion_row(registration_mode):
-    """The onion's own registration mode: None is the first domain's (MT6)."""
+    """The onion's own registration mode: None is the default domain's (MT6)."""
     row = SiteDomain.query.filter_by(domain='abc.onion').one()
     row.registration_mode = registration_mode
     db.session.commit()
@@ -64,7 +64,7 @@ def test_a_staff_row_refuses_public_sign_up(app, onion_guard_limits_onion):
 
 
 @pytest.mark.parametrize('mode,closed', [('Open', False), ('RequireApplication', False), ('Closed', True)])
-def test_a_blank_row_follows_the_first_domains_registration_mode(app, onion_guard_limits_onion, mode, closed, monkeypatch):
+def test_a_blank_row_follows_the_default_domains_registration_mode(app, onion_guard_limits_onion, mode, closed, monkeypatch):
     monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)   # the open form renders a csrf_token field
     monkeypatch.setattr('app.auth.routes.handle_abandoned_open_instance', lambda: None)   # no admin has logged in here
     _mode(mode)

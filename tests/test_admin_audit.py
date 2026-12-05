@@ -202,16 +202,16 @@ def test_the_sync_functions_report_what_they_did(admin):
 
 def test_setting_changes_names_each_value_that_differs():
     before = {('site', 'registration_mode'): 'Open', ('setting', 'was_unset'): None, ('site', 'updated'): 1, ('setting', 'use_allowlist'): False,
-              ('first domain', 'sidebar'): 'x' * 61, ('site', 'private_key'): 'old', ('domain sister.example', 'name'): 'A',
+              ('default domain', 'sidebar'): 'x' * 61, ('site', 'private_key'): 'old', ('domain sister.example', 'name'): 'A',
               ('federation', 'defederation subscriptions'): [], ('setting', 'unchanged'): 'same'}
     after = {('site', 'registration_mode'): 'Closed', ('setting', 'was_unset'): '', ('site', 'updated'): 2, ('setting', 'use_allowlist'): True,
-             ('first domain', 'sidebar'): 'short', ('site', 'private_key'): 'new', ('domain sister.example', 'name'): '',
+             ('default domain', 'sidebar'): 'short', ('site', 'private_key'): 'new', ('domain sister.example', 'name'): '',
              ('federation', 'defederation subscriptions'): ['lists.example'], ('setting', 'unchanged'): 'same',
              ('setting', 'brand_new'): 'value'}
     assert setting_changes(before, after) == [   # in (where, name) order
+        'sidebar changed',
         'domain sister.example name: A → (blank)',
         'defederation subscriptions: [] → ["lists.example"]',
-        'sidebar changed',
         'brand_new: (blank) → value',
         'use_allowlist: false → true',
         'private_key changed',
@@ -229,7 +229,7 @@ def test_a_snapshot_reads_settings_the_way_they_are_stored(app, db_session):
     assert snapshot[('setting', 'audit_probe')] == {'nested': 1}
     assert snapshot[('setting', 'raw_probe')] == 'not json'
     assert ('site', 'blocked_phrases') in snapshot and ('site', 'id') in snapshot
-    assert any(where == 'first domain' for where, _name in snapshot)
+    assert any(where == 'default domain' for where, _name in snapshot)
 
 
 def test_a_federation_save_logs_its_settings_changes(admin):

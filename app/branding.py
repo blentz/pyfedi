@@ -2,7 +2,7 @@
 order of its sidebars' boxes (project 4).
 
 A domain's branding is part of its configuration (app.domain_config): a sister domain's `DomainConfig` row holds only
-what it sets, and every field it leaves NULL or blank is the first domain's.
+what it sets, and every field it leaves NULL or blank is the default domain's.
 """
 from __future__ import annotations
 
@@ -87,9 +87,9 @@ def _header_image(logo: str, logo_152: str) -> str:
 
 
 def own_value(domain: storefront.DomainInfo, field: str) -> str:
-    """`domain`'s own non-blank `field`, else '': the first domain's own for the primary domain, never the first
-    domain's for a sister. What other servers and clients read (spec §3.3) publishes a domain's own value; nothing a
-    sister domain publishes names the first domain (owner ruling)."""
+    """`domain`'s own non-blank `field`, else '': the default domain's row for the default domain, never the
+    default domain's for a sister. What other servers and clients read (spec §3.3) publishes a domain's own value; nothing a
+    sister domain publishes names the primary domain (owner ruling)."""
     row = domain_config.own_row(domain)
     return (getattr(row, field) if row is not None else None) or ''
 

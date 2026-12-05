@@ -6614,8 +6614,8 @@ def user_email_refused(user) -> bool:
 
 class Site(db.Model):
     """The server: what is one thing for every domain it answers on (spec 2026-11-20-multitenant-domain-config-design.md).
-    What each domain configures for itself is its `DomainConfig`; the first domain's is the row with no domain, and the
-    names it had here still read and write it (`TENANT_COLUMNS`, below), so `site.enable_nsfw` is the first domain's."""
+    What each domain configures for itself is its `DomainConfig`; the default domain's is the row with no domain, and the
+    names it had here still read and write it (`TENANT_COLUMNS`, below), so `site.enable_nsfw` is the default domain's."""
     id = db.Column(db.Integer, primary_key=True)
     icon_id = db.Column(db.Integer, db.ForeignKey('file.id'))
     public_key = db.Column(db.Text)
@@ -6724,16 +6724,16 @@ class SiteDomain(db.Model):
     # whose instance actor signs with Site row 1's. Read on demand by app.federation_urls, never cached.
     public_key = db.Column(db.Text)
     private_key = db.Column(db.Text)
-    # Its configuration (DomainConfig): a sister domain's own row; the primary domain's is the first domain's row
+    # Its configuration (DomainConfig): a sister domain's own row; the primary domain's is the default domain's row
     own_config = db.relationship('DomainConfig', uselist=False, cascade='all, delete-orphan', passive_deletes=True)
 
     def __init__(self, **kwargs):
         # Whether it is the default decides which configuration row the other arguments write: set it first
         if 'is_primary' in kwargs:
             self.is_primary = kwargs.pop('is_primary')
-        if not self.is_primary and 'private_instance' not in kwargs and first_config().private_instance is not False:
-            # A new domain is readable without login until it says otherwise, whatever the first domain's private
-            # instance says (MT7), as a new domain always was. Where the first domain's is off, it inherits that.
+        if not self.is_primary and 'private_instance' not in kwargs and default_config().private_instance is not False:
+            # A new domain is readable without login until it says otherwise, whatever the default domain's private
+            # instance says (MT7), as a new domain always was. Where the default domain's is off, it inherits that.
             kwargs['private_instance'] = False
         super().__init__(**kwargs)
 
@@ -6750,7 +6750,7 @@ class SiteDomain(db.Model):
     def config(self) -> 'DomainConfig':
         """The row this domain's configuration is in, made empty (inheriting everything) the first time it is needed."""
         if self.is_primary:
-            return first_config()
+            return default_config()
         if self.own_config is None:
             self.own_config = DomainConfig()
         return self.own_config
@@ -6787,13 +6787,13 @@ def refuse_a_federating_onion(target) -> None:
 
 class DomainConfig(db.Model):
     """One domain's configuration: the site is multitenant, each domain a tenant (spec 2026-11-20-multitenant-domain-
-    config-design.md, MT1). The one row with no `site_domain_id` is the first domain's, whether or not a
-    `site_domain` row names it, as local rows with no domain are the first domain's. Every other row is a sister
-    domain's: a NULL (or, in a text column, '') there is the first domain's value (MT3), except in `OWN_COLUMNS`, which
+    config-design.md, MT1). The one row with no `site_domain_id` is the default domain's, whether or not a
+    `site_domain` row names it, as local rows with no domain are the primary domain's. Every other row is a sister
+    domain's: a NULL (or, in a text column, '') there is the default domain's value (MT3), except in `OWN_COLUMNS`, which
     each domain holds for itself. Read through `app.domain_config`."""
     __tablename__ = 'domain_config'
     __table_args__ = (
-        # One row with no domain: the first domain's
+        # One row with no domain: the default domain's
         Index('ix_domain_config_first', text('(site_domain_id IS NULL)'), unique=True,
               postgresql_where=text('site_domain_id IS NULL')),
     )
@@ -6896,12 +6896,12 @@ class DomainConfig(db.Model):
     daily_backups = db.Column(db.Boolean)
 
 
-# What each domain holds for itself: never the first domain's. NULL is the default here.
+# What each domain holds for itself: never the default domain's. NULL is the default here.
 OWN_COLUMNS = {'paid_membership': False, 'registration_offer_id': None, 'referral_codes': True, 'lapse_grace_days': 7,
                'paid_since': None}
 
-# What the first domain starts with: these were Site's defaults. A sister domain's row starts empty, inheriting all.
-FIRST_DEFAULTS = {
+# What the default domain starts with: these were Site's defaults. A sister domain's row starts empty, inheriting all.
+DEFAULT_DOMAIN_VALUES = {
     'name': None, 'description': None, 'taglines': '', 'sidebar': '', 'sidebar_html': '', 'about': '', 'about_html': '',
     'legal_information': '', 'legal_information_html': '', 'tos_url': None, 'source_url': '', 'bug_report_url': '',
     'get_involved_url': '', 'join_url': '', 'contact_email': '', 'logo': '', 'logo_180': '', 'logo_152': '', 'logo_32': '',
@@ -6916,7 +6916,7 @@ FIRST_DEFAULTS = {
 }
 
 # What were settings keys and are now each domain's: get_setting and set_setting read and write them here, a NULL
-# being the caller's default as a missing key was. logo_192 and logo_512 were the first domain's PWA icons.
+# being the caller's default as a missing key was. logo_192 and logo_512 were the default domain's PWA icons.
 SETTING_COLUMNS = (
     'logo_192', 'logo_512', 'announcement', 'announcement_html', 'registration_approved_email', 'email_verification',
     'captcha_enabled', 'captcha_kind', 'choose_topics', 'filter_selection', 'auto_decline_countries',
@@ -6926,7 +6926,7 @@ SETTING_COLUMNS = (
     'allow_default_user_add_remote_community', 'allow_video_file_uploads', 'allow_audio_file_uploads',
     'max_video_upload_bytes', 'max_audio_upload_bytes', 'max_album_images', 'redirect_policy',
     'enable_instance_chooser', 'elevator_pitch', 'number_of_admins', 'financial_stability', 'daily_backups')
-# What each reader took when the settings key was missing: the first domain's value until an admin sets one. The first
+# What each reader took when the settings key was missing: the default domain's value until an admin sets one. The default
 # domain's row holds a value for each (MT3), so no reader's default is ever the one that decides.
 SETTING_DEFAULTS = {
     'logo_192': '', 'logo_512': '', 'announcement': '', 'announcement_html': '', 'registration_approved_email': '',
@@ -6939,24 +6939,24 @@ SETTING_DEFAULTS = {
     'redirect_policy': 'same_origin', 'enable_instance_chooser': False, 'elevator_pitch': '', 'number_of_admins': 0,
     'financial_stability': False, 'daily_backups': False}
 assert set(SETTING_DEFAULTS) == set(SETTING_COLUMNS)
-FIRST_DEFAULTS.update(SETTING_DEFAULTS)
+DEFAULT_DOMAIN_VALUES.update(SETTING_DEFAULTS)
 
-# The columns a sister domain inherits from the first domain when it leaves them NULL (or '')
-TENANT_COLUMNS = tuple(name for name in FIRST_DEFAULTS if name not in OWN_COLUMNS)
-# The ones Site had, which its instances still read and write as the first domain's
+# The columns a sister domain inherits from the default domain when it leaves them NULL (or '')
+TENANT_COLUMNS = tuple(name for name in DEFAULT_DOMAIN_VALUES if name not in OWN_COLUMNS)
+# The ones Site had, which its instances still read and write as the default domain's
 SITE_TENANT_COLUMNS = tuple(name for name in TENANT_COLUMNS if name not in SETTING_COLUMNS)
 
-_FIRST_CONFIG = 'first_domain_config'
+_DEFAULT_CONFIG = 'default_domain_config'
 
 
-def first_config() -> DomainConfig:
-    """The first domain's configuration row, made with FIRST_DEFAULTS the first time it is needed. A row made and not
+def default_config() -> DomainConfig:
+    """The default domain's configuration row, made with DEFAULT_DOMAIN_VALUES the first time it is needed. A row made and not
     yet flushed is kept on the session, so that two writes before a flush land on the same row; a stored one is found
     by its id in the session's identity map, so a row deleted since (or rolled back) is never handed out. The session
     keeps the row itself too: the identity map holds its objects weakly, and a row nothing else holds would be
     collected and queried again on every call."""
     session = db.session()
-    kept = session.info.get(_FIRST_CONFIG)
+    kept = session.info.get(_DEFAULT_CONFIG)
     with session.no_autoflush:
         if isinstance(kept, DomainConfig):
             if kept in session and inspect(kept).pending:
@@ -6966,9 +6966,9 @@ def first_config() -> DomainConfig:
         if row is None or row.site_domain_id is not None:
             row = session.query(DomainConfig).filter(DomainConfig.site_domain_id.is_(None)).first()
     if row is None:
-        row = DomainConfig(**FIRST_DEFAULTS)
+        row = DomainConfig(**DEFAULT_DOMAIN_VALUES)
         session.add(row)
-    session.info[_FIRST_CONFIG] = row
+    session.info[_DEFAULT_CONFIG] = row
     return row
 
 
@@ -6983,13 +6983,13 @@ def _forward(name: str, config):
 
 
 for _name in SITE_TENANT_COLUMNS:
-    setattr(Site, _name, _forward(_name, lambda site: first_config()))
+    setattr(Site, _name, _forward(_name, lambda site: default_config()))
 
 
 def _own_value(name: str):
     """A property for SiteDomain's own column `name`: its configuration row's value, or the default when unset."""
     def read(self):
-        row = first_config() if self.is_primary else self.own_config
+        row = default_config() if self.is_primary else self.own_config
         value = getattr(row, name) if row is not None else None
         return OWN_COLUMNS[name] if value is None else value
 
@@ -7000,7 +7000,7 @@ def _own_value(name: str):
 
 for _name in OWN_COLUMNS:
     setattr(SiteDomain, _name, _own_value(_name))
-# Who may register and who may read: a sister's own value (None: the first domain's), the primary domain's the first's
+# Who may register and who may read: a sister's own value (None: the default domain's), the default domain's the default row's
 for _name in ('registration_mode', 'private_instance'):
     setattr(SiteDomain, _name, _forward(_name, SiteDomain.config))
 

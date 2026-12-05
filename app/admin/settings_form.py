@@ -1,10 +1,10 @@
 """A settings page's fields for one domain (spec 2026-11-20-multitenant-domain-config-design.md, MT3 and MT4).
 
-Each `Setting` names a form field and the `domain_config` column it edits. The first domain's page shows its row's
+Each `Setting` names a form field and the `domain_config` column it edits. The default domain's page shows its row's
 values as the form declares its fields. A sister domain's page shows the same form with each field able to say "the
-first domain's": a yes/no box becomes a choice of the first domain's, yes or no; a choice gains the first domain's; a
-number may be left blank; text left blank is the first domain's already (MT3). Saving a sister's "the first domain's"
-stores NULL, so the first domain's value applies, and goes on applying when the first domain's changes.
+default domain's": a yes/no box becomes a choice of the default domain's, yes or no; a choice gains the default domain's; a
+number may be left blank; text left blank is the default domain's already (MT3). Saving a sister's "the default domain's"
+stores NULL, so the default domain's value applies, and goes on applying when the default domain's changes.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from wtforms.validators import NumberRange, Optional
 
 from app.form_choices import select_choices
 
-INHERIT = ''   # a sister's choice of the first domain's value
+INHERIT = ''   # a sister's choice of the default domain's value
 YES, NO = 'y', 'n'
 
 
@@ -32,7 +32,7 @@ class Setting(NamedTuple):
 
 
 def _kind(form_class, field: str) -> str:
-    """What `field` is on the first domain's form: a sister's form remembers it (its yes/no boxes are choices there)."""
+    """What `field` is on the default domain's form: a sister's form remembers it (its yes/no boxes are choices there)."""
     kinds = getattr(form_class, 'setting_kinds', {})
     if field in kinds:
         return kinds[field]
@@ -62,7 +62,7 @@ def _label(unbound):
 
 def sister_form(form_class, settings: list[Setting], shown_only=(), removed=(), added=None) -> type:
     """`form_class` as a sister domain's page has it: the unbound fields `added` (by name) put in; each of `settings`
-    able to say "the first domain's"; each field of `shown_only` (one the page shows and does not save, such as an
+    able to say "the default domain's"; each field of `shown_only` (one the page shows and does not save, such as an
     instance-wide one) without its validators, as a disabled field is not posted; `removed` taken away."""
     fields = dict(added or {})
     for setting in settings:
@@ -93,7 +93,7 @@ def sister_form(form_class, settings: list[Setting], shown_only=(), removed=(), 
 
 
 def _shown(setting: Setting, kind: str, value):
-    """Column value `value` as the first domain's page shows it."""
+    """Column value `value` as the default domain's page shows it."""
     if kind == 'bool':
         return bool(value)
     if kind == 'number':
@@ -104,25 +104,25 @@ def _shown(setting: Setting, kind: str, value):
 
 
 def offer_inheritance(form, form_class, settings: list[Setting], first: dict) -> None:
-    """A sister's choices: the first domain's value, named, then each choice the field has (a yes/no box: yes, no).
-    `first` is the first domain's configuration. A number shows the first domain's as its placeholder."""
+    """A sister's choices: the default domain's value, named, then each choice the field has (a yes/no box: yes, no).
+    `first` is the default domain's configuration. A number shows the default domain's as its placeholder."""
     for setting in settings:
         field, kind = getattr(form, setting.field), _kind(form_class, setting.field)
         value = _shown(setting, kind, first.get(setting.name))
         if kind == 'bool':
-            field.choices = select_choices([(INHERIT, _("The first domain's: %(value)s", value=_('Yes') if value else _('No'))),
+            field.choices = select_choices([(INHERIT, _("The default domain's: %(value)s", value=_('Yes') if value else _('No'))),
                                             (YES, _('Yes')), (NO, _('No'))])
         elif kind == 'choice':
             labels = dict((str(choice.value), choice.label) for choice in field.choices) if field.choices else {}
             label = labels.get(str(value), value)
-            field.choices = select_choices([(INHERIT, _("The first domain's: %(value)s", value=label))]) + \
+            field.choices = select_choices([(INHERIT, _("The default domain's: %(value)s", value=label))]) + \
                 list(field.choices or [])
         elif kind == 'number':
             field.render_kw = {**(field.render_kw or {}), 'placeholder': '' if value is None else str(value)}
 
 
 def load(form, form_class, settings: list[Setting], stored, sister: bool, defaults: dict | None = None) -> None:
-    """Fill `form` from `stored`, the domain's own row (None: a sister that has set nothing). On the first domain a
+    """Fill `form` from `stored`, the domain's own row (None: a sister that has set nothing). On the default domain a
     NULL shows the value it stands for, from `defaults`: a box shown unticked for a setting in effect would turn it
     off on the next save (D1398)."""
     for setting in settings:
@@ -140,8 +140,8 @@ def load(form, form_class, settings: list[Setting], stored, sister: bool, defaul
 
 
 def save(form, form_class, settings: list[Setting], target, sister: bool) -> None:
-    """Write `form`'s values for `settings` to `target`, the domain's row. A sister's "the first domain's" is NULL. A
-    number left blank keeps the first domain's own (as its page always has), and is the first domain's on a sister."""
+    """Write `form`'s values for `settings` to `target`, the domain's row. A sister's "the default domain's" is NULL. A
+    number left blank keeps the default domain's own (as its page always has), and is the default domain's on a sister."""
     for setting in settings:
         kind = _kind(form_class, setting.field)
         data = getattr(form, setting.field).data

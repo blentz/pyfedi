@@ -120,7 +120,7 @@ ROLE_PERMISSIONS = tuple(permission.name for permission in CATALOGUE)
 SCOPABLE_PERMISSIONS = frozenset(p.name for p in CATALOGUE if p.scopable)
 INSTANCE_ONLY_PERMISSIONS = frozenset(p.name for p in CATALOGUE if not p.scopable)
 STAFF_PERMISSIONS = tuple(p.name for p in CATALOGUE if p.staff)
-STAFF_SCOPABLE_PERMISSIONS = frozenset(p.name for p in CATALOGUE if p.staff and p.scopable)   # on the first domain alone
+STAFF_SCOPABLE_PERMISSIONS = frozenset(p.name for p in CATALOGUE if p.staff and p.scopable)   # on the primary domain alone
 
 REPORT_ON_USER = 0
 
@@ -130,7 +130,7 @@ def is_scopable(permission: str) -> bool:
 
 
 def primary_domain_id() -> int | None:
-    """The primary domain's row, the first domain. It owns the local rows no domain was stamped on (storefront.on_domain)."""
+    """The primary domain's row, the primary domain. It owns the local rows no domain was stamped on (storefront.on_domain)."""
     return db.session.execute(text('SELECT id FROM site_domain WHERE is_primary')).scalar()
 
 

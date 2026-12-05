@@ -49,7 +49,7 @@ def _viewer(client, name='carol', host=None):
     return viewer
 
 
-def test_a_post_url_on_the_first_domain_opens_the_local_post_here(app, local_only_invisible_world):
+def test_a_post_url_on_the_default_domain_opens_the_local_post_here(app, local_only_invisible_world):
     post = _post(app, local_only_invisible_world.clearnet, local_only_invisible_world.bob)
     client = app.test_client()
     _viewer(client)
@@ -73,7 +73,7 @@ def test_a_post_url_on_the_onion_opens_the_local_post_on_the_onion(app, local_on
     assert resolver.call_count == 0
 
 
-def test_a_first_domain_url_viewed_from_the_onion_opens_the_post_on_the_onion(app, local_only_invisible_world):
+def test_a_default_domain_url_viewed_from_the_onion_opens_the_post_on_the_onion(app, local_only_invisible_world):
     post = _post(app, local_only_invisible_world.clearnet, local_only_invisible_world.bob)
     client = app.test_client()
     _viewer(client, host='abc.onion')

@@ -344,10 +344,10 @@ class TestTheWidthCutoffAndTheMissingSite:
         assert Notification.query.filter_by(
             subtype='post_with_suspicious_image').all() != []
 
-    def test_an_instance_with_no_site_row_still_reads_the_first_domains_setting(self, filtered):
+    def test_an_instance_with_no_site_row_still_reads_the_default_domains_setting(self, filtered):
         """`if site is None: site = Site()` -- the fallback exists because the alternative is
         `AttributeError` on None inside a celery task, where nothing would see it. The filter
-        setting is the first domain's configuration, not a Site column
+        setting is the default domain's configuration, not a Site column
         (2026-11-20-multitenant-domain-config), so an unsaved Site reads it as any Site does:
         the filter is on, and the image is scanned.
         """

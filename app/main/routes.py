@@ -957,7 +957,7 @@ def security_contact(contact_email: str | None) -> str | None:
 
 @bp.route('/.well-known/security.txt')
 def security():
-    # the domain's own address: a sister that set none publishes none, never the first domain's (as /api/v2/instance)
+    # the domain's own address: a sister that set none publishes none, never the default domain's (as /api/v2/instance)
     contact = security_contact(own_value(current_storefront(), 'contact_email'))
     if contact is None:
         abort(404)   # no contact to name: better no file than one that sends reports nowhere, or elsewhere
@@ -1339,7 +1339,7 @@ def protocol_handler():
 @debug_mode_only
 def test_email():
     if current_user.is_anonymous:
-        email, account = request.args.get('email'), None   # an address with no account: the first domain's mail
+        email, account = request.args.get('email'), None   # an address with no account: the primary domain's mail
     else:
         email, account = current_user.email, current_user
     send_email(subject='This is a test email',
@@ -1610,7 +1610,7 @@ def static_manifest():
 
     # Update icons to use custom logos with fallbacks. A sister domain with a logo of its own has its own icons, which
     # its logo upload made (app/admin/routes.py). An SVG upload makes none, as the site's does, and so has PieFed's,
-    # never the SVG under a PNG type, nor the first domain's icons beside the domain's own logo.
+    # never the SVG under a PNG type, nor the default domain's icons beside the domain's own logo.
     domain = current_storefront()
     if own_value(domain, 'logo'):
         logo_512, logo_192 = own_value(domain, 'logo_512'), own_value(domain, 'logo_192')

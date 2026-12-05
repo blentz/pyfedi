@@ -1,7 +1,7 @@
 """The profile and community pages of a local-only actor do not advertise an ActivityPub id (final fix F4).
 
 The id 404s to every other server, so the alternate only tells a scraper the account or community is local-only,
-and on the first domain names the onion. The post page already leaves it out for a local-only post.
+and on the primary domain names the onion. The post page already leaves it out for a local-only post.
 """
 import pytest
 

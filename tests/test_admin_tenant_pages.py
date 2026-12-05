@@ -7,7 +7,7 @@ import pytest
 from app import db
 from app.admin.scope import SESSION_KEY
 from app.domain_config import effective, own_config
-from app.models import SiteDomain, first_config
+from app.models import SiteDomain, default_config
 from app.storefront import domain_for_host
 from tests.conftest import forget_login
 from tests.test_admin_domain_branding import SHOP
@@ -50,12 +50,12 @@ def test_the_sidebar_page_is_the_picked_domains(admin_domain_branding_admin, adm
 def test_a_press_changes_the_domain_its_form_names_whatever_was_picked_since(admin_domain_branding_admin,
                                                                              admin_domain_branding_domains):
     shop, first = admin_domain_branding_domains['shop'], admin_domain_branding_domains['first']
-    before = first_config().home_sidebar
+    before = default_config().home_sidebar
     get(admin_domain_branding_admin[0], f'/admin/sidebar?domain={first.id}')
     response = post(admin_domain_branding_admin, '/admin/sidebar', domain=str(shop.id), action='home:toggle:about')
     assert response.status_code == 302
     assert response.headers['Location'].endswith(f'/admin/sidebar?domain={shop.id}#sidebar-home')
-    assert own_config(shop.id).home_sidebar and first_config().home_sidebar == before
+    assert own_config(shop.id).home_sidebar and default_config().home_sidebar == before
     with admin_domain_branding_admin[0].session_transaction() as session:
         assert session[SESSION_KEY] == first.id
 
@@ -75,10 +75,10 @@ def test_a_branding_holder_elsewhere_is_turned_away(app, admin_domain_branding_d
 # ---------------------------------------------------------------------------------------------------------------------
 # Chooser
 
-def test_a_sisters_chooser_entry_is_its_own_or_the_first_domains(admin_domain_branding_admin,
+def test_a_sisters_chooser_entry_is_its_own_or_the_default_domains(admin_domain_branding_admin,
                                                                  admin_domain_branding_domains):
     shop = admin_domain_branding_domains['shop']
-    first_config().elevator_pitch = 'The first pitch'
+    default_config().elevator_pitch = 'The first pitch'
     db.session.commit()
     body = get(admin_domain_branding_admin[0], f'/admin/instance_chooser?domain={shop.id}')
     assert 'Instance chooser settings: shop.example.org' in body
@@ -97,13 +97,13 @@ def test_a_sisters_chooser_entry_is_its_own_or_the_first_domains(admin_domain_br
     assert get_setting('main_instance_list', 'piefed.social') == 'piefed.social'   # instance-wide: not from a sister
 
 
-def test_the_first_domains_chooser_saves_the_list_settings(admin_domain_branding_admin, admin_domain_branding_domains):
+def test_the_default_domains_chooser_saves_the_list_settings(admin_domain_branding_admin, admin_domain_branding_domains):
     from app.utils import get_setting
     response = post(admin_domain_branding_admin, '/admin/instance_chooser', domain='0', enable_instance_chooser='y',
                     elevator_pitch='Ours', number_of_admins='2', main_instance_list='list.example',
                     crawl_known_instances='y')
     assert response.status_code == 200
-    assert (first_config().enable_instance_chooser, first_config().elevator_pitch) == (True, 'Ours')
+    assert (default_config().enable_instance_chooser, default_config().elevator_pitch) == (True, 'Ours')
     assert (get_setting('main_instance_list'), get_setting('crawl_known_instances')) == ('list.example', True)
     body = get(admin_domain_branding_admin[0], '/admin/instance_chooser?domain=0')
     assert 'value="list.example"' in body and 'value="Ours"' in body

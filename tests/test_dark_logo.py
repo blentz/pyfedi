@@ -7,7 +7,7 @@ favicons, the PWA manifest and the actor icon keep the logo, since nothing says 
 
 `logo_dark` is the upload (an SVG as uploaded, else a PNG of at most 100 pixels) and `logo_dark_152` what the header
 shows of a raster upload, as `logo` and `logo_152` are for the logo. A domain with its own logo or dark logo
-takes its dark logo from its own row alone: a blank one is its own logo in dark mode, never the first domain's dark
+takes its dark logo from its own row alone: a blank one is its own logo in dark mode, never the default domain's dark
 logo beside its own logo."""
 import io
 import re
@@ -112,7 +112,7 @@ def dark_of(domain) -> tuple:
     return shown.logo_dark, shown.logo_dark_152
 
 
-def test_the_first_domain_and_an_unbranded_one_show_the_sites_dark_logo(site_dark):
+def test_the_default_domain_and_an_unbranded_one_show_the_sites_dark_logo(site_dark):
     first, onion = site_dark
     assert dark_of(first) == dark_of(onion) == tuple(DARK.values())
 

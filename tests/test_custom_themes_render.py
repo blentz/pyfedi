@@ -41,7 +41,7 @@ def test_a_domain_default_custom_theme_links_its_stylesheet(app, branded):
     home = page(app, '/', onion=True)
     assert stylesheet_path(theme) in home
     assert 'themes/forest/styles.css' not in home       # the copy replaces its base theme's stylesheet
-    assert 'themes/pyroclast/styles.css' in page(app, '/')   # the first domain is untouched
+    assert 'themes/pyroclast/styles.css' in page(app, '/')   # the default domain is untouched
 
 
 def test_a_custom_theme_renders_its_base_themes_templates(app, branded):
@@ -77,7 +77,7 @@ def test_a_users_custom_theme_shows_only_on_its_domain(app, branded):
     assert stylesheet_path(theme) in page(app, '/', onion=True, user=fan)
     first = page(app, '/', user=fan)
     assert f'/theme/{theme.id}/' not in first
-    assert 'themes/pyroclast/styles.css' in first      # the first domain's default
+    assert 'themes/pyroclast/styles.css' in first      # the default domain's default
     assert db.session.get(type(fan), fan.id).theme == custom_identifier(theme.id)
 
 

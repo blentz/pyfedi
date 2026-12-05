@@ -1,8 +1,8 @@
-"""What a feed reader and an oEmbed consumer read names the domain they asked, not the first domain (project 4; the
+"""What a feed reader and an oEmbed consumer read names the domain they asked, not the primary domain (project 4; the
 owner's ruling "name can default to domain_name instead").
 
 The oEmbed `provider_name` and every RSS feed title say `<thing> on <name>`. On a sister domain that name is its own
-display name where it set one, else the bare domain: `Site.name` is the first domain's. The first domain's output is
+display name where it set one, else the bare domain: `Site.name` is the default domain's. The default domain's output is
 `Site.name`, byte for byte as before. Pages people read keep the display-name branding (tests/test_branding_pages.py)."""
 import xml.etree.ElementTree as ET
 
@@ -24,7 +24,7 @@ pytestmark = pytest.mark.usefixtures('golden_site', 'shop_rows', 'site_named_fir
 
 @pytest.fixture
 def rows(app, shop_rows):
-    """One of everything a feed or an embed is made of, and Site row 1 named differently from the first domain's host."""
+    """One of everything a feed or an embed is made of, and Site row 1 named differently from the primary domain's host."""
     shop, user, community = shop_rows
     site = db.session.get(Site, 1)
     site.name, site.private_instance = SITE_NAME, False
@@ -64,7 +64,7 @@ def feed_title(app, path, host):
 
 
 def expected(template, name, host=SHOP):
-    """The title `template` makes with the site name `name`; the first domain's community and account have other names."""
+    """The title `template` makes with the site name `name`; the primary domain's community and account have other names."""
     if host == FIRST:
         template = template.replace('Shop art', 'Golden art').replace('Shop goldie', 'Goldie')
     return f'{name} - {template}' if template == 'Local' else template.format(name)
@@ -82,7 +82,7 @@ def test_a_sister_with_its_own_name_titles_its_feeds_with_it(app, rows, shop_row
 
 
 @pytest.mark.parametrize('path, template', FEEDS)
-def test_the_first_domains_feed_titles_are_still_the_site_name(app, rows, path, template):
+def test_the_default_domains_feed_titles_are_still_the_site_name(app, rows, path, template):
     assert feed_title(app, path, FIRST) == expected(template, SITE_NAME, FIRST)
 
 
@@ -101,5 +101,5 @@ def test_oembed_on_a_sister_with_its_own_name_names_it(app, rows, shop_rows):
     assert provider_name(app, rows, SHOP) == 'Shop Branded'
 
 
-def test_oembed_on_the_first_domain_is_the_site_name(app, rows):
+def test_oembed_on_the_default_domain_is_the_site_name(app, rows):
     assert provider_name(app, rows, FIRST) == SITE_NAME

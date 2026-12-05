@@ -154,7 +154,7 @@ def test_the_downgrade_keeps_instance_wide_grants_and_gives_admin_its_rows_back(
     db.session.add(shop)
     db.session.commit()
     shop_id, second_id, staff_id = shop.id, second.id, staff.id
-    first_id, admin_id = first.id, admin.id   # read now: the ORM cannot refresh a role from the old schema
+    default_id, admin_id = first.id, admin.id   # read now: the ORM cannot refresh a role from the old schema
     try:
         with Operations.context(MigrationContext.configure(db.session.connection())):
             configs = DomainConfigMigrations()   # `later` reads site_domain's registration
@@ -166,7 +166,7 @@ def test_the_downgrade_keeps_instance_wide_grants_and_gives_admin_its_rows_back(
             db.session.execute(text('INSERT INTO role_grant (user_id, role_id, site_domain_id) VALUES (:u, :r, :d)'),
                                {'u': second_id, 'r': staff_id, 'd': shop_id})   # the old schema has no place for it
             migration.downgrade()
-            assert _rows('SELECT user_id, role_id FROM user_role') == [(first_id, admin_id)]
+            assert _rows('SELECT user_id, role_id FROM user_role') == [(default_id, admin_id)]
             assert 'role_grant' not in inspect(db.session.connection()).get_table_names()
             admin_rows = {p for (p,) in _rows('SELECT permission FROM role_permission WHERE role_id = :r',
                                               r=admin_id)}
@@ -266,7 +266,7 @@ def test_roles_with_names_admin_first(db_session):
 
 def test_a_held_post_is_shown_to_whoever_may_open_the_queue(people):
     """notify_admins_of_post_needing_approval: the admins always, and the holders of 'administer communities pages',
-    which opens the approval queue it links to (RBAC step 8). The seeded Staff role holds it on the first domain."""
+    which opens the approval queue it links to (RBAC step 8). The seeded Staff role holds it on the primary domain."""
     first = SiteDomain(domain='first.grants.example', scheme='https', federates=True, is_primary=True)
     db.session.add(first)
     db.session.commit()

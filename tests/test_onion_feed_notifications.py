@@ -1,6 +1,6 @@
 """A notification about a feed names it, so off the onion one about an onion feed is hidden as one about any onion row
 (plan F4, task 7 review C1): a clearnet account that joined an onion feed on the onion, with its notifications on,
-sees nothing of them on the first domain: not on the page, in the unread count, in the API's list or in the email."""
+sees nothing of them on the primary domain: not on the page, in the unread count, in the API's list or in the email."""
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -26,8 +26,8 @@ TITLE = 'ONIONFEEDTITLE'
 
 @pytest.fixture(params=['onion', 'legacy'])
 def notified(request, app, onion_hidden_api_ids_alpha, two_domains):
-    """`first_bob` joined a feed holding the first domain's art, notifications on, and a first-domain post in art
-    notified him. The feed is the onion's, or (ruling N-m8) filed under the first domain but owned by an onion account."""
+    """`first_bob` joined a feed holding the primary domain's art, notifications on, and a primary-domain post in art
+    notified him. The feed is the onion's, or (ruling N-m8) filed under the primary domain but owned by an onion account."""
     w = onion_hidden_api_ids_alpha
     first, onion_domain = two_domains.domains
     domain = onion_domain if request.param == 'onion' else first
@@ -53,7 +53,7 @@ def test_the_notification_is_stamped_as_naming_a_local_only_row(app, notified):
     assert notified.notification.targets['feed_id'] == notified.feed.id
 
 
-def test_the_first_domain_shows_nothing_of_it(app, notified):
+def test_the_default_domain_shows_nothing_of_it(app, notified):
     bob = notified.first_bob
     body = Visitor(app, bob, FIRST).get('/notifications').get_data(as_text=True)
     assert TITLE not in body and 'NEWINART' not in body
@@ -74,7 +74,7 @@ def test_the_notification_links_the_feed_by_its_stored_link_not_its_title(app, n
     feed, row = notified.feed, notified.notification
     assert row.targets['feed_link'] == feed.stored_link() and row.targets['feed_name'] == TITLE
     body = Visitor(app, notified.first_bob, ONION).get('/notifications').get_data(as_text=True)
-    expected = feed.stored_link() if '@' in feed.stored_link() else f'{feed.stored_link()}@{FIRST}'   # a bare name is the first domain's
+    expected = feed.stored_link() if '@' in feed.stored_link() else f'{feed.stored_link()}@{FIRST}'   # a bare name is the primary domain's
     assert f'href="/f/{expected}"' in body and f'href="/f/{TITLE}"' not in body
 
 
@@ -105,7 +105,7 @@ def test_the_unread_email_leaves_it_out_off_the_onion(app, notified):
     db.session.commit()
     run_the_command()
     visible = Notification.query.filter_by(user_id=bob.id, title='VISIBLEPOST').one()
-    listed = sent['bob@example.com']   # NEWINART is a first-domain post, so "recent posts" may list it: look at the links
+    listed = sent['bob@example.com']   # NEWINART is a primary-domain post, so "recent posts" may list it: look at the links
     assert f'/notification/{visible.id}/goto' in listed and f'/notification/{notified.notification.id}/goto' not in listed
 
 

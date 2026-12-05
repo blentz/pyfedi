@@ -1,8 +1,8 @@
 """The Misc page edits the picked domain (spec 2026-11-20-multitenant-domain-config MT4).
 
-A sister's settings may each be the first domain's (NULL, so a change there applies here too) or its own. The
-instance-wide ones are shown on a sister's page and changed on the first domain's. Who may join a sister, and who may
-read it, are its own (never inherited) and are on its page too; the first domain's are its registration mode and
+A sister's settings may each be the default domain's (NULL, so a change there applies here too) or its own. The
+instance-wide ones are shown on a sister's page and changed on the default domain's. Who may join a sister, and who may
+read it, are its own (never inherited) and are on its page too; the default domain's are its registration mode and
 private instance."""
 import html
 import re
@@ -11,7 +11,7 @@ import pytest
 
 from app import db
 from app.domain_config import effective, own_config
-from app.models import Language, Site, SiteDomain, first_config
+from app.models import Language, Site, SiteDomain, default_config
 from app.storefront import clear_domain_cache, domain_for_host
 from app.utils import get_setting
 from tests.conftest import forget_login
@@ -54,20 +54,20 @@ def options(body, field) -> list[tuple[str, str, bool]]:
              ' selected' in attributes) for attributes, label in re.findall(r'<option([^>]*)>([^<]*)</option>', select)]
 
 
-def test_a_sisters_page_offers_the_first_domains_value_for_each_setting(admin_domain_branding_admin,
+def test_a_sisters_page_offers_the_default_domains_value_for_each_setting(admin_domain_branding_admin,
                                                                         admin_domain_branding_domains, english):
     shop = admin_domain_branding_domains['shop']
-    first_config().enable_downvotes = False
-    first_config().allow_video_file_uploads = 'admins'
+    default_config().enable_downvotes = False
+    default_config().allow_video_file_uploads = 'admins'
     db.session.commit()
     body = get(admin_domain_branding_admin[0], f'/admin/misc?domain={shop.id}')
     assert 'Misc settings: shop.example.org' in body
-    assert options(body, 'enable_downvotes')[:1] == [('', "The first domain's: No", True)]
-    assert options(body, 'allow_video_file_uploads')[0] == ('', "The first domain's: Admins and staff", True)
+    assert options(body, 'enable_downvotes')[:1] == [('', "The default domain's: No", True)]
+    assert options(body, 'allow_video_file_uploads')[0] == ('', "The default domain's: Admins and staff", True)
     assert re.search(r'placeholder="500"', tag(body, 'max_video_upload_mb'))
 
 
-def test_a_sister_saves_its_own_values_and_the_first_domains(admin_domain_branding_admin, admin_domain_branding_domains,
+def test_a_sister_saves_its_own_values_and_the_default_domains(admin_domain_branding_admin, admin_domain_branding_domains,
                                                              english):
     shop = admin_domain_branding_domains['shop']
     response = post(admin_domain_branding_admin, shop, enable_downvotes='n', email_verification='', captcha_enabled='y',
@@ -79,15 +79,15 @@ def test_a_sister_saves_its_own_values_and_the_first_domains(admin_domain_brandi
     assert (row.allow_video_file_uploads, row.max_video_upload_bytes, row.nsfw_country_restriction) == \
         ('users', 12 * 1048576, 'gb')
     assert (row.language_id, row.default_filter, row.max_album_images) == (english.id, None, None)
-    # the first domain's, until it changes
+    # the default domain's, until it changes
     assert effective(shop)['email_verification'] is True
-    first_config().email_verification = False
+    default_config().email_verification = False
     db.session.commit()
     assert effective(domain_for_host(SHOP))['email_verification'] is False
     # what the shop's own requests read
     with request_on(admin_domain_branding_admin[0].application, domain_for_host(SHOP)):
         assert get_setting('allow_video_file_uploads') == 'users'
-        assert get_setting('max_album_images') == 4   # the first domain's
+        assert get_setting('max_album_images') == 4   # the default domain's
 
 
 def test_a_sisters_page_shows_its_own_values(admin_domain_branding_admin, admin_domain_branding_domains, english):
@@ -101,14 +101,14 @@ def test_a_sisters_page_shows_its_own_values(admin_domain_branding_admin, admin_
     assert 'value="3"' in tag(body, 'max_audio_upload_mb')
 
 
-def test_instance_wide_settings_are_shown_on_a_sister_and_changed_on_the_first_domain(
+def test_instance_wide_settings_are_shown_on_a_sister_and_changed_on_the_default_domain(
         admin_domain_branding_admin, admin_domain_branding_domains, english):
     shop = admin_domain_branding_domains['shop']
     body = get(admin_domain_branding_admin[0], f'/admin/misc?domain={shop.id}')
     for field in ('honeypot', 'read_posts_cutoff', 'onion_pow_difficulty', 'log_activitypub_json'):
         assert ' disabled' in tag(body, field), field
     assert body.count('Applies to every domain.') == 12   # modern UI P5 added remote_community_themes; P6's customizer_url is on the Themes page
-    assert "It is changed on the first domain&#39;s page." in body or "It is changed on the first domain's page." in body
+    assert "It is changed on the default domain&#39;s page." in body or "It is changed on the default domain's page." in body
     honeypot = db.session.get(Site, 1).honeypot
     post(admin_domain_branding_admin, shop, honeypot='' if honeypot else 'y', read_posts_cutoff='3')
     db.session.expire_all()
@@ -117,15 +117,15 @@ def test_instance_wide_settings_are_shown_on_a_sister_and_changed_on_the_first_d
     assert ' disabled' not in tag(first, 'honeypot') and 'Applies to every domain.' in first
 
 
-def test_a_sisters_registration_and_login_may_be_the_first_domains_and_its_payment_is_its_own(
+def test_a_sisters_registration_and_login_may_be_the_default_domains_and_its_payment_is_its_own(
         admin_domain_branding_admin, admin_domain_branding_domains, english):
     """MT6, MT7: who may register and who may read are settings like the rest; whether members pay is its own."""
     shop = admin_domain_branding_domains['shop']
-    first_config().registration_mode = 'RequireApplication'
+    default_config().registration_mode = 'RequireApplication'
     db.session.commit()
     body = get(admin_domain_branding_admin[0], f'/admin/misc?domain={shop.id}')
-    assert options(body, 'registration_mode')[0] == ('', "The first domain's: Require application", True)
-    assert options(body, 'private_instance')[0] == ('', "The first domain's: No", True)
+    assert options(body, 'registration_mode')[0] == ('', "The default domain's: Require application", True)
+    assert options(body, 'private_instance')[0] == ('', "The default domain's: No", True)
     assert 'id="paid_membership"' in body and 'Danger Zone' not in body
     post(admin_domain_branding_admin, shop, registration_mode='Closed', private_instance='', lapse_grace_days='9',
          registration_offer_id='0')
@@ -160,7 +160,7 @@ def test_manage_domains_alone_changes_who_may_join_and_nothing_else(domain_manag
     db.session.expire_all()
     assert db.session.get(SiteDomain, shop.id).registration_mode == 'Closed'
     assert own_config(shop.id).enable_downvotes is None
-    # the first domain's page is not theirs: a save naming it is refused
+    # the default domain's page is not theirs: a save naming it is refused
     response = post(domain_manager, admin_domain_branding_domains['first'], enable_downvotes='n')
     assert response.status_code == 302 and '/auth/permission_denied' in response.headers['Location']
 
@@ -203,13 +203,13 @@ def test_the_old_domain_settings_page_is_gone(admin_domain_branding_admin, admin
     clear_domain_cache()
 
 
-def test_a_sisters_local_feeds_may_take_the_first_domains_scope_or_their_own(admin_domain_branding_admin,
+def test_a_sisters_local_feeds_may_take_the_default_domains_scope_or_their_own(admin_domain_branding_admin,
                                                                              admin_domain_branding_domains, english):
     shop = admin_domain_branding_domains['shop']
-    first_config().local_feed_all_domains = True
+    default_config().local_feed_all_domains = True
     db.session.commit()
     body = get(admin_domain_branding_admin[0], f'/admin/misc?domain={shop.id}')
-    assert options(body, 'local_feed_all_domains')[0] == ('', "The first domain's: Yes", True)
+    assert options(body, 'local_feed_all_domains')[0] == ('', "The default domain's: Yes", True)
     assert "This server&#39;s feeds include every domain on the server" in body or \
         "This server's feeds include every domain on the server" in body
     assert effective(domain_for_host(SHOP))['local_feed_all_domains'] is True

@@ -12,7 +12,7 @@
 <br>
 <div class="row">
     <div class="col">
-        <h1>{{ _('Instance chooser settings') if tenant.is_first else _('Instance chooser settings: %(domain)s', domain=tenant.domain.domain) }}</h1>
+        <h1>{{ _('Instance chooser settings') if tenant.is_default else _('Instance chooser settings: %(domain)s', domain=tenant.domain.domain) }}</h1>
         {% macro f(field) %}{{ tenant_field(field, tenant, editable, inherited, instance_wide) }}{% endmacro %}
         <p>{{ _('During registration, new people are shown a list of instances to join. To include your instance in that list, fill out this form.') }}</p>
         <p>{{ _('Only instances that commit to active moderation against racism, sexism, homophobia and transphobia should enable this feature.') }}</p>

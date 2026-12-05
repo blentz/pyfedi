@@ -1,5 +1,5 @@
 """The onion's sign-up page recommends a privacy-preserving email (onion unlinkability spec, goal 8). The sentence is
-plain text with no link, and the first domain's page does not carry it."""
+plain text with no link, and the primary domain's page does not carry it."""
 import pytest
 
 from app import db
@@ -28,7 +28,7 @@ def test_onion_register_page_recommends_a_private_email(app, open_registration):
     assert HINT in page
 
 
-def test_first_domain_register_page_has_no_recommendation(app, open_registration):
+def test_default_domain_register_page_has_no_recommendation(app, open_registration):
     page = app.test_client().get('/auth/register').get_data(as_text=True)
     assert FORM_TEXT in page        # the form is there, so the missing sentence is not a missing page
     assert HINT not in page

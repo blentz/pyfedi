@@ -40,7 +40,7 @@ def lists(onion_hidden_on_clearnet_onion, two_domains):
     world = onion_hidden_on_clearnet_onion
     instance_id = two_domains.domains[0].instance_id
     world.onion_list = a_blocklist(world.onion_bob, 'onionlist', 'ONIONLIST', instance_id, world.admin)
-    # the first domain's list names both a first-domain account and the onion's bob
+    # the primary domain's list names both a primary-domain account and the onion's bob
     world.first_list = a_blocklist(world.admin, 'firstlist', 'FIRSTLIST', instance_id, world.first_bob,
                                    world.onion_bob)
     world.peer_user = make_user(make_instance('blockpeer.example', software='lemmy'), 'rem')
@@ -54,7 +54,7 @@ def test_a_route_naming_an_onion_accounts_blocklist_answers_as_a_name_nobody_hol
     assert BlocklistMember.query.filter_by(blocklist_id=lists.onion_list.id).count() == 1   # nobody subscribed
 
 
-def test_the_first_domains_own_blocklist_page_is_shown(app, lists):
+def test_the_default_domains_own_blocklist_page_is_shown(app, lists):
     """The control: the gate asks, and lets a visible list through."""
     assert visit(app, lists.first_bob, 'GET', '/b/firstlist').status_code == 200
 
@@ -69,7 +69,7 @@ def test_deleting_an_onion_accounts_blocklist_answers_as_an_id_nobody_holds(app,
     assert db.session.get(Blocklist, lists.onion_list.id) is not None
 
 
-def test_the_first_domains_own_blocklist_copy_page_is_shown(app, lists, monkeypatch):
+def test_the_default_domains_own_blocklist_copy_page_is_shown(app, lists, monkeypatch):
     monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)   # the page renders form.csrf_token
     assert visit(app, lists.admin, 'GET', f'/blocklist/{lists.first_list.id}/copy').status_code == 200
 

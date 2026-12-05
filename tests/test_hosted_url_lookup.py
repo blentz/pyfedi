@@ -130,7 +130,7 @@ def test_a_hosted_url_that_is_no_post_is_none_without_a_fetch(hosted_url_lookup_
 
 
 def post_as_alice(app, env, path, data):
-    """POST `data` to `path` as the first domain's alice, with a valid CSRF token."""
+    """POST `data` to `path` as the primary domain's alice, with a valid CSRF token."""
     client = app.test_client()
     with client.session_transaction() as sess:
         sess['_user_id'] = str(env.first_alice.id)
@@ -145,7 +145,7 @@ def post_as_alice(app, env, path, data):
 
 
 def search_for(app, env, address):
-    """The retrieve_remote_post page's answer to `address`, asked by the first domain's alice: the page text, or the
+    """The retrieve_remote_post page's answer to `address`, asked by the primary domain's alice: the page text, or the
     path she is sent to (a hosted post she may open, follow-up F2)."""
     response = post_as_alice(app, env, '/retrieve_remote_post', {'address': address})
     if response.status_code == 302:
@@ -425,7 +425,7 @@ def test_a_credit_naming_a_sister_account_is_that_account(hosted_url_lookup_env,
     db.session.add(UserExtraField(user_id=hosted_url_lookup_env.shop_alice.id, label='podcast', text=PODCAST.ap_profile_id))
     db.session.commit()
     assert credits.verified_credit_user(f'https://{SHOP}/u/alice', PODCAST) == hosted_url_lookup_env.shop_alice.id
-    assert credits.verified_credit_user(f'https://{SERVER}/u/alice', PODCAST) is None   # The first domain's alice: no link
+    assert credits.verified_credit_user(f'https://{SERVER}/u/alice', PODCAST) is None   # The primary domain's alice: no link
     assert actor_fetches == [] and hosted_url_lookup_wire.calls.call_count == 0
 
 

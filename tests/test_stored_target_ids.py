@@ -1,6 +1,6 @@
 """A notification's or report's `targets` keeps each account's or community's id beside its name (follow-up F1).
 
-The name (`User.stored_link()`: bare on the first domain, `name@domain` on another) is for display. A link goes by the
+The name (`User.stored_link()`: bare on the primary domain, `name@domain` on another) is for display. A link goes by the
 id, so it reaches the same account on whichever domain the viewer is on. The id key is the name key with its trailing
 `_user_name` (else `_name`) replaced by `_id`: `suspect_user_user_name` -> `suspect_user_id`, `author_user_name` ->
 `author_id`, `community_name` -> `community_id`."""

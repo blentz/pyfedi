@@ -40,7 +40,7 @@ def test_the_script_is_served_on_its_domain(app, branded):
 
 def test_the_script_is_not_found_elsewhere_or_without_one(app, branded):
     theme = script_theme(branded)
-    assert visit(app, script_path(theme)).status_code == 404               # the first domain does not own it
+    assert visit(app, script_path(theme)).status_code == 404               # the default domain does not own it
     theme.script = None
     db.session.commit()
     assert visit(app, f'/theme/{theme.id}/scripts.js', onion=True).status_code == 404

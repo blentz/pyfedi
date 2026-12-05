@@ -30,7 +30,7 @@ def on_onion(client, path):
     return client.get(path, base_url=f'http://{ONION}', headers=MARKER, environ_base=FROM_CADDY)
 
 
-def test_a_first_domain_community_opens_by_id_on_the_first_domain(app, two_domains, public):
+def test_a_default_domain_community_opens_by_id_on_the_default_domain(app, two_domains, public):
     first, onion = two_domains.domains
     community = two_domains.local_community('alpha', first)
     response = on_first(app.test_client(), f'/community/{community.id}')
@@ -38,7 +38,7 @@ def test_a_first_domain_community_opens_by_id_on_the_first_domain(app, two_domai
     assert b'alpha' in response.data
 
 
-def test_a_first_domain_community_opens_by_id_on_the_onion(app, two_domains, public):
+def test_a_default_domain_community_opens_by_id_on_the_onion(app, two_domains, public):
     """The link stays on the domain the viewer is on and still names the one community."""
     first, onion = two_domains.domains
     community = two_domains.local_community('alpha', first)
@@ -56,7 +56,7 @@ def test_an_onion_community_is_hidden_from_a_visitor_who_is_not_logged_in(app, t
 
 
 def test_an_onion_community_opens_by_id_for_a_logged_in_visitor_on_the_onion_only(app, two_domains, public):
-    """Follow-up F6: on the first domain it is 404 to a logged-in visitor too."""
+    """Follow-up F6: on the primary domain it is 404 to a logged-in visitor too."""
     first, onion = two_domains.domains
     community = two_domains.local_community('hidden', onion)
     member = two_domains.local_user('visitor', first)

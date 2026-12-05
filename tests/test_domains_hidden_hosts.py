@@ -18,7 +18,7 @@ pytestmark = pytest.mark.usefixtures('site')
 
 @pytest.fixture
 def links(instance_visible_here_scene):
-    """The onion's post links to the onion, and a first-domain post to an ordinary site, each filed under its host."""
+    """The onion's post links to the onion, and a primary-domain post to an ordinary site, each filed under its host."""
     onion_host, ordinary = Domain(name=ONION, post_count=1), Domain(name='example.com', post_count=1)
     db.session.add_all([onion_host, ordinary])
     db.session.flush()
@@ -29,7 +29,7 @@ def links(instance_visible_here_scene):
 
 @pytest.mark.parametrize('signed_in', [False, True])
 @pytest.mark.parametrize('query', ['', '?search=onion'])
-def test_first_domains_domain_list_names_no_onion_host(app, links, signed_in, query):
+def test_default_domains_domain_list_names_no_onion_host(app, links, signed_in, query):
     scene, onion_host, ordinary = links
     body = get(app, f'/domains{query}', user=scene.first_bob if signed_in else None).get_data(as_text=True)
     assert ONION not in body
@@ -39,15 +39,15 @@ def test_first_domains_domain_list_names_no_onion_host(app, links, signed_in, qu
 
 @pytest.mark.parametrize('signed_in', [False, True])
 @pytest.mark.parametrize('path', ['/d/{name}', '/d/{id}', '/d/{name}/feed', '/d/{id}/feed'])
-def test_first_domains_onion_host_page_is_not_found(app, links, signed_in, path):
+def test_default_domains_onion_host_page_is_not_found(app, links, signed_in, path):
     scene, onion_host, ordinary = links
     user = scene.first_bob if signed_in else None
     assert get(app, path.format(name=ONION, id=onion_host.id), user=user).status_code == 404
     assert get(app, path.format(name='example.com', id=ordinary.id), user=user).status_code == 200
 
 
-def test_first_domains_banned_domain_list_names_no_onion_host(app, links):
-    """/domains/banned filters as /domains does: a banned onion host stays off the first domain's list."""
+def test_default_domains_banned_domain_list_names_no_onion_host(app, links):
+    """/domains/banned filters as /domains does: a banned onion host stays off the primary domain's list."""
     scene, onion_host, ordinary = links
     onion_host.banned = ordinary.banned = True
     db.session.commit()

@@ -753,8 +753,8 @@ class TestDomainSettings:
         response = env.client.get(f'/admin/domains/{env.public.id}/settings')
         assert response.status_code == 302 and response.headers['Location'].endswith(f'/admin/misc?domain={env.public.id}')
 
-    def test_the_first_domain_has_no_such_fields(self, env, admin):
-        """The first domain's registration and login are its registration mode and private instance, on its own page,
+    def test_the_default_domain_has_no_such_fields(self, env, admin):
+        """The default domain's registration and login are its registration mode and private instance, on its own page,
         which `manage domains` alone does not open: it opens a sister's instead."""
         default = SiteDomain.query.filter_by(is_primary=True).one()
         body = env.client.get(f'/admin/misc?domain={default.id}').get_data(as_text=True)

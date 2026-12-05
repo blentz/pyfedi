@@ -1,9 +1,9 @@
 """/admin/sidebar: the order of the picked domain's sidebar boxes and which are hidden (app/sidebar.py; spec
 2026-11-20-multitenant-domain-config MT4). /admin/domains/<id>/sidebar opens it with that domain picked.
 
-The first domain's order is its configuration row's, under `change instance settings`. A sister domain's is its own
-row's, under `edit domain branding` on that domain; until it sets one it shows the first domain's, and its first change
-starts from the first domain's. Each button is its own POST: it moves one box up or down, hides or shows one, or (on a domain) goes back to
+The default domain's order is its configuration row's, under `change instance settings`. A sister domain's is its own
+row's, under `edit domain branding` on that domain; until it sets one it shows the default domain's, and its first change
+starts from the default domain's. Each button is its own POST: it moves one box up or down, hides or shows one, or (on a domain) goes back to
 the site's order, and the page comes back showing the result. Nothing needs JavaScript.
 """
 from flask import abort, redirect, request, url_for
@@ -13,7 +13,7 @@ from app import db
 from app.admin import bp
 from app.admin.tenant import may_edit_branding, tenant_for
 from app.domain_config import own_config
-from app.models import SiteDomain, first_config
+from app.models import SiteDomain, default_config
 from app.sidebar import BOXES, FIELDS, changed, layout, stored
 from app.utils import login_required, render_template
 
@@ -65,15 +65,15 @@ def site_values(config) -> dict:
 @bp.route('/sidebar', methods=['GET', 'POST'])
 @login_required
 def admin_sidebar():
-    """The picked domain's sidebars. A sister's sidebar with no order of its own shows the first domain's."""
+    """The picked domain's sidebars. A sister's sidebar with no order of its own shows the default domain's."""
     tenant = tenant_for(may_edit_branding)
     if tenant is None:
         return redirect(url_for('auth.permission_denied'))
-    first = site_values(first_config())
-    if tenant.is_first:
+    first = site_values(default_config())
+    if tenant.is_default:
         def save(result):
             for area, field in FIELDS.items():
-                setattr(first_config(), field, result[area] or '')
+                setattr(default_config(), field, result[area] or '')
         return sidebar_page(first, first, save, tenant=tenant, row=None)
     row = db.session.get(SiteDomain, tenant.domain.id)
     branding = own_config(row.id)

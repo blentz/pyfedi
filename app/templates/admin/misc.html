@@ -17,7 +17,7 @@
 <br>
 <div class="row">
     <div class="col">
-        <h1>{{ _('Misc settings') if tenant.is_first else _('Misc settings: %(domain)s', domain=tenant.domain.domain) }}</h1>
+        <h1>{{ _('Misc settings') if tenant.is_default else _('Misc settings: %(domain)s', domain=tenant.domain.domain) }}</h1>
         {% macro f(field) %}{{ tenant_field(field, tenant, editable, inherited, instance_wide, needs) }}{% endmacro %}
         <form method="post">
             {% if form.csrf_token %}{{ form.csrf_token() }}{% endif %}
@@ -58,8 +58,8 @@
             <h3>{{ _('Registration') }}</h3>
             {{ tenant_field(form.registration_mode, tenant, editable, inherited, instance_wide, needs, {'data_referral_prompt': _('Enter your referral code')}) }}
             {% if form.paid_membership %}
-            {# A sister domain's own: whether and how its members pay (plan S4, S24), never the first domain's #}
-            <p>{{ _("Whether this domain's members pay, and what for, are this domain's own: never the first domain's.") }}</p>
+            {# A sister domain's own: whether and how its members pay (plan S4, S24), never the default domain's #}
+            <p>{{ _("Whether this domain's members pay, and what for, are this domain's own: never the default domain's.") }}</p>
             {{ f(form.paid_membership) }}
             {{ f(form.referral_codes) }}
             {{ f(form.registration_offer_id) }}
@@ -111,7 +111,7 @@
 
             {{ render_field(form.submit) }}
         </form>
-        {% if current_user.id == 1 and tenant.is_first %}
+        {% if current_user.id == 1 and tenant.is_default %}
         <hr class="bg-danger border-4 border-top border-danger" />
         <div class="accordion" id="deleteAccordion">
           <div class="accordion-item">

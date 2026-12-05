@@ -338,7 +338,7 @@ class TestTheCachedRoutes:
 
     def test_a_privatised_instance_is_private_on_the_next_request(self, app, seeded):
         """The window `get_site_as_dict`'s 60-second memo left open is closed: whether the
-        instance is private is the first domain's configuration, whose memo goes with the
+        instance is private is the default domain's configuration, whose memo goes with the
         commit that changes it (2026-11-20-multitenant-domain-config), so no request after
         that commit serves it as public."""
         self._set_privacy(seeded.site, False)

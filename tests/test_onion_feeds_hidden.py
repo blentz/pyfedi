@@ -81,8 +81,8 @@ def test_a_logged_out_onion_reader_does_not_see_an_onion_feed(app, onion_feeds_h
 
 
 @pytest.mark.parametrize('who', [None, 'onion_owner', 'first_owner'])
-def test_a_legacy_feed_of_an_onion_account_answers_as_a_missing_one_on_the_first_domain(app, onion_feeds_hidden_world, who):
-    """Ruling N-m8: filed under the first domain, but its owner is hidden there, so the fact that the account owns a
+def test_a_legacy_feed_of_an_onion_account_answers_as_a_missing_one_on_the_default_domain(app, onion_feeds_hidden_world, who):
+    """Ruling N-m8: filed under the primary domain, but its owner is hidden there, so the fact that the account owns a
     feed is too. The answer is the missing feed's, byte for byte, for a page, an AP client and RSS."""
     user = getattr(onion_feeds_hidden_world, who) if who else None
     for suffix, headers in (('', None), ('', {'Accept': 'application/activity+json'}), ('.rss', None)):
@@ -152,7 +152,7 @@ def test_on_the_onion_its_owner_sees_its_onion_feeds_listed(app, onion_feeds_hid
 
 
 def test_a_profile_off_the_onion_never_lists_a_feed_filed_on_the_onion(app, onion_feeds_hidden_world):
-    """A first-domain account's feed filed under the onion (no path makes one, but a row could hold it) is not listed
+    """A primary-domain account's feed filed under the onion (no path makes one, but a row could hold it) is not listed
     on its owner's clearnet profile or feed list."""
     stray = onion_feeds_hidden_world.d.local_feed('strayfeed', onion_feeds_hidden_world.d.onion, onion_feeds_hidden_world.first_owner)
     assert stray.user_id == onion_feeds_hidden_world.first_owner.id

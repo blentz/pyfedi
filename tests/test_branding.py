@@ -12,7 +12,7 @@ from cachelib import SimpleCache
 from app import cache, db
 from app.branding import Branding, branding_for, current_branding
 from app.domain_config import own_row
-from app.models import DomainConfig, SiteDomain, first_config
+from app.models import DomainConfig, SiteDomain, default_config
 from app.storefront import clear_domain_cache
 from tests.schema_history import DomainConfigMigrations
 from tests.two_domains import primary_request, onion_request
@@ -51,7 +51,7 @@ def set_branding(domain, **values):
 def test_primary_domain_is_the_site(two_domains, site_values):
     default, _onion = two_domains.domains
     assert branding_for(default)._asdict() == site_values
-    assert own_row(default) is first_config()   # the first domain's own row is the first row (MT1)
+    assert own_row(default) is default_config()   # the default domain's own row is the first row (MT1)
 
 
 def test_blank_fields_inherit_per_field(two_domains, site_values):
@@ -65,7 +65,7 @@ ICON_FIELDS = ('logo_180', 'logo_152', 'logo_32', 'logo_16')
 
 
 def test_an_own_logo_takes_its_icon_sizes_from_its_own_row_only(two_domains, site_values):
-    """A domain with a logo of its own never shows it beside the first domain's icons: each icon size is its own, and
+    """A domain with a logo of its own never shows it beside the default domain's icons: each icon size is its own, and
     a blank one is PieFed's default (the page's fallback), as the manifest's icons are. An SVG upload stores no sizes."""
     _default, onion = two_domains.domains
     set_branding(onion, logo='/static/media/logo_Own01.svg', logo_180='', logo_152=None, logo_32='', logo_16='')

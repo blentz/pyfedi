@@ -12,7 +12,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 from app import db, ui
-from app.models import User, first_config
+from app.models import User, default_config
 from app.storefront import clear_domain_cache
 from tests.conftest import forget_login
 from tests.factories import grant_permission, make_instance, make_user
@@ -21,7 +21,7 @@ from tests.test_admin_site_profile import csrf, login
 pytestmark = pytest.mark.usefixtures('site')
 
 REPO = Path(__file__).resolve().parent.parent
-CONTACT = 'admin@example.com'   # the first domain's page needs one to save
+CONTACT = 'admin@example.com'   # the default domain's page needs one to save
 HOST = 'test.piefed.local'   # the test config's SERVER_NAME: where the client sends cookies
 
 
@@ -41,7 +41,7 @@ def people(app, db_session):
 
 
 def configure(**values):
-    row = first_config()
+    row = default_config()
     for name, value in values.items():
         setattr(row, name, value)
     db.session.commit()
@@ -144,7 +144,7 @@ class TestResolving:
     def test_outside_a_request_it_is_classic(self, app):
         assert ui.current_ui() == ui.CLASSIC and not ui.rendering_modern()
 
-    def test_a_sister_domain_inherits_the_first_domains_default(self, app, admin_domain_branding_domains):
+    def test_a_sister_domain_inherits_the_default_domains_default(self, app, admin_domain_branding_domains):
         from app.domain_config import effective
         configure(default_ui='modern', offer_modern_ui=True)
         shop = admin_domain_branding_domains['shop']
@@ -555,7 +555,7 @@ class TestChrome:
     def test_the_site_menu_has_the_terms_and_the_footer_pages_when_set(self, app, people):
         from tests.test_cms_page_members_only import a_page
         configure(default_ui='modern')
-        site = first_config()
+        site = default_config()
         site.tos_url = 'https://example.com/terms'
         db.session.commit()
         a_page(url='/rules', title='Rules', in_footer=True)
@@ -776,12 +776,12 @@ class TestUserSettings:
 
 
 class TestDomainSettings:
-    def test_the_fields_save_on_the_first_domain(self, app, admin_domain_branding_domains, admin_domain_branding_admin):
+    def test_the_fields_save_on_the_default_domain(self, app, admin_domain_branding_domains, admin_domain_branding_admin):
         from tests.test_admin_domain_branding import save
         first = admin_domain_branding_domains['first']
         response = save(admin_domain_branding_admin, first, default_ui='modern', offer_modern_ui='yes', contact_email=CONTACT)
         assert response.status_code == 302
-        row = first_config()
+        row = default_config()
         db.session.refresh(row)
         assert (row.default_ui, row.offer_modern_ui) == ('modern', True)
 
@@ -803,16 +803,16 @@ class TestDomainSettings:
         first = admin_domain_branding_domains['first']
         configure(default_ui='modern', offer_modern_ui=True)
         save(admin_domain_branding_admin, first, contact_email=CONTACT, **posted)
-        row = first_config()
+        row = default_config()
         db.session.refresh(row)
         assert (row.default_ui, row.offer_modern_ui) == ('modern', True)
 
-    def test_the_first_domain_never_stores_a_blank(self, app, admin_domain_branding_domains,
+    def test_the_default_domain_never_stores_a_blank(self, app, admin_domain_branding_domains,
                                                    admin_domain_branding_admin):
         from tests.test_admin_domain_branding import save
         first = admin_domain_branding_domains['first']
         save(admin_domain_branding_admin, first, default_ui='', offer_modern_ui='', contact_email=CONTACT)   # '' is not offered there
-        row = first_config()
+        row = default_config()
         db.session.refresh(row)
         assert (row.default_ui, row.offer_modern_ui) == ('classic', False)
 
@@ -843,12 +843,12 @@ class TestDomainSettings:
         assert all(options[0][0] == '' for options in sister.values())
 
     def test_scores_save_and_show(self, app, admin_domain_branding_domains, admin_domain_branding_admin):
-        """MU23: the first domain's scores setting; a sister's inherits until set."""
+        """MU23: the default domain's scores setting; a sister's inherits until set."""
         from app.domain_config import own_config
         from tests.test_admin_domain_branding import save
         first, shop = admin_domain_branding_domains['first'], admin_domain_branding_domains['shop']
         assert save(admin_domain_branding_admin, first, show_scores='after_vote', contact_email=CONTACT).status_code == 302
-        row = first_config()
+        row = default_config()
         db.session.refresh(row)
         assert row.show_scores == 'after_vote'
         client, _token = admin_domain_branding_admin
@@ -865,12 +865,12 @@ class TestDomainSettings:
         db.session.refresh(row)
         assert row.show_scores == 'after_vote'
 
-    def test_the_first_domain_falls_back_when_nothing_is_stored(self, app, admin_domain_branding_domains,
+    def test_the_default_domain_falls_back_when_nothing_is_stored(self, app, admin_domain_branding_domains,
                                                                  admin_domain_branding_admin):
         from tests.test_admin_domain_branding import save
         configure(show_scores=None)
         save(admin_domain_branding_admin, admin_domain_branding_domains['first'], contact_email=CONTACT)
-        row = first_config()
+        row = default_config()
         db.session.refresh(row)
         assert row.show_scores == 'always'
 

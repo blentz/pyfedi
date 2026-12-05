@@ -82,9 +82,9 @@ class TestWhatACrawlerIsGiven:
         """Served only with a contact to name: test_main_public_pages.py
         covers what it says."""
         from app import cache
-        from app.models import first_config
+        from app.models import default_config
         from app.storefront import clear_domain_cache
-        first_config().contact_email = 'admin@piefed.example'
+        default_config().contact_email = 'admin@piefed.example'
         db.session.commit()
         clear_domain_cache()
         cache.clear()

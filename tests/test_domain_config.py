@@ -1,4 +1,4 @@
-"""Each domain's configuration (spec 2026-11-20-multitenant-domain-config-design.md): the first domain's row, a sister's
+"""Each domain's configuration (spec 2026-11-20-multitenant-domain-config-design.md): the default domain's row, a sister's
 row inheriting what it leaves blank (MT3), `Site` and `SiteDomain` reading and writing their old names through it,
 `g.site` as the request's domain's view, and migration b9e4d2a7c1f6, which moved the values into it."""
 import gc
@@ -15,8 +15,8 @@ from sqlalchemy import event, inspect, text
 
 from app import cache, db
 from app.domain_config import _CHANGED as CHANGED, SiteView, effective, own_config, resolve, site_view
-from app.models import FIRST_DEFAULTS, OWN_COLUMNS, SETTING_COLUMNS, SETTING_DEFAULTS, TENANT_COLUMNS, DomainConfig, Settings, Site, \
-    SiteDomain, first_config
+from app.models import DEFAULT_DOMAIN_VALUES, OWN_COLUMNS, SETTING_COLUMNS, SETTING_DEFAULTS, TENANT_COLUMNS, DomainConfig, Settings, Site, \
+    SiteDomain, default_config
 from app.storefront import clear_domain_cache, primary_domain, domain_by_id, domain_rows
 from app.utils import get_setting, get_site_as_dict, set_setting
 from tests.factories import config_of, configure
@@ -35,21 +35,21 @@ def sister(**values) -> SiteDomain:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# The first domain's row
+# The default domain's row
 
-def test_the_first_domains_row_starts_with_the_sites_old_defaults(site):
+def test_the_default_domains_row_starts_with_the_sites_old_defaults(site):
     db.session.query(DomainConfig).delete()
     db.session.commit()
-    row = first_config()
-    assert {name: getattr(row, name) for name in FIRST_DEFAULTS} == FIRST_DEFAULTS
+    row = default_config()
+    assert {name: getattr(row, name) for name in DEFAULT_DOMAIN_VALUES} == DEFAULT_DOMAIN_VALUES
     assert row.site_domain_id is None
 
 
-def test_the_first_domains_row_is_one_object_until_it_is_flushed(site):
+def test_the_default_domains_row_is_one_object_until_it_is_flushed(site):
     db.session.query(DomainConfig).delete()
     db.session.commit()
-    first_config().name = 'One'
-    first_config().description = 'Two'   # not a second pending row
+    default_config().name = 'One'
+    default_config().description = 'Two'   # not a second pending row
     db.session.commit()
     assert db.session.query(DomainConfig).count() == 1
     assert (site.name, site.description) == ('One', 'Two')
@@ -58,9 +58,9 @@ def test_the_first_domains_row_is_one_object_until_it_is_flushed(site):
 def test_a_rolled_back_first_row_is_made_again(site):
     db.session.query(DomainConfig).delete()
     db.session.commit()
-    first_config().name = 'Rolled back'
+    default_config().name = 'Rolled back'
     db.session.rollback()
-    assert first_config().name is None   # a new row, with the defaults
+    assert default_config().name is None   # a new row, with the defaults
     db.session.commit()
     assert db.session.query(DomainConfig).count() == 1
 
@@ -82,24 +82,24 @@ def _statements():
     return Listening()
 
 
-def test_the_first_domains_row_is_read_once_per_session(site):
+def test_the_default_domains_row_is_read_once_per_session(site):
     """The identity map holds rows weakly: a first row nothing else held was collected and read again on every call."""
-    first_config()
+    default_config()
     db.session.commit()
     db.session.close()
     with _statements() as sent:
-        first_config()
+        default_config()
         gc.collect()
-        first_config()
+        default_config()
     assert len(sent) == 1
 
 
 def test_a_first_row_deleted_since_it_was_kept_is_not_handed_out(site):
-    first_config().name = 'Kept'
+    default_config().name = 'Kept'
     db.session.commit()   # expired: the next read refreshes it
     with db.engine.begin() as connection:
         connection.execute(text('DELETE FROM domain_config'))
-    assert first_config().name is None   # a new row, with the defaults
+    assert default_config().name is None   # a new row, with the defaults
     db.session.rollback()
 
 
@@ -116,16 +116,16 @@ def test_the_domain_list_reads_only_the_columns_it_holds(site):
     assert all(f'domain_config.{name}' in sent[0] for name in OWN_COLUMNS)
 
 
-def test_only_one_row_may_be_the_first_domains(site):
-    first_config()
+def test_only_one_row_may_be_the_default_domains(site):
+    default_config()
     db.session.commit()
-    db.session.add(DomainConfig(name='A second first row'))
+    db.session.add(DomainConfig(name='A second default row'))
     with pytest.raises(Exception, match='ix_domain_config_first'):
         db.session.commit()
     db.session.rollback()
 
 
-def test_site_reads_and_writes_the_first_domains_row(site):
+def test_site_reads_and_writes_the_default_domains_row(site):
     site.enable_nsfw = True
     site.name = 'Renamed'
     db.session.commit()
@@ -156,7 +156,7 @@ def test_a_sisters_null_and_blank_inherit_and_its_own_values_do_not(site):
 
 def test_a_sister_with_a_logo_of_its_own_takes_its_sizes_and_dark_logo_from_itself(site):
     site.logo, site.logo_32, site.logo_dark = '/first.png', '/first-32.png', '/first-dark.png'
-    first = first_config()
+    first = default_config()
     own = DomainConfig(logo='/own.png')
     values = resolve(own, first)
     assert (values['logo'], values['logo_32'], values['logo_dark']) == ('/own.png', '', '')
@@ -164,10 +164,10 @@ def test_a_sister_with_a_logo_of_its_own_takes_its_sizes_and_dark_logo_from_itse
     assert (dark_only['logo'], dark_only['logo_dark'], dark_only['logo_dark_152']) == ('/first.png', '/own-dark.png', '')
 
 
-def test_the_first_domains_values_are_its_own_none_included(site):
+def test_the_default_domains_values_are_its_own_none_included(site):
     site.tos_url = None
-    assert resolve(None, first_config())['tos_url'] is None
-    assert set(resolve(None, first_config())) == set(TENANT_COLUMNS)
+    assert resolve(None, default_config())['tos_url'] is None
+    assert set(resolve(None, default_config())) == set(TENANT_COLUMNS)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -180,22 +180,22 @@ def test_a_domains_own_settings_default_when_unset(site):
 
 
 def test_a_sisters_own_settings_are_its_rows_and_never_inherited(site):
-    first_config().paid_membership = True
+    default_config().paid_membership = True
     row = sister(paid_membership=True, lapse_grace_days=3)
     assert own_config(row.id).paid_membership is True
     assert domain_by_id(row.id).lapse_grace_days == 3
     other = SiteDomain(domain='other.example', scheme='https', federates=True)
     db.session.add(other)
     db.session.commit()
-    assert other.paid_membership is False and domain_by_id(other.id).paid_membership is False   # not the first domain's
+    assert other.paid_membership is False and domain_by_id(other.id).paid_membership is False   # not the default domain's
 
 
-def test_the_primary_domains_own_settings_are_the_first_domains_row(site):
+def test_the_primary_domains_own_settings_are_the_default_domains_row(site):
     paid = datetime(2026, 1, 1)
     row = SiteDomain(paid_since=paid, domain=FIRST, scheme='https', federates=True, is_primary=True)
     db.session.add(row)
     db.session.commit()
-    assert first_config().paid_since == paid and row.own_config is None
+    assert default_config().paid_since == paid and row.own_config is None
 
 
 def test_a_sisters_row_goes_with_it(site):
@@ -272,7 +272,7 @@ def test_the_view_offers_sites_methods_and_nothing_else(site):
 def test_writing_to_the_view_writes_nothing_else(site):
     view = site_view(get_site_as_dict(), primary_domain())
     view.registration_mode = 'Open'
-    assert first_config().registration_mode != 'Open'
+    assert default_config().registration_mode != 'Open'
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -388,24 +388,24 @@ def test_a_domain_setting_is_the_requests_domains(app, site):
         assert (get_setting('announcement'), get_setting('captcha_enabled', True)) == ('Sister news', False)
     with request_on(app, primary_domain()):
         assert get_setting('announcement') == 'First news'
-    assert get_setting('announcement') == 'First news'   # outside a request: the first domain's
+    assert get_setting('announcement') == 'First news'   # outside a request: the default domain's
 
 
-def test_the_first_domains_row_holds_each_readers_default(site):
-    """MT3: no NULL on the first domain's row means anything, so no reader's own default decides."""
-    assert {name: getattr(first_config(), name) for name in SETTING_COLUMNS} == SETTING_DEFAULTS
+def test_the_default_domains_row_holds_each_readers_default(site):
+    """MT3: no NULL on the default domain's row means anything, so no reader's own default decides."""
+    assert {name: getattr(default_config(), name) for name in SETTING_COLUMNS} == SETTING_DEFAULTS
     assert get_setting('elevator_pitch', 'fallback') == ''
 
 
-def test_a_null_on_the_first_domains_row_is_still_the_callers_default(site):
-    first_config().elevator_pitch = None
+def test_a_null_on_the_default_domains_row_is_still_the_callers_default(site):
+    default_config().elevator_pitch = None
     db.session.commit()
     assert get_setting('elevator_pitch', 'fallback') == 'fallback'
 
 
 def test_every_reader_takes_the_same_default(app):
     """Each `get_setting(<a domain's setting>, <default>)` in the app passes SETTING_DEFAULTS' value, so the value the
-    first domain's row starts with is the one every reader took before."""
+    default domain's row starts with is the one every reader took before."""
     import ast
     import app.constants as constants
     import app.referral as referral
@@ -440,11 +440,11 @@ def values_migration(app, db_session):
 SETTINGS_ADDED_LATER = ('captcha_kind',)
 
 
-def test_the_values_migration_fills_the_first_domains_nulls_with_the_readers_defaults(site, values_migration):
+def test_the_values_migration_fills_the_default_domains_nulls_with_the_readers_defaults(site, values_migration):
     # captcha_kind came later, with its own migration (tests/test_registration_proof.py)
     assert values_migration.DEFAULTS == {name: value for name, value in SETTING_DEFAULTS.items()
                                          if name not in SETTINGS_ADDED_LATER}
-    first_config()
+    default_config()
     db.session.add(SiteDomain(domain=ONION, scheme='http', federates=False))
     db.session.commit()
     sister = db.session.query(SiteDomain).filter_by(domain=ONION).one().config()
@@ -459,16 +459,16 @@ def test_the_values_migration_fills_the_first_domains_nulls_with_the_readers_def
         assert {name: first[name] for name in values_migration.DEFAULTS} == {
             **values_migration.DEFAULTS, 'announcement': 'Kept', 'ban_posts': True}
         own = connection.execute(text('SELECT * FROM domain_config WHERE id = :id'), {'id': sister.id}).mappings().one()
-        assert all(own[name] is None for name in SETTING_COLUMNS)   # a sister's NULL is the first domain's
+        assert all(own[name] is None for name in SETTING_COLUMNS)   # a sister's NULL is the default domain's
         values_migration.downgrade()   # nothing to undo: each value is what its reader took for the NULL
         assert connection.execute(text('SELECT announcement FROM domain_config WHERE site_domain_id IS NULL')).scalar() == 'Kept'
     db.session.rollback()
 
 
-def test_setting_a_domain_setting_writes_the_first_domains_row_not_a_key(site):
+def test_setting_a_domain_setting_writes_the_default_domains_row_not_a_key(site):
     set_setting('max_album_images', 7)
     db.session.expire_all()
-    assert first_config().max_album_images == 7
+    assert default_config().max_album_images == 7
     assert db.session.query(Settings).filter_by(name='max_album_images').first() is None
 
 
@@ -489,8 +489,8 @@ def settings_migration():
 
 @pytest.fixture
 def settings_schema(app, db_session):
-    """The schema before migration c3f7a1e9d5b8, the first domain's row there as it was then: no setting's value."""
-    first_config()
+    """The schema before migration c3f7a1e9d5b8, the default domain's row there as it was then: no setting's value."""
+    default_config()
     db.session.commit()
     db.session.execute(text(f'UPDATE domain_config SET {", ".join(name + " = NULL" for name in SETTING_COLUMNS)}'))
     migration = settings_migration()
@@ -535,7 +535,7 @@ def test_the_upgrade_without_a_first_row_leaves_the_keys(settings_schema):
     assert keys(connection) == {'announcement': '"News"'}
 
 
-def test_the_downgrade_writes_the_first_domains_values_back(settings_schema):
+def test_the_downgrade_writes_the_default_domains_values_back(settings_schema):
     migration, connection = settings_schema
     put(connection, announcement='"News"', ban_posts='true', logo_192='"/static/media/192.png"')
     migration.upgrade()

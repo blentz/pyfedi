@@ -162,7 +162,7 @@ def test_the_community_page_shows_the_sites_order(app, branded):
     assert 'id="community_actions"' not in body and 'id="about_community"' in body
 
 
-def test_the_onion_shows_its_own_order_and_the_first_domain_the_sites(app, branded):
+def test_the_onion_shows_its_own_order_and_the_default_domain_the_sites(app, branded):
     onion_branding(branded, home_sidebar='-about')
     assert 'id="about_card"' not in page(app, '/', onion=True)
     assert 'id="about_card"' in page(app, '/')
@@ -309,7 +309,7 @@ def test_a_domain_keeps_its_other_branding(admin_domain_branding_admin, admin_do
     assert own_row(shop).name == 'Shop name' and own_row(shop).home_sidebar
 
 
-def test_the_first_domains_page_is_the_sites(admin_domain_branding_admin, admin_domain_branding_domains):
+def test_the_default_domains_page_is_the_sites(admin_domain_branding_admin, admin_domain_branding_domains):
     first = admin_domain_branding_domains['first']
     response = admin_domain_branding_admin[0].get(f"/admin/domains/{first.id}/sidebar")
     assert response.status_code == 302 and response.headers['Location'].endswith(f'/admin/sidebar?domain={first.id}')

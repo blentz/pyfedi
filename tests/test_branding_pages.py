@@ -1,7 +1,7 @@
 """Each domain's pages show its own branding (project 4, Task 2).
 
 Pages read the Jinja value `branding`, the current domain's effective `Branding` (app/branding.py), never `g.site`'s
-branding fields. The first domain's branding is `Site` row 1, so its pages do not change by a byte: the golden copies in
+branding fields. The default domain's branding is `Site` row 1, so its pages do not change by a byte: the golden copies in
 tests/golden/branding/ were captured from the code before this task (BASE 74e2e82f6), for one fixed fixture. Only what
 varies per request or per checkout is masked (`stable`): the script nonce, a static file's mtime and the release.
 
@@ -115,8 +115,8 @@ def test_about_golden_does_not_depend_on_the_creation_date(app, clock_before_utc
 
 
 @pytest.mark.parametrize('name, path', sorted(PAGES.items()))
-def test_first_domain_pages_unchanged(app, branded, name, path):
-    onion_branding(branded, **ONION_VALUES)   # the onion's own branding changes nothing on the first domain
+def test_default_domain_pages_unchanged(app, branded, name, path):
+    onion_branding(branded, **ONION_VALUES)   # the onion's own branding changes nothing on the default domain
     body = stable(app, page(app, path))
     golden = GOLDEN / name
     if not golden.exists():
@@ -147,7 +147,7 @@ def test_onion_header_title_logo_sidebar_about_css_are_its_own(app, branded):
         assert site_value not in home + about
 
 
-def test_onion_without_own_branding_shows_the_first_domains(app, branded):
+def test_onion_without_own_branding_shows_the_default_domains(app, branded):
     home = page(app, '/', onion=True)
     assert '<title>Golden Site - The golden tagline</title>' in home
     assert '<p>The golden sidebar</p>' in home
@@ -181,7 +181,7 @@ def test_a_domain_can_choose_the_piefed_theme(app, branded):
         assert current_theme() == 'piefed'
     onion_home = page(app, '/', onion=True)
     assert re.search(r'/static/themes/[^/"]+/styles\.css\?changed', onion_home) is None
-    assert 'themes/pyroclast/styles.css' in page(app, '/')   # the first domain keeps the site default
+    assert 'themes/pyroclast/styles.css' in page(app, '/')   # the default domain keeps the site default
 
 
 def test_unknown_stored_theme_falls_back(app, branded):
@@ -232,7 +232,7 @@ def test_a_macro_imported_without_context_reads_the_domains_branding(app, brande
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# A site-settings save shows on the next page load: the first domain's branding is memoised (app/branding.py), so each
+# A site-settings save shows on the next page load: the default domain's branding is memoised (app/branding.py), so each
 # save of a Site branding field clears it.
 
 @pytest.fixture
@@ -274,8 +274,8 @@ def test_site_profile_save_shows_on_next_page_load(app, branded, real_cache, set
     assert 'Golden Site' not in about
 
 
-def test_the_first_domains_look_saved_shows_on_next_page_load(app, branded, real_cache, settings_admin):
-    """The first domain's theme and CSS are on the Site page (MT4), and its save clears the memo too."""
+def test_the_default_domains_look_saved_shows_on_next_page_load(app, branded, real_cache, settings_admin):
+    """The default domain's theme and CSS are on the Site page (MT4), and its save clears the memo too."""
     client, token = settings_admin
     assert '.golden-site' in page(app, '/')   # memoised now
     forget_login()

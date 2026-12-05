@@ -1,11 +1,11 @@
 """The URLs a federating domain names what it federates by, and the key its instance actor signs with (plan C3).
 
 Each federating domain is a separate ActivityPub server. What a row federates is named on its owner's domain, never on
-the storefront the request came in on: a Celery task has no request, and a first-domain user's post read on a sister
-domain is still the first domain's. Nothing a sister domain federates names the first domain (owner ruling).
+the storefront the request came in on: a Celery task has no request, and a primary-domain user's post read on a sister
+domain is still the primary domain's. Nothing a sister domain federates names the primary domain (owner ruling).
 
 For the primary domain every helper returns exactly the string PieFed has always built from SERVER_URL, and its
-instance actor signs with Site row 1's key, so the first domain's federation does not change by a byte.
+instance actor signs with Site row 1's key, so the primary domain's federation does not change by a byte.
 """
 from __future__ import annotations
 
@@ -111,7 +111,7 @@ def federating_storefront() -> DomainInfo:
 
 def domain_site_name(domain: DomainInfo, site) -> str:
     """The name `domain`'s site goes by in what it tells other servers and clients: its own display name (per-domain
-    branding, spec §3.3), else the domain itself, as nothing a sister domain publishes names the first domain (owner
+    branding, spec §3.3), else the domain itself, as nothing a sister domain publishes names the primary domain (owner
     ruling). `site` is unused: the name is the domain's own."""
     return own_value(domain, 'name') or domain_authority(domain)
 

@@ -28,7 +28,7 @@ def admin_domain_branding_admin(app, admin_domain_branding_domains):
 
 @pytest.fixture
 def admin_domain_branding_domains(app, db_session, admin_domain_branding_media):
-    """The first domain at SERVER_NAME, a clearnet sister and the onion. Site row 1 is open to visitors."""
+    """The primary domain at SERVER_NAME, a clearnet sister and the onion. Site row 1 is open to visitors."""
     first = current_app.config['SERVER_NAME']
     instance = make_instance(first, software='piefed')
     make_user(instance, 'founder', local=True)   # user 1, who passes every permission check

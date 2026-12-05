@@ -61,10 +61,10 @@ def test_a_local_only_account_is_404_to_webfinger_and_activitypub(app, local_onl
         assert _get(app, path, host='abc.onion').status_code == 404, path
     assert app.test_client().head('/u/onionite', headers=AP).status_code == 404
     for path in ('/u/onionite@abc.onion', '/u/onionite@abc.onion/outbox', '/u/onionite@abc.onion/followers'):
-        assert _get(app, path).status_code == 404, path   # named from the first domain: still local-only
+        assert _get(app, path).status_code == 404, path   # named from the primary domain: still local-only
     assert _webfinger(app, 'acct:onionite@abc.onion').status_code == 404
     assert _webfinger(app, f"acct:onionite@{app.config['SERVER_NAME']}").status_code == 404
-    # the first domain's own account is served as before
+    # the primary domain's own account is served as before
     assert _get(app, '/u/alice').status_code == 200
     assert _webfinger(app, f"acct:alice@{app.config['SERVER_NAME']}").status_code == 200
 
@@ -75,7 +75,7 @@ def test_a_local_only_community_is_404_too(app, local_only_invisible_world):
         assert _get(app, path).status_code == 404, path
         assert _get(app, path, host='abc.onion').status_code == 404, path
     for path in ('/c/hidden@abc.onion', '/c/hidden@abc.onion/outbox', '/c/hidden@abc.onion/followers'):
-        assert _get(app, path).status_code == 404, path   # named from the first domain: still local-only
+        assert _get(app, path).status_code == 404, path   # named from the primary domain: still local-only
     assert _webfinger(app, 'acct:hidden@abc.onion').status_code == 404
     assert _get(app, '/c/clearnet').status_code == 200
 
@@ -199,7 +199,7 @@ def test_a_local_only_account_cannot_be_made_moderator_of_a_federating_community
         g.storefront = domain_for_host(ONION)
         with pytest.raises(Exception, match='local_only_moderator'):
             shared_community.add_mod_to_community(local_only_invisible_world.clearnet.id, local_only_invisible_world.onionite.id, SRC_API, auth='token')
-        # the onion's own community may have it, and a first-domain account may moderate the first domain's
+        # the onion's own community may have it, and a primary-domain account may moderate the primary domain's
         shared_community.add_mod_to_community(local_only_invisible_world.hidden.id, local_only_invisible_world.onionite.id, SRC_API, auth='token')
         shared_community.add_mod_to_community(local_only_invisible_world.clearnet.id, local_only_invisible_world.bob.id, SRC_API, auth='token')
     assert not CommunityMember.query.filter_by(community_id=local_only_invisible_world.clearnet.id, user_id=local_only_invisible_world.onionite.id).count()
@@ -332,7 +332,7 @@ def test_a_logged_in_browser_sees_local_only_pages_on_the_onion_only(app, local_
     post = _post(app, local_only_invisible_world.hidden, local_only_invisible_world.onionite, local_only=True)
     client = app.test_client()
     login(client, local_only_invisible_world.alice)
-    for path in ('/u/onionite@abc.onion', '/c/hidden@abc.onion', f'/post/{post.id}'):   # named from the first domain
+    for path in ('/u/onionite@abc.onion', '/c/hidden@abc.onion', f'/post/{post.id}'):   # named from the primary domain
         assert client.get(path, headers={'Accept': 'text/html'}).status_code == 404, path
     onion = Visitor(app, local_only_invisible_world.alice, ONION)
     for path in ('/u/onionite', '/c/hidden', f'/post/{post.id}'):
@@ -405,8 +405,8 @@ NEWS_MODERATORS = (b'{"@context":["https://www.w3.org/ns/activitystreams","https
     b'ollection"}\n')
 
 
-def test_first_domain_actor_and_webfinger_are_byte_identical(app, local_only_invisible_world):
-    """A snapshot of the documents taken on the code before this task: an account and a community of the first domain
+def test_default_domain_actor_and_webfinger_are_byte_identical(app, local_only_invisible_world):
+    """A snapshot of the documents taken on the code before this task: an account and a community of the primary domain
     (the primary domain) are served exactly as they were."""
     _snapshot_world(app, local_only_invisible_world)
     server = app.config['SERVER_NAME']

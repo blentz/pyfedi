@@ -111,7 +111,7 @@ def test_on_the_onion_the_same_actions_reach_them(app, onion_hidden_api_ids_alph
                 host=ONION).status_code == 200
 
 
-def test_marking_onion_posts_read_writes_nothing_on_the_first_domain(app, onion_hidden_api_ids_alpha):
+def test_marking_onion_posts_read_writes_nothing_on_the_default_domain(app, onion_hidden_api_ids_alpha):
     """N-m6: the batch form."""
     call(app, onion_hidden_api_ids_alpha.first_bob, 'POST', '/api/alpha/post/mark_as_read',
          {'post_ids': [onion_hidden_api_ids_alpha.post.id, onion_hidden_api_ids_alpha.first_post.id], 'read': True})
@@ -147,7 +147,7 @@ LISTS = ['/api/alpha/post/report/list', '/api/alpha/comment/report/list', '/api/
 
 
 @pytest.mark.parametrize('path', LISTS)
-def test_the_report_lists_leave_out_reports_about_onion_rows_on_the_first_domain(app, reports, path):
+def test_the_report_lists_leave_out_reports_about_onion_rows_on_the_default_domain(app, reports, path):
     body = call(app, reports.admin, 'GET', path).get_data(as_text=True)
     for mark in (ONION, 'ONIONINFIRST', 'ONIONCOMMENT', 'ONIONCHAT', f'"id":{reports.reports[0].id},'):
         assert mark not in body, (path, mark)
@@ -191,13 +191,13 @@ def replied(onion_hidden_api_ids_alpha):
 
 @pytest.mark.parametrize('path', ['/api/alpha/user/replies', '/api/alpha/user/mentions',
                                   '/api/alpha/user/replies?unread_only=false'])
-def test_the_apis_replies_and_mentions_leave_out_onion_replies_on_the_first_domain(app, replied, path):
+def test_the_apis_replies_and_mentions_leave_out_onion_replies_on_the_default_domain(app, replied, path):
     body = call(app, replied.first_bob, 'GET', path).get_data(as_text=True)
     assert 'ONIONANSWER' not in body and ONION_BOB not in body, path
     assert 'ONIONANSWER' in call(app, replied.first_bob, 'GET', path, host=ONION).get_data(as_text=True)
 
 
-def test_the_unread_count_leaves_them_out_on_the_first_domain(app, replied):
+def test_the_unread_count_leaves_them_out_on_the_default_domain(app, replied):
     counts = call(app, replied.first_bob, 'GET', '/api/alpha/user/unread_count').get_json()
     assert (counts['replies'], counts['mentions'], counts['other']) == (0, 0, 0), counts
     counts = call(app, replied.first_bob, 'GET', '/api/alpha/user/unread_count', host=ONION).get_json()
@@ -236,7 +236,7 @@ def test_a_message_of_a_conversation_with_an_onion_account_answers_as_one_nobody
 
 # --- N6: the community's banned lists ------------------------------------------------------------------------
 
-def test_a_communitys_banned_list_names_no_onion_account_on_the_first_domain(app, onion_hidden_api_ids_alpha, monkeypatch):
+def test_a_communitys_banned_list_names_no_onion_account_on_the_default_domain(app, onion_hidden_api_ids_alpha, monkeypatch):
     db.session.add(CommunityBan(community_id=onion_hidden_api_ids_alpha.first_art.id, user_id=onion_hidden_api_ids_alpha.onion_bob.id, banned_by=onion_hidden_api_ids_alpha.admin.id,
                                 reason='BANNEDONION'))
     db.session.add(CommunityBan(community_id=onion_hidden_api_ids_alpha.first_art.id, user_id=onion_hidden_api_ids_alpha.first_bob.id, banned_by=onion_hidden_api_ids_alpha.admin.id,
@@ -297,7 +297,7 @@ def reported_by_onion(onion_hidden_api_ids_alpha, talking):
 
 
 @pytest.mark.parametrize('path', LISTS)
-def test_a_report_list_names_no_onion_reporter_on_the_first_domain(app, reported_by_onion, path):
+def test_a_report_list_names_no_onion_reporter_on_the_default_domain(app, reported_by_onion, path):
     response = call(app, reported_by_onion.admin, 'GET', path)
     body = response.get_data(as_text=True)
     assert response.status_code == 200 and 'spam' in body, (path, body[:300])   # listed, but by no one named
@@ -342,7 +342,7 @@ def applied(onion_hidden_api_ids_alpha):
 
 
 @pytest.mark.parametrize('pending_only', ['true', 'false'])
-def test_the_apis_registration_queue_lists_no_onion_applicant_on_the_first_domain(app, applied, pending_only):
+def test_the_apis_registration_queue_lists_no_onion_applicant_on_the_default_domain(app, applied, pending_only):
     """R3: the queue carried each onion applicant's email beside the onion name."""
     path = f'/api/alpha/admin/registration_application/list?pending_only={pending_only}&sort=Old'
     body = call(app, applied.admin, 'GET', path).get_data(as_text=True)
@@ -359,7 +359,7 @@ def test_approving_or_denying_an_onion_applicant_answers_as_one_nobody_holds(app
     assert UserRegistration.query.filter_by(user_id=applied.onion_bob.id, status=0).count() == 1
 
 
-def test_the_unread_totals_leave_out_onion_notifications_on_the_first_domain(app, replied):
+def test_the_unread_totals_leave_out_onion_notifications_on_the_default_domain(app, replied):
     """m1: a count the list never fills tells that someone on the onion addressed this account."""
     bob = replied.first_bob
     assert call(app, bob, 'GET', '/api/alpha/user/notifications_count').get_json()['count'] == 0
@@ -370,7 +370,7 @@ def test_the_unread_totals_leave_out_onion_notifications_on_the_first_domain(app
     assert (counts['total'], counts['unread']) == (2, 2), counts
 
 
-def test_the_web_badge_leaves_out_onion_notifications_on_the_first_domain(app, replied):
+def test_the_web_badge_leaves_out_onion_notifications_on_the_default_domain(app, replied):
     badge = 'unreadNotificationDisplay">2<'
     body = Visitor(app, replied.first_bob, FIRST).get('/communities').get_data(as_text=True)
     assert badge not in body and 'unreadNotifications = 0;' in body

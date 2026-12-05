@@ -417,7 +417,7 @@ def test_actor_to_feed_returns_nothing_for_an_unknown_name(app, db_session):
 
 def test_the_edit_form_lists_a_feeds_communities_sorted_and_qualified(app, db_session):
     """feed_communities_for_edit: local communities are named by their own
-    home domain (here the first domain's SERVER_NAME), remote ones already carry a host, banned ones are excluded, and
+    home domain (here the primary domain's SERVER_NAME), remote ones already carry a host, banned ones are excluded, and
     the result is sorted.
 
     The fixture adds them in reverse alphabetical order precisely so the sort

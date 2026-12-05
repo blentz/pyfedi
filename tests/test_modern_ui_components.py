@@ -13,7 +13,7 @@ from flask_login import login_user
 from app import db
 from app.constants import (POST_TYPE_ARTICLE, POST_TYPE_EVENT, POST_TYPE_GALLERY, POST_TYPE_IMAGE, POST_TYPE_LINK,
                            POST_TYPE_POLL, POST_TYPE_VIDEO)
-from app.models import File, first_config
+from app.models import File, default_config
 from app.storefront import clear_domain_cache
 from app.utils import utcnow
 from tests.test_post_actions import a_reply, env  # noqa: F401  (env is a fixture)
@@ -24,7 +24,7 @@ TEASER = 'ui/modern/post/_post_teaser.html'
 
 
 def scores(value):
-    row = first_config()
+    row = default_config()
     row.show_scores = value
     db.session.commit()
     clear_domain_cache()

@@ -45,7 +45,7 @@ from app.utils import get_deduped_post_ids
 from app.permissions import STAFF_PERMISSIONS
 def config_of(domain) -> DomainConfig:
     """The configuration row domain `domain` (a DomainInfo or a SiteDomain row) writes to: a sister's own, made empty
-    the first time; the primary domain's is the first domain's (app.domain_config)."""
+    the first time; the primary domain's is the default domain's (app.domain_config)."""
     return db.session.get(SiteDomain, domain.id).config()
 
 
@@ -481,7 +481,7 @@ def grant_permissions(user: User, *permissions: str) -> None:
 
 def staff_role() -> Role:
     """A Staff role for a test with no domains of its own: what the seeded one holds, reaching every domain, without
-    user administration, which seeds on the first domain alone. A test of the seeded role itself uses
+    user administration, which seeds on the primary domain alone. A test of the seeded role itself uses
     app.roles.seed_default_roles. Staff is an ordinary role found by its permissions, never by its name (RB16)."""
     role = Role.query.filter_by(name='Staff').first()
     if role is None:

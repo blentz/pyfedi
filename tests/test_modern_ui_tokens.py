@@ -14,7 +14,7 @@ from bs4 import BeautifulSoup
 from sqlalchemy import text
 
 from app import db
-from app.models import TokenSet, first_config
+from app.models import TokenSet, default_config
 from app.storefront import clear_domain_cache
 from app.tokens import (DEFAULT_CSS_PATH, DEFAULT_PATH, context_allowed, default_css, default_tokens, find, load,
                         store, stylesheet, token_stylesheets)
@@ -294,7 +294,7 @@ def world(app, db_session):
     for kind, owner in (('domain', 1), ('community', public.id), ('community', secret.id), ('community', remote.id),
                         ('profile', member.id), ('user', member.id), ('user', outsider.id)):
         assert store(kind, owner, {'density': {'$type': 'number', '$value': 1}}) == []
-    first_config().default_ui = 'modern'
+    default_config().default_ui = 'modern'
     db.session.commit()
     clear_domain_cache()
     yield {'member': member, 'outsider': outsider, 'public': public, 'secret': secret, 'remote': remote}
@@ -504,7 +504,7 @@ def record(monkeypatch, migration, connection=None):
     return ddl
 
 
-def test_the_domain_config_migration_gives_the_first_domain_classic(app, db_session, monkeypatch):
+def test_the_domain_config_migration_gives_the_default_domain_classic(app, db_session, monkeypatch):
     from app.models import SiteDomain
     migration = load_migration('a3f7c1e9d2b4_domain_config_default_ui.py')
     assert (migration.revision, migration.down_revision) == ('a3f7c1e9d2b4', 'c4a9e2f7b6d1')
@@ -541,8 +541,8 @@ def test_the_user_and_token_set_migrations(app, monkeypatch):
     assert [(kind, args[0]) for kind, args in ddl] == [('create_table', 'token_set'), ('drop_table', 'token_set')]
 
 
-def test_the_show_scores_migration_gives_the_first_domain_always(app, db_session, monkeypatch):
-    """P1 task 2 (MU23): the first domain shows scores as classic does; a sister inherits."""
+def test_the_show_scores_migration_gives_the_default_domain_always(app, db_session, monkeypatch):
+    """P1 task 2 (MU23): the default domain shows scores as classic does; a sister inherits."""
     from app.models import SiteDomain
     migration = load_migration('d6a0f4b2c8e3_domain_config_show_scores.py')
     assert (migration.revision, migration.down_revision) == ('d6a0f4b2c8e3', 'c5f9e3a1b7d2')

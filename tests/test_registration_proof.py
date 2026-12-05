@@ -233,13 +233,13 @@ def test_a_sister_domain_inherits_the_choice(app, site):
     set_setting('captcha_kind', 'proof')
     sister = SiteDomain.query.filter_by(domain='sister.example').one().config()
     db.session.commit()
-    assert sister.captcha_kind is None   # NULL: the first domain's
+    assert sister.captcha_kind is None   # NULL: the default domain's
     with app.test_request_context('/', base_url='https://sister.example'):
         assert captcha_kind() == 'proof'
     clear_domain_cache()
 
 
-def test_the_migration_gives_the_first_domain_the_image(app, db_session, monkeypatch):
+def test_the_migration_gives_the_default_domain_the_image(app, db_session, monkeypatch):
     """The column's DDL is recorded, not run: the test database is shared by the suite's workers, and a column
     dropped here, even inside a transaction, is one every other worker's queries name. Its UPDATE runs for real."""
     path = ROOT / 'migrations' / 'versions' / 'd5e8b3f1a7c4_domain_config_captcha_kind.py'
@@ -264,7 +264,7 @@ def test_the_migration_gives_the_first_domain_the_image(app, db_session, monkeyp
     assert (kind, table, column.name, column.type.length, column.nullable) == ('add', 'domain_config', 'captcha_kind',
                                                                               20, True)
     kinds = connection.execute(text('SELECT site_domain_id IS NULL, captcha_kind FROM domain_config')).all()
-    assert sorted(kinds) == [(False, None), (True, 'image')]   # the first domain's 'image'; a sister inherits it
+    assert sorted(kinds) == [(False, None), (True, 'image')]   # the default domain's 'image'; a sister inherits it
     migration.downgrade()
     assert ddl[1] == ('drop', 'domain_config', 'captcha_kind')
     db.session.rollback()

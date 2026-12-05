@@ -7,7 +7,7 @@ from app.models import ChatMessage, Conversation, utcnow
 
 @pytest.fixture
 def talking(onion_hidden_on_clearnet_onion):
-    """The first domain's bob talks with the onion's bob (from the onion: nowhere else can he be seen) and with the first
+    """The primary domain's bob talks with the onion's bob (from the onion: nowhere else can he be seen) and with the primary
     domain's admin."""
     onion_hidden_on_clearnet_onion.with_onion = Conversation(user_id=onion_hidden_on_clearnet_onion.first_bob.id)
     onion_hidden_on_clearnet_onion.with_onion.members.extend([onion_hidden_on_clearnet_onion.first_bob, onion_hidden_on_clearnet_onion.onion_bob])

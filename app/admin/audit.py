@@ -51,7 +51,7 @@ def settings_snapshot() -> dict:
     for row in rows:
         snapshot.update({(f'domain {row.domain}', name): value for name, value in _row(row).items()})
     for config in DomainConfig.query.all():
-        where = 'first domain' if config.site_domain_id is None else f'domain {domains.get(config.site_domain_id)}'
+        where = 'default domain' if config.site_domain_id is None else f'domain {domains.get(config.site_domain_id)}'
         snapshot.update({(where, name): value for name, value in _row(config).items()
                          if name not in ('id', 'site_domain_id')})
     for setting in Settings.query.all():
@@ -82,7 +82,7 @@ def setting_changes(before: dict, after: dict) -> list[str]:
         if key in IGNORED or old_value == new_value or (_blank(old_value) and _blank(new_value)):
             continue   # a setting stored for the first time as blank was blank before
         where, name = key
-        label = name if where in ('site', 'first domain', 'setting', 'federation', 'row') else f'{where} {name}'
+        label = name if where in ('site', 'default domain', 'setting', 'federation', 'row') else f'{where} {name}'
         old, new = _shown(name, old_value), _shown(name, new_value)
         if any(word in name.lower() for word in NOT_SHOWN) or not old or not new:
             changes.append(_('%(name)s changed', name=label))

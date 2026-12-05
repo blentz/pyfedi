@@ -1,8 +1,8 @@
 """A domain's "this server" feeds (Local) list its own communities and people, or every hosted domain's when its Misc
 setting `local_feed_all_domains` says so (app.storefront.local_feed_domains). A sister domain's blank setting is the
-first domain's (MT3). Another local-only domain stays out wherever it is listed: off its own domain it is invisible.
+default domain's (MT3). Another local-only domain stays out wherever it is listed: off its own domain it is invisible.
 
-The scene is tests/test_per_domain_local_filter.py's (the first domain's community `clearnet`, the onion's `hidden`, a
+The scene is tests/test_per_domain_local_filter.py's (the primary domain's community `clearnet`, the onion's `hidden`, a
 remote one), with a federating sister domain, shop.example, and its community `shopfront` added."""
 import re
 from types import SimpleNamespace
@@ -15,7 +15,7 @@ from app import db
 from app.constants import COMMUNITY_KIND_MICROBLOGS, POST_TYPE_VIDEO
 from app.main.routes import home_feed_source
 from app.mastodon.timelines import _local_communities
-from app.models import Community, Post, SiteDomain, first_config
+from app.models import Community, Post, SiteDomain, default_config
 from app.reads import timeline, tube
 from app.utils import get_deduped_post_ids
 from tests.factories import make_community, make_post
@@ -41,7 +41,7 @@ def shop(app, scene):
     storefront.clear_domain_cache()
     info = storefront.domain_for_host(SHOP)
     assert info.instance_id not in (1, storefront.domain_by_id(scene.world.onion.id).instance_id)
-    shopper = scene.world.bob   # a first domain account until now: it becomes the sister's
+    shopper = scene.world.bob   # a primary domain account until now: it becomes the sister's
     shopper.site_domain_id, shopper.instance_id = row.id, info.instance_id
     shopfront = make_community('shopfront', host=SHOP)
     shopfront.user_id = scene.world.alice.id
@@ -55,8 +55,8 @@ def shop(app, scene):
 
 
 def widen(on: bool, row: SiteDomain | None = None) -> None:
-    """Set `local_feed_all_domains` on the first domain's configuration, or on sister `row`'s own (None: inherit)."""
-    (row.config() if row is not None else first_config()).local_feed_all_domains = on
+    """Set `local_feed_all_domains` on the default domain's configuration, or on sister `row`'s own (None: inherit)."""
+    (row.config() if row is not None else default_config()).local_feed_all_domains = on
     db.session.commit()   # the commit clears each domain's memoised configuration
 
 
@@ -90,8 +90,8 @@ class _on:
 
 # The setting
 
-def test_the_first_domain_starts_narrow(app, shop):
-    assert first_config().local_feed_all_domains is False
+def test_the_default_domain_starts_narrow(app, shop):
+    assert default_config().local_feed_all_domains is False
     with current_app.test_request_context('/'):
         assert storefront.local_feed_domains() == (storefront.primary_domain(),)
         assert storefront.local_feed_instance_ids() == (1,)
@@ -109,7 +109,7 @@ def test_widened_the_primary_domain_takes_in_the_sister_but_never_the_onion(app,
         context.pop()
 
 
-def test_a_sister_inherits_the_first_domains_setting_and_may_set_its_own(app, shop):
+def test_a_sister_inherits_the_default_domains_setting_and_may_set_its_own(app, shop):
     widen(True)
     context = _on(shop.info)
     try:
@@ -123,7 +123,7 @@ def test_a_sister_inherits_the_first_domains_setting_and_may_set_its_own(app, sh
     finally:
         context.pop()
     widen(False)
-    widen(True, shop.row)   # a sister may widen its own while the first domain stays narrow
+    widen(True, shop.row)   # a sister may widen its own while the default domain stays narrow
     context = _on(shop.info)
     try:
         assert len(storefront.local_feed_domains()) == 2

@@ -58,7 +58,7 @@ def world(app, db_session, monkeypatch, redis_double):
         db.session.add(user)
         db.session.commit()
         accounts[domain.domain] = user
-    yield SimpleNamespace(first=accounts[FIRST], onion=accounts[ONION], first_domain=first, onion_domain=onion)
+    yield SimpleNamespace(first=accounts[FIRST], onion=accounts[ONION], primary_domain=first, onion_domain=onion)
     clear_domain_cache()
 
 
@@ -111,7 +111,7 @@ def test_a_bare_name_on_the_onion_is_the_onion_account(app, world):
         assert find_user('Wakko').id == world.first.id
 
 
-def test_a_full_handle_on_the_onion_reaches_the_first_domain_account(app, world):
+def test_a_full_handle_on_the_onion_reaches_the_default_domain_account(app, world):
     with patch('app.auth.util.sync_user_to_ldap'):
         assert logged_in(onion_login(app, f'wakko@{FIRST}', 'first password'))
         assert logged_in(login(app, f'@wakko@{ONION}', 'onion password'))
@@ -167,7 +167,7 @@ def test_passkey_options_and_verify_resolve_per_domain(app, world):
     assert options['allowCredentials'][0]['id'] == 'b25pb24'
     options = client.post('/auth/passkeys/login_options', json={'username': f'wakko@{FIRST}'},
                           base_url=ONION_URL).get_json()
-    assert options['allowCredentials'][0]['id'] != 'b25pb24'   # the decoy: the first domain's wakko has no passkey
+    assert options['allowCredentials'][0]['id'] != 'b25pb24'   # the decoy: the primary domain's wakko has no passkey
     options = client.post('/auth/passkeys/login_options', json={'username': 'wakko@nowhere.example'}).get_json()
     assert options['allowCredentials'][0]['id'] != 'b25pb24'
     assert client.post('/auth/passkeys/login_options', json={}).get_json()['allowCredentials']
@@ -214,12 +214,12 @@ def test_an_explicit_default_handle_mentioned_by_an_onion_author_is_the_default_
 
 
 def test_an_explicit_onion_handle_mentioned_by_a_default_author_is_the_onion_account(app, world):
-    post = SimpleNamespace(author=mention_author(world, world.first_domain), body=f'hi @wakko@{ONION}')
+    post = SimpleNamespace(author=mention_author(world, world.primary_domain), body=f'hi @wakko@{ONION}')
     assert mentioned_users_found_by(post, stored_user) == [world.onion]
 
 
 def test_both_wakkos_mentioned_at_once_are_two_recipients(app, world):
-    post = SimpleNamespace(author=mention_author(world, world.first_domain), body=f'@wakko@{FIRST} @wakko@{ONION}')
+    post = SimpleNamespace(author=mention_author(world, world.primary_domain), body=f'@wakko@{FIRST} @wakko@{ONION}')
     assert mentioned_users_found_by(post, stored_user) == [world.first, world.onion]
 
 
@@ -230,18 +230,18 @@ def test_an_author_mentioning_their_own_handle_is_left_out(app, world):
 
 def test_an_unhosted_mention_stays_remote(app, world):
     seen = []
-    post = SimpleNamespace(author=mention_author(world, world.first_domain), body='hi @wakko@remote.example')
+    post = SimpleNamespace(author=mention_author(world, world.primary_domain), body='hi @wakko@remote.example')
     assert mentioned_users_found_by(post, lambda *args: seen.append(args)) == []
     assert seen == [('wakko@remote.example',)]
 
 
 def test_a_bare_name_is_resolved_in_the_home_domain_given(app, world):
-    assert stored_user('wakko', domain_by_id(world.first_domain.id)) == world.first
+    assert stored_user('wakko', domain_by_id(world.primary_domain.id)) == world.first
     assert stored_user('wakko', domain_by_id(world.onion_domain.id)) == world.onion
 
 
 def test_a_name_taken_on_one_domain_is_free_on_another(app, world):
-    assert user_name_is_taken('wakko', world.first_domain.id)
+    assert user_name_is_taken('wakko', world.primary_domain.id)
     assert user_name_is_taken('wakko', world.onion_domain.id)
     other = SiteDomain(domain='other.example', scheme='https')
     db.session.add(other)
@@ -251,18 +251,18 @@ def test_a_name_taken_on_one_domain_is_free_on_another(app, world):
     community.site_domain_id = world.onion_domain.id
     db.session.commit()
     assert user_name_is_taken('yakko', world.onion_domain.id)
-    assert not user_name_is_taken('yakko', world.first_domain.id)
+    assert not user_name_is_taken('yakko', world.primary_domain.id)
 
 
 def test_a_name_taken_by_a_legacy_row_with_no_domain_is_taken_on_the_primary_domain(app, world):
     legacy = make_user(None, 'legacy', local=True)
     assert legacy.site_domain_id is None
-    assert user_name_is_taken('legacy', world.first_domain.id)
+    assert user_name_is_taken('legacy', world.primary_domain.id)
     assert not user_name_is_taken('legacy', world.onion_domain.id)
     community = make_community('oldcomm')
     community.site_domain_id = None
     db.session.commit()
-    assert user_name_is_taken('oldcomm', world.first_domain.id)
+    assert user_name_is_taken('oldcomm', world.primary_domain.id)
     assert not user_name_is_taken('oldcomm', world.onion_domain.id)
 
 
@@ -290,7 +290,7 @@ def test_ldap_is_tried_only_for_the_primary_domain(app, world, monkeypatch):
 def test_a_typed_handle_is_a_handle_before_it_is_an_email(app, world):
     thief = make_user(None, 'thief', local=True)
     thief.email = f'wakko@{ONION}'
-    thief.site_domain_id = world.first_domain.id
+    thief.site_domain_id = world.primary_domain.id
     db.session.commit()
     with app.test_request_context(base_url=f'https://{FIRST}'):
         app.preprocess_request()

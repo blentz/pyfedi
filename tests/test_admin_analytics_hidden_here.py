@@ -25,7 +25,7 @@ pytestmark = pytest.mark.usefixtures('site')
 
 @pytest.fixture
 def admins(app, instance_visible_here_scene, monkeypatch):
-    """first_bob administers on the first domain, onion_bob on the onion; a real cache, as production has."""
+    """first_bob administers on the primary domain, onion_bob on the onion; a real cache, as production has."""
     monkeypatch.setitem(app.extensions['cache'], cache, SimpleCache())
     for user in (instance_visible_here_scene.first_bob, instance_visible_here_scene.onion_bob):
         grant_permissions(user, *COMMUNITY_ADMINISTRATION)
@@ -47,7 +47,7 @@ def seen_by(app, monkeypatch, user, host, path):
 
 
 def on_both(app, monkeypatch, scene, path):
-    """What the onion's admin is shown, then the first domain's: in that order, so a shared cache would leak."""
+    """What the onion's admin is shown, then the primary domain's: in that order, so a shared cache would leak."""
     return (seen_by(app, monkeypatch, scene.onion_bob, ONION, path),
             seen_by(app, monkeypatch, scene.first_bob, FIRST, path))
 

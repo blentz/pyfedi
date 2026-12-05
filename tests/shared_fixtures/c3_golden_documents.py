@@ -21,7 +21,7 @@ from tests.two_domains import FIRST
 
 @pytest.fixture
 def golden_site(app, two_domains):
-    """the first domain's site, account, community and feed, all on fixed values, with shop.example federating beside it."""
+    """the primary domain's site, account, community and feed, all on fixed values, with shop.example federating beside it."""
     db.session.add(Site(name='Golden Site', description='Fixed for the golden copies', blocked_phrases='',
                         public_key=pem('SITE'), created_at=CREATED, updated=UPDATED))
     db.session.add(SiteDomain(domain=SHOP, scheme='https', federates=True))

@@ -4,7 +4,7 @@
 What one copy of the server stores serves every domain, so for what is stored the most permissive domain's value
 decides: an NSFW community is taken in when any domain shows NSFW, an incoming reply is dropped by a filter only when
 every domain has that filter on. What each domain shows, and what its own users may do, is its own setting. Settings
-read outside a request (a Celery task) are the first domain's.
+read outside a request (a Celery task) are the primary domain's.
 """
 from io import BytesIO
 from types import SimpleNamespace
@@ -17,7 +17,7 @@ from app import db
 from app.activitypub.util import actor_json_to_model, refresh_community_profile_task
 from app.community.forms import is_chan_screenshot
 from app.domain_config import any_domain, every_domain, every_domains, here
-from app.models import Community, PostReply, PostReplyValidationError, SiteDomain, first_config
+from app.models import Community, PostReply, PostReplyValidationError, SiteDomain, default_config
 from app.storefront import clear_domain_cache, domain_for_host
 from app.utils import blocked_referrers
 from tests.factories import make_community, make_site, peer_instance
@@ -33,7 +33,7 @@ SISTER = 'sister.example.org'
 
 @pytest.fixture
 def sister(app, db_session):
-    """The first domain's row at SERVER_NAME and a sister domain, which inherits everything until it sets a value."""
+    """The default domain's row at SERVER_NAME and a sister domain, which inherits everything until it sets a value."""
     first = app.config['SERVER_NAME']
     if db.session.query(SiteDomain).filter_by(is_primary=True).first() is None:
         db.session.add(SiteDomain(domain=first, scheme='https', is_primary=True))
@@ -45,8 +45,8 @@ def sister(app, db_session):
 
 
 def settings(domain=None, **values):
-    """Set `values` on `domain` (a sister) or, with None, on the first domain, and commit."""
-    row = first_config() if domain is None else db.session.get(SiteDomain, domain.id).config()
+    """Set `values` on `domain` (a sister) or, with None, on the default domain, and commit."""
+    row = default_config() if domain is None else db.session.get(SiteDomain, domain.id).config()
     for name, value in values.items():
         setattr(row, name, value)
     db.session.commit()
@@ -55,7 +55,7 @@ def settings(domain=None, **values):
 # ---------------------------------------------------------------------------------------------------------------------
 # The readers
 
-def test_here_is_the_request_domains_and_outside_a_request_the_first_domains(app, sister):
+def test_here_is_the_request_domains_and_outside_a_request_the_default_domains(app, sister):
     settings(enable_nsfw=False)
     settings(sister, enable_nsfw=True)
     assert here('enable_nsfw') is False
@@ -65,7 +65,7 @@ def test_here_is_the_request_domains_and_outside_a_request_the_first_domains(app
         assert here('enable_nsfw') is False
 
 
-def test_a_sister_that_sets_nothing_has_the_first_domains_value_everywhere(app, sister):
+def test_a_sister_that_sets_nothing_has_the_default_domains_value_everywhere(app, sister):
     settings(enable_nsfl=True)
     assert every_domains('enable_nsfl') == [True, True]
     with request_on(app, sister):
@@ -84,7 +84,7 @@ def test_stored_when_any_domain_shows_it(app, sister):
 
 def test_dropped_only_when_every_domain_drops_it(app, sister):
     settings(enable_this_comment_filter=True)
-    assert every_domain('enable_this_comment_filter') is True   # the sister inherits the first domain's
+    assert every_domain('enable_this_comment_filter') is True   # the sister inherits the default domain's
     settings(sister, enable_this_comment_filter=False)
     assert every_domain('enable_this_comment_filter') is False
     settings(enable_this_comment_filter=False)
@@ -92,7 +92,7 @@ def test_dropped_only_when_every_domain_drops_it(app, sister):
     assert every_domain('enable_this_comment_filter') is False
 
 
-def test_with_no_sister_the_first_domain_decides_alone(app, db_session):
+def test_with_no_sister_the_default_domain_decides_alone(app, db_session):
     settings(enable_nsfw=True, enable_chan_image_filter=False)
     assert every_domains('enable_nsfw') == [True]
     assert any_domain('enable_nsfw') is True and every_domain('enable_chan_image_filter') is False
@@ -223,7 +223,7 @@ def test_each_domain_declines_the_referrers_it_names(app, sister):
         assert blocked_referrers() == ['other.example', 'more.example']
     settings(sister, auto_decline_referrers='')
     with request_on(app, sister):
-        assert blocked_referrers() == ['spam.example']   # blank: the first domain's
+        assert blocked_referrers() == ['spam.example']   # blank: the default domain's
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -241,5 +241,5 @@ def test_a_peers_downvote_is_stored_while_a_sister_counts_downvotes(app, sister)
     settings(sister, enable_downvotes=True)
     assert can_downvote(peer, community, incoming=True) is True
     with request_on(app, domain_for_host(app.config['SERVER_NAME'])):
-        g.site = SimpleNamespace(enable_downvotes=False)   # the first domain's page: its own users may not
+        g.site = SimpleNamespace(enable_downvotes=False)   # the default domain's page: its own users may not
         assert can_downvote(peer, community) is False

@@ -117,7 +117,7 @@ def normalised(response, term):
 
 # --- N6: the community's banned list on its moderation page --------------------------------------------------------
 
-def test_a_communitys_banned_list_on_its_page_names_no_onion_account_on_the_first_domain(app, onion_hidden_on_clearnet_onion):
+def test_a_communitys_banned_list_on_its_page_names_no_onion_account_on_the_default_domain(app, onion_hidden_on_clearnet_onion):
     db.session.add(CommunityBan(community_id=onion_hidden_on_clearnet_onion.first_art.id, user_id=onion_hidden_on_clearnet_onion.onion_bob.id, banned_by=onion_hidden_on_clearnet_onion.admin.id,
                                 reason='BANNEDONION'))
     db.session.add(CommunityMember(community_id=onion_hidden_on_clearnet_onion.first_art.id, user_id=onion_hidden_on_clearnet_onion.onion_bob.id, is_banned=True))
@@ -130,7 +130,7 @@ def test_a_communitys_banned_list_on_its_page_names_no_onion_account_on_the_firs
 
 # --- N9: the unread-notifications email --------------------------------------------------------------------------
 
-def test_the_unread_email_of_a_first_domain_account_leaves_out_onion_items(app, onion_hidden_on_clearnet_onion):
+def test_the_unread_email_of_a_default_domain_account_leaves_out_onion_items(app, onion_hidden_on_clearnet_onion):
     bob = onion_hidden_on_clearnet_onion.first_bob
     bob.email_unread, bob.email_unread_sent, bob.email = True, False, 'bob@example.com'
     bob.last_seen = utcnow() - timedelta(days=2)

@@ -79,7 +79,7 @@ from captcha.image import ImageCaptcha
 from app.complimentary import grant_to_new_account
 from app.email_address import normalised_ip
 from app.preview_cookies import ENVIRON as PREVIEW_ENVIRON   # no imports of its own: safe at the top
-from app.models import SETTING_COLUMNS, CronJobLog, Settings, first_config, Domain, Instance, BannedInstances, User, Community, DomainBlock, IpBan, IP_BAN_FROM_BAN, user_email_refused, \
+from app.models import SETTING_COLUMNS, CronJobLog, Settings, default_config, Domain, Instance, BannedInstances, User, Community, DomainBlock, IpBan, IP_BAN_FROM_BAN, user_email_refused, \
     Site, Post, utcnow, Filter, CommunityMember, InstanceBlock, CommunityBan, Topic, UserBlock, Language, \
     File, ModLog, CommunityBlock, Feed, FeedMember, CommunityFlair, CommunityJoinRequest, Notification, UserNote, \
     PostReply, PostReplyBookmark, AllowedInstances, InstanceBan, Tag, Emoji, UserExtraField, ArchivedPostReply, \
@@ -406,7 +406,7 @@ def _capped_get(uri, params=None, headers=None, timeout=10, max_bytes: int = FET
 
 def user_agent(domain=None) -> str:
     """The User-Agent a request this server makes names itself by: `domain`'s, else the `acting_domain`'s (plan C3:
-    a request a shop account caused names the shop, never the first domain). For the primary domain it is the string it has
+    a request a shop account caused names the shop, never the primary domain). For the primary domain it is the string it has
     always been, `+https://` then SERVER_NAME verbatim."""
     return f'PieFed/{current_app.config["VERSION"]}; +https://{domain_authority(domain or acting_domain())}'
 
@@ -561,7 +561,7 @@ def is_local_microblogs(community) -> bool:
 
 
 def get_setting(name: str, default=None):
-    """A setting: for one of `SETTING_COLUMNS`, the request's domain's (app.domain_config; outside a request, the first
+    """A setting: for one of `SETTING_COLUMNS`, the request's domain's (app.domain_config; outside a request, the primary
     domain's), else the instance's, from the key-value store. `default` when it has none."""
     if name in SETTING_NAMES:
         value = domain_config.effective(current_storefront())[name]
@@ -612,9 +612,9 @@ def captcha_kind() -> str:
 
 
 def set_setting(name: str, value):
-    """Store a setting: one of `SETTING_COLUMNS` as the first domain's, any other as the instance's."""
+    """Store a setting: one of `SETTING_COLUMNS` as the default domain's, any other as the instance's."""
     if name in SETTING_NAMES:
-        setattr(first_config(), name, value)
+        setattr(default_config(), name, value)
         db.session.commit()   # which clears the domains' memoised values (app.domain_config)
         return
     setting = Settings.query.filter_by(name=name).first()
@@ -3643,7 +3643,7 @@ def aged_account_required(func):
 
 def login_required_here() -> bool:
     """Whether this storefront requires login to browse (M11): its `private_instance`, a sister's blank one being the
-    first domain's (MT7), as the request's `g.site` has it. What app.login_gate and each decorator below ask."""
+    default domain's (MT7), as the request's `g.site` has it. What app.login_gate and each decorator below ask."""
     return g.site.private_instance is not False
 
 
@@ -3768,7 +3768,7 @@ def auth_required_if_private(func):
 
     app.login_gate already refuses such a caller for every /api/ path before the view runs; this is the same rule at the
     view, so it holds wherever the view is reached from. login_required_here() is the fork's test of "private", so a
-    sister storefront that inherits the first domain's setting counts (M11, MT7)."""
+    sister storefront that inherits the default domain's setting counts (M11, MT7)."""
     @wraps(func)
     def decorated_view(*args, **kwargs):
         if not login_required_here():
@@ -5467,8 +5467,8 @@ def current_theme():
 
 
 def domain_default_theme(domain) -> str:
-    """The theme `domain`'s pages default to: its own default theme, else the first domain's (app.domain_config: one
-    value for the first domain), the first that counts there; else piefed."""
+    """The theme `domain`'s pages default to: its own default theme, else the default domain's (app.domain_config: one
+    value for the default domain), the first that counts there; else piefed."""
     themes = (branding_for(domain).default_theme, branding_for(primary_domain()).default_theme)
     return next((theme for theme in themes if theme_counts(theme, domain)), 'piefed')
 
