@@ -50,7 +50,7 @@ The modern UI is opt-in. Each domain's admins choose its default UI (MU10, MU15)
 | MU8 | **Community theming**: moderators of local communities control tokens, banner and header, sidebar widgets and their order, the flair palette, default sort, default layout and default mode. |
 | MU9 | **Remote communities are not themed locally.** They take the domain theme, then the user's. An admin setting allows using a remote community's own theme where one is available. |
 | MU10 | **Opt-in, classic UI is the default.** Each domain's admins choose that domain's default UI. |
-| MU11 | **Classic themes stay with the classic UI.** Shipped themes, custom themes and theme code keep working there and do not apply to the modern UI. |
+| MU11 | **Classic themes stay with the classic UI.** Shipped themes, custom themes and theme code keep working there and do not apply to the modern UI. (Their stylesheets still do not; each theme reaches the modern UI through a token set counterpart: `2026-12-05-custom-theme-tokens-design.md`, CM1-CM4.) |
 | MU12 | **Customizer workflow**: live preview, drafts, publish, version history and rollback, an accessibility check before publishing, and entries in the moderation log. The customizer is itself fully accessible. |
 | MU13 | **Accessibility target**: WCAG 2.2 AA everywhere, AAA where feasible. Captions policy for Tube, a documented keyboard model, screen reader testing, axe in CI, visual regression tests. |
 | MU14 | **API completeness is the other workstream's.** This design lists what it needs from the API (`2026-11-29-modern-ui-api-dependencies.md`) and does not build general API coverage. |

@@ -1,6 +1,6 @@
 # Custom themes in the modern UI: token set counterparts and one theme choice
 
-Status: APPROVED 2026-12-05 (CM1-CM4, §2).
+Status: APPROVED 2026-12-05 (CM1-CM4, §2). Built 2026-12-05 on `feat/custom-theme-tokens`; see §8.
 
 Date: 2026-12-05. Builds on custom themes (`2026-11-18-custom-themes-design.md`, CT1-CT9), theme code
 (`2026-11-18-theme-code-import-export-design.md`) and the modern UI (`2026-11-29-modern-ui-design.md`, MU1-MU28),
@@ -137,3 +137,29 @@ server running this UI shows that shipped theme's counterpart. Federating a toke
 ## 7. Owner questions
 
 Answered 2026-12-05: Q1 (CM3), Q2 (CM4). No questions open.
+
+## 8. As built (2026-12-05)
+
+Where the build differs from §3, or settles what §3 left open:
+
+- **Layers.** A counterpart's stylesheet takes the layer it is linked into: `/tokens/theme/<id>.css?v=…&layer=domain|user`
+  and `/tokens/classic/<name>.css?v=…&layer=…`; no `layer` is `context`, so P7's URLs are unchanged. Any other value is
+  a 404. A theme's set alone (its editor, its preview) compiles as a domain's look.
+- **Domain default:** the domain's own default theme, else the first domain's, the first that counts there
+  (`domain_default_theme`, shared with `current_theme`).
+- **Preview:** a theme holder's classic preview (custom themes §3.5) also shows in the modern UI, as the counterpart in
+  the user layer, over the holder's own.
+- **Swatches** are decoration (`aria-hidden`): the theme's name is each card's label, so the colours are not also
+  named in text. Each card has a light and a dark swatch; CSS shows the one for the page's scheme. They are SVG
+  rectangles, so no inline style is needed.
+- **Archives:** `tokens.json` carries the published look but not its uploads; a look that names an upload imports as
+  its base theme's (§3.1's fallback). A malformed `tokens.json` (not JSON, not an object) refuses the archive; a set
+  that does not pass is not an error, it falls back. Re-importing a theme with the CLI keeps the look it has.
+- **Copies of uploads** whose stored file is gone are left out with a warning; a look naming one then seeds from the
+  base.
+- **Shipped themes** get no "View modern look" button: their counterparts are fixed files, shown by the swatches.
+- **Community create** in the modern UI stores the column's default theme (none); the community's Appearance page sets
+  it. A community whose stored theme is no longer offered keeps it until a moderator picks another.
+- **Also fixed:** custom theme moderation log links were stored with a leading `/`, which the log wrote as
+  `//admin/…`, a link to another host; now relative, and migration `a9d2e6f4c8b1` corrects stored ones.
+
