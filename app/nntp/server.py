@@ -51,7 +51,7 @@ from app.shared.auth import second_factor_refusal
 from app.models import Post, PostReply, User, utcnow, Site, Community, dummy_password_hash, verify_password_hash
 from sqlalchemy.orm import load_only
 from app.local_names import local_named
-from app.storefront import default_domain
+from app.storefront import primary_domain
 from app.utils import communities_banned_from, blocked_or_banned_instances, filtered_out_communities, get_setting, \
     get_request, MEDIA_MAX_BYTES, MEDIA_MAX_SECONDS, log_login_failure
 from sqlalchemy import func
@@ -453,8 +453,8 @@ def _authenticate(user: str, password: str) -> bytes:
     unverified account, or one with two-factor authentication, that gave the right password does not."""
     u = None
     if '\x00' not in user:  # no account has one, and psycopg2 refuses it in a query with ValueError
-        # No storefront here: a bare name is on the default domain, a full handle on the domain it names
-        name, domain = split_handle(user, default_domain())
+        # No storefront here: a bare name is on the primary domain, a full handle on the domain it names
+        name, domain = split_handle(user, primary_domain())
         local = db.session.query(User).filter_by(ap_id=None, deleted=False)
         u = ((domain and local.filter(local_named(User, name, domain)).first())
              or local.filter(func.lower(User.email) == user.lower()).first())

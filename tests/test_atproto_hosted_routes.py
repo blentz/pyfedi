@@ -269,7 +269,7 @@ def test_admin_actions_refused(admin, monkeypatch):
 
 @pytest.fixture
 def shop(admin, monkeypatch):
-    row = SiteDomain(domain=SHOP, scheme='https', federates=True, is_default=False)
+    row = SiteDomain(domain=SHOP, scheme='https', federates=True, is_primary=False)
     db.session.add(row)
     db.session.commit()
     storefront.clear_domain_cache()

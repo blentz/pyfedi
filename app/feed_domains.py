@@ -12,7 +12,7 @@ from app import db
 from app.local_only import community_local_only, hidden_here, hidden_here_clause, hides_anything_here, hides_nothing, \
     without_hidden_here
 from app.models import Community, Feed, FeedItem, User
-from app.storefront import DomainInfo, current_storefront, default_domain, on_domain
+from app.storefront import DomainInfo, current_storefront, primary_domain, on_domain
 
 
 def _owns_public_feed(domain: DomainInfo, signed_in: bool) -> bool:
@@ -26,7 +26,7 @@ def feed_view_domain(account=None) -> DomainInfo:
     """The domain whose feeds a viewer's lists show. `account` is the API's token user; else the signed-in local user;
     else none. That is the account's home domain, or the storefront when there is no account. An account homed on a
     local-only domain other than the storefront browses as logged out, so it sees the storefront's feeds. A local-only
-    domain that owns no public feed shows the default domain's."""
+    domain that owns no public feed shows the primary domain's."""
     here = current_storefront()
     if account is None and current_user.is_authenticated:
         account = current_user
@@ -36,7 +36,7 @@ def feed_view_domain(account=None) -> DomainInfo:
         if home.federates or home.id == here.id:
             domain = home
     if not domain.federates and not _owns_public_feed(domain, account is not None):
-        return default_domain()
+        return primary_domain()
     return domain
 
 

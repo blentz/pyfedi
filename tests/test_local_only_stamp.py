@@ -20,9 +20,9 @@ pytestmark = pytest.mark.usefixtures('site')
 @pytest.fixture
 def env(db_session, monkeypatch):
     s = seed_make_context('stamping')
-    default = db.session.query(SiteDomain).filter_by(is_default=True).first()
+    default = db.session.query(SiteDomain).filter_by(is_primary=True).first()
     if default is None:
-        default = SiteDomain(domain='default.example', is_default=True)
+        default = SiteDomain(domain='default.example', is_primary=True)
         db.session.add(default)
     onion = SiteDomain(domain='abc.onion', scheme='http', federates=False)
     db.session.add(onion)

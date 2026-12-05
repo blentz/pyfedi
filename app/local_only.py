@@ -23,19 +23,19 @@ import app.storefront as storefront
 
 logger = logging.getLogger(__name__)
 
-# A domain owns the local rows stamped with its id. The default domain also owns the local rows no domain was
+# A domain owns the local rows stamped with its id. The primary domain also owns the local rows no domain was
 # stamped on (legacy rows); remote rows carry an ap_id and never count.
 _OWNERS = text("""
     SELECT EXISTS (
         SELECT 1 FROM "user" u
         WHERE u.site_domain_id = :id
            OR (u.site_domain_id IS NULL AND u.ap_id IS NULL
-               AND EXISTS (SELECT 1 FROM site_domain d WHERE d.id = :id AND d.is_default))
+               AND EXISTS (SELECT 1 FROM site_domain d WHERE d.id = :id AND d.is_primary))
     ) OR EXISTS (
         SELECT 1 FROM community c
         WHERE c.site_domain_id = :id
            OR (c.site_domain_id IS NULL AND c.ap_id IS NULL
-               AND EXISTS (SELECT 1 FROM site_domain d WHERE d.id = :id AND d.is_default))
+               AND EXISTS (SELECT 1 FROM site_domain d WHERE d.id = :id AND d.is_primary))
     )
 """)
 
@@ -112,26 +112,26 @@ def without_local_only_actors(query, model, visible: bool | None = None):
 
 
 def _closed_domains() -> tuple[list[int], bool]:
-    """The ids of the hosted domains that do not federate, and whether the default domain is one of them (it owns the
+    """The ids of the hosted domains that do not federate, and whether the primary domain is one of them (it owns the
     local rows no domain was stamped on). From the cached domain_rows(): no query."""
     closed = [row.id for row in storefront.domain_rows() if not row.federates and row.id is not None]
-    return closed, not storefront.default_domain().federates
+    return closed, not storefront.primary_domain().federates
 
 
 def any_domain_closed() -> bool:
     """True when some hosted domain does not federate, so there can be local-only rows at all."""
-    closed, default_closed = _closed_domains()
-    return bool(closed) or default_closed
+    closed, primary_closed = _closed_domains()
+    return bool(closed) or primary_closed
 
 
 def federating_clause(model):
     """A filter that keeps the rows of `model` (User or Community) that are not local-only: remote ones, and local
     ones whose home domain federates. A row that is not local-only is never dropped for a NULL."""
-    closed, default_closed = _closed_domains()
-    if not closed and not default_closed:
+    closed, primary_closed = _closed_domains()
+    if not closed and not primary_closed:
         return true()
     on_closed = and_(model.site_domain_id.isnot(None), model.site_domain_id.in_(closed))
-    if default_closed:
+    if primary_closed:
         on_closed = or_(on_closed, model.site_domain_id.is_(None))
     return or_(model.ap_id.isnot(None), not_(on_closed))
 
@@ -139,12 +139,12 @@ def federating_clause(model):
 def federating_sql(alias: str) -> str:
     """federating_clause for a raw SQL query: a condition on the "user" or community row aliased `alias`. The ids
     are integers read from the database, so they are written into the SQL."""
-    closed, default_closed = _closed_domains()
-    if not closed and not default_closed:
+    closed, primary_closed = _closed_domains()
+    if not closed and not primary_closed:
         return 'true'
     ids = ', '.join(str(int(id_)) for id_ in closed)
     on_closed = f'({alias}.site_domain_id IS NOT NULL AND {alias}.site_domain_id IN ({ids}))' if closed else 'false'
-    if default_closed:
+    if primary_closed:
         on_closed = f'({on_closed} OR {alias}.site_domain_id IS NULL)'
     return f'({alias}.ap_id IS NOT NULL OR NOT {on_closed})'
 
@@ -164,13 +164,13 @@ def _hidden_domains(signed_in: bool) -> tuple[list[int], bool]:
     """The hosted domains whose local-only accounts and communities the reader may not see here, as _closed_domains
     has them: every one that does not federate for a reader who is not signed in, else every one but this storefront's
     own. On a storefront that federates that is all of them, for every reader."""
-    closed, default_closed = _closed_domains()
+    closed, primary_closed = _closed_domains()
     if not signed_in:
-        return closed, default_closed
+        return closed, primary_closed
     here = storefront.current_storefront()
     if here.federates:
-        return closed, default_closed
-    return [id_ for id_ in closed if id_ != here.id], default_closed and not here.is_default
+        return closed, primary_closed
+    return [id_ for id_ in closed if id_ != here.id], primary_closed and not here.is_primary
 
 
 def _actor_hidden(actor, signed_in: bool) -> bool:
@@ -186,18 +186,18 @@ def _actor_hidden_on(actor, here, signed_in: bool) -> bool:
 
 def actor_hidden_from(viewer, actor) -> bool:
     """`hidden_here(actor, True)` as `viewer`, a local account, sees it from its own home domain. For a task acting
-    for them: it has no request, so hidden_here would judge from the default domain, and hide a local-only domain's
+    for them: it has no request, so hidden_here would judge from the primary domain, and hide a local-only domain's
     accounts even from that domain's own members."""
     return _actor_hidden_on(actor, viewer.home_domain(), True)
 
 
 def _feed_hidden(feed, signed_in: bool) -> bool:
-    """A feed is hidden with its home domain, and with its owner (ruling N-m8: a legacy row filed under the default
+    """A feed is hidden with its home domain, and with its owner (ruling N-m8: a legacy row filed under the primary
     domain that an onion account owns, or the feed would tell that the account owns one). A remote feed never is."""
     if feed.ap_id is not None:
         return False
-    closed, default_closed = _hidden_domains(signed_in)
-    if not closed and not default_closed:
+    closed, primary_closed = _hidden_domains(signed_in)
+    if not closed and not primary_closed:
         return False   # nothing is hidden here: no owner to read (review M4)
     if _actor_hidden(feed, signed_in):
         return True
@@ -241,7 +241,7 @@ def _ancestors(reply) -> list | None:
 def hidden_here(obj, signed_in: bool | None = None) -> bool:
     """Whether this request's storefront hides `obj` (a User, Community, Feed, Post or PostReply) from its reader, who
     is signed in when `signed_in` says so (None: the session's login, local_only_visible()). Outside a request the
-    storefront is the default domain's.
+    storefront is the primary domain's.
 
     An account or community is hidden when it is local-only (its home domain does not federate) and the reader is not
     signed in, or this storefront is not its home domain. A local feed is hidden as an account is, by its home
@@ -255,8 +255,8 @@ def hidden_here(obj, signed_in: bool | None = None) -> bool:
     seen, so it goes with that reply, everywhere (review I6), or listing it would tell that its author uses the
     onion. That is the only way such a reply is stamped, so a local-only reply whose ancestry cannot be read (no
     path, one without itself or its parent, or one naming a purged reply) is hidden wherever anything is: fail closed
-    (ruling, N-m3). Accepted (re-review 2, m3): where the default domain does not federate and another local-only
-    domain exists too, the default domain's own unreadable local-only replies are hidden on the default domain as
+    (ruling, N-m3). Accepted (re-review 2, m3): where the primary domain does not federate and another local-only
+    domain exists too, the primary domain's own unreadable local-only replies are hidden on the primary domain as
     well; only archived and legacy rows can be unreadable, and telling whose they are would need the ancestry that
     cannot be read. A remote row is never hidden."""
     signed_in = _signed_in(signed_in)
@@ -316,11 +316,11 @@ def hides_nothing(clause) -> bool:
 
 
 def _actor_hidden_clause(model, signed_in: bool):
-    closed, default_closed = _hidden_domains(signed_in)
-    if not closed and not default_closed:
+    closed, primary_closed = _hidden_domains(signed_in)
+    if not closed and not primary_closed:
         return false()
     on_closed = and_(model.site_domain_id.isnot(None), model.site_domain_id.in_(closed)) if closed else false()
-    if default_closed:
+    if primary_closed:
         on_closed = or_(on_closed, model.site_domain_id.is_(None))
     return and_(model.ap_id.is_(None), on_closed)
 
@@ -541,8 +541,8 @@ def one_here(query, model):
     return without_hidden_here(query, model, True).one()
 
 
-def hidden_default_domain() -> bool:
-    """Whether this storefront hides the default domain's local-only rows: the default domain does not federate and
+def hidden_primary_domain() -> bool:
+    """Whether this storefront hides the primary domain's local-only rows: the primary domain does not federate and
     this storefront is another."""
     return _hidden_domains(True)[1]
 
@@ -550,17 +550,17 @@ def hidden_default_domain() -> bool:
 def hides_anything_here() -> bool:
     """Whether this storefront hides any local-only domain's accounts, communities or content from a signed-in reader:
     on a storefront that federates, whenever some domain does not; on a local-only one, whenever another does not."""
-    closed, default_closed = _hidden_domains(True)
-    return bool(closed) or default_closed
+    closed, primary_closed = _hidden_domains(True)
+    return bool(closed) or primary_closed
 
 
 def _actor_hidden_sql(alias: str, signed_in: bool) -> str:
-    closed, default_closed = _hidden_domains(signed_in)
-    if not closed and not default_closed:
+    closed, primary_closed = _hidden_domains(signed_in)
+    if not closed and not primary_closed:
         return 'false'
     ids = ', '.join(str(int(id_)) for id_ in closed)
     on_closed = f'({alias}.site_domain_id IS NOT NULL AND {alias}.site_domain_id IN ({ids}))' if closed else 'false'
-    if default_closed:
+    if primary_closed:
         on_closed = f'({on_closed} OR {alias}.site_domain_id IS NULL)'
     return f'({alias}.ap_id IS NULL AND {on_closed})'
 
@@ -723,8 +723,8 @@ _STAMP_PATHS = ((re.compile(f'/post/{_STAMP_ID}(?:/comment/{_STAMP_ID})?'), ('po
 _STAMP_TARGETS = (('post_id', 'post'), ('suspect_post_id', 'post'), ('comment_id', 'reply'),
                   ('suspect_comment_id', 'reply'), ('author_id', 'user'), ('suspect_user_id', 'user'),
                   ('community_id', 'community'), ('feed_id', 'feed'))
-# An account or community (aliased u) is local-only by its home domain; one whose domain has no row is the default's
-_STAMP_ACTOR = ('u.ap_id IS NULL AND (u.site_domain_id = ANY(CAST(:closed AS integer[])) OR (CAST(:default_closed AS '
+# An account or community (aliased u) is local-only by its home domain; one whose domain has no row is the primary's
+_STAMP_ACTOR = ('u.ap_id IS NULL AND (u.site_domain_id = ANY(CAST(:closed AS integer[])) OR (CAST(:primary_closed AS '
                 'boolean) AND (u.site_domain_id IS NULL OR u.site_domain_id <> ALL(CAST(:hosted AS integer[])))))')
 _STAMP_ROWS = {
     'post': "SELECT 'post', id FROM post WHERE id = ANY(CAST(:post AS integer[])) AND local_only",
@@ -793,7 +793,7 @@ def notification_stamps(notifications, session=None) -> list[bool]:
         return [False] * len(notifications)
     rows = storefront.domain_rows()
     server_host = (current_app.config.get('SERVER_NAME') or '').split(':')[0].strip('.')
-    our_hosts = [host.lower() for host in [row.domain for row in rows] + [storefront.default_domain().domain,
+    our_hosts = [host.lower() for host in [row.domain for row in rows] + [storefront.primary_domain().domain,
                                                                           server_host] if host]
     closed_hosts = [row.domain.lower() for row in rows if not row.federates]
     plans = [_stamp_plan(notification, closed_hosts, our_hosts) for notification in notifications]
@@ -803,9 +803,9 @@ def notification_stamps(notifications, session=None) -> list[bool]:
             wanted.setdefault(kind, set()).add(id_)
     local = set()
     if wanted:
-        closed, default_closed = _closed_domains()
+        closed, primary_closed = _closed_domains()
         params = {kind: sorted(ids) for kind, ids in wanted.items()}
-        params.update(closed=closed, default_closed=default_closed,
+        params.update(closed=closed, primary_closed=primary_closed,
                       hosted=[row.id for row in rows if row.id is not None])
         query = ' UNION ALL '.join(_STAMP_ROWS[kind] for kind in sorted(wanted))
         local = {(kind, id_) for kind, id_ in (session or db.session).execute(text(query), params)}

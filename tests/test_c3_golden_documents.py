@@ -1,11 +1,11 @@
-"""the first domain's ActivityPub documents, byte for byte (plan C3, task 2): what the default domain serves does not change
+"""the first domain's ActivityPub documents, byte for byte (plan C3, task 2): what the primary domain serves does not change
 while its sister domains learn to name themselves.
 
 Each golden copy in tests/golden/c3/ was captured from the code before C3 touched these documents (BASE b94132dda),
 for one fixed fixture: every key, timestamp, name and file path below is a constant, so nothing in a document varies
 between runs. Only the release is not pinned: a version field holds `{VERSION}`, which `golden_copy` fills with the
 running release, so a version bump changes no copy. A sister federating domain (shop.example) and the onion exist
-alongside, so the copies show that their presence changes nothing on the default domain.
+alongside, so the copies show that their presence changes nothing on the primary domain.
 
 A missing golden file is written from the served document and the test fails, so a capture is always deliberate:
 delete the file, run once, review the diff and commit it."""

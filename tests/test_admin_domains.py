@@ -27,7 +27,7 @@ def _admin(name='domainadmin'):
 
 def _default_row():
     row = SiteDomain(domain=current_app.config['SERVER_NAME'], scheme='https', federates=True,
-                     is_default=True)
+                     is_primary=True)
     db.session.add(row)
     db.session.commit()
     return row
@@ -63,7 +63,7 @@ def test_add_domain(app):
     response = client.post('/admin/domains', data=_form(csrf(app, client), domain='ABC.onion'))
     assert response.status_code == 302
     row = db.session.query(SiteDomain).filter_by(domain='abc.onion').one()
-    assert (row.is_onion, row.is_default, row.scheme, row.federates, row.registration_mode) == \
+    assert (row.is_onion, row.is_primary, row.scheme, row.federates, row.registration_mode) == \
            (True, False, 'http', False, 'Closed')
     assert effective(row)['private_instance'] is False   # readable without login
     assert domain_for_host('abc.onion') is not None
@@ -96,8 +96,8 @@ def test_a_posted_http_scheme_is_refused(app):
 
 
 def test_the_form_adds_a_second_federating_domain_with_its_keys_and_instance_row(app):
-    """Ship dark (C3): the form takes federates=True for a non-default domain. The row gets its own key pair
-    (never the default's) and its own instance row."""
+    """Ship dark (C3): the form takes federates=True for a non-primary domain. The row gets its own key pair
+    (never the primary's) and its own instance row."""
     default = _default_row()
     client = app.test_client()
     login(client, _admin())
@@ -105,7 +105,7 @@ def test_the_form_adds_a_second_federating_domain_with_its_keys_and_instance_row
                                                         scheme='https', federates='y', registration_mode=''))
     assert response.status_code == 302
     row = db.session.query(SiteDomain).filter_by(domain='shop.example').one()
-    assert (row.federates, row.is_default) == (True, False)
+    assert (row.federates, row.is_primary) == (True, False)
     assert row.public_key.startswith('-----BEGIN PUBLIC KEY-----')
     assert row.private_key.startswith('-----BEGIN PRIVATE KEY-----')
     assert row.public_key != default.public_key
@@ -137,7 +137,7 @@ def test_add_seeds_default_when_table_empty(app):
     client = app.test_client()
     login(client, _admin())
     client.post('/admin/domains', data=_form(csrf(app, client)))
-    default = db.session.query(SiteDomain).filter_by(is_default=True).one()
+    default = db.session.query(SiteDomain).filter_by(is_primary=True).one()
     assert default.domain == current_app.config['SERVER_NAME']
 
 
@@ -146,7 +146,7 @@ def test_add_leaves_existing_default(app):
     client = app.test_client()
     login(client, _admin())
     client.post('/admin/domains', data=_form(csrf(app, client), federates=''))
-    assert db.session.query(SiteDomain).filter_by(is_default=True).count() == 1
+    assert db.session.query(SiteDomain).filter_by(is_primary=True).count() == 1
     assert db.session.query(SiteDomain).filter_by(domain='abc.onion').one().federates is False
 
 
@@ -181,14 +181,14 @@ def test_default_radio_locked(app):
     token = csrf(app, client)
     html = client.get('/admin/domains').get_data(as_text=True)
     assert 'type="radio"' in html and 'disabled' in html
-    assert 'changing the default domain is not supported yet' in html
+    assert 'changing the primary domain is not supported yet' in html
     # forged POST naming another row as default
-    client.post('/admin/domains', data=_form(token, domain='def.onion', is_default='y',
+    client.post('/admin/domains', data=_form(token, domain='def.onion', is_primary='y',
                                              default=str(other.id)))
     db.session.expire_all()
-    assert db.session.query(SiteDomain).filter_by(is_default=True).one().domain == \
+    assert db.session.query(SiteDomain).filter_by(is_primary=True).one().domain == \
            current_app.config['SERVER_NAME']
-    assert db.session.query(SiteDomain).filter_by(domain='def.onion').one().is_default is False
+    assert db.session.query(SiteDomain).filter_by(domain='def.onion').one().is_primary is False
 
 
 def test_cannot_delete_default(app):
@@ -213,7 +213,7 @@ def test_delete_non_default_and_missing(app):
     assert client.post('/admin/domains/99999/delete', data={'csrf_token': token}).status_code == 404
 
 
-def test_empty_table_shows_implicit_default(app):
+def test_empty_table_shows_implicit_primary(app):
     client = app.test_client()
     login(client, _admin())
     html = client.get('/admin/domains').get_data(as_text=True)
@@ -306,6 +306,6 @@ def test_a_federating_onion_domain_is_refused_by_the_model(app):
     with pytest.raises(ValueError):
         quiet.federates = True   # nor is one switched on later
     db.session.rollback()
-    onion_install = SimpleNamespace(domain='onlyonion.onion', federates=True, is_default=True)
+    onion_install = SimpleNamespace(domain='onlyonion.onion', federates=True, is_primary=True)
     refuse_a_federating_onion(onion_install)   # a site whose own SERVER_NAME is an onion federates over Tor, as before
     assert onion_install.federates is True

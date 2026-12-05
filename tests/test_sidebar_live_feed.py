@@ -25,7 +25,7 @@ from tests.test_branding import load_migration
 from tests.test_branding_pages import page
 from tests.test_home_live import home, login, teaser_ids  # noqa: F401 -- fixture
 from tests.test_user_sidebar import press, reader, reader_row, set_reader, set_site, settings_page, signed_in  # noqa: F401
-from tests.two_domains import default_request
+from tests.two_domains import primary_request
 
 URL = '/sidebar/live_posts'   # the `home` world starts with two recent posts: a test of exact ids starts after them
 
@@ -47,7 +47,7 @@ def test_it_is_hidden_until_shown():
 
 def test_it_is_offered_where_the_domain_hides_it(app, branded):
     set_site(home_sidebar='-about,-live_feed')
-    with default_request(app):
+    with primary_request(app):
         offered = dict(domain_offered(HOME))
     assert offered['live_feed'] is False and 'about' not in offered
 
@@ -98,7 +98,7 @@ def test_it_listens_on_every_post_when_there_is_a_notification_server(app, brand
 
 def test_shows_box(app, branded, reader):
     forget_login()
-    with default_request(app):
+    with primary_request(app):
         assert shows_box(HOME, 'about') and not shows_box(HOME, 'live_feed')
 
 

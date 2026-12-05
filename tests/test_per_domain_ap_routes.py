@@ -12,7 +12,7 @@ from app.activitypub.actor import find_actor_by_url
 from app.models import CommunityMember, Site, SiteDomain
 from app.storefront import clear_domain_cache, domain_for_host
 from tests.test_onion_guard_limits import PROXY
-from tests.two_domains import FIRST, ONION, default_request, onion_request, routed_get
+from tests.two_domains import FIRST, ONION, primary_request, onion_request, routed_get
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -132,7 +132,7 @@ def test_a_bare_name_means_the_storefronts_domain(app, two_domains):
 
 
 def test_find_actor_by_url_takes_a_bare_name_on_the_storefront(app, twins):
-    with default_request(app):
+    with primary_request(app):
         assert find_actor_by_url('bob') == twins[0]
     with onion_request(app):
         assert find_actor_by_url('BOB') == twins[2]

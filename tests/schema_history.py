@@ -17,7 +17,8 @@ class DomainConfigMigrations:
     what they moved into domain_config goes back to site, site_domain, domain_branding and settings, and returns. An older
     migration's test undoes it first and redoes it last; call both inside an alembic Operations context. Every later
     migration that adds a domain_config column is in the step too (`self.later`, in revision order), or the redo
-    leaves the table without it for the rest of the suite."""
+    leaves the table without it for the rest of the suite. Migration e4b8c2d6a1f3, which renames site_domain's
+    is_default to is_primary, is undone first and redone last, as these migrations name the column is_default."""
 
     def __init__(self):
         self.table = load_revision('b9e4d2a7c1f6_domain_config.py')
@@ -29,8 +30,10 @@ class DomainConfigMigrations:
                       load_revision('c7e2a9f4b1d3_domain_config_join_url.py'),
                       load_revision('e8b4d2f6a1c9_domain_config_local_feed_all_domains.py'),
                       load_revision('f2c6a8e1b4d7_domain_config_taglines.py')]
+        self.primary = PrimaryRename()
 
     def downgrade(self):
+        self.primary.downgrade()
         for migration in reversed(self.later):
             migration.downgrade()
         self.registration.downgrade()
@@ -43,3 +46,28 @@ class DomainConfigMigrations:
         self.registration.upgrade()
         for migration in self.later:
             migration.upgrade()
+        self.primary.upgrade()
+
+
+class PrimaryRename:
+    """Migration e4b8c2d6a1f3: site_domain.is_default renamed is_primary. A test that runs an older migration naming
+    the column is_default undoes it first (`downgrade`) and redoes it last (`upgrade`), inside an alembic Operations
+    context; between the two, the test's own SQL names the column is_default too."""
+
+    def __init__(self):
+        self.migration = load_revision('e4b8c2d6a1f3_site_domain_is_primary.py')
+
+    def downgrade(self):
+        self.migration.downgrade()
+
+    def upgrade(self):
+        self.migration.upgrade()
+
+
+def on_todays_schema(module):
+    """`module`, an older migration loaded for a test that runs its SQL on today's schema (not stepped back past
+    e4b8c2d6a1f3): each of its SQL strings that names site_domain.is_default names is_primary instead."""
+    for name, value in list(vars(module).items()):
+        if isinstance(value, str) and 'is_default' in value:
+            setattr(module, name, value.replace('is_default', 'is_primary'))
+    return module

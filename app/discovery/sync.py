@@ -13,7 +13,7 @@ from app.discovery.filters import host_is_excluded
 from app.discovery.instance_actor import needs_refollow, send_instance_follow, send_instance_undo
 from app.discovery.people import enqueue_person_polls, reconcile_people
 from app.models import Community, DiscoveryEntry, DiscoveryExclusion, DiscoverySync, utcnow
-from app.storefront import acting_as_default, is_hosted_uri
+from app.storefront import acting_as_primary, is_hosted_uri
 from app.utils import get_setting
 
 SYNC_PLATFORMS = ('peertube', 'castopod')
@@ -95,7 +95,7 @@ def _unusable(community) -> bool:
 
 
 @celery.task
-@acting_as_default()   # instance-level: the default domain's, whoever queued it (plan C3)
+@acting_as_primary()   # instance-level: the primary domain's, whoever queued it (plan C3)
 def poll_synced_community(community_id: int) -> None:
     """Re-walk one synced outbox, newest first, up to the first post already here. Failures are recorded on the row
     and left for tomorrow's run: no retry here (D738/D775)."""
@@ -232,7 +232,7 @@ def enqueue_polls() -> int:
 
 
 @celery.task
-@acting_as_default()   # instance-level: the default domain's, whoever queued it (plan C3)
+@acting_as_primary()   # instance-level: the primary domain's, whoever queued it (plan C3)
 def reconcile_sync_task() -> dict:
     summary = reconcile_sync()
     enqueue_polls()

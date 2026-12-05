@@ -8,22 +8,24 @@ from sqlalchemy.exc import IntegrityError
 
 from app import db
 from app.models import SiteDomain, User
-from app.storefront import clear_domain_cache, default_domain, domain_by_id
+from app.storefront import clear_domain_cache, primary_domain, domain_by_id
 from tests.factories import make_community, make_instance, make_user, seed_community_owner
+from tests.schema_history import on_todays_schema
 
 _MIGRATION = (Path(__file__).resolve().parent.parent / 'migrations' / 'versions' /
               'b7e3c1a9d5f2_per_domain_ownership.py')
 _spec = importlib.util.spec_from_file_location('per_domain_ownership_migration', _MIGRATION)
 migration = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(migration)
+on_todays_schema(migration)
 
 
 @pytest.fixture
 def domains(db_session):
     """The default clearnet row and an onion row."""
-    default = db.session.query(SiteDomain).filter_by(is_default=True).first()
+    default = db.session.query(SiteDomain).filter_by(is_primary=True).first()
     if default is None:   # db_session may or may not have cleared the migration-seeded default row
-        default = SiteDomain(domain='default.example', is_default=True)
+        default = SiteDomain(domain='default.example', is_primary=True)
         db.session.add(default)
     onion = SiteDomain(domain='abc.onion', scheme='http', federates=False)
     db.session.add(onion)
@@ -33,7 +35,7 @@ def domains(db_session):
     clear_domain_cache()
 
 
-def test_the_migration_backfills_every_local_user_and_community_to_the_default_domain(app, db_session, domains):
+def test_the_migration_backfills_every_local_user_and_community_to_the_primary_domain(app, db_session, domains):
     default, onion = domains
     peer = seed_community_owner()
     remote = make_user(peer, 'remote')
@@ -93,16 +95,16 @@ def test_remote_rows_are_not_held_to_the_index(app, db_session, domains):
 
 def test_domain_by_id_falls_back_to_the_default(app, db_session, domains):
     default, onion = domains
-    assert domain_by_id(None) == default_domain()
-    assert domain_by_id(999999) == default_domain()
+    assert domain_by_id(None) == primary_domain()
+    assert domain_by_id(999999) == primary_domain()
     assert domain_by_id(onion.id).domain == 'abc.onion'
     assert domain_by_id(onion.id).id == onion.id
 
 
-def test_the_synthesised_default_has_no_id(app, db_session):
+def test_the_synthesised_primary_has_no_id(app, db_session):
     clear_domain_cache()
-    assert default_domain().id is None
-    assert domain_by_id(5) == default_domain()
+    assert primary_domain().id is None
+    assert domain_by_id(5) == primary_domain()
 
 
 def test_home_domain_reads_the_owning_row(app, db_session, domains):
@@ -110,7 +112,7 @@ def test_home_domain_reads_the_owning_row(app, db_session, domains):
     seed_community_owner()
     user = make_user(None, 'wakko', local=True)
     community = make_community('pets')
-    assert user.home_domain() == default_domain()
+    assert user.home_domain() == primary_domain()
     user.site_domain_id = community.site_domain_id = onion.id
     db.session.commit()
     assert user.home_domain().domain == 'abc.onion'

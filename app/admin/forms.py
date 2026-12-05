@@ -20,7 +20,7 @@ from app.constants import DOWNVOTE_ACCEPT_ALL, DOWNVOTE_ACCEPT_MEMBERS, DOWNVOTE
     DOWNVOTE_ACCEPT_TRUSTED, DOWNVOTE_ACCEPT_NONE, MAX_ALBUM_IMAGES_CEILING
 from app.models import Community, User, CmsPage, Instance, Role, SiteDomain, InstanceInUse, instance_row_to_take
 from app.utils import get_setting, REDIRECT_POLICY_ALL_REFERRERS, REDIRECT_POLICY_FEDERATED_SERVERS, REDIRECT_POLICY_SAME_ORIGIN, REDIRECT_POLICY_TRUSTED_SERVERS, validate_user_name_charset
-from app.storefront import REFERRAL_MODE, default_domain, domain_rows, domain_by_id
+from app.storefront import REFERRAL_MODE, primary_domain, domain_rows, domain_by_id
 from app.local_names import local_named
 from app.onion_guard import MAX_POW_DIFFICULTY
 from app.form_choices import select_choices
@@ -517,9 +517,9 @@ class AddUserForm(FlaskForm):
                                               for role in Role.query.order_by(Role.built_in.desc(), Role.name)])
         rows = [row for row in domain_rows() if row.id is not None]
         # 0 stands for the synthesised default of an install whose site_domain table is empty
-        self.site_domain.choices = select_choices([(row.id, row.domain) for row in rows] or [(0, default_domain().domain)])
+        self.site_domain.choices = select_choices([(row.id, row.domain) for row in rows] or [(0, primary_domain().domain)])
         if self.site_domain.data is None:
-            self.site_domain.data = default_domain().id or 0
+            self.site_domain.data = primary_domain().id or 0
 
     def validate_email(self, email):
         user = User.query.filter(func.lower(User.email) == func.lower(email.data.strip())).first()
@@ -539,7 +539,7 @@ class AddUserForm(FlaskForm):
         # downstream, and app/utils.py's apply_feed_url_rules interpolates
         # user_name into a regex. See validate_user_name_charset.
         validate_user_name_charset(user_name)
-        # the account is created on the domain the picker names; an empty picker is the default domain
+        # the account is created on the domain the picker names; an empty picker is the primary domain
         domain = domain_by_id(self.site_domain.data or None)
         user = User.query.filter(local_named(User, user_name.data.strip(), domain)).first()
         if user is not None:
@@ -664,7 +664,7 @@ class MoveCommunityForm(FlaskForm):
         # `ix_community_ap_profile_id`, a 500. The check has to run the same
         # transform the route does.
         name = slugify(new_url.data, separator='_').lower()
-        existing_community = Community.query.filter(local_named(Community, name, default_domain())).first()
+        existing_community = Community.query.filter(local_named(Community, name, primary_domain())).first()
         if existing_community:
             raise ValidationError(_l('A local community at that url already exists'))
 
@@ -709,7 +709,7 @@ class StripeCredentialsForm(FlaskForm):
 
 
 class MembershipForm(FlaskForm):
-    """Paid membership on the default domain (spec 2026-11-15-paid-membership-design.md, plan M1, M8)."""
+    """Paid membership on the primary domain (spec 2026-11-15-paid-membership-design.md, plan M1, M8)."""
     membership = BooleanField(_l('Joining this site needs a subscription'),
                               description=_l('Accounts made before this is turned on stay free for good, as do admins '
                                              'and anyone holding a role.'))

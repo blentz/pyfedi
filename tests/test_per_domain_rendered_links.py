@@ -20,7 +20,7 @@ from tests.factories import make_post, make_post_reply
 from tests.test_community_lifecycle import _add_payload as add_payload
 from tests.test_community_lifecycle import able_to_create
 from tests.test_per_domain_html_routes import BASE, other, signed_in
-from tests.two_domains import FIRST, ONION, default_request, onion_request
+from tests.two_domains import FIRST, ONION, primary_request, onion_request
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -106,7 +106,7 @@ def test_a_report_about_the_onions_bob_links_to_the_onions_bob_on_first(app, tit
     suspect, reporter = profile_links(html)
     assert shows(app, world, ONION, suspect) == {ONION}
     assert reporter == f'/user/{world.viewers[reporter_host].id}'
-    with default_request(app):   # follow-up F6: on the first domain both onion accounts are text, with the note
+    with primary_request(app):   # follow-up F6: on the first domain both onion accounts are text, with the note
         html = render_template('admin/reports/user_report.html', report=report)
     assert profile_links(html) == [] and 'Open this on the onion to see it.' in html
 
@@ -122,8 +122,8 @@ def test_a_follow_notification_from_the_onions_bob_links_to_the_onions_bob(app, 
 
 
 def test_a_stored_name_is_the_same_on_every_storefront(app, per_domain_html_routes_world):
-    """Bare on the default domain (the first domain's stored data stays byte-identical), `name@domain` on another."""
-    for request_on in (default_request, onion_request):
+    """Bare on the primary domain (the first domain's stored data stays byte-identical), `name@domain` on another."""
+    for request_on in (primary_request, onion_request):
         with request_on(app):
             assert per_domain_html_routes_world.bob[FIRST].stored_link() == 'bob'
             assert per_domain_html_routes_world.bob[ONION].stored_link() == f'bob@{ONION}'
@@ -147,7 +147,7 @@ def test_an_archived_reply_by_the_onions_bob_links_to_the_onions_bob(app, per_do
     finally:
         for path in set(glob.glob(f'{ARCHIVED_DIR}/*')) - written:
             os.unlink(path)
-    with default_request(app):
+    with primary_request(app):
         assert reply.author.link() == f'bob@{ONION}'
 
 

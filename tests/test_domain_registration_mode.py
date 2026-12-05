@@ -15,10 +15,10 @@ from sqlalchemy import inspect, text
 from app import db
 from app.domain_config import effective, site_view
 from app.models import SiteDomain, first_config, utcnow
-from app.storefront import (clear_domain_cache, default_domain, domain_by_id, open_registrations, paid_registration,
+from app.storefront import (clear_domain_cache, primary_domain, domain_by_id, open_registrations, paid_registration,
                             public_registration_open, registration_mode_of, registration_mode_on, signup_open_to)
 from app.utils import login_required_here
-from tests.schema_history import load_revision
+from tests.schema_history import PrimaryRename, load_revision
 from tests.two_domains import request_on
 
 MIGRATION = 'f5b1d8e3a7c9_domain_config_one_registration.py'
@@ -26,7 +26,7 @@ MIGRATION = 'f5b1d8e3a7c9_domain_config_one_registration.py'
 
 @pytest.fixture
 def sister(app, site):
-    db.session.add(SiteDomain(domain=app.config['SERVER_NAME'], scheme='https', federates=True, is_default=True))
+    db.session.add(SiteDomain(domain=app.config['SERVER_NAME'], scheme='https', federates=True, is_primary=True))
     db.session.add(SiteDomain(domain='sister.example', scheme='https', federates=False))
     db.session.commit()
     clear_domain_cache()
@@ -52,7 +52,7 @@ def test_a_sisters_blank_mode_is_the_first_domains_and_its_own_is_its_own(sister
     assert sister.registration_mode is None and registration_mode_of(info(sister)) == 'RequireApplication'
     change(sister, registration_mode='Closed')
     assert registration_mode_of(info(sister)) == 'Closed'
-    assert registration_mode_of(default_domain()) == 'RequireApplication'
+    assert registration_mode_of(primary_domain()) == 'RequireApplication'
 
 
 @pytest.mark.parametrize('mode, paid, public, advertised, open_', [
@@ -79,10 +79,10 @@ def test_a_closed_domain_is_opened_by_a_code_only_where_codes_are_on(sister):
 
 
 def test_whether_members_pay_is_never_the_first_domains(sister):
-    first = db.session.query(SiteDomain).filter_by(is_default=True).one()
+    first = db.session.query(SiteDomain).filter_by(is_primary=True).one()
     first.set_paid_membership(True)
     db.session.commit()
-    assert paid_registration(default_domain()) and not paid_registration(info(sister))
+    assert paid_registration(primary_domain()) and not paid_registration(info(sister))
 
 
 def test_paying_begins_once_and_ends_with_its_date(sister):
@@ -177,6 +177,7 @@ def before(app, site):
     connection = db.session.connection()
     try:
         with Operations.context(MigrationContext.configure(connection)):
+            PrimaryRename().downgrade()
             migration.downgrade()
             connection.execute(text("UPDATE domain_config SET registration = 'paid' WHERE site_domain_id IS NULL"))
             for name, values in {

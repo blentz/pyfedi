@@ -14,7 +14,7 @@ from tests.test_instance_visible_here import get
 from tests.test_onion_hidden_on_clearnet import api
 from tests.test_per_domain_ap_routes import onion_proxy
 from tests.test_per_domain_html_routes import Visitor
-from tests.two_domains import FIRST, ONION, default_request, onion_request
+from tests.two_domains import FIRST, ONION, primary_request, onion_request
 from tests.conftest import forget_login
 
 pytestmark = pytest.mark.usefixtures('site')
@@ -245,7 +245,7 @@ def test_a_message_goes_with_its_conversation_for_the_gate_the_finder_and_the_ba
     db.session.commit()
     rule = '/private_message/<int:message_id>'
     notice = type('Notice', (), {'url': f'/private_message/{message.id}', 'targets': {}, 'author_id': None})()
-    with default_request(app):
+    with primary_request(app):
         assert (_value_hidden('message_id', message.id, rule), found_here(ChatMessage, message.id),
                 hidden_notifications([notice])) == (True, None, [True])
     with onion_request(app):
@@ -261,7 +261,7 @@ def test_a_message_whose_conversation_cannot_be_read_is_hidden_wherever_anything
     db.session.commit()
     rule = '/private_message/<int:message_id>'
     notice = type('Notice', (), {'url': f'/private_message/{message.id}', 'targets': {}, 'author_id': None})()
-    with default_request(app):
+    with primary_request(app):
         assert (_value_hidden('message_id', message.id, rule), found_here(ChatMessage, message.id),
                 hidden_notifications([notice])) == (True, None, [True])
         with pytest.raises(NoResultFound):

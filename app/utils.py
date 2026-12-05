@@ -86,8 +86,8 @@ from app.models import SETTING_COLUMNS, CronJobLog, Settings, first_config, Doma
     RevokedToken, CommunityFavorite, UserFollower, CommunityFlairBlock, s3_key_from_url, Role, RolePermission, \
     ServerViewMember, federation_base, served_path, Blocklist
 from app.local_names import local_named
-from app.storefront import ON_DOMAIN_PARAM, URL_STRIPPED_BY_BROWSERS, DomainInfo, current_storefront, default_domain, canonicalise_links, canonicalise_text, domain_base_url, \
-    act_in_this_request, acting_as_default, acting_domain, domain_authority, \
+from app.storefront import ON_DOMAIN_PARAM, URL_STRIPPED_BY_BROWSERS, DomainInfo, current_storefront, primary_domain, canonicalise_links, canonicalise_text, domain_base_url, \
+    act_in_this_request, acting_as_primary, acting_domain, domain_authority, \
     boosted_order_by, boosted_top_sql, domain_by_id, hosted_instance_ids, is_hosted_uri, is_local_host, is_local_link, on_domain, storefront_host, storefront_html, storefront_url
 from app.branding import branding_for
 from app import theme_code
@@ -406,7 +406,7 @@ def _capped_get(uri, params=None, headers=None, timeout=10, max_bytes: int = FET
 
 def user_agent(domain=None) -> str:
     """The User-Agent a request this server makes names itself by: `domain`'s, else the `acting_domain`'s (plan C3:
-    a request a shop account caused names the shop, never the first domain). For the default domain it is the string it has
+    a request a shop account caused names the shop, never the first domain). For the primary domain it is the string it has
     always been, `+https://` then SERVER_NAME verbatim."""
     return f'PieFed/{current_app.config["VERSION"]}; +https://{domain_authority(domain or acting_domain())}'
 
@@ -5469,7 +5469,7 @@ def current_theme():
 def domain_default_theme(domain) -> str:
     """The theme `domain`'s pages default to: its own default theme, else the first domain's (app.domain_config: one
     value for the first domain), the first that counts there; else piefed."""
-    themes = (branding_for(domain).default_theme, branding_for(default_domain()).default_theme)
+    themes = (branding_for(domain).default_theme, branding_for(primary_domain()).default_theme)
     return next((theme for theme in themes if theme_counts(theme, domain)), 'piefed')
 
 
@@ -6224,7 +6224,7 @@ def download_defeds(defederation_subscription_id: int, domain: str, replace: boo
 
 
 @celery.task
-@acting_as_default()   # instance-level: the default domain's, whoever queued it (plan C3)
+@acting_as_primary()   # instance-level: the primary domain's, whoever queued it (plan C3)
 def download_defeds_worker(defederation_subscription_id: int, domain: str, replace: bool = False):
     session = get_task_session()  # noqa: F811
     try:
@@ -7682,7 +7682,7 @@ RESERVED_USER_NAMES = ('admin',)
 
 def user_name_is_taken(user_name: str, site_domain_id: int | None) -> bool:
     """True when a LOCAL user, community or feed already answers to this name on the domain `site_domain_id` (None is
-    the default domain): all three names are unique per domain, and a name another domain holds takes nothing here.
+    the primary domain): all three names are unique per domain, and a name another domain holds takes nothing here.
 
     `RegistrationForm.validate_user_name` asks this question one query at a
     time. The OAuth signup path asked a narrower, CASE-SENSITIVE version of

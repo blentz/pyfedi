@@ -14,7 +14,7 @@ from tests.conftest import forget_login
 from tests.factories import bearer, grant_permission, make_instance, make_post
 from tests.test_per_domain_ap_routes import SHOP, onion_proxy
 from tests.test_per_domain_html_routes import BASE, Visitor
-from tests.two_domains import FIRST, ONION, default_request, onion_request
+from tests.two_domains import FIRST, ONION, primary_request, onion_request
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -32,7 +32,7 @@ def get(app, path, host=FIRST, user=None):
 # --- the predicate -----------------------------------------------------------------------------------------------
 
 def test_the_onion_row_is_hidden_everywhere_but_on_the_onion(app, instance_visible_here_scene):
-    with default_request(app):
+    with primary_request(app):
         assert hidden_instance_ids() == {instance_visible_here_scene.onion_row.id}
         assert not instance_visible_here(instance_visible_here_scene.onion_row.id)
         assert instance_visible_here(1) and instance_visible_here(instance_visible_here_scene.shop_row.id) and instance_visible_here(instance_visible_here_scene.peer.id)

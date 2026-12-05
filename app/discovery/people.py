@@ -17,7 +17,7 @@ from app.discovery.credits import _declares_a_dtd
 from app.discovery.filters import host_is_excluded
 from app.discovery.instance_actor import needs_refollow, send_instance_follow, send_instance_undo
 from app.models import DiscoveryEntry, DiscoveryExclusion, DiscoveryPersonSync, Post, User, utcnow
-from app.storefront import acting_as_default, is_hosted_uri
+from app.storefront import acting_as_primary, is_hosted_uri
 from app.utils import get_request_capped, get_setting, gibberish
 
 ATOM = '{http://www.w3.org/2005/Atom}'
@@ -173,7 +173,7 @@ def _record(row, error) -> None:
 
 
 @celery.task
-@acting_as_default()   # instance-level: the default domain's, whoever queued it (plan C3)
+@acting_as_primary()   # instance-level: the primary domain's, whoever queued it (plan C3)
 def poll_synced_person(user_id: int) -> None:
     """Fetch the posts a seeded account's Atom feed lists that are not here yet, as any post URL is fetched, so each
     lands in microblogs as a pushed one does."""

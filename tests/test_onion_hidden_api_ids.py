@@ -19,7 +19,7 @@ from tests.test_local_only_actors_hidden import ONION_ART, ONION_BOB
 from tests.test_per_domain_ap_routes import onion_proxy
 from tests.test_per_domain_html_routes import Visitor
 from tests.test_onion_hidden_on_clearnet import queries_in
-from tests.two_domains import FIRST, ONION, default_request, onion_request
+from tests.two_domains import FIRST, ONION, primary_request, onion_request
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -254,7 +254,7 @@ def test_a_communitys_banned_list_names_no_onion_account_on_the_first_domain(app
 
 def test_the_finder_answers_a_hidden_conversation_or_message_and_junk_ids_as_none(app, chatted):
     message = ChatMessage.query.filter_by(conversation_id=chatted.with_onion.id).first()
-    with default_request(app):
+    with primary_request(app):
         assert found_here(Conversation, chatted.with_onion.id) is None
         assert found_here(ChatMessage, message.id) is None
         assert found_here(Conversation, chatted.with_admin.id) is not None   # the control
@@ -266,7 +266,7 @@ def test_the_finder_answers_a_hidden_conversation_or_message_and_junk_ids_as_non
 
 @pytest.mark.parametrize('variant', [2, 4, 5])
 def test_the_profile_an_action_answers_with_is_refused_for_a_hidden_account(app, onion_hidden_api_ids_alpha, variant):
-    with default_request(app):
+    with primary_request(app):
         with pytest.raises(NoResultFound):
             user_view(onion_hidden_api_ids_alpha.onion_bob.id, variant=variant, user_id=onion_hidden_api_ids_alpha.first_bob.id)
 
@@ -416,7 +416,7 @@ def test_the_notification_counts_match_a_world_without_the_onion_ones(app, repli
 def test_the_report_clause_tests_each_reports_own_targets(app, reports):
     """m5: an uncorrelated IN (SELECT id FROM post_reply WHERE hidden) ran the hidden test over every local-only
     reply on each list. The clause is EXISTS correlated with the report's own row, and still finds the same reports."""
-    with default_request(app):
+    with primary_request(app):
         clause = hidden_report_clause()
         assert ' IN (SELECT' not in str(clause.compile()).replace('\n', ' ')
         hidden = {report.id for report in Report.query.filter(clause)}
@@ -449,7 +449,7 @@ def test_primed_reporters_cost_no_query_each(app, onion_hidden_api_ids_alpha):
     del reporter
     db.session.commit()
     db.session.expire_all()
-    with default_request(app):
+    with primary_request(app):
         rows = Report.query.filter_by(description='R').all()
         gc.collect()
         prime_reporters(rows)

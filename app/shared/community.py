@@ -30,7 +30,7 @@ from app.models import CommunityBlock, CommunityDeletion, CommunityMember, Notif
 from app.shared.tasks import task_selector
 from app.shared.upload import process_upload
 from app.user.utils import search_for_user
-from app.storefront import canonicalise_text, current_storefront, default_storefront, delete_memoized_everywhere, domain_authority, \
+from app.storefront import canonicalise_text, current_storefront, primary_storefront, delete_memoized_everywhere, domain_authority, \
     domain_base_url, federating_base, instance_id_of, link_on, storefront_url
 from app.utils import authorise_api_user, blocked_communities, shorten_string, markdown_to_html, \
     instance_banned, community_membership, joined_communities, moderating_communities, is_image_url, \
@@ -228,7 +228,7 @@ def invite_with_email(community_id: int, to: str, src, auth=None):
     if community.invitations > INVITE_APPLY:
         subscribe = f'accept_invite/{user.lemmy_link()}'
 
-    with default_storefront():   # the invitee may not use the inviter's storefront (onion spec §3.4)
+    with primary_storefront():   # the invitee may not use the inviter's storefront (onion spec §3.4)
         host = storefront_url()
         custom = overridden('community_invite', {
             'inviter': Value(user.display_name()), 'community': Value(community.display_name()),
@@ -444,7 +444,7 @@ def edit_community(input, community, src, auth=None, uploaded_icon_file=None, up
         description = canonicalise_text(input['description'], link_base)   # stored and federated, as rules are
         rules = input['rules']
         # the client may have read them on any storefront; stored and federated, they are on the community's domain
-        # (canonical for the default domain's, plan C3)
+        # (canonical for the primary domain's, plan C3)
         home_base = federating_base(community.home_domain())
         icon_url = link_on(input['icon_url'], home_base)
         banner_url = link_on(input['banner_url'], home_base)

@@ -51,8 +51,8 @@ def _getaddrinfo_without_the_network(host, *args, **kwargs):
 @pytest.fixture
 def env(db_session):
     local = make_instance(SERVER, software='piefed')
-    if db.session.query(SiteDomain).filter_by(is_default=True).first() is None:
-        db.session.add(SiteDomain(domain=SERVER, is_default=True))
+    if db.session.query(SiteDomain).filter_by(is_primary=True).first() is None:
+        db.session.add(SiteDomain(domain=SERVER, is_primary=True))
     db.session.add(SiteDomain(domain='shop.example'))
     db.session.add(SiteDomain(domain='abc.onion', scheme='http', federates=False))
     db.session.add(SiteDomain(domain='xn--bcher-kva.example'))   # an IDN sister stored as punycode

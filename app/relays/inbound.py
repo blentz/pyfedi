@@ -14,7 +14,7 @@ from app.federation_urls import local_object_for_url
 from app.models import Community, Post, PostReply, Relay, utcnow
 from app.relays import RELAY_ACCEPTED, RELAY_PENDING, RELAY_REFUSED, relay_context
 from app.relays import subscribe as relay_subscribe
-from app.storefront import acting_as_default, is_hosted_uri
+from app.storefront import acting_as_primary, is_hosted_uri
 from app.utils import get_task_session, instance_banned, patch_db_session
 
 
@@ -263,7 +263,7 @@ def relayed_activity_allowed(activity):
 
 
 @celery.task
-@acting_as_default()   # instance-level: the default domain's, whoever queued it (plan C3)
+@acting_as_primary()   # instance-level: the primary domain's, whoever queued it (plan C3)
 def send_relay_follow_accept(relay_id, follow):
     session = get_task_session()
     try:
@@ -276,7 +276,7 @@ def send_relay_follow_accept(relay_id, follow):
 
 
 @celery.task
-@acting_as_default()   # instance-level: the default domain's, whoever queued it (plan C3)
+@acting_as_primary()   # instance-level: the primary domain's, whoever queued it (plan C3)
 def process_relayed_announce(relay_id, object_uri):
     """Fetch a relayed object from its origin and store it (an Announce-style relay's Announce, or a Mastodon-style
     forward with no verifiable LD signature)."""

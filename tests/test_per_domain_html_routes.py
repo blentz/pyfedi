@@ -18,7 +18,7 @@ from app.mentions import stored_user
 from tests.factories import bearer, make_local_feed, make_post
 from tests.test_onion_guard_limits import cheap_hashes  # noqa: F401
 from tests.three_domains import SHOP
-from tests.two_domains import FIRST, ONION, default_request, onion_request
+from tests.two_domains import FIRST, ONION, primary_request, onion_request
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -195,7 +195,7 @@ def test_the_modlog_filters_by_the_domains_account(app, per_domain_html_routes_w
     assert listed(f'bob@{other(host)}') == (set() if host == FIRST else {other(host)})
 
 
-def test_the_modlog_shows_a_default_domain_handle_as_its_bare_name_on_the_first_domain(app, per_domain_html_routes_world):
+def test_the_modlog_shows_a_primary_domain_handle_as_its_bare_name_on_the_first_domain(app, per_domain_html_routes_world):
     text = signed_in(app, per_domain_html_routes_world.viewers[FIRST], FIRST).get(f'/modlog?suspect_user_name=bob@{FIRST}').get_data(as_text=True)
     assert 'value="bob"' in text
     text = signed_in(app, per_domain_html_routes_world.viewers[ONION], ONION).get(f'/modlog?suspect_user_name=bob@{FIRST}').get_data(as_text=True)
@@ -211,7 +211,7 @@ def verify(name, password):
 
 @pytest.mark.usefixtures('cheap_hashes')
 def test_api_login_with_a_bare_name_is_the_storefronts_account(app, per_domain_html_routes_world):
-    with default_request(app):
+    with primary_request(app):
         assert verify('bob', 'first password') == {}
         assert verify('bob', 'onion password') == 'refused'
         assert verify(f'bob@{ONION}', 'onion password') == {}
@@ -225,7 +225,7 @@ def test_api_login_with_a_bare_name_is_the_storefronts_account(app, per_domain_h
 def test_api_login_with_an_unhosted_handle_fails_like_a_wrong_password(app, per_domain_html_routes_world, caplog):
     def failure(name, password):
         caplog.clear()
-        with default_request(app):
+        with primary_request(app):
             outcome = verify(name, password)
         return outcome, [record.getMessage() for record in caplog.records if 'login failed' in record.getMessage()]
 
@@ -236,7 +236,7 @@ def test_api_login_with_an_unhosted_handle_fails_like_a_wrong_password(app, per_
 
 
 def test_the_api_finds_a_person_on_the_storefronts_domain(app, per_domain_html_routes_world):
-    for request_on, host in ((default_request, FIRST), (onion_request, ONION)):
+    for request_on, host in ((primary_request, FIRST), (onion_request, ONION)):
         for name, owner in (('bob', host), (f'bob@{other(host)}', other(host))):
             if owner == ONION and host == FIRST:
                 continue   # follow-up F6: off the onion its account is not found (test_onion_hidden_on_clearnet)
@@ -250,7 +250,7 @@ def test_a_bare_mention_name_is_the_storefronts_account(app, per_domain_html_rou
     with onion_request(app):
         assert stored_user('bob') == per_domain_html_routes_world.bob[ONION]
         assert stored_user('Bob') is None   # case as typed, as this lookup always matched it
-    with default_request(app):
+    with primary_request(app):
         assert stored_user('bob') == per_domain_html_routes_world.bob[FIRST]
 
 
@@ -259,7 +259,7 @@ def test_the_api_lists_a_bare_community_names_posts_on_the_storefronts_domain(ap
     for host, art in per_domain_html_routes_world.art.items():
         make_post(art, per_domain_html_routes_world.bob[host], f'{BASE[host]}/post/{host}', title=f'posted on {host}')
     db.session.commit()
-    for request_on, host in ((default_request, FIRST), (onion_request, ONION)):
+    for request_on, host in ((primary_request, FIRST), (onion_request, ONION)):
         for name, owner in (('art', host), (f'art@{other(host)}', other(host))):
             with request_on(app):
                 g.admin_ids = []

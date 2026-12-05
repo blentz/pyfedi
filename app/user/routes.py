@@ -1716,7 +1716,7 @@ def import_follow(user: User, target) -> bool:
     followed (or already was)."""
     if not isinstance(target, User) or target.id == user.id or target.banned or target.deleted:
         return False
-    if actor_hidden_from(user, target):   # the task has no request, so found_here would judge as the default domain
+    if actor_hidden_from(user, target):   # the task has no request, so found_here would judge as the primary domain
         return False
     if user.has_blocked_user(target.id) or user.has_blocked_instance(target.instance_id) or \
             target.has_blocked_user(user.id) or refuses_remote_contact(user, target):

@@ -17,7 +17,7 @@ from app import db
 from app.local_names import stored_name_id, target_href, target_link
 from app.models import Community, User
 from tests.factories import make_instance, make_user
-from tests.two_domains import default_request, onion_request
+from tests.two_domains import primary_request, onion_request
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -67,13 +67,13 @@ def test_a_notification_rendered_on_the_onion_links_to_the_first_domains_account
 def test_an_old_row_with_a_bare_name_links_to_the_first_domains_account(app, bobs):
     with onion_request(app):
         assert target_href({'suspect_user_user_name': 'bob'}, 'suspect_user_user_name') == f'/user/{bobs.first_bob.id}'
-    with default_request(app):
+    with primary_request(app):
         assert target_href({'suspect_user_user_name': 'bob'}, 'suspect_user_user_name') == f'/user/{bobs.first_bob.id}'
 
 
 def test_an_old_row_with_a_domain_links_to_that_domains_account(app, bobs):
     """On the first domain the onion's account is hidden (follow-up F6), so there it is text; on the onion, a link."""
-    with default_request(app):
+    with primary_request(app):
         assert target_href({'author_user_name': 'bob@abc.onion'}, 'author_user_name') is None
     with onion_request(app):
         assert target_href({'author_user_name': 'bob@abc.onion'}, 'author_user_name') == f'/user/{bobs.onion_bob.id}'
@@ -135,7 +135,7 @@ def test_the_link_carries_its_class_and_escapes_the_name(app, bobs):
 
 
 def test_stored_name_id_finds_a_user_or_a_community(app, bobs):
-    with default_request(app):
+    with primary_request(app):
         assert stored_name_id(User, 'bob') == bobs.first_bob.id
         assert stored_name_id(Community, 'alpha@abc.onion') == bobs.onion_alpha.id
         assert stored_name_id(Community, 'nothing') is None

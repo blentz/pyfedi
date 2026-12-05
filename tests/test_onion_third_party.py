@@ -23,7 +23,7 @@ STRIPE_CONFIG = {'STRIPE_SECRET_KEY': 'sk_test'}
 @pytest.fixture
 def configured(app, db_session, monkeypatch):
     if SiteDomain.query.filter_by(domain='test.piefed.local').first() is None:   # the canonical host stays served
-        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_default=True))
+        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain='abc.onion', scheme='http', federates=False))
     db.session.commit()
     clear_domain_cache()

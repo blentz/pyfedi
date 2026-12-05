@@ -113,10 +113,10 @@ def two_onions(world):
 
 
 @pytest.fixture
-def closed_default(world):
-    """The default domain itself does not federate: it owns the rows no domain was stamped on (`legacy`). Set past the
+def closed_primary(world):
+    """The primary domain itself does not federate: it owns the rows no domain was stamped on (`legacy`). Set past the
     lock that keeps a domain with accounts from changing it, as a site configured so from the start would have it."""
-    db.session.execute(text('UPDATE site_domain SET federates = false WHERE is_default'))
+    db.session.execute(text('UPDATE site_domain SET federates = false WHERE is_primary'))
     db.session.commit()
     clear_domain_cache()
     return world
@@ -160,7 +160,7 @@ def test_they_agree_with_two_local_only_domains(app, two_onions):
     assert_parity(app, (FIRST, ONION, SHOP, XYZ))
 
 
-def test_they_agree_when_the_default_domain_is_local_only(app, closed_default):
+def test_they_agree_when_the_primary_domain_is_local_only(app, closed_primary):
     assert_parity(app, (FIRST, ONION, SHOP))
 
 
@@ -207,8 +207,8 @@ def test_on_one_onion_the_other_onions_rows_are_hidden(app, two_onions):
                                             'first_in_onion'}
 
 
-def test_a_closed_default_domains_legacy_rows_are_hidden_off_it_only(app, closed_default):
-    rows = named(closed_default, 'legacy', 'first_bob', 'onion_bob', 'legacy_feed', 'first_feed')
+def test_a_closed_primary_domains_legacy_rows_are_hidden_off_it_only(app, closed_primary):
+    rows = named(closed_primary, 'legacy', 'first_bob', 'onion_bob', 'legacy_feed', 'first_feed')
     assert hidden(app, FIRST, True, rows) == {'onion_bob'}
     assert hidden(app, SHOP, True, rows) == {'legacy', 'first_bob', 'onion_bob', 'legacy_feed', 'first_feed'}
     assert hidden(app, ONION, True, rows) == {'legacy', 'first_bob', 'legacy_feed', 'first_feed'}

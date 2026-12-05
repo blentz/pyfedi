@@ -44,7 +44,7 @@ def env(app, api_baseline, monkeypatch):
                   provider_price_id='price_m', amount_minor=500, currency='usd', interval='month')
     db.session.add(offer)
     db.session.flush()
-    db.session.add(SiteDomain(domain=current_app.config['SERVER_NAME'], scheme='https', federates=True, is_default=True))
+    db.session.add(SiteDomain(domain=current_app.config['SERVER_NAME'], scheme='https', federates=True, is_primary=True))
     paid = SiteDomain(domain='paid.example', scheme='https', federates=False, paid_membership=True,
                       registration_offer_id=offer.id, private_instance=True)
     public = SiteDomain(domain='public.example', scheme='https', federates=False)
@@ -179,7 +179,7 @@ def _provider_error():
 
 class TestJoiningWithAnAdminsCode:
     """Owner 2026-11-20: an admin's gift or discount code admits on any domain that charges for joining and sells its
-    tier there, not only on the default domain."""
+    tier there, not only on the primary domain."""
 
     def code(self, kind='gift', offer=None, **values):
         row = PromoCode(code='paid-gift-code', kind=kind, offer_id=offer.id if offer else None, **values)
@@ -223,7 +223,7 @@ class TestJoiningWithAnAdminsCode:
 
 
 class TestJoiningWithAReferralCode:
-    """Owner 2026-11-20: a paid domain other than the default takes a referral code (was the default domain alone, G4),
+    """Owner 2026-11-20: a paid domain other than the default takes a referral code (was the primary domain alone, G4),
     and admits with what it gives there: the site's default for that domain (RC10)."""
 
     @pytest.fixture
@@ -756,7 +756,7 @@ class TestDomainSettings:
     def test_the_first_domain_has_no_such_fields(self, env, admin):
         """The first domain's registration and login are its registration mode and private instance, on its own page,
         which `manage domains` alone does not open: it opens a sister's instead."""
-        default = SiteDomain.query.filter_by(is_default=True).one()
+        default = SiteDomain.query.filter_by(is_primary=True).one()
         body = env.client.get(f'/admin/misc?domain={default.id}').get_data(as_text=True)
         assert f'name="domain" value="{default.id}"' not in body
 
@@ -883,7 +883,7 @@ class TestTheMigration:
         db.session.rollback()
 
         assert rows['public.example'] is private and rows['paid.example'] is private
-        assert rows[current_app.config['SERVER_NAME']] is False   # the default domain's stays the site's
+        assert rows[current_app.config['SERVER_NAME']] is False   # the primary domain's stays the site's
 
     def test_the_downgrade_closes_a_paid_domain_and_removes_the_unpaid(self, env, stripe_session):
         register(env)

@@ -22,7 +22,7 @@ from app.tokens.seed import base_data, remove_theme_looks, seed_theme
 from tests.factories import config_of, grant_permission
 from tests.test_custom_themes_admin import BASE, themes_url
 from tests.test_modern_ui_tokens import colour, default_data
-from tests.two_domains import default_request, onion_request
+from tests.two_domains import primary_request, onion_request
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -53,7 +53,7 @@ class TestTheOwnerKind:
         assert 'theme' in KINDS
 
     def test_its_set_is_seen_only_on_its_own_domain(self, app, world):
-        with default_request(app):
+        with primary_request(app):
             assert owner_visible('theme', world['day'].id) is True
             assert owner_visible('theme', world['night'].id) is False
             assert owner_visible('theme', 999999) is False
@@ -63,7 +63,7 @@ class TestTheOwnerKind:
 
     def test_its_holders_edit_it_from_any_domain(self, app, world):
         holder, admin = world['holder'].user, world['admin'].user
-        with default_request(app):
+        with primary_request(app):
             assert sets.may_edit('theme', world['night'].id, holder) is True    # the onion's holder
             assert sets.may_edit('theme', world['day'].id, holder) is False     # not the first domain's
             assert sets.may_edit('theme', world['day'].id, admin) is True
@@ -71,7 +71,7 @@ class TestTheOwnerKind:
 
     def test_publishing_rollback_and_removal_are_logged_for_admins(self, app, world):
         admin, night = world['admin'].user, world['night']
-        with default_request(app):
+        with primary_request(app):
             assert sets.publish('theme', night.id, admin, data=forest()) == []
             assert sets.publish('theme', night.id, admin, data=default_data()) == []
             assert sets.rollback('theme', night.id, 1, admin) == []
@@ -133,7 +133,7 @@ class TestTheStylesheet:
         from app.tokens.routes import _asset_response
         monkeypatch.setattr('app.tokens.routes.read', lambda row: b'x')
         asset = TokenAsset(owner_kind='theme', owner_id=world['day'].id, kind='image', mime_type='image/webp')
-        with default_request(app):
+        with primary_request(app):
             assert _asset_response(asset, cached=True).headers['Cache-Control'] == \
                 'public, max-age=31536000, immutable'
 
@@ -142,20 +142,20 @@ class TestTheLayersFallBack:
     def test_the_domain_default_themes_counterpart_fills_the_domain_layer(self, app, world):
         row = published(world['day'].id)
         theme_default(world['default'], custom_identifier(world['day'].id))
-        with default_request(app):
+        with primary_request(app):
             assert token_stylesheets(None) == [f'/tokens/theme/{world["day"].id}.css?v={row.version}&layer=domain']
 
     def test_a_shipped_default_theme_and_piefed(self, app, world):
         theme_default(world['default'], 'forest')
-        with default_request(app):
+        with primary_request(app):
             assert token_stylesheets(None) == [f'/tokens/classic/forest.css?v={classic_set("forest")[1]}&layer=domain']
         theme_default(world['default'], 'piefed')
-        with default_request(app):
+        with primary_request(app):
             assert token_stylesheets(None) == []
 
     def test_the_domains_own_set_wins(self, app, world):
         theme_default(world['default'], 'forest')
-        with default_request(app):
+        with primary_request(app):
             instance_id = world['default'].instance_id
             assert sets.publish('domain', instance_id, None, data=default_data()) == []
             db.session.commit()
@@ -163,14 +163,14 @@ class TestTheLayersFallBack:
 
     def test_a_custom_theme_without_a_published_set_gives_nothing(self, app, world):
         theme_default(world['default'], custom_identifier(world['day'].id))
-        with default_request(app):
+        with primary_request(app):
             assert token_stylesheets(None) == []
             assert counterpart_href(None, 'user') is None and counterpart_href('', 'user') is None
             assert counterpart_href('nonesuch', 'user') is None
 
     def test_another_domains_custom_theme_counts_nowhere_here(self, app, world):
         published(world['night'].id)
-        with default_request(app):
+        with primary_request(app):
             assert counterpart_href(custom_identifier(world['night'].id), 'domain') is None
 
     def test_a_local_communitys_theme_fills_the_context_layer(self, app, world):
@@ -178,7 +178,7 @@ class TestTheLayersFallBack:
         community = world['two_domains'].local_community('woodworking', world['default'])
         community.theme = custom_identifier(world['day'].id)
         db.session.commit()
-        with default_request(app):
+        with primary_request(app):
             assert token_stylesheets(('community', community.id)) == \
                 [f'/tokens/theme/{world["day"].id}.css?v={row.version}']
             community.theme = 'forest'
@@ -193,7 +193,7 @@ class TestTheLayersFallBack:
         user = world['holder'].user
         user.theme = 'forest'
         db.session.commit()
-        with default_request(app):
+        with primary_request(app):
             assert token_stylesheets(('profile', user.id)) == []
 
     def test_the_viewers_theme_fills_their_layer(self, app, world):
@@ -201,7 +201,7 @@ class TestTheLayersFallBack:
         user = world['admin'].user
         user.theme = custom_identifier(world['day'].id)
         db.session.commit()
-        with default_request(app):
+        with primary_request(app):
             login_user(user)
             assert token_stylesheets(None) == [f'/tokens/theme/{world["day"].id}.css?v={row.version}&layer=user']
             assert sets.publish('user', user.id, None, data=default_data()) == []
@@ -211,7 +211,7 @@ class TestTheLayersFallBack:
     def test_a_theme_holders_preview_shows_over_their_own(self, app, world):
         row = published(world['day'].id)
         admin = world['admin'].user
-        with default_request(app):
+        with primary_request(app):
             login_user(admin)
             from flask import session
             session[THEME_PREVIEW] = {'domain_id': world['default'].id, 'theme': custom_identifier(world['day'].id)}
@@ -224,7 +224,7 @@ class TestTheSwatch:
     def test_a_shipped_theme_a_custom_one_and_piefed(self, app, world):
         defaults = default_tokens().colors
         hexed = '#%02x%02x%02x' % defaults['surface']['light']
-        with default_request(app):
+        with primary_request(app):
             assert theme_swatch('piefed')['light'][0] == hexed
             assert theme_swatch(None)['light'][0] == hexed
             forest_colours = classic_set('forest')[0].colors
@@ -237,7 +237,7 @@ class TestTheSwatch:
             assert theme_swatch(custom_identifier(world['night'].id))['light'][0] == hexed   # not this domain's
 
     def test_whether_an_owner_has_its_own_set(self, app, world):
-        with default_request(app):
+        with primary_request(app):
             assert own_set_shown('theme', world['day'].id) is False
             published(world['day'].id)
             assert own_set_shown('theme', world['day'].id) is True
@@ -270,7 +270,7 @@ class TestSeeding:
         db.session.commit()
         data = default_data()
         data['imagery'] = {'banner': {'$type': 'image', '$value': {'asset': image.id, 'alt': 'Hills'}}}
-        with default_request(app):
+        with primary_request(app):
             published(day.id, data)
         monkeypatch.setattr('app.tokens.assets.read',
                             lambda asset: b'img' if asset.id == image.id else (_ for _ in ()).throw(OSError()))
@@ -296,7 +296,7 @@ class TestSeeding:
         monkeypatch.setattr('app.tokens.assets.read', lambda asset: b'wOF2')
         monkeypatch.setattr('app.tokens.assets._store', lambda stored: '/static/media/tokens/copy.bin')
         from app.tokens.seed import _copied_uploads, _remapped
-        with default_request(app):
+        with primary_request(app):
             moved = _copied_uploads(day.id, world['night'].id)
             remapped = _remapped(data, moved)
         assert remapped['type']['heading']['$value'] == f'asset:{moved[font.id]}' and moved[font.id] != font.id
@@ -305,7 +305,7 @@ class TestSeeding:
 
     def test_nothing_is_published_when_nothing_passes(self, app, world, monkeypatch):
         monkeypatch.setattr('app.tokens.seed.base_data', lambda base_theme: {'colour': 1})
-        with default_request(app):
+        with primary_request(app):
             seed_theme(world['day'])
             assert sets.row_of('theme', world['day'].id) is None
 
@@ -319,13 +319,13 @@ class TestSeeding:
         assert sets.row_of('theme', copy.id).published == forest()
 
     def test_a_theme_with_a_look_keeps_it(self, app, world):
-        with default_request(app):
+        with primary_request(app):
             published(world['day'].id, default_data())
             seed_theme(world['day'], data=forest())
             assert sets.row_of('theme', world['day'].id).published == default_data()
 
     def test_an_archives_look_when_it_passes_else_the_base(self, app, world):
-        with default_request(app):
+        with primary_request(app):
             seed_theme(world['day'], data=default_data())
             assert sets.row_of('theme', world['day'].id).published == default_data()
             seed_theme(world['night'], data={'colour': 1})
@@ -337,7 +337,7 @@ class TestSeeding:
         db.session.add(TokenAsset(owner_kind='theme', owner_id=day.id, kind='image', name='a.webp', path='/x',
                                   mime_type='image/webp', size=1, digest='d' * 64, created_at=db.func.now()))
         db.session.commit()
-        with default_request(app):
+        with primary_request(app):
             remove_theme_looks([])
             remove_theme_looks([day.id])
             db.session.commit()
@@ -392,7 +392,7 @@ class TestArchives:
         assert str(raised.value) == error
 
     def test_an_import_takes_the_archives_look(self, app, world):
-        with default_request(app):
+        with primary_request(app):
             data, _missing = write_archive(world['day'], default_data())
         from tests.test_theme_code_import import post as import_post
         response = import_post(world['admin'], world['default'], data)

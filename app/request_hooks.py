@@ -40,7 +40,7 @@ from app.local_names import content_hidden, content_link, hidden_note, instance_
     reporter_link, stored_feed_path, target_hidden, target_link
 from app.feed_domains import shown_community_count
 from app.local_only import user_local_only
-from app.storefront import adopt_host_storefront, check_default_domain, current_storefront, hosted_instance_ids, \
+from app.storefront import adopt_host_storefront, check_primary_domain, current_storefront, hosted_instance_ids, \
     is_local_link, resolve_storefront, rewrite_response_for_storefront, storefront_host, storefront_link, storefront_url
 from app.shared.media import can_upload_media, media_kind_for, media_of, upload_byte_limit
 from app.utils import can_moderate, getmtime, gibberish, shorten_string, shorten_url, digits, user_access, community_membership, joined_server_views, \
@@ -79,7 +79,7 @@ def viewer_can_view(obj) -> bool:
 
 class OnUse:
     """A template value computed only when a template uses it. Most pages never name the storefront, and outside a
-    request (an email from a background job) finding the default storefront reads site_domain. Unlike werkzeug's
+    request (an email from a background job) finding the primary storefront reads site_domain. Unlike werkzeug's
     LocalProxy it forwards no attribute lookups, so Jinja's probes of its context values do not compute it."""
 
     def __init__(self, compute):
@@ -133,7 +133,7 @@ def load_site_globals() -> None:
 
 def register_request_hooks(app):
     with app.app_context():
-        check_default_domain()
+        check_primary_domain()
 
     @app.context_processor
     def app_context_processor():

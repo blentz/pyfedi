@@ -39,7 +39,7 @@ def env(app, api_baseline):
     tip = Offer(provider_kind='stripe', kind='donation', title='Tip', offer_group='tips', amount_minor=300, currency='usd')
     db.session.add_all([knight, duke, tip])
     db.session.flush()
-    home = SiteDomain(domain=current_app.config['SERVER_NAME'], scheme='https', federates=True, is_default=True,
+    home = SiteDomain(domain=current_app.config['SERVER_NAME'], scheme='https', federates=True, is_primary=True,
                       registration_offer_id=knight.id, lapse_grace_days=3)
     supporter = Role(name='Supporter', listed_publicly=True)   # a badge: no permissions
     helper = Role(name='Helper')

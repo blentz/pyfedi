@@ -27,8 +27,8 @@ def hosted_url_lookup_env(db_session):
     (C1), so the same name on both is two rows. A shop post in shop's den with a first-domain reply, a site-wide feed, and a
     legacy first-domain post whose ap_id is a URL no path form matches."""
     local = make_instance(SERVER, software='piefed')
-    if db.session.query(SiteDomain).filter_by(is_default=True).first() is None:
-        db.session.add(SiteDomain(domain=SERVER, is_default=True))
+    if db.session.query(SiteDomain).filter_by(is_primary=True).first() is None:
+        db.session.add(SiteDomain(domain=SERVER, is_primary=True))
     shop_row = SiteDomain(domain=SHOP)
     db.session.add(shop_row)
     db.session.commit()

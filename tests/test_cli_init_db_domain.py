@@ -1,7 +1,7 @@
 """`flask init-db` makes the default SiteDomain row, as migration f1c3a9d7b2e4 does for an upgraded site.
 
 init-db drops every table and builds the schema from the models, so the row the migration seeded is gone, and
-default_domain() synthesises one with id 1 that no table holds. The first local row stamped with it -- the
+primary_domain() synthesises one with id 1 that no table holds. The first local row stamped with it -- the
 microblogs community, the admin account -- then failed its site_domain_id foreign key: a new install made with
 init-db could not create a community (found bringing the interop harness up fresh, 2026-10-28).
 """
@@ -32,16 +32,16 @@ def _added_by_init_db(commands, app, server_name):
     return [call.args[0] for call in fake_db.session.add.call_args_list]
 
 
-def test_init_db_makes_the_default_domain_after_the_local_instance(commands, app):
+def test_init_db_makes_the_primary_domain_after_the_local_instance(commands, app):
     added = _added_by_init_db(commands, app, 'piefed.test')
 
     domains = [row for row in added if isinstance(row, SiteDomain)]
-    assert [(row.domain, row.is_default, row.federates) for row in domains] == [('piefed.test', True, True)]
+    assert [(row.domain, row.is_primary, row.federates) for row in domains] == [('piefed.test', True, True)]
     instance_at = next(i for i, row in enumerate(added) if isinstance(row, Instance))
     assert added.index(domains[0]) > instance_at   # the before_insert hook gives the default instance row 1
 
 
-def test_the_default_domain_is_the_bare_host_of_server_name(commands, app):
+def test_the_primary_domain_is_the_bare_host_of_server_name(commands, app):
     added = _added_by_init_db(commands, app, 'Piefed.Test:8030')
 
     assert [row.domain for row in added if isinstance(row, SiteDomain)] == ['piefed.test']

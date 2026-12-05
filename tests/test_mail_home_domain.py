@@ -1,6 +1,6 @@
 """Mail and other out-of-request messages to an account link to that account's home domain (per-domain identity
 spec §3.2), whichever storefront the request that triggered the send was on. This replaces ruling I1: third-party
-mail no longer always names the default domain."""
+mail no longer always names the primary domain."""
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -13,7 +13,7 @@ from app.constants import NOTIF_POST
 from app.email import send_password_reset_email, send_registration_approved_email, send_verification_email
 from app.messaging.messages import deliver
 from app.models import AdminMessage, Notification, Site, SiteDomain
-from app.storefront import (clear_domain_cache, default_storefront, home_storefront, storefront_memo_name,
+from app.storefront import (clear_domain_cache, primary_storefront, home_storefront, storefront_memo_name,
                             storefront_url)
 from app.utils import utcnow
 from tests.factories import make_instance, make_user
@@ -28,7 +28,7 @@ pytestmark = pytest.mark.usefixtures('site')
 def accounts(app, db_session):
     """An onion account and a clearnet one, on a site that serves both domains."""
     if SiteDomain.query.filter_by(domain=CANONICAL).first() is None:   # the canonical host stays served
-        db.session.add(SiteDomain(domain=CANONICAL, scheme='https', is_default=True))
+        db.session.add(SiteDomain(domain=CANONICAL, scheme='https', is_primary=True))
     onion_row = SiteDomain(domain=ONION, scheme='http', federates=False)
     db.session.add(onion_row)
     db.session.commit()
@@ -186,7 +186,7 @@ def test_what_is_memoized_per_storefront_follows_the_pinned_domain(app, accounts
         assert storefront_memo_name('f') == f'f@{CANONICAL}'
         context2 = on_request(app, ONION)
         try:
-            with default_storefront():
+            with primary_storefront():
                 assert storefront_memo_name('f') == f'f@{CANONICAL}'
         finally:
             context2.pop()

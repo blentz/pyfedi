@@ -16,7 +16,7 @@ from app.models import User, utcnow
 from app.reads.users import BY_ID, BY_NAME, People, person_by_id, person_listing, person_named, \
     refuse_hidden_person
 from tests.factories import make_user
-from tests.two_domains import ONION, default_request, onion_request
+from tests.two_domains import ONION, primary_request, onion_request
 
 
 def remote_named(name, ap_domain):
@@ -64,7 +64,7 @@ class TestById:
             person_by_id(world.local.id, True, BY_NAME)
 
     def test_a_person_hidden_here_is_not_found(self, app, onion_person):
-        with default_request(app):
+        with primary_request(app):
             with pytest.raises(NoResultFound):
                 person_by_id(onion_person.id, True)
 
@@ -97,7 +97,7 @@ class TestByName:
             assert person_named('hermit', ONION) is onion_person
 
     def test_a_hosted_domains_account_is_hidden_off_it(self, app, onion_person):
-        with default_request(app):
+        with primary_request(app):
             with pytest.raises(NoResultFound):
                 person_named('hermit', ONION)
 
@@ -113,12 +113,12 @@ class TestHidden:
                     refuse_hidden_person(onion_person, False)
 
     def test_an_account_off_its_own_domain(self, app, onion_person):
-        with default_request(app):
+        with primary_request(app):
             with pytest.raises(NoResultFound):
                 refuse_hidden_person(onion_person, True)
 
     def test_an_onion_account_is_left_out_of_the_list_off_the_onion(self, app, onion_person):
-        with default_request(app):
+        with primary_request(app):
             assert 'hermit' not in listed(People())
         with onion_request(app):
             assert 'hermit' in listed(People())

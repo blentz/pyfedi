@@ -18,7 +18,7 @@ from tests.test_storefront_presentation import CANONICAL, MEDIA, ONION, THUMB
 @pytest.fixture
 def storefront_presentation_onion(db_session):
     if SiteDomain.query.filter_by(domain=CANONICAL).first() is None:   # the canonical host stays served
-        db.session.add(SiteDomain(domain=CANONICAL, scheme='https', is_default=True))
+        db.session.add(SiteDomain(domain=CANONICAL, scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain=ONION, scheme='http', federates=False))
     db.session.commit()
     clear_domain_cache()

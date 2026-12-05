@@ -25,7 +25,7 @@ from app.constants import NOTIF_REGISTRATION
 from app.email import send_password_reset_email, send_verification_email
 from app.ldap_utils import sync_user_to_ldap, login_with_ldap
 from app.local_names import local_named
-from app.storefront import (DomainInfo, paid_registration, current_storefront, default_domain, domain_base_url, domain_for_host, home_storefront,
+from app.storefront import (DomainInfo, paid_registration, current_storefront, primary_domain, domain_base_url, domain_for_host, home_storefront,
                             instance_id_of, signup_open_to)
 from app.permission_cache import permissions_changed
 from app.models import Notification, Site, User, UserRegistration, UserTrustedDevice, utcnow, Role, \
@@ -490,8 +490,8 @@ def create_new_user_from_ldap(user_name, email, password, ip):
         title=user_name,
         email=email,
         verified=True,
-        instance_id=instance_id_of(default_domain()),
-        site_domain_id=default_domain().id,
+        instance_id=instance_id_of(primary_domain()),
+        site_domain_id=primary_domain().id,
         banned=False,
         email_unread_sent=False,
         referrer=session.get("Referer", ""),
@@ -855,8 +855,8 @@ def validate_user_ldap_login(user_name: str, password: str, ip: str, refuse: boo
     """
     name, domain = split_handle(user_name, current_storefront())
     if domain is None:   # not a handle of a hosted domain: an email, which any storefront takes
-        domain = default_domain()
-    elif not domain.is_default:   # directory accounts belong to the default domain only
+        domain = primary_domain()
+    elif not domain.is_primary:   # directory accounts belong to the primary domain only
         return None
     else:
         user_name = name
@@ -900,7 +900,7 @@ def can_be_a_local_user_name(user_name):
     """
     return bool(USER_NAME_CHARSET_RE.match(user_name)) and \
         user_name not in RESERVED_USER_NAMES and \
-        not user_name_is_taken(user_name, default_domain().id)
+        not user_name_is_taken(user_name, primary_domain().id)
 
 
 def handle_banned_user(user, ip):
@@ -991,9 +991,9 @@ def configure_bandwidth_cookies(response, low_bandwidth_mode):
 
 
 def render_login_form(form):
-    # A bare name means this storefront's own account, so off the default domain say how one from elsewhere logs in.
+    # A bare name means this storefront's own account, so off the primary domain say how one from elsewhere logs in.
     # Only this domain is named: one storefront's login page does not say which other domains belong with it.
-    login_hint = None if current_storefront().is_default else \
+    login_hint = None if current_storefront().is_primary else \
         _('A bare user name logs in to an account on %(domain)s. Account from another of our sites? Log in as '
           'name@its-domain.', domain=current_storefront().domain)
     return render_template("auth/login.html", title=_("Login"), form=form, login_hint=login_hint,

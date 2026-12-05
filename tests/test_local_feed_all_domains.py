@@ -93,16 +93,16 @@ class _on:
 def test_the_first_domain_starts_narrow(app, shop):
     assert first_config().local_feed_all_domains is False
     with current_app.test_request_context('/'):
-        assert storefront.local_feed_domains() == (storefront.default_domain(),)
+        assert storefront.local_feed_domains() == (storefront.primary_domain(),)
         assert storefront.local_feed_instance_ids() == (1,)
 
 
-def test_widened_the_default_domain_takes_in_the_sister_but_never_the_onion(app, shop):
+def test_widened_the_primary_domain_takes_in_the_sister_but_never_the_onion(app, shop):
     widen(True)
-    context = _on(storefront.default_domain())
+    context = _on(storefront.primary_domain())
     try:
         domains = storefront.local_feed_domains()
-        assert domains[0] == storefront.default_domain()   # the storefront first
+        assert domains[0] == storefront.primary_domain()   # the storefront first
         assert {row.domain for row in domains} == {app.config['SERVER_NAME'], SHOP}
         assert storefront.local_feed_instance_ids() == tuple(sorted((1, shop.info.instance_id)))
     finally:
@@ -130,7 +130,7 @@ def test_a_sister_inherits_the_first_domains_setting_and_may_set_its_own(app, sh
     finally:
         context.pop()
     with current_app.test_request_context('/'):
-        assert storefront.local_feed_domains() == (storefront.default_domain(),)
+        assert storefront.local_feed_domains() == (storefront.primary_domain(),)
 
 
 def test_widened_the_onion_shows_its_own_and_the_clearnet_domains(app, shop):
@@ -158,10 +158,10 @@ def test_another_local_only_domain_stays_out_of_a_local_only_domains_feeds(app, 
 
 # The raw SQL
 
-def test_the_sql_names_each_domain_and_the_default_domains_unstamped_rows(monkeypatch):
-    default = SimpleNamespace(id=7, is_default=True, instance_id=1)
-    sister = SimpleNamespace(id=9, is_default=False, instance_id=4)
-    synthesised = SimpleNamespace(id=None, is_default=True, instance_id=1)
+def test_the_sql_names_each_domain_and_the_primary_domains_unstamped_rows(monkeypatch):
+    default = SimpleNamespace(id=7, is_primary=True, instance_id=1)
+    sister = SimpleNamespace(id=9, is_primary=False, instance_id=4)
+    synthesised = SimpleNamespace(id=None, is_primary=True, instance_id=1)
     cases = (((default, sister), '(c.site_domain_id IN (7, 9) OR c.site_domain_id IS NULL)', 'c.instance_id IN (1, 4)'),
              ((sister,), '(c.site_domain_id IN (9))', 'c.instance_id IN (4)'),
              ((synthesised,), '(c.site_domain_id IS NULL)', 'c.instance_id IN (1)'),
@@ -187,7 +187,7 @@ def _local_post_ids(info):
 
 
 def test_the_home_local_source_follows_the_setting(app, scene, shop):
-    default = storefront.default_domain()
+    default = storefront.primary_domain()
     assert _local_post_ids(default) == {scene.posts.clear.id}
     assert _local_post_ids(shop.info) == {shop.post.id}
     widen(True)
@@ -257,9 +257,9 @@ def test_the_mastodon_local_timeline_follows_the_setting(app, scene, shop):
             return {post.title for post in _local_communities(posts)}
         finally:
             context.pop()
-    assert titles(storefront.default_domain()) == {'CLEARPOST'}
+    assert titles(storefront.primary_domain()) == {'CLEARPOST'}
     widen(True)
-    assert titles(storefront.default_domain()) == {'CLEARPOST', 'SHOPPOST'}
+    assert titles(storefront.primary_domain()) == {'CLEARPOST', 'SHOPPOST'}
 
 
 # Microblog mode's This server
@@ -280,7 +280,7 @@ def test_the_microblog_local_timeline_follows_the_setting(app, scene, shop):
             return {entry.row_id for entry in timeline.local(None).entries}
         finally:
             context.pop()
-    default = storefront.default_domain()
+    default = storefront.primary_domain()
     assert listed(default) == {notes['clear'].id}
     assert listed(shop.info) == {notes['shop'].id}
     widen(True)
@@ -301,7 +301,7 @@ def test_the_tube_local_kiosk_follows_the_setting(app, scene, shop):
     _videos(app, scene, shop)
 
     def titles():
-        context = _on(storefront.default_domain())
+        context = _on(storefront.primary_domain())
         try:
             return {post.title for post in tube.kiosk(None, 'local').items}
         finally:

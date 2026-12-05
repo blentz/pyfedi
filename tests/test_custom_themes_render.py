@@ -15,7 +15,7 @@ from app.models import Community, CustomTheme, CustomThemeFile, Site
 from app.storefront import clear_domain_cache
 from app.utils import current_theme, template_theme, theme_label, theme_stylesheet_url
 from tests.test_branding_pages import onion_branding, page, visit
-from tests.two_domains import default_request, onion_request
+from tests.two_domains import primary_request, onion_request
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -147,7 +147,7 @@ def test_helpers(app, branded):
         assert theme_stylesheet_url('') is None
         assert theme_label(custom_identifier(theme.id)) == 'Dusk'
         assert theme_label('forest') == 'forest'
-    with default_request(app):
+    with primary_request(app):
         assert theme_stylesheet_url(custom_identifier(theme.id)) is None
         assert theme_label(custom_identifier(theme.id)) == custom_identifier(theme.id)
 

@@ -16,7 +16,7 @@ import app.shared.tasks.groups as groups_module
 from app import cache, cli, db
 from app.models import Community, CommunityMember, File, Instance, Language, Site, SiteDomain, User, UserExtraField
 from app.shared.tasks.groups import edit_community
-from app.storefront import default_domain, domain_for_host
+from app.storefront import primary_domain, domain_for_host
 from tests.factories import COMMUNITY_ADMINISTRATION, grant_permissions, a_keypair, grant_permission, make_user
 from tests.test_dev_tools import csrf
 from tests.test_c3_golden_documents import AP, CREATED, SHOP, UPDATED, pem
@@ -168,7 +168,7 @@ def test_the_onions_instance_actor_answers_no_other_server(app, path):
 
 
 def test_first_domains_feed_is_first_domains_and_unknown_to_the_shop(app, shop_rows):
-    """A feed has no domain of its own: its owner is the default domain (Task 1's owner_domain). Fetched through the
+    """A feed has no domain of its own: its owner is the primary domain (Task 1's owner_domain). Fetched through the
     shop it is another of our domains' object, so the shop answers the 404 of an unknown one (owner ruling, Task 3)."""
     assert json.loads(served(app, '/f/goldfeed', host=FIRST).data)['id'] == f'https://{FIRST}/f/goldfeed'
     assert app.test_client().get('/f/goldfeed', headers=AP, base_url=SHOP_BASE).status_code == 404
@@ -252,9 +252,9 @@ def test_a_shop_rows_fallback_urls_are_the_shops(app, shop_rows):
 
 
 def test_a_first_rows_fallback_urls_are_unchanged(app):
-    user = User.query.filter_by(user_name='goldie', site_domain_id=default_domain().id).one()
+    user = User.query.filter_by(user_name='goldie', site_domain_id=primary_domain().id).one()
     user.ap_profile_id = user.ap_public_url = user.ap_domain = None
-    community = Community.query.filter_by(name='goldart', site_domain_id=default_domain().id).one()
+    community = Community.query.filter_by(name='goldart', site_domain_id=primary_domain().id).one()
     community.ap_profile_id = community.ap_public_url = None
     db.session.commit()
     server_url = app.config['SERVER_URL']
@@ -268,7 +268,7 @@ def test_a_first_rows_fallback_urls_are_unchanged(app):
 # creation paths
 # --------------------------------------------------------------------------
 
-def test_the_feed_bot_is_made_on_the_default_domain(app):
+def test_the_feed_bot_is_made_on_the_primary_domain(app):
     cli.register(app)
     result = app.test_cli_runner().invoke(args=['rss-feeds'])
     assert result.exception is None, result.exception
@@ -276,10 +276,10 @@ def test_the_feed_bot_is_made_on_the_default_domain(app):
     base = app.config['SERVER_URL']
     assert (bot.ap_profile_id, bot.ap_public_url, bot.ap_inbox_url) == \
         (f'{base}/u/feed_bot', f'{base}/u/feed_bot', f'{base}/u/feed_bot/inbox')
-    assert bot.site_domain_id == default_domain().id
+    assert bot.site_domain_id == primary_domain().id
 
 
-def test_the_cli_admin_is_made_on_the_default_domain(app):
+def test_the_cli_admin_is_made_on_the_primary_domain(app):
     cli.register(app)
     fake_db = MagicMock()
     fake_db.inspect.return_value.get_table_names.return_value = ['alembic_version']
@@ -329,7 +329,7 @@ def test_dev_communities_are_made_on_their_creators_domain(app, shop_rows):
 
 
 def _an_admin(app):
-    admin = User.query.filter_by(user_name='goldie', site_domain_id=default_domain().id).one()
+    admin = User.query.filter_by(user_name='goldie', site_domain_id=primary_domain().id).one()
     grant_permissions(admin, *COMMUNITY_ADMINISTRATION)
     grant_permission(admin, 'change instance settings')
     g.admin_ids = [admin.id]
@@ -354,7 +354,7 @@ def test_an_admin_rename_keeps_a_shop_community_on_the_shop(app, shop_rows):
     assert community.ap_domain == SHOP
 
 
-def test_an_admin_move_makes_a_default_domain_community(app):
+def test_an_admin_move_makes_a_primary_domain_community(app):
     remote = Instance(domain='peer.example', software='lemmy')
     db.session.add(remote)
     db.session.flush()
@@ -372,4 +372,4 @@ def test_an_admin_move_makes_a_default_domain_community(app):
     base = f"{app.config['SERVER_URL']}/c/moved"
     assert (community.ap_profile_id, community.ap_public_url, community.ap_followers_url) == \
         (base, base, f'{base}/followers')
-    assert (community.ap_domain, community.site_domain_id) == (FIRST, default_domain().id)
+    assert (community.ap_domain, community.site_domain_id) == (FIRST, primary_domain().id)

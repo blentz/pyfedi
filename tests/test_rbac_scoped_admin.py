@@ -15,7 +15,7 @@ from app.constants import REPORT_STATE_NEW
 from app.models import MemberSubscription, Offer, Referral, Report, Role, RolePermission, SiteDomain, UserRegistration, \
     role_grant
 from app.roles import seed_default_roles
-from app.storefront import clear_domain_cache, default_domain, domain_by_id
+from app.storefront import clear_domain_cache, primary_domain, domain_by_id
 from tests.factories import admin_role, grant_role, limit_role, make_community, make_instance, make_post, make_user
 
 pytestmark = pytest.mark.usefixtures('site')
@@ -338,7 +338,7 @@ def test_a_local_only_domain_is_offered_by_the_picker_on_its_own_storefront_alon
     try:
         with patch('app.admin.scope.current_storefront', return_value=domain_by_id(closed.id)):
             assert (closed.id, closed.domain) in domain_choices(None)
-        with patch('app.admin.scope.current_storefront', return_value=default_domain()):
+        with patch('app.admin.scope.current_storefront', return_value=primary_domain()):
             assert (closed.id, closed.domain) not in domain_choices(None)
     finally:
         clear_domain_cache()
@@ -350,7 +350,7 @@ def test_a_local_only_domain_is_offered_by_the_picker_on_its_own_storefront_alon
 
 @pytest.fixture
 def modes(app, db_session):
-    """Domains in each mode, and what the add-user form needs. The default domain's own mode is the site's."""
+    """Domains in each mode, and what the add-user form needs. The primary domain's own mode is the site's."""
     local = make_instance('test.piefed.local', software='piefed')
     founder = make_user(local, 'founder', local=True)
     assert founder.id == 1
@@ -430,7 +430,7 @@ def seeded(app, db_session):
     local = make_instance('test.piefed.local', software='piefed')
     peer = make_instance('peer.example', software='piefed')
     make_user(local, 'founder', local=True)
-    first = SiteDomain(domain='first.scoped.example', scheme='https', federates=True, is_default=True)
+    first = SiteDomain(domain='first.scoped.example', scheme='https', federates=True, is_primary=True)
     other = SiteDomain(domain='other.scoped.example', scheme='https', federates=True)
     db.session.add_all([first, other])
     db.session.commit()

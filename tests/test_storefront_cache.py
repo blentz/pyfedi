@@ -44,7 +44,7 @@ def real_cache(app, monkeypatch):
 @pytest.fixture
 def onion(db_session, real_cache):
     if SiteDomain.query.filter_by(domain=CANONICAL).first() is None:   # the canonical host stays served
-        db.session.add(SiteDomain(domain=CANONICAL, scheme='https', is_default=True))
+        db.session.add(SiteDomain(domain=CANONICAL, scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain=ONION, scheme='http', federates=False))
     db.session.get(Site, 1).private_instance = False
     db.session.commit()

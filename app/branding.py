@@ -87,7 +87,7 @@ def _header_image(logo: str, logo_152: str) -> str:
 
 
 def own_value(domain: storefront.DomainInfo, field: str) -> str:
-    """`domain`'s own non-blank `field`, else '': the first domain's own for the default domain, never the first
+    """`domain`'s own non-blank `field`, else '': the first domain's own for the primary domain, never the first
     domain's for a sister. What other servers and clients read (spec §3.3) publishes a domain's own value; nothing a
     sister domain publishes names the first domain (owner ruling)."""
     row = domain_config.own_row(domain)

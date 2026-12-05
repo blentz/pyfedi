@@ -16,10 +16,11 @@ from app.federation_urls import (MissingInstanceKey, activity_id, domain_of_url,
                                  instance_actor_signing, instance_actor_url, owner_base, owner_domain)
 from app.models import Site, SiteDomain
 from app.rsa_keys import RsaKeys
-from app.storefront import clear_domain_cache, default_domain, domain_for_host
+from app.storefront import clear_domain_cache, primary_domain, domain_for_host
 from tests.factories import (a_keypair, make_chat_message, make_feed, make_instance, make_post, make_post_reply,
                              make_post_reply_vote, make_post_vote, make_user)
 from tests.two_domains import FIRST, ONION, onion_request
+from tests.schema_history import PrimaryRename
 
 SHOP = 'shop.example'
 MIGRATION = Path(__file__).resolve().parent.parent / 'migrations' / 'versions' / 'd3a7e5c1f9b2_site_domain_keys.py'
@@ -61,11 +62,11 @@ def _signs_with(private_pem: str, public_pem: str) -> bool:
     return True
 
 
-# --- the default domain: today's strings ---
+# --- the primary domain: today's strings ---
 
-def test_the_default_domains_helpers_are_todays_literals(app, keyed_site, two_domains):  # -- two_domains is the imported fixture
+def test_the_primary_domains_helpers_are_todays_literals(app, keyed_site, two_domains):  # -- two_domains is the imported fixture
     server_url = app.config['SERVER_URL']
-    default = default_domain()
+    default = primary_domain()
     assert instance_actor_url(default) == f'{server_url}/actor'
     assert instance_actor_signing(default) == (keyed_site.private_key, f'{server_url}/actor#main-key')
     assert activity_id('announce', default, 'Ab3') == f'{server_url}/activities/announce/Ab3'
@@ -75,9 +76,9 @@ def test_the_default_domains_helpers_are_todays_literals(app, keyed_site, two_do
     assert activity_id('like', first_user) != activity_id('like', first_user)
 
 
-def test_a_synthesised_default_signs_with_site_one(app, keyed_site):
+def test_a_synthesised_primary_signs_with_site_one(app, keyed_site):
     """With no site_domain rows the default is synthesised (no row id): it still reads Site row 1's key."""
-    assert instance_actor_signing(default_domain()) == (keyed_site.private_key,
+    assert instance_actor_signing(primary_domain()) == (keyed_site.private_key,
                                                         f"{app.config['SERVER_URL']}/actor#main-key")
 
 
@@ -113,9 +114,9 @@ def test_a_remote_authors_rows_have_no_owner_here(app, shop, two_domains):  # --
             activity_id('like', row)
 
 
-def test_a_feed_is_the_default_domains(app, shop, two_domains):  # -- two_domains is the imported fixture
+def test_a_feed_is_the_primary_domains(app, shop, two_domains):  # -- two_domains is the imported fixture
     local_feed = make_feed(two_domains.instance, 'myfeed', local=True)
-    assert owner_domain(local_feed) == default_domain()
+    assert owner_domain(local_feed) == primary_domain()
     assert owner_domain(make_feed(make_instance('peer.example'), 'theirs')) is None
 
 
@@ -172,7 +173,7 @@ def test_only_a_federating_domain_is_a_federating_domain_of_a_url(app, shop):
     assert domain_of_url(onion_url).domain == ONION
     assert federating_domain_of_url(onion_url) is None
     assert federating_domain_of_url(f'https://{SHOP}/u/bob') == shop
-    assert federating_domain_of_url('https://test.piefed.local/post/1') == default_domain()
+    assert federating_domain_of_url('https://test.piefed.local/post/1') == primary_domain()
     assert federating_domain_of_url('https://peer.example/u/bob') is None
 
 
@@ -213,7 +214,7 @@ def test_a_domain_with_no_key_does_not_sign(app, db_session, shop):
         instance_actor_signing(shop)
     assert SHOP in str(refusal.value) and 'PRIVATE' not in str(refusal.value)
     with pytest.raises(MissingInstanceKey):
-        instance_actor_signing(default_domain())   # no Site row 1 at all
+        instance_actor_signing(primary_domain())   # no Site row 1 at all
 
 
 def test_the_hook_makes_keys_with_the_real_generator(app, db_session, pooled_domain_keys, monkeypatch):
@@ -265,6 +266,7 @@ def test_the_upgrade_backfills_every_sister_domain_and_is_idempotent(app, shop):
         transaction = connection.begin()
         try:
             with Operations.context(MigrationContext.configure(connection)):
+                PrimaryRename().downgrade()
                 migration.downgrade()
                 assert 'private_key' not in {c['name'] for c in inspect(connection).get_columns('site_domain')}
                 migration.upgrade()

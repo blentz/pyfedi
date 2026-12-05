@@ -34,10 +34,10 @@ RESERVED_NAME = 'admin'   # RB16: no role but the built-in one may be called thi
 
 def seed_default_roles() -> dict[str, Role]:
     """Add Admin and Staff to the session, and return them by name. The caller commits. Staff's scopable permissions
-    reach the default domain alone; with no such row yet they reach nowhere, rather than everywhere."""
+    reach the primary domain alone; with no such row yet they reach nowhere, rather than everywhere."""
     admin = Role(name='Admin', built_in=True)
     staff = Role(name='Staff', listed_publicly=True)
-    first = db.session.query(SiteDomain.id).filter(SiteDomain.is_default.is_(True)).scalar()
+    first = db.session.query(SiteDomain.id).filter(SiteDomain.is_primary.is_(True)).scalar()
     for permission in STAFF_PERMISSIONS:
         scoped = permission in STAFF_SCOPABLE_PERMISSIONS
         row = RolePermission(permission=permission, all_domains=not scoped)

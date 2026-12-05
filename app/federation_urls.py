@@ -4,7 +4,7 @@ Each federating domain is a separate ActivityPub server. What a row federates is
 the storefront the request came in on: a Celery task has no request, and a first-domain user's post read on a sister
 domain is still the first domain's. Nothing a sister domain federates names the first domain (owner ruling).
 
-For the default domain every helper returns exactly the string PieFed has always built from SERVER_URL, and its
+For the primary domain every helper returns exactly the string PieFed has always built from SERVER_URL, and its
 instance actor signs with Site row 1's key, so the first domain's federation does not change by a byte.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from app.branding import own_value
 from app.local_names import local_named, named_by_actor
 from app.local_only import hidden_here
 from app.permissions import shown_as_admin_ids
-from app.storefront import DomainInfo, current_storefront, default_domain, domain_authority, domain_base_url, \
+from app.storefront import DomainInfo, current_storefront, primary_domain, domain_authority, domain_base_url, \
     federating_base, hosted_instance_ids, is_hosted_uri
 # Defined in app.storefront, which app.models can import (this module imports app.models); named here too, as the
 # helpers every federation decision uses
@@ -33,8 +33,8 @@ import app.utils as utils
 
 def admins_shown_on(domain: DomainInfo) -> list:
     """Who `domain` names as its admins (RB12, O1): on a sister domain the admins homed on it, as another domain's would
-    name that domain; on the default domain every admin. Then the holders of `shown as admin` on it, each account once."""
-    admins = [admin for admin in models.Site.admins() if domain.is_default or
+    name that domain; on the primary domain every admin. Then the holders of `shown as admin` on it, each account once."""
+    admins = [admin for admin in models.Site.admins() if domain.is_primary or
               (home := owner_domain(admin)) is not None and home.domain == domain.domain]
     known = {admin.id for admin in admins}
     extra = [user_id for user_id in shown_as_admin_ids(domain.id) if user_id not in known]
@@ -63,7 +63,7 @@ def owner_domain(obj) -> DomainInfo | None:
 
 
 def owner_base(obj) -> str:
-    """The origin `obj`'s owner names it by (`federating_base`): SERVER_URL itself for the default domain, and for a
+    """The origin `obj`'s owner names it by (`federating_base`): SERVER_URL itself for the primary domain, and for a
     local-only domain's (the onion's), whose host is never stored or federated. ValueError when no hosted domain owns
     it."""
     domain = owner_domain(obj)
@@ -83,13 +83,13 @@ def naming_domain(obj) -> DomainInfo | None:
 
 
 def object_base(obj) -> str:
-    """The origin our URLs of a post or comment are named on: its `naming_domain`'s, else the default domain's
+    """The origin our URLs of a post or comment are named on: its `naming_domain`'s, else the primary domain's
     (SERVER_URL), as before C3. For a post or comment it is the models' own `federation_base`, so the two cannot
     disagree. Unlike `owner_base`, never raises."""
     if isinstance(obj, (models.Post, models.PostReply)):
         return models.federation_base(obj)
     domain = naming_domain(obj)
-    return federating_base(domain if domain is not None else default_domain())
+    return federating_base(domain if domain is not None else primary_domain())
 
 
 def owned_elsewhere(obj) -> bool:
@@ -130,15 +130,15 @@ def activity_id(verb: str, owner, token: str | None = None) -> str:
 
 
 def instance_actor_url(domain: DomainInfo) -> str:
-    """`domain`'s instance actor: SERVER_URL/actor for the default domain."""
+    """`domain`'s instance actor: SERVER_URL/actor for the primary domain."""
     return f'{domain_base_url(domain)}/actor'
 
 
 def instance_actor_public_key(domain: DomainInfo) -> str | None:
-    """The public key `domain`'s instance actor (`/actor`, and `/`) publishes: Site row 1's for the default domain,
+    """The public key `domain`'s instance actor (`/actor`, and `/`) publishes: Site row 1's for the primary domain,
     every other domain's its site_domain row's. Read from the database on each call, as `instance_actor_signing`
     reads the private half."""
-    if domain.is_default:
+    if domain.is_primary:
         query = select(models.Site.public_key).where(models.Site.id == 1)
     else:
         query = select(models.SiteDomain.public_key).where(models.SiteDomain.id == domain.id)
@@ -150,11 +150,11 @@ class MissingInstanceKey(LookupError):
 
 
 def instance_actor_signing(domain: DomainInfo) -> tuple[str, str]:
-    """The private key `domain`'s instance actor signs with and its keyId. The default domain's is Site row 1's,
+    """The private key `domain`'s instance actor signs with and its keyId. The primary domain's is Site row 1's,
     every other domain's its site_domain row's. Read from the database on each call, not from the cached DomainInfo,
     so a key never sits in the cache and a changed key is used at once. MissingInstanceKey when there is none (the
     row is gone, or its key was never made): nothing is sent unsigned or signed by another domain's key."""
-    if domain.is_default:
+    if domain.is_primary:
         query = select(models.Site.private_key).where(models.Site.id == 1)
     else:
         query = select(models.SiteDomain.private_key).where(models.SiteDomain.id == domain.id)

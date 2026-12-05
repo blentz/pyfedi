@@ -107,7 +107,7 @@ def _migrate(old_shape):
 
 def test_the_default_staff_role_becomes_exactly_the_seeded_one(people):
     """An upgraded instance and a new one agree on what Staff may do, permission for permission."""
-    db.session.add(SiteDomain(domain='first.split.example', scheme='https', federates=True, is_default=True))
+    db.session.add(SiteDomain(domain='first.split.example', scheme='https', federates=True, is_primary=True))
     db.session.commit()
     try:
         staff = _migrate(lambda: _role('Staff', *LEGACY_STAFF))
@@ -239,8 +239,8 @@ def _limits(role_id, permission):
         {'r': role_id, 'p': permission})]
 
 
-def test_the_upgrade_limits_staff_to_the_default_domain_and_gives_it_user_administration(people):
-    first = SiteDomain(domain='first.split.example', scheme='https', federates=True, is_default=True)
+def test_the_upgrade_limits_staff_to_the_primary_domain_and_gives_it_user_administration(people):
+    first = SiteDomain(domain='first.split.example', scheme='https', federates=True, is_primary=True)
     db.session.add(first)
     db.session.commit()
     first_id = first.id
@@ -329,7 +329,7 @@ def test_the_registration_setting_merges_into_closed_and_the_downgrade_cannot_wi
 @pytest.mark.parametrize('held_before', [True, False], ids=['held it before', 'gained it'])
 def test_the_downgrade_takes_staffs_user_administration_only_if_the_upgrade_gave_it(people, held_before):
     """Found on a copy of production, whose Staff already held `administer all users`."""
-    db.session.add(SiteDomain(domain='first.split.example', scheme='https', federates=True, is_default=True))
+    db.session.add(SiteDomain(domain='first.split.example', scheme='https', federates=True, is_primary=True))
     db.session.commit()
     migration = load_migration('d6a1f4c8e2b3_permission_scope.py')
     configs = DomainConfigMigrations()   # it reads site_domain's registration column

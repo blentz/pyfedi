@@ -22,7 +22,7 @@ from app.visibility import visible_to_clause
 from app.models import AllowedInstances, BannedInstances, DefederationSubscription, Instance, Post, PostReply, Report, User, UserRegistration
 from app.permissions import domains_for, may_act_on_user, user_access
 from app.shared.registration import pending_application
-from app.storefront import canonicalise_text, default_domain, domain_by_id, federating_base, instance_id_of
+from app.storefront import canonicalise_text, primary_domain, domain_by_id, federating_base, instance_id_of
 from app.utils import add_to_modlog, download_defeds, finalize_user_setup, markdown_to_html
 
 
@@ -205,7 +205,7 @@ def fill_new_account(user: User, form) -> None:
     user.title = form.user_name.data
     user.set_password(form.password.data)
     user.verification_token = random_token(16)
-    link_base = federating_base(domain_by_id(form.site_domain.data) if form.site_domain.data else default_domain())
+    link_base = federating_base(domain_by_id(form.site_domain.data) if form.site_domain.data else primary_domain())
     user.about = canonicalise_text(form.about.data, link_base)   # on the new account's federating base (C3)
     user.email = form.email.data
     user.about_html = markdown_to_html(form.about.data, link_base=link_base)
@@ -224,7 +224,7 @@ def save_new_account(user: User, form) -> User:
     # "Banned" got an active account and an admin who ticked "Email address is verified" got an unverified one.
     user.banned = form.banned.data
     user.verified = form.verified.data
-    home = domain_by_id(form.site_domain.data) if form.site_domain.data else default_domain()
+    home = domain_by_id(form.site_domain.data) if form.site_domain.data else primary_domain()
     user.instance_id = instance_id_of(home)
     user.site_domain_id = home.id
     db.session.add(user)

@@ -1,4 +1,4 @@
-"""v1.9.3's ActivityPub documents (app/activitypub/routes.py): a blocklist's are served on the default domain alone,
+"""v1.9.3's ActivityPub documents (app/activitypub/routes.py): a blocklist's are served on the primary domain alone,
 a local-only comment's URL is never given out, and the profile of an account barred from posting carries no bio."""
 import pytest
 
@@ -15,7 +15,7 @@ AP = {'Accept': 'application/activity+json'}
 
 
 @pytest.mark.parametrize('suffix', ['', '/outbox', '/following', '/followers', '/moderators'])
-def test_a_blocklists_documents_are_served_on_the_default_domain_alone(app, sites, monkeypatch, suffix):
+def test_a_blocklists_documents_are_served_on_the_primary_domain_alone(app, sites, monkeypatch, suffix):
     import app.shared.blocklist as shared_blocklist
     monkeypatch.setattr(shared_blocklist, 'authorise_api_user',
                         lambda auth, return_type=None: sites.sam if return_type == 'model' else sites.sam.id)

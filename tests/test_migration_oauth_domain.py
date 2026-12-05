@@ -1,4 +1,4 @@
-"""Migration a7d3e9b2c4f1: oauth_code.domain and oauth_token.domain, the rows already there given the default domain,
+"""Migration a7d3e9b2c4f1: oauth_code.domain and oauth_token.domain, the rows already there given the primary domain,
 and that it reverses cleanly (owner ruling 2026-11-08: a token works only on the domain it was issued on)."""
 import importlib.util
 from pathlib import Path
@@ -11,6 +11,7 @@ from app import db
 from app.models import SiteDomain
 from app.oauth_server import tokens
 from tests.factories import make_user
+from tests.schema_history import PrimaryRename
 
 MIGRATION = Path(__file__).resolve().parent.parent / 'migrations' / 'versions' / 'a7d3e9b2c4f1_oauth_domain.py'
 TABLES = ('oauth_code', 'oauth_token')
@@ -41,6 +42,7 @@ def _rerun(default):
         try:
             connection.execute(text("SET LOCAL lock_timeout = '5s'"))
             with Operations.context(MigrationContext.configure(connection)):
+                PrimaryRename().downgrade()
                 migration.downgrade()
                 assert [column(connection, table) for table in TABLES] == [None, None]
                 if default is not None:
@@ -60,9 +62,9 @@ def _a_code_and_a_token():
     tokens.issue_token(registered, user, 'read')
 
 
-def test_existing_rows_get_the_default_domain(app, db_session, api_baseline):
-    if db.session.query(SiteDomain).filter_by(is_default=True).first() is None:
-        db.session.add(SiteDomain(domain='first.example', scheme='https', is_default=True))
+def test_existing_rows_get_the_primary_domain(app, db_session, api_baseline):
+    if db.session.query(SiteDomain).filter_by(is_primary=True).first() is None:
+        db.session.add(SiteDomain(domain='first.example', scheme='https', is_primary=True))
         db.session.commit()
     _a_code_and_a_token()
     assert _rerun(default='first.example') == [['first.example'], ['first.example']]

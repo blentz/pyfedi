@@ -4,7 +4,7 @@ domain (plan C3, task 5).
 Each federating domain is a separate ActivityPub server, so a fetch a shop.example account caused is shop.example's:
 its instance actor signs it (keyId `https://shop.example/actor#main-key`) and its User-Agent names shop.example,
 never the first domain (owner ruling: nothing a sister domain federates names the first domain). Relays, housekeeping, the
-discovery credits and anything no account caused stay the default domain's, byte for byte what they were. Inbound,
+discovery credits and anything no account caused stay the primary domain's, byte for byte what they were. Inbound,
 a URL on any federating domain is ours, a local-only one's (the onion) or a lookalike host's never is.
 
 Every outbound request is recorded at the HTTP layer (respx), so a header asserted is the header sent.
@@ -49,7 +49,7 @@ def shop_ua(app):
 
 
 def _signing_site():
-    """Site row 1, the default domain's instance actor, with a key (signing_peer may have made the row already)."""
+    """Site row 1, the primary domain's instance actor, with a key (signing_peer may have made the row already)."""
     site = db.session.get(Site, 1) or make_site()
     site.private_key, site.public_key = a_keypair()
     db.session.commit()
@@ -140,7 +140,7 @@ def test_a_signed_fetch_is_the_acting_accounts_domains(app, domains, router, fet
     assert _key_id(signed) == key_id
 
 
-def test_with_no_request_the_default_domain_signs(app, domains, router):
+def test_with_no_request_the_primary_domain_signs(app, domains, router):
     """A Celery task has no request and no account: the first domain's instance actor and User-Agent, as before C3."""
     route = _unsigned_then_signed(router, ACTOR_URL, ACTOR_DOCUMENT)
     assert _fetch_actor() == ACTOR_DOCUMENT
@@ -197,8 +197,8 @@ def test_an_acting_for_block_wins_and_a_local_only_domain_acts_as_the_default(ap
 RELAY_ACTOR = 'https://relay.example/actor'
 
 
-def test_a_relay_subscription_is_the_default_domains_whoever_adds_it(app, domains, router):
-    """Relays are the default domain's only (spec): a shop admin adding one still fetches and follows it as
+def test_a_relay_subscription_is_the_primary_domains_whoever_adds_it(app, domains, router):
+    """Relays are the primary domain's only (spec): a shop admin adding one still fetches and follows it as
     the first domain's instance actor."""
     fetched = router.get(RELAY_ACTOR).respond(200, json={
         'id': RELAY_ACTOR, 'type': 'Application', 'inbox': 'https://relay.example/inbox',
@@ -235,7 +235,7 @@ def test_an_accounts_own_delivery_names_its_domain(app, domains, router, who, ua
 
 
 def test_with_no_instance_key_nothing_is_signed(app, domains, router):
-    """MissingInstanceKey: the default domain with no Site key signs nothing and sends nothing signed."""
+    """MissingInstanceKey: the primary domain with no Site key signs nothing and sends nothing signed."""
     db.session.get(Site, 1).private_key = None
     db.session.commit()
     route = router.get(ACTOR_URL).respond(401)

@@ -20,7 +20,7 @@ from app.auth.util import get_country, handle_banned_user, update_user_session
 from app.models import Instance, IpBan, Site, SiteDomain, User
 from app.onion import KEEP, ONION_ACCOUNT_IP, audit_field, is_onion_host, is_onion_request
 from app.shared.auth import api_log_user_in
-from app.storefront import check_default_domain, clear_domain_cache
+from app.storefront import check_primary_domain, clear_domain_cache
 from app.utils import banned_ip_addresses, block_honey_pot, user_ip_banned
 from tests.factories import make_instance, make_user
 
@@ -152,7 +152,7 @@ def test_outside_a_request_is_clearnet(app):
 # --------------------------------------------------------------------------
 
 def add_onion_domain():
-    db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_default=True))
+    db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain='abc.onion', scheme='http'))
     db.session.commit()
     clear_domain_cache()
@@ -162,20 +162,20 @@ def add_onion_domain():
 def test_an_onion_domain_without_a_proxy_ip_warns(app, db_session, caplog, value):
     add_onion_domain()
     with proxy_ip(app, value), caplog.at_level(logging.WARNING, logger=app.logger.name):
-        check_default_domain()
+        check_primary_domain()
     assert 'ONION_PROXY_IP' in caplog.text
 
 
 def test_an_onion_domain_with_a_proxy_ip_is_quiet(app, db_session, caplog):
     add_onion_domain()
     with proxy_ip(app), caplog.at_level(logging.WARNING, logger=app.logger.name):
-        check_default_domain()
+        check_primary_domain()
     assert caplog.text == ''
 
 
 def test_no_onion_domain_is_quiet_without_a_proxy_ip(app, db_session, caplog):
     with proxy_ip(app, None), caplog.at_level(logging.WARNING, logger=app.logger.name):
-        check_default_domain()
+        check_primary_domain()
     assert caplog.text == ''
 
 

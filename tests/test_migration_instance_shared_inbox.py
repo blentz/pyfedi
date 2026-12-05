@@ -111,7 +111,7 @@ def test_the_most_used_inbox_wins(app, db_session):
 
 
 def test_a_hosted_domains_instance_is_left_alone(app, db_session):
-    db.session.add(SiteDomain(domain='hosted.example', is_default=False))   # makes its own instance row on insert
+    db.session.add(SiteDomain(domain='hosted.example', is_primary=False))   # makes its own instance row on insert
     db.session.commit()
     hosted_id = db.session.query(SiteDomain.instance_id).filter_by(domain='hosted.example').scalar()
     hosted = db.session.get(Instance, hosted_id)

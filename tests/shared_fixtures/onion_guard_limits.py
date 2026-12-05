@@ -66,7 +66,7 @@ def onion_guard_limits_limited_app():
 def onion_guard_limits_onion(app, site, monkeypatch):
     monkeypatch.setitem(app.config, 'ONION_PROXY_IP', PROXY)
     if not SiteDomain.query.filter_by(domain='test.piefed.local').first():
-        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_default=True))
+        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain='abc.onion', scheme='http', federates=False))
     db.session.commit()
     clear_domain_cache()

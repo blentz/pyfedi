@@ -9,7 +9,7 @@ from sqlalchemy import func
 from app import db, oauth
 from app.auth.util import create_registration_application, get_country, handle_banned_user
 from app.models import User, utcnow
-from app.storefront import current_storefront, default_domain, instance_id_of, public_registration_open
+from app.storefront import current_storefront, primary_domain, instance_id_of, public_registration_open
 from app.referral import record_referral, referral_mode_on, referrer_for
 from app.onion import apply_audit, stamp_activity
 from app.onion_account import audit_country, audit_ip
@@ -32,16 +32,16 @@ def is_country_blocked(country: str) -> bool:
 
 def refuse_new_oauth_account():
     """A response when OAuth may not create an account here, otherwise None. OAuth makes default-domain accounts
-    only, so a new one is refused on any other storefront, and on the default one when registration is closed to
+    only, so a new one is refused on any other storefront, and on the primary one when registration is closed to
     the public. An existing account's login is not asked this."""
     if referral_mode_on(g.site):
         # Spec 2026-10-31 RC5: only with the code a referral link left in the session, valid for a default-domain
         # account (RC10) -- OAuth makes no other kind
-        if not current_storefront().is_default or oauth_referrer() is None:
+        if not current_storefront().is_primary or oauth_referrer() is None:
             flash(_('Account registrations need a referral code. Open your referral link, then sign up.'), 'error')
             return redirect(url_for('auth.login'))
         return None
-    if not current_storefront().is_default or not public_registration_open(default_domain()):
+    if not current_storefront().is_primary or not public_registration_open(primary_domain()):
         flash(_('Account registrations are currently closed.'), 'error')
         return redirect(url_for('auth.login'))
     return None
@@ -49,7 +49,7 @@ def refuse_new_oauth_account():
 
 def oauth_referrer():
     """The referrer whose code the session holds, if it may be used for a default-domain account now; else None."""
-    return referrer_for(session.get('referral_code'), default_domain())
+    return referrer_for(session.get('referral_code'), primary_domain())
 
 
 def handle_user_verification(user, oauth_id_key, token, ip, country, user_info):
@@ -152,8 +152,8 @@ def initialize_new_user(email, username, oauth_id_key, user_info, ip, country):
         title=username,
         verified=True,
         verification_token='',
-        instance_id=instance_id_of(default_domain()),
-        site_domain_id=default_domain().id,
+        instance_id=instance_id_of(primary_domain()),
+        site_domain_id=primary_domain().id,
         banned=user_ip_banned() or user_cookie_banned(),
         alt_user_name=gibberish(randint(8, 20)),
     )
@@ -325,7 +325,7 @@ def find_new_username(email: str) -> str:
     candidate = base
     attempts = 0
     while attempts < 1000:
-        if not user_name_is_taken(candidate, default_domain().id):
+        if not user_name_is_taken(candidate, primary_domain().id):
             return candidate
         candidate = base + str(randint(1, 1000))
         attempts += 1

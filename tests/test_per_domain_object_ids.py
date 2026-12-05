@@ -2,7 +2,7 @@
 
 shop.example federates beside the first domain (the test app's SERVER_NAME). A post's or comment's id is on its author's
 home domain, whatever community it is in; an activity's id is on its actor's domain (a user, a community, or the
-default domain for a feed). The send paths run here as Celery runs them: no request, so nothing can come from the
+primary domain for a feed). The send paths run here as Celery runs them: no request, so nothing can come from the
 storefront. Owner ruling: nothing a sister domain federates names the first domain, and an ActivityPub fetch on one of our
 domains for another of our domains' object is the 404 of an unknown object, so no fetch shows the two are one server.
 The first domain's ids keep their shape (golden strings below)."""
@@ -122,7 +122,7 @@ def test_a_post_or_comment_is_named_on_its_authors_domain_whatever_the_community
 
 
 def test_first_domains_ids_keep_their_shape(app, sites):
-    """Golden strings: the default domain's ids are built from SERVER_URL exactly as before C3."""
+    """Golden strings: the primary domain's ids are built from SERVER_URL exactly as before C3."""
     post = a_post(sites.pit, sites.hal)
     assert post.ap_id == f'https://test.piefed.local/c/pit@test.piefed.local/p/{post.id}/a-post'
     reply = a_reply(post, sites.hal)

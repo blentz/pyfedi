@@ -11,7 +11,7 @@ from app.discovery.instance_answers import instance_actor_url
 from app.federation_urls import instance_actor_signing
 from app.models import Relay, utcnow
 from app.relays import FOLLOW_PATH, PUBLIC, RELAY_ACCEPTED, RELAY_PENDING, STYLE_LITEPUB, STYLE_MASTODON
-from app.storefront import acting_as_default, default_domain
+from app.storefront import acting_as_primary, primary_domain
 
 
 class RelayError(Exception):
@@ -19,9 +19,9 @@ class RelayError(Exception):
 
 
 def _signing():
-    """The default domain's instance actor key (Site row 1's) and keyId: relays are its only (spec). MissingInstanceKey
+    """The primary domain's instance actor key (Site row 1's) and keyId: relays are its only (spec). MissingInstanceKey
     when it has none."""
-    return instance_actor_signing(default_domain())
+    return instance_actor_signing(primary_domain())
 
 
 def _actor_parts(document):
@@ -38,7 +38,7 @@ RELAY_ACTOR_TYPES = ('Application', 'Service')
 RELAY_ACTOR_TYPES = ('Application', 'Service')
 
 
-@acting_as_default()   # a relay is the default domain's, whichever admin added it
+@acting_as_primary()   # a relay is the primary domain's, whichever admin added it
 def detect_relay(url: str) -> dict:
     """The relay at `url`: its style, inbox, actor and key. Reached from the admin relay page and the relay CLI
     (add_relay, retry_relay) and from inbox signature verification (inbound._relay_key); no housekeeping task calls
@@ -107,7 +107,7 @@ def _collection_items(collection) -> list:
     return [item.get('id') if isinstance(item, dict) else item for item in items]
 
 
-@acting_as_default()
+@acting_as_primary()
 def _lists_us_as_follower(relay) -> bool:
     """True when the relay's followers collection names the instance actor.
 

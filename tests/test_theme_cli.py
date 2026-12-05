@@ -35,7 +35,7 @@ def make_zip(css=CSS, manifest=None, entries=None):
 
 @pytest.fixture
 def domains(app):
-    rows = [SiteDomain(domain='one.example', scheme='https', is_default=True),
+    rows = [SiteDomain(domain='one.example', scheme='https', is_primary=True),
             SiteDomain(domain='two.example', scheme='https'),
             SiteDomain(domain='abcdef.onion', scheme='http', is_onion=True)]
     db.session.add_all(rows)
@@ -206,7 +206,7 @@ def test_more_files_than_a_theme_may_hold(app, monkeypatch):
 def default_of(domain):
     db.session.expire_all()
     row = db.session.get(SiteDomain, domain.id)
-    config = row.config() if row.is_default else row.own_config
+    config = row.config() if row.is_primary else row.own_config
     return config.default_theme if config is not None else None
 
 

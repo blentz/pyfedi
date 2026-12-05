@@ -58,7 +58,7 @@ from app.local_names import local_named, split_local_name
 from app.visibility import listable_clause, modlog_domain_clause, modlog_local_only_clause, modlog_open_clause, \
     visible_to_clause
 from app.federation_urls import admins_shown_on, domain_site_name, federating_storefront, instance_actor_public_key, instance_actor_url
-from app.storefront import current_instance_id, current_storefront, default_domain, domain_authority, \
+from app.storefront import current_instance_id, current_storefront, primary_domain, domain_authority, \
     domain_base_url, hidden_instance_ids, hosted_instance_ids, local_feed_instance_ids, local_feed_instances_sql, \
     local_feed_sql, on_domain, storefront_host, storefront_cache_key, storefront_link, storefront_url
 from app.utils import can_create_post, validation_required, approval_required, show_ban_message, user_ip_banned
@@ -219,7 +219,7 @@ def home_feed_source(view_filter: str):
     elif view_filter == 'local':
         microblog_community = find_microblogging_community()
         # Local is the local feed domains' own communities (this domain's, or every domain's when it says so): the
-        # local test (their instance rows) and the domain test both hold, because a legacy community on the default row
+        # local test (their instance rows) and the domain test both hold, because a legacy community on the primary row
         # may be stamped with another domain's site_domain_id
         on_these_domains = f'{local_feed_instances_sql()} AND {local_feed_sql()}'
         if current_user.is_anonymous:
@@ -748,9 +748,9 @@ def modlog_user(name: str):
 
 
 def modlog_shown_name(name: str) -> str:
-    """The filter as the page shows it back: on the default storefront, a handle on SERVER_NAME is its bare name,
+    """The filter as the page shows it back: on the primary storefront, a handle on SERVER_NAME is its bare name,
     which names the same account there."""
-    if current_storefront().is_default and f"@{current_app.config['SERVER_NAME']}" in name:
+    if current_storefront().is_primary and f"@{current_app.config['SERVER_NAME']}" in name:
         return name.split('@')[0]
     return name
 

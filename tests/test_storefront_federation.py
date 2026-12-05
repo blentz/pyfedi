@@ -30,7 +30,7 @@ CANONICAL = 'https://test.piefed.local'
 
 def _register_domains():
     db.session.query(SiteDomain).delete()   # the migration's seed row survives until the first truncate
-    db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_default=True))
+    db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain=ALIAS, scheme='http'))
     db.session.commit()
     clear_domain_cache()
@@ -135,7 +135,7 @@ def test_webfinger_domain_ignores_case(app, onion, resource):
 @pytest.mark.parametrize('resource', ['acct:alice@abc.onion', 'acct:alice@ABC.onion', 'acct:alice@abc.onion:80',
                                       'http://abc.onion/u/alice'])
 def test_webfinger_names_the_account_on_the_domain_it_asks_for(app, onion, resource):
-    """alice is on the default domain: the onion has no alice, whatever Host asked (plan C1)."""
+    """alice is on the primary domain: the onion has no alice, whatever Host asked (plan C1)."""
     make_site()
     _local_user('alice')
     response = app.test_client().get('/.well-known/webfinger', query_string={'resource': resource},

@@ -90,7 +90,7 @@ from app.utils import move_file_to_s3
 from app.hidden_routes import hidden_notifications
 from app.local_names import local_named
 from app.local_only import restamp_notifications, without_local_only
-from app.storefront import clear_domain_cache, default_domain, domain_base_url, home_storefront, hosted_instance_ids, \
+from app.storefront import clear_domain_cache, primary_domain, domain_base_url, home_storefront, hosted_instance_ids, \
     instance_id_of, normalise_host
 from app.atproto.identity import sweep as atproto_identity_sweep
 from app.atproto.jetstream import register_commands as register_atproto_commands
@@ -219,14 +219,14 @@ def register(app):
                      private_key=private_key, language_id=2))
             db.session.add(Instance(domain=app.config['SERVER_NAME'],
                                     software='piefed'))  # Instance 1 is always the local instance
-            # The default domain row the site_domain migration (f1c3a9d7b2e4) seeds: rebuild_schema dropped it, and
+            # The primary domain row the site_domain migration (f1c3a9d7b2e4) seeds: rebuild_schema dropped it, and
             # every local row is stamped with its id. Its before_insert hook gives it Instance 1, added above. Built
             # from the config as the synthesised default is, never from domain_rows' cache of the schema just
             # dropped; the cache is cleared after the flush so the admin below gets the row's id.
             protocol = app.config['HTTP_PROTOCOL']
             db.session.add(SiteDomain(domain=normalise_host(app.config['SERVER_NAME']),
                                       scheme='https' if protocol in ('https', 'mixed') else protocol,
-                                      federates=True, is_default=True))
+                                      federates=True, is_primary=True))
             db.session.flush()
             clear_domain_cache()
             db.session.add(CmsPage(url=DONATE_URL, title=DONATE_TITLE, body=DONATE_BODY, body_html=DONATE_BODY_HTML,
@@ -318,7 +318,7 @@ def register(app):
                 print('The admin user created here should be reserved for admin tasks and not used as a primary daily identity (unless this instance will only be for personal use).')
                 user_name = input("Admin user name (ideally not 'admin'): ")
                 email = input("Admin email address: ")
-                while '@' in user_name or ' ' in user_name or user_name_is_taken(user_name, default_domain().id):
+                while '@' in user_name or ' ' in user_name or user_name_is_taken(user_name, primary_domain().id):
                     print('User name cannot be an email address or have spaces, and must not be in use already.')
                     user_name = input("Admin user name (ideally not 'admin'): ")
                 password = pwinput(prompt="Admin password: ")
@@ -329,14 +329,14 @@ def register(app):
                 private_key, public_key = RsaKeys.generate_keypair()
                 admin_user = User(user_name=user_name, title=user_name,
                                   email=email, verification_token=verification_token,
-                                  instance_id=instance_id_of(default_domain()), site_domain_id=default_domain().id, email_unread_sent=False,
+                                  instance_id=instance_id_of(primary_domain()), site_domain_id=primary_domain().id, email_unread_sent=False,
                                   private_key=private_key, public_key=public_key,
                                   alt_user_name=gibberish(randint(8, 20)))
                 admin_user.set_password(password)
                 admin_user.roles.append(admin_role)
                 admin_user.verified = True
                 admin_user.last_seen = utcnow()
-                base = domain_base_url(default_domain())   # the admin's home domain, as site_domain_id says
+                base = domain_base_url(primary_domain())   # the admin's home domain, as site_domain_id says
                 admin_user.ap_profile_id = f"{base}/u/{admin_user.user_name.lower()}"
                 admin_user.ap_public_url = f"{base}/u/{admin_user.user_name}"
                 admin_user.ap_inbox_url = f"{base}/u/{admin_user.user_name.lower()}/inbox"
@@ -481,7 +481,7 @@ def register(app):
                             matrix_user_id=row.matrix_user_id,
                             bot=row.bot_account if row.bot_account else False,
                             instance_id=row.instance_id,
-                            site_domain_id=default_domain().id if row.instance_id == 1 else None,
+                            site_domain_id=primary_domain().id if row.instance_id == 1 else None,
                             ap_id=None if row.instance_id == 1 else actor_id_to_ap_id(row.actor_id),
                             ap_profile_id=row.actor_id,
                             ap_public_url=row.actor_id,
@@ -550,7 +550,7 @@ def register(app):
                             title=row.title or row.name,
                             description=row.description or "",
                             instance_id=row.instance_id,
-                            site_domain_id=default_domain().id if row.instance_id == 1 else None,
+                            site_domain_id=primary_domain().id if row.instance_id == 1 else None,
                             user_id=creator_id,
                             created_at=row.published if row.published else utcnow(),
                             last_active=row.updated if row.updated else utcnow(),
@@ -1337,11 +1337,11 @@ def register(app):
     def rss_feeds():
 
         # Find or create the feed_bot user
-        feed_bot = User.query.filter(local_named(User, 'feed_bot', default_domain())).first()
+        feed_bot = User.query.filter(local_named(User, 'feed_bot', primary_domain())).first()
         if not feed_bot:
-            # Create the feed_bot user, on the default domain its RSS posts federate from
+            # Create the feed_bot user, on the primary domain its RSS posts federate from
             private_key, public_key = RsaKeys.generate_keypair()
-            base = domain_base_url(default_domain())
+            base = domain_base_url(primary_domain())
             feed_bot = User(
                 user_name='feed_bot',
                 title='RSS',
@@ -1349,8 +1349,8 @@ def register(app):
                 verification_token=random_token(16),
                 private_key=private_key,
                 public_key=public_key,
-                instance_id=instance_id_of(default_domain()),
-                site_domain_id=default_domain().id,
+                instance_id=instance_id_of(primary_domain()),
+                site_domain_id=primary_domain().id,
                 bot=True,
                 verified=True,
                 email_unread_sent=False,

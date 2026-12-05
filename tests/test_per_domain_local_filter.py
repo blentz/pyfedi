@@ -1,7 +1,7 @@
 """The Local filter means the domain the visitor is browsing (per-domain identity, plan B task 10, spec §3.1/§3.5).
 
 The first domain's Local lists exactly what it listed before storefronts; the onion's lists only the onion's communities.
-`on_domain` also accepts NULL on the default domain, and a remote community's `site_domain_id` is NULL as well, so the
+`on_domain` also accepts NULL on the primary domain, and a remote community's `site_domain_id` is NULL as well, so the
 remote community in every scene here is what pins that the old "is local" test is kept beside the domain test."""
 import re
 from types import SimpleNamespace
@@ -92,7 +92,7 @@ def _visit(app, path, *, onion=False, user=None, **kwargs):
 
 # The web home page
 
-def test_home_local_on_the_default_domain_lists_its_community_and_neither_the_onion_nor_a_remote_one(app, scene):
+def test_home_local_on_the_primary_domain_lists_its_community_and_neither_the_onion_nor_a_remote_one(app, scene):
     text = _visit(app, '/home/new/local', user=scene.world.alice).get_data(as_text=True)
     assert _titles(text) == {'CLEARPOST'}
     assert _titles(_visit(app, '/home/new/local').get_data(as_text=True)) == {'CLEARPOST'}   # anonymous too
@@ -124,10 +124,10 @@ def test_the_local_source_filters_by_the_storefront_it_is_given(app, scene):
     assert _local_post_ids(on_onion) == {scene.posts.onion.id}
 
 
-def test_the_synthesised_default_still_lists_the_unstamped_local_community(app, scene):
+def test_the_synthesised_primary_still_lists_the_unstamped_local_community(app, scene):
     scene.world.clearnet.site_domain_id = None   # a legacy row the migration has not stamped
     db.session.commit()
-    synthesised = storefront._synthesised_default()
+    synthesised = storefront._synthesised_primary()
     assert synthesised.id is None
     assert _local_post_ids(synthesised) == {scene.posts.clear.id}
 
@@ -218,9 +218,9 @@ def test_the_api_local_user_list_follows_the_domain(app, scene):
 # The helper
 
 def test_the_domain_sql_binds_the_id_as_a_parameter(app, db_session):
-    default = SimpleNamespace(id=7, is_default=True)
-    onion = SimpleNamespace(id=9, is_default=False)
-    synthesised = SimpleNamespace(id=None, is_default=True)
+    default = SimpleNamespace(id=7, is_primary=True)
+    onion = SimpleNamespace(id=9, is_primary=False)
+    synthesised = SimpleNamespace(id=None, is_primary=True)
     bound = ':' + storefront.ON_DOMAIN_PARAM
     assert storefront.on_domain_sql(default) == f'(c.site_domain_id = {bound} OR c.site_domain_id IS NULL)'
     assert storefront.on_domain_sql(synthesised) == f'(c.site_domain_id = {bound} OR c.site_domain_id IS NULL)'
@@ -240,7 +240,7 @@ def test_a_result_id_from_one_domain_is_not_served_on_another(app, scene, redis_
     default = storefront.domain_by_id(scene.world.default.id)
     onion = storefront.domain_by_id(scene.world.onion.id)
     first = ids_on(default)
-    assert first   # cached under the default domain
+    assert first   # cached under the primary domain
     redis_double.set(f'feed:{default.domain}:{viewer.id}:shared-result', '[-999999]', ex=60)
     assert ids_on(default) == [-999999]
     assert ids_on(onion) != [-999999]
@@ -310,8 +310,8 @@ def test_the_about_counts_are_the_request_domains(app, scene):
     assert 'and made 1 post' in about and '1 community' in about
 
 
-def test_outside_a_request_the_local_source_is_the_default_domains(app, scene):
-    with current_app.test_request_context('/'):   # no storefront on g: the default's
+def test_outside_a_request_the_local_source_is_the_primary_domains(app, scene):
+    with current_app.test_request_context('/'):   # no storefront on g: the primary's
         ids, sql = home_feed_source('local')
         assert set(get_deduped_post_ids('', ids, 'new', community_sql=sql)) == {scene.posts.clear.id}
 
@@ -323,11 +323,11 @@ def test_a_post_in_any_hosted_community_wakes_the_local_feeds(app, scene):
 
 
 def test_a_reply_made_by_an_onion_account_is_listed_as_local_on_the_onion(app, scene):
-    """The real creation path stores an onion account's reply on the default domain's base URL, as before plan C3: a
+    """The real creation path stores an onion account's reply on the primary domain's base URL, as before plan C3: a
     local-only domain's host is never stored (`storefront.federating_base`); it never federates, being local-only."""
     reply = PostReply.new(scene.world.onionite, scene.posts.onion, None, 'real', '<p>real</p>', True, None, False, False)
     db.session.commit()
-    assert reply.ap_id == f'{storefront.domain_base_url(storefront.default_domain())}/comment/{reply.id}'
+    assert reply.ap_id == f'{storefront.domain_base_url(storefront.primary_domain())}/comment/{reply.id}'
     assert reply.is_local()
     onion = {item['comment']['id'] for item in
              _api(app, 'comment/list', scene.world.onionite, onion=True, type_='Local').json['comments']}
@@ -337,7 +337,7 @@ def test_a_reply_made_by_an_onion_account_is_listed_as_local_on_the_onion(app, s
     assert reply.id not in clear and scene.replies.clear.id in clear
 
 
-def test_the_live_local_feed_on_the_default_domain_never_returns_the_onions_post(app, scene):
+def test_the_live_local_feed_on_the_primary_domain_never_returns_the_onions_post(app, scene):
     response = _visit(app, '/home/live_posts/local?after=0', user=scene.world.alice)
     text = response.get_data(as_text=True)
     assert 'CLEARPOST' in text and 'ONIONPOST' not in text

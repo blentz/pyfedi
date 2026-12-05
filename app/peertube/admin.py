@@ -41,7 +41,7 @@ from app.shared import site_hidden, watched_words
 from app.shared import user as shared_user
 from app.shared.registration import approve_registration, deny_registration
 from app.shared.report import admin_refusal, delete_report, ignore_report, may_delete, reopen_report, resolve_report
-from app.storefront import current_storefront, default_domain, domain_for_host, hosted_instance_ids, normalise_host
+from app.storefront import current_storefront, primary_domain, domain_for_host, hosted_instance_ids, normalise_host
 from app.utils import Authorised
 
 USER_SORTS = {'createdAt': (asc, User.created), '-createdAt': (desc, User.created),
@@ -373,7 +373,7 @@ def _named_account(name: str) -> User | None:
     else:
         local, _sep, host = name.partition('@')
         person = User.query.filter(User.ap_id.is_(None), User.deleted.is_(False),
-                                   local_named(User, local, domain_for_host(host) if host else default_domain())).first()
+                                   local_named(User, local, domain_for_host(host) if host else primary_domain())).first()
     return found_here(User, person.id) if person is not None else None
 
 
@@ -440,9 +440,9 @@ def _may_federate(writing: bool) -> bool:
 def server_block(row: BannedInstances) -> dict:
     """PeerTube's ServerBlock: the admin who made it, when the bare name the page keeps names a default-domain
     account, else the first account, which speaks for the instance."""
-    # the page keeps a bare name: the default domain's account of that name, as NNTP reads a bare name
+    # the page keeps a bare name: the primary domain's account of that name, as NNTP reads a bare name
     by = User.query.filter(User.ap_id.is_(None), User.deleted.is_(False),
-                           local_named(User, row.initiator, default_domain())).first() if row.initiator else None
+                           local_named(User, row.initiator, primary_domain())).first() if row.initiator else None
     return {'byAccount': entities.account(by or db.session.get(User, 1)), 'blockedServer': {'host': row.domain},
             'createdAt': entities.timestamp(row.created_at)}
 

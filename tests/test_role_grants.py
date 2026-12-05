@@ -267,7 +267,7 @@ def test_roles_with_names_admin_first(db_session):
 def test_a_held_post_is_shown_to_whoever_may_open_the_queue(people):
     """notify_admins_of_post_needing_approval: the admins always, and the holders of 'administer communities pages',
     which opens the approval queue it links to (RBAC step 8). The seeded Staff role holds it on the first domain."""
-    first = SiteDomain(domain='first.grants.example', scheme='https', federates=True, is_default=True)
+    first = SiteDomain(domain='first.grants.example', scheme='https', federates=True, is_primary=True)
     db.session.add(first)
     db.session.commit()
     roles = seed_default_roles()

@@ -19,7 +19,7 @@ from app.community.util import search_for_community
 from app.discovery.podcast import PODCAST_DROP, podcast_route_for, podcast_twin_named_by_other
 from app.models import Post, PostReply, User, Community, BannedInstances, Feed, ModLog
 from app.post.util import post_refusal
-from app.storefront import current_storefront, default_domain, domain_authority, domain_for_host, is_local_host, \
+from app.storefront import current_storefront, primary_domain, domain_authority, domain_for_host, is_local_host, \
     link_host
 from app.user.utils import search_for_user
 from app.feed_domains import feed_shown_here
@@ -111,9 +111,9 @@ def _own_host_author(ap_json):
 
 def _owning_authority(server: str) -> str:
     """The host a bare name in a URL on `server` belongs to: that URL's own domain, so `shop.example/c/den` is shop's
-    den and not the default domain's. The default domain's for a host that is none of ours."""
+    den and not the primary domain's. The primary domain's for a host that is none of ours."""
     domain = domain_for_host(server)
-    return domain_authority(domain or default_domain())
+    return domain_authority(domain or primary_domain())
 
 
 def _post_open_to(post: Post, user_id: int) -> bool:

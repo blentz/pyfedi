@@ -20,7 +20,7 @@ HOME, SISTER = 'test.piefed.local', 'sister.example'
 @pytest.fixture
 def domains(app, db_session, monkeypatch):
     if SiteDomain.query.filter_by(domain=HOME).first() is None:
-        db.session.add(SiteDomain(domain=HOME, scheme='https', is_default=True))
+        db.session.add(SiteDomain(domain=HOME, scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain=SISTER, scheme='https'))
     db.session.commit()
     clear_domain_cache()

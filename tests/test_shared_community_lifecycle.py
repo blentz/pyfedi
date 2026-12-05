@@ -3135,7 +3135,7 @@ def test_edit_community_giving_a_topicless_community_a_topic_counts_it_in_the_to
 
 def _onion_registered():
     if SiteDomain.query.filter_by(domain='test.piefed.local').first() is None:   # the canonical host stays served
-        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_default=True))
+        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain='abc.onion', scheme='http', federates=False))
     db.session.commit()
     clear_domain_cache()

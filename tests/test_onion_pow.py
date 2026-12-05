@@ -478,7 +478,7 @@ def test_valid_solution_accepted(app, onion_pow_alice, easy):
     assert logged_in(client)
 
 
-def test_a_default_domain_account_logs_in_on_the_onion_with_a_proof(app, onion_pow_dora, easy):
+def test_a_primary_domain_account_logs_in_on_the_onion_with_a_proof(app, onion_pow_dora, easy):
     client = app.test_client()
     page = challenge(onion_page(client, '/auth/login'))
     data = {**login_data(page.csrf, pow_token=page.token, pow_nonce=solve(page.salt, 8)),
@@ -487,7 +487,7 @@ def test_a_default_domain_account_logs_in_on_the_onion_with_a_proof(app, onion_p
     assert logged_in(client)
 
 
-def test_a_default_domain_name_without_a_proof_is_refused_before_any_lookup(app, onion_pow_dora, easy, no_login):
+def test_a_primary_domain_name_without_a_proof_is_refused_before_any_lookup(app, onion_pow_dora, easy, no_login):
     client = app.test_client()
     page = challenge(onion_page(client, '/auth/login'))
     post_refused(client, onion_guard.app_pkg.onion_redis_client, no_login,

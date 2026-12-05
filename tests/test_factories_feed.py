@@ -30,7 +30,7 @@ import redis
 from flask_login import login_user
 
 from app import db
-from app.storefront import default_domain
+from app.storefront import primary_domain
 from app.utils import (blocked_communities, blocked_domains, blocked_or_banned_instances,
                        blocked_users, get_deduped_post_ids, get_instance_stickies)
 from tests.factories import (feed_ids as logged_in_ids, hide_post, make_community, make_community_block,
@@ -275,7 +275,7 @@ def test_a_cached_result_id_is_served_without_reaching_the_database(app, db_sess
 
     result_id = uuid.uuid4().hex
     stale_cached_ids = [-999999]  # deliberately not post.id, and not a real post
-    redis_double.set(f'feed:{default_domain().domain}:{viewer.id}:{result_id}', json.dumps(stale_cached_ids), ex=86400)
+    redis_double.set(f'feed:{primary_domain().domain}:{viewer.id}:{result_id}', json.dumps(stale_cached_ids), ex=86400)
 
     with app.test_request_context('/'):
         login_user(viewer)

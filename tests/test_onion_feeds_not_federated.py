@@ -67,7 +67,7 @@ def test_a_url_of_ours_naming_an_onion_feed_names_nothing_off_the_onion(app, oni
     urls = (f'https://{FIRST}/f/onionfeed@{ONION}', f'{ONION_BASE}/f/onionfeed', onion_feeds_hidden_world.onion_feed.ap_profile_id,
             f'https://{FIRST}/f/legacyfeed')
     for url in urls:
-        assert local_object_for_url(url) is None, url   # outside a request: the default domain's storefront
+        assert local_object_for_url(url) is None, url   # outside a request: the primary domain's storefront
         with request_on(app, onion_feeds_hidden_world.d.shop):
             assert local_object_for_url(url) is None, url
     with request_on(app, onion_feeds_hidden_world.d.onion):

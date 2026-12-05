@@ -17,10 +17,10 @@ from app import cache, db
 from app.domain_config import _CHANGED as CHANGED, SiteView, effective, own_config, resolve, site_view
 from app.models import FIRST_DEFAULTS, OWN_COLUMNS, SETTING_COLUMNS, SETTING_DEFAULTS, TENANT_COLUMNS, DomainConfig, Settings, Site, \
     SiteDomain, first_config
-from app.storefront import clear_domain_cache, default_domain, domain_by_id, domain_rows
+from app.storefront import clear_domain_cache, primary_domain, domain_by_id, domain_rows
 from app.utils import get_setting, get_site_as_dict, set_setting
 from tests.factories import config_of, configure
-from tests.schema_history import load_revision
+from tests.schema_history import PrimaryRename, load_revision
 from tests.two_domains import FIRST, ONION, request_on
 
 pytestmark = pytest.mark.usefixtures('site')
@@ -141,7 +141,7 @@ def test_site_reads_and_writes_the_first_domains_row(site):
 def test_a_sister_with_no_row_inherits_everything(site):
     row = sister()
     assert own_config(row.id) is None
-    assert effective(row) == effective(default_domain())
+    assert effective(row) == effective(primary_domain())
 
 
 def test_a_sisters_null_and_blank_inherit_and_its_own_values_do_not(site):
@@ -190,9 +190,9 @@ def test_a_sisters_own_settings_are_its_rows_and_never_inherited(site):
     assert other.paid_membership is False and domain_by_id(other.id).paid_membership is False   # not the first domain's
 
 
-def test_the_default_domains_own_settings_are_the_first_domains_row(site):
+def test_the_primary_domains_own_settings_are_the_first_domains_row(site):
     paid = datetime(2026, 1, 1)
-    row = SiteDomain(paid_since=paid, domain=FIRST, scheme='https', federates=True, is_default=True)
+    row = SiteDomain(paid_since=paid, domain=FIRST, scheme='https', federates=True, is_primary=True)
     db.session.add(row)
     db.session.commit()
     assert first_config().paid_since == paid and row.own_config is None
@@ -262,7 +262,7 @@ def test_a_sisters_view_has_its_values_over_the_sites(site):
 
 
 def test_the_view_offers_sites_methods_and_nothing_else(site):
-    view = site_view(get_site_as_dict(), default_domain())
+    view = site_view(get_site_as_dict(), primary_domain())
     assert view.admins() == Site.admins()
     assert view.active_now() == site.active_now()
     with pytest.raises(AttributeError):
@@ -270,7 +270,7 @@ def test_the_view_offers_sites_methods_and_nothing_else(site):
 
 
 def test_writing_to_the_view_writes_nothing_else(site):
-    view = site_view(get_site_as_dict(), default_domain())
+    view = site_view(get_site_as_dict(), primary_domain())
     view.registration_mode = 'Open'
     assert first_config().registration_mode != 'Open'
 
@@ -288,12 +288,13 @@ def load():
 
 @pytest.fixture
 def old_schema(app, db_session):
-    """The schema before the migration, with a site, a default domain row and two sisters, one branded."""
+    """The schema before the migration, with a site, a primary domain row and two sisters, one branded."""
     db.session.commit()
     migration = load()
     connection = db.session.connection()
     try:
         with Operations.context(MigrationContext.configure(connection)):
+            PrimaryRename().downgrade()
             load_revision('f5b1d8e3a7c9_domain_config_one_registration.py').downgrade()
             migration.downgrade()
             connection.execute(text(
@@ -363,6 +364,7 @@ def test_the_upgrade_without_a_site_or_default_row_makes_no_first_row(app, db_se
     connection = db.session.connection()
     try:
         with Operations.context(MigrationContext.configure(connection)):
+            PrimaryRename().downgrade()
             load_revision('f5b1d8e3a7c9_domain_config_one_registration.py').downgrade()
             migration.downgrade()
             connection.execute(text('DELETE FROM site'))
@@ -384,7 +386,7 @@ def test_a_domain_setting_is_the_requests_domains(app, site):
     db.session.commit()
     with request_on(app, domain_by_id(row.id)):
         assert (get_setting('announcement'), get_setting('captcha_enabled', True)) == ('Sister news', False)
-    with request_on(app, default_domain()):
+    with request_on(app, primary_domain()):
         assert get_setting('announcement') == 'First news'
     assert get_setting('announcement') == 'First news'   # outside a request: the first domain's
 

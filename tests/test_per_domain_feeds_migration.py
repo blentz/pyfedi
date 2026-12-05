@@ -11,11 +11,13 @@ from app import db
 from app.models import Feed
 from tests.factories import make_feed
 from tests.three_domains import ONION, get
+from tests.schema_history import on_todays_schema
 
 MIGRATION = Path(__file__).resolve().parent.parent / 'migrations' / 'versions' / 'd5a9c3e7f1b4_per_domain_feeds.py'
 _spec = importlib.util.spec_from_file_location('per_domain_feeds_migration', MIGRATION)
 migration = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(migration)
+on_todays_schema(migration)
 
 
 def test_the_revision_chain():
@@ -43,7 +45,7 @@ def test_the_migration_backfills_each_local_feed_to_its_owners_domain(app, three
                        'remotef': None}
 
 
-def test_an_owner_with_no_domain_backfills_to_the_default_domain(app, three_domains):
+def test_an_owner_with_no_domain_backfills_to_the_primary_domain(app, three_domains):
     t = three_domains
     owner = t.account('nodomain', t.shop)
     feed = t.local_feed('legacy', t.shop, owner)

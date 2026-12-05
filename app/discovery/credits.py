@@ -22,7 +22,7 @@ from app.discovery.filters import ascii_host, clean_https_url, clean_name, url_i
 from app.discovery.podcast import podcast_community_for
 from app.federation_urls import MissingInstanceKey, instance_actor_signing, local_object_for_url
 from app.models import Post, User
-from app.storefront import acting_as_default, default_domain, is_hosted_uri
+from app.storefront import acting_as_primary, primary_domain, is_hosted_uri
 from app.utils import get_request_capped, get_task_session, patch_db_session
 
 MAX_FEED_BYTES = 2 * 1024 * 1024
@@ -129,7 +129,7 @@ def parse_feed_credits(feed_bytes: bytes, episode_url: str) -> list[dict]:
 _FEED_ACCEPT = 'application/rss+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.1'
 
 
-@acting_as_default()   # the credits are the default domain's housekeeping, whoever's page asked for them
+@acting_as_primary()   # the credits are the primary domain's housekeeping, whoever's page asked for them
 def fetch_feed(rss_url: str) -> bytes | None:
     if url_is_excluded(rss_url):
         return None
@@ -244,10 +244,10 @@ def _stored_urls(user) -> set:
 
 
 def _signed_headers(url) -> dict | None:
-    """The headers of a GET of url signed as the default domain's instance actor, as signed_get_request sends them;
+    """The headers of a GET of url signed as the primary domain's instance actor, as signed_get_request sends them;
     None when it has no key."""
     try:
-        private_key, key_id = instance_actor_signing(default_domain())
+        private_key, key_id = instance_actor_signing(primary_domain())
     except MissingInstanceKey:
         return None
     # send_via_async: sign only, so the GET itself goes through get_request_capped's cap and deadline
@@ -256,7 +256,7 @@ def _signed_headers(url) -> dict | None:
     return headers
 
 
-@acting_as_default()
+@acting_as_primary()
 def fetch_actor_document(url) -> dict | None:
     """One capped, ActivityPub-flavoured GET of an actor document (get_request's SSRF guards, no redirects), never
     to a refused host. A server that refuses it unsigned (401 or 403, authorized fetch) is asked once more, signed,

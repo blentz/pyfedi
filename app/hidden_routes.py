@@ -10,7 +10,7 @@ exists on the onion. So the answer for both is decided here, before any view run
   storefront, since a different answer for the two would be the oracle (re-review N-m9);
 - a name argument that is a handle on a hidden domain (`bob@<onion>`), or a host argument that is a hidden domain,
   is 404 whether or not the name is held there, so a lookup tells nothing either;
-- a bare `/u/<name>` on the default domain also finds an account by its alternate name, on any domain, so that one
+- a bare `/u/<name>` on the primary domain also finds an account by its alternate name, on any domain, so that one
   is looked up, and 404 when it is hidden here.
 
 It asks only the storefront's part of the rule (`signed_in=True`): what a logged-out reader is refused (plan C2) is each
@@ -31,11 +31,11 @@ from sqlalchemy import func, select
 from werkzeug.exceptions import HTTPException
 
 from app import db
-from app.local_names import actor_to_blocklist, default_domain_user, default_domain_users
-from app.local_only import conversation_hidden_here, hidden_conversation_clause, hidden_default_domain, hidden_here, \
+from app.local_names import actor_to_blocklist, primary_domain_user, primary_domain_users
+from app.local_only import conversation_hidden_here, hidden_conversation_clause, hidden_primary_domain, hidden_here, \
     hidden_here_clause, hidden_message_clause, hides_anything_here, keep_for_request, message_hidden_here
 from app.models import Blocklist, ChatMessage, Community, Conversation, Feed, Instance, Notification, Post, PostReply, User
-from app.storefront import current_storefront, default_domain, domain_for_host, host_hidden_here, instance_visible_here, \
+from app.storefront import current_storefront, primary_domain, domain_for_host, host_hidden_here, instance_visible_here, \
     normalise_host, on_domain
 
 _PG_INT_MAX = 2 ** 31 - 1   # a larger id names no row, and Postgres refuses it as an integer
@@ -58,13 +58,13 @@ def _feed_path_hidden(path: str) -> bool:
 
 
 def _user_name_hidden(name: str) -> bool:
-    """`_handle_hidden`, and for a bare name on the default domain, the account it finds by its alternate name too
+    """`_handle_hidden`, and for a bare name on the primary domain, the account it finds by its alternate name too
     (as the `/u/<actor>` views find it)."""
     if _handle_hidden(name):
         return True
-    if '@' in name or not current_storefront().is_default:
+    if '@' in name or not current_storefront().is_primary:
         return False   # a bare name elsewhere is that storefront's own account, which is never hidden on it
-    user = default_domain_user(name, allow_banned=True)
+    user = primary_domain_user(name, allow_banned=True)
     return user is not None and hidden_here(user, True)
 
 
@@ -237,7 +237,7 @@ NON_OBJECT_ARGUMENTS = {
 }
 
 # Routes that answer every id alike, so they tell nothing, and that an onion account must still reach wherever the link
-# was built: the unsubscribe links of an email, which a task builds on the default domain for every account. And a
+# was built: the unsubscribe links of an email, which a task builds on the primary domain for every account. And a
 # modern UI token stylesheet, named by its owner's kind and id: it decides itself who may see that owner, hidden-here
 # included, and answers every refusal with the same 404 (app.tokens.access)
 EXEMPT_ENDPOINTS = frozenset({'user.user_newsletter_unsubscribe', 'user.user_email_notifs_unsubscribe', 'tokens.stylesheet'})
@@ -339,7 +339,7 @@ def _plan_path(plan: _Plan, url: str | None) -> None:
             if isinstance(value, int) and 0 < value <= _PG_INT_MAX:
                 plan.rows.append((_IDS[name][0], value))
         elif name == 'actor' and actor_kind(rule.rule) is _user_name_hidden and '@' not in value \
-                and current_storefront().is_default:
+                and current_storefront().is_primary:
             plan.names.append(value)   # found by its alternate name too: looked up with the page's others
         elif (actor_kind(rule.rule) if name == 'actor' else _NAMES[name])(value):
             plan.hidden = True
@@ -389,15 +389,15 @@ def _hidden_ids(model, ids: set) -> set:
 
 
 def _stored_hidden(model, names: set) -> set:
-    """Which bare names a notification stored before follow-up F1 name a row hidden here: the default domain's
-    (stored_name_id), so only when the default domain itself is hidden here. A handle's host decides it already."""
+    """Which bare names a notification stored before follow-up F1 name a row hidden here: the primary domain's
+    (stored_name_id), so only when the primary domain itself is hidden here. A handle's host decides it already."""
     bare = {name.lower() for name in names if '@' not in name}
-    if not bare or not hidden_default_domain():
+    if not bare or not hidden_primary_domain():
         return {name for name in names if '@' in name and _handle_hidden(name)}
     column = User.user_name if model is User else Community.name
     held = set(db.session.scalars(select(func.lower(column)).where(func.lower(column).in_(bare),
                                                                     model.ap_id.is_(None),
-                                                                    on_domain(default_domain(), model))))
+                                                                    on_domain(primary_domain(), model))))
     return {name for name in names if name.lower() in held or ('@' in name and _handle_hidden(name))}
 
 
@@ -408,7 +408,7 @@ def _resolve(plans: list) -> list:
         for model, id_ in plan.rows:
             wanted.setdefault(model, set()).add(id_)
     hidden = {model: _hidden_ids(model, ids) for model, ids in wanted.items()}
-    users = default_domain_users({name for plan in plans for name in plan.names})
+    users = primary_domain_users({name for plan in plans for name in plan.names})
     stored = {}
     for plan in plans:
         for model, name in plan.stored:

@@ -85,7 +85,7 @@ from app.models import FIRST_DEFAULTS, CanonicalEmailBlock, EmailDomainBlock, Ip
     User, Instance, File, Report, Topic, UserRegistration, Role, Post, PostReply, Language, Domain, \
     Tag, DefederationSubscription, BlockedImage, CmsPage, Notification, Emoji, user_file, InstanceRole, Conversation, SiteDomain, instance_row_referenced, DomainConfig, Referral, CustomTheme, CustomThemeTemplate
 from app.referral import GENERATOR_CHOICES
-from app.storefront import clear_domain_cache, home_storefront, current_storefront, default_domain, storefront_url, canonicalise_text, domain_by_id, hosted_instance_ids, instance_id_of, domain_authority, domain_base_url, acting_as_default, federating_base, is_hosted_uri, registration_mode_of, hidden_instance_ids
+from app.storefront import clear_domain_cache, home_storefront, current_storefront, primary_domain, storefront_url, canonicalise_text, domain_by_id, hosted_instance_ids, instance_id_of, domain_authority, domain_base_url, acting_as_primary, federating_base, is_hosted_uri, registration_mode_of, hidden_instance_ids
 from app.onion_media import DEFAULT_CACHE_BYTES
 from app.onion_guard import POW_DIFFICULTY_SETTING, pow_difficulty
 from app.shared.community import hold_community_text
@@ -589,22 +589,22 @@ def admin_domains():
         # The default row is locked to SERVER_NAME (spec §3.1). Nothing the form posts can set it. An install
         # that never ran the seed has no rows, and adding the first would unregister SERVER_NAME, so seed it.
         if db.session.query(SiteDomain.id).first() is None:
-            implicit = default_domain()
-            db.session.add(SiteDomain(domain=implicit.domain, scheme=implicit.scheme, federates=True, is_default=True))
+            implicit = primary_domain()
+            db.session.add(SiteDomain(domain=implicit.domain, scheme=implicit.scheme, federates=True, is_primary=True))
         scheme = 'http' if form.domain.data.endswith('.onion') else form.scheme.data
         # Who may register is the first domain's mode unless it is closed
         db.session.add(SiteDomain(domain=form.domain.data, scheme=scheme, federates=form.federates.data,
-                                  registration_mode=form.registration_mode.data or None, is_default=False))
+                                  registration_mode=form.registration_mode.data or None, is_primary=False))
         db.session.commit()
         clear_domain_cache()
         flash(_('Domain added.'))
         return redirect(url_for('admin.admin_domains'))
     rows = db.session.query(SiteDomain).filter(true() if can_manage else scope.clause(SiteDomain.id)) \
         .order_by(SiteDomain.id).all()
-    implicit_default = default_domain() if not rows and can_manage else None
-    shown = rows + ([implicit_default] if implicit_default else [])
+    implicit_primary = primary_domain() if not rows and can_manage else None
+    shown = rows + ([implicit_primary] if implicit_primary else [])
     return render_template('admin/domains.html', title=_('Domains'), form=form, rows=rows, can_manage=can_manage,
-                           implicit_default=implicit_default,
+                           implicit_primary=implicit_primary,
                            registration_modes={row.id: registration_mode_of(row) for row in shown},
                            theme_rows={row.id for row in rows if may_manage_themes(row)})
 
@@ -614,8 +614,8 @@ def admin_domains():
 @permission_required('manage domains')
 def admin_domains_delete(domain_id):
     row = db.session.get(SiteDomain, domain_id) or abort(404)
-    if row.is_default:
-        flash(_('The default domain cannot be deleted.'), 'error')
+    if row.is_primary:
+        flash(_('The primary domain cannot be deleted.'), 'error')
     elif domain_has_owners(row.id):
         flash(_('A domain with accounts or communities cannot be deleted.'), 'error')
     elif instance_row_referenced(db.session.connection(), row.instance_id):
@@ -653,7 +653,7 @@ def domain_settings_refusal(row: SiteDomain, form: DomainSettingsForm, usable_of
     """Why a domain can't be set to what `form` says, or None (plan S5, S6, S8, S24). Its private instance may be the
     first domain's (MT7), which counts as what it would then be."""
     now = effective(row)['private_instance']
-    private = {YES: True, NO: False}.get(form.private_instance.data, effective(default_domain())['private_instance'])
+    private = {YES: True, NO: False}.get(form.private_instance.data, effective(primary_domain())['private_instance'])
     if private and not now and row.federates:
         return _('A domain that federates cannot require login: what it has federated has already left this server.')
     if form.registration_offer_id.data != (row.registration_offer_id or 0) and not may_choose_offer:
@@ -1151,7 +1151,7 @@ def may_edit_misc(domain) -> bool:
     join it and read it."""
     user_id = current_user.get_id()
     return user_access('change instance settings', user_id) or \
-        (not domain.is_default and user_access('manage domains', user_id))
+        (not domain.is_primary and user_access('manage domains', user_id))
 
 
 def _sister_misc_form(joins: bool) -> type:
@@ -1233,7 +1233,7 @@ def admin_misc():
         form.registration_offer_id.choices = select_choices([(0, _('None'))] + [(offer.id, offer.title) for offer in usable])
         if form.registration_offer_id.data is None:   # none, as the row's NULL; a post that leaves it out keeps it
             form.registration_offer_id.data = 0
-        offer_inheritance(form, form_class, MISC_SETTINGS + JOINING_SETTINGS, effective(default_domain()))
+        offer_inheritance(form, form_class, MISC_SETTINGS + JOINING_SETTINGS, effective(primary_domain()))
     stored = tenant.stored()
     if not sister and close_form.close_submit.data and close_form.validate():
         before = settings_snapshot()
@@ -1316,7 +1316,7 @@ def admin_instance_chooser():
         else InstanceChooserForm
     form = form_class()
     if sister:
-        offer_inheritance(form, form_class, CHOOSER_SETTINGS, effective(default_domain()))
+        offer_inheritance(form, form_class, CHOOSER_SETTINGS, effective(primary_domain()))
     if form.validate_on_submit():
         before = settings_snapshot()
         save(form, form_class, CHOOSER_SETTINGS, tenant.target(), sister)
@@ -2096,7 +2096,7 @@ def admin_federation_ban_lists():
 
 
 @celery.task
-@acting_as_default()   # instance-level: the default domain's, whoever queued it (plan C3)
+@acting_as_primary()   # instance-level: the primary domain's, whoever queued it (plan C3)
 def import_bans_task(contents):
     with current_app.app_context():
         session = get_task_session()
@@ -3762,8 +3762,8 @@ def admin_community_move(community_id, new_owner):
         community.name = form.new_url.data.lower()
         community.private_key = private_key
         community.public_key = public_key
-        # A moved community is the default domain's: MoveCommunityForm checked its url there
-        home = default_domain()
+        # A moved community is the primary domain's: MoveCommunityForm checked its url there
+        home = primary_domain()
         base = f"{domain_base_url(home)}/c/{form.new_url.data}"
         community.ap_profile_id = base
         community.ap_public_url = base

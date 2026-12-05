@@ -145,7 +145,7 @@ def test_the_onion_refuses(app, api):
 
 
 def _shop(registration_mode):
-    row = SiteDomain(domain='shop.example', is_default=False, registration_mode=registration_mode)
+    row = SiteDomain(domain='shop.example', is_primary=False, registration_mode=registration_mode)
     db.session.add(row)
     db.session.commit()
     clear_domain_cache()

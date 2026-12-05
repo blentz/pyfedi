@@ -71,7 +71,7 @@ def build_world():
     server = current_app.config['SERVER_NAME']
     local = make_instance(server, software='piefed')                      # instance 1
     peer = make_instance('peer.example', software='piefed')               # instance 2
-    db.session.add(SiteDomain(domain=server, scheme='https', is_default=True))   # before the roles: Staff is limited to it
+    db.session.add(SiteDomain(domain=server, scheme='https', is_primary=True))   # before the roles: Staff is limited to it
     db.session.commit()
     seed_default_roles()
     db.session.commit()

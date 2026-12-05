@@ -14,7 +14,7 @@ from app import celery, db
 from app.branding import branding_for
 from app.mail_transport import message_id, tls_context
 from app.models import Site
-from app.storefront import default_domain, default_storefront, home_storefront, storefront_html, storefront_url
+from app.storefront import primary_domain, primary_storefront, home_storefront, storefront_html, storefront_url
 from app.utils import get_setting, markdown_to_html, html_to_text
 from app.cms import plans_page_url
 from app.messaging.render import Value, overridden
@@ -26,7 +26,7 @@ def mail_name(user=None) -> str:
     """The name mail to `user` goes by: their home domain's display name, its own or else Site's, as its pages show
     it; the first domain's for mail to no account (per-domain branding, spec §3.3). Read through `branding_for`, not
     the request's site row, which a Celery task or a cron job has none of."""
-    return branding_for(user.home_domain() if user is not None else default_domain()).name
+    return branding_for(user.home_domain() if user is not None else primary_domain()).name
 
 
 def send_password_reset_email(user):
@@ -120,7 +120,7 @@ def send_registration_approved_email(user):
 
 def send_topic_suggestion(communities_for_topic, user, recipients, subject, topic_name):
     site_name = mail_name()   # mail to the admins, not to an account: the first domain's
-    with default_storefront():   # one message to several admins, not to the member suggesting (onion spec §3.4)
+    with primary_storefront():   # one message to several admins, not to the member suggesting (onion spec §3.4)
         text_body = render_template('email/suggested_topic.txt', site_name=site_name,
                                     current_user_name=user.user_name, topic_name=topic_name,
                                     communities_for_topic=communities_for_topic)

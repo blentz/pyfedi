@@ -97,12 +97,12 @@ def test_the_shops_instance_actor_answers_webfinger_for_the_shop(app):
     (FIRST, f'acct:{SHOP}@{SHOP}'),
     (SHOP, f'acct:goldie@{FIRST}'), (SHOP, f'acct:goldart@{FIRST}'), (SHOP, f'https://{FIRST}/u/goldie'),
     (SHOP, f'acct:{FIRST}@{FIRST}'), (SHOP, f'acct:{SHOP}@{FIRST}'), (FIRST, f'acct:{FIRST}@{SHOP}'),
-    # feeds stay on the default domain (C1 ruling): the shop has none, whatever its name
+    # feeds stay on the primary domain (C1 ruling): the shop has none, whatever its name
     (SHOP, f'acct:~goldfeed@{SHOP}'), (SHOP, f'acct:goldfeed@{SHOP}'), (SHOP, f'acct:~goldfeed@{FIRST}'),
 ])
 def test_webfinger_answers_only_for_a_row_on_the_domain_asked(app, host, resource):
     """A resource on another of our domains is that domain's to answer: asked of this one it is a 404, as an unknown
-    account is. Replaces C1's test_webfinger_answers_only_for_the_default_domain."""
+    account is. Replaces C1's test_webfinger_answers_only_for_the_primary_domain."""
     assert get(app, webfinger(resource), host=host).status_code == 404
 
 

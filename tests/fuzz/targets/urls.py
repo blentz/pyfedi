@@ -625,7 +625,7 @@ def _no_actor_lookups():
 def _no_domain_rows():
     """The domain registry with no rows, which serves SERVER_NAME alone, without the database read behind it."""
     saved = storefront.domain_rows
-    storefront.domain_rows = lambda: (storefront._synthesised_default(),)
+    storefront.domain_rows = lambda: (storefront._synthesised_primary(),)
     try:
         yield
     finally:
@@ -840,10 +840,10 @@ _LOCAL_ONLY = 'abc.onion'
 
 @contextmanager
 def _a_sister_domain():
-    """The default domain, a federating sister and a local-only one, without the database read behind domain_rows."""
-    default = storefront._synthesised_default()
-    sister = default._replace(domain=_SISTER, is_default=False, is_onion=False, id=2, instance_id=2)
-    local_only = default._replace(domain=_LOCAL_ONLY, scheme='http', federates=False, is_default=False, is_onion=True,
+    """The primary domain, a federating sister and a local-only one, without the database read behind domain_rows."""
+    default = storefront._synthesised_primary()
+    sister = default._replace(domain=_SISTER, is_primary=False, is_onion=False, id=2, instance_id=2)
+    local_only = default._replace(domain=_LOCAL_ONLY, scheme='http', federates=False, is_primary=False, is_onion=True,
                                   id=3, instance_id=3)
     saved = storefront.domain_rows
     storefront.domain_rows = lambda: (default, sister, local_only)

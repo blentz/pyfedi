@@ -12,7 +12,7 @@ from app.models import Blocklist, Community, Post, PostReply, User
 from app import db
 from app.constants import AUTOMATED_REPORTER
 from app.local_only import any_domain_closed, hidden_here
-from app.storefront import DomainInfo, current_storefront, default_domain, domain_by_id, domain_for_host, \
+from app.storefront import DomainInfo, current_storefront, primary_domain, domain_by_id, domain_for_host, \
     host_hidden_here, on_domain, path_name
 
 
@@ -74,23 +74,23 @@ def find_local_user(actor_url: str, allow_banned: bool = False) -> User:
     return user.order_by((User.ap_profile_id == actor_url).desc(), User.id).first()
 
 
-def default_domain_user_url(actor: str) -> str:
-    """The actor URL a bare `/u/<actor>` names on the default domain, read as find_actor_by_url reads it: stripped
+def primary_domain_user_url(actor: str) -> str:
+    """The actor URL a bare `/u/<actor>` names on the primary domain, read as find_actor_by_url reads it: stripped
     and lower-cased."""
     return f'{current_app.config["SERVER_URL"]}/u/{actor.strip()}'.strip().lower()
 
 
-def default_domain_user(actor: str, allow_banned: bool = False) -> User | None:
-    """The account a bare `/u/<actor>` names on the default domain: by its actor URL (default_domain_user_url), as it
+def primary_domain_user(actor: str, allow_banned: bool = False) -> User | None:
+    """The account a bare `/u/<actor>` names on the primary domain: by its actor URL (primary_domain_user_url), as it
     always was (which also finds an alternate name, on any domain). user_for_actor and the route gate
     (app.hidden_routes) both ask this, so they cannot disagree on which account a spelling names (follow-up F6)."""
-    return find_local_user(default_domain_user_url(actor), allow_banned)
+    return find_local_user(primary_domain_user_url(actor), allow_banned)
 
 
-def default_domain_users(actors) -> dict:
-    """`default_domain_user(actor, allow_banned=True)` for each of `actors` at once, in one query: {actor: User or
+def primary_domain_users(actors) -> dict:
+    """`primary_domain_user(actor, allow_banned=True)` for each of `actors` at once, in one query: {actor: User or
     None}. For a page that would otherwise look each one up (follow-up F6, N-m4)."""
-    urls = {actor: default_domain_user_url(actor) for actor in actors}
+    urls = {actor: primary_domain_user_url(actor) for actor in actors}
     if not urls:
         return {}
     alts = {url: url.rsplit('/', 1)[-1] for url in urls.values()}
@@ -120,8 +120,8 @@ def actor_handle(obj) -> str:
 
 def stored_feed_path(stored: str) -> str:
     """The `/f/` path segment for the feed a notification stored under `Feed.stored_link()`: `name@domain` as stored, and
-    a bare name (the default domain's) written for this storefront, so it never opens a namesake here."""
-    return stored if '@' in stored else path_name(stored, default_domain().id)
+    a bare name (the primary domain's) written for this storefront, so it never opens a namesake here."""
+    return stored if '@' in stored else path_name(stored, primary_domain().id)
 
 
 def target_id_key(name_key: str) -> str:
@@ -133,8 +133,8 @@ def target_id_key(name_key: str) -> str:
 
 def stored_name_id(model, stored: str) -> int | None:
     """The id of the user or community a name stored in `targets` names, or None. Stored names are the same on every
-    storefront: bare is the default domain's, `name@domain` that hosted domain's (else a remote row's `ap_id`)."""
-    clause = local_named(model, stored, default_domain()) if '@' not in stored else named_by_actor(model, stored)
+    storefront: bare is the primary domain's, `name@domain` that hosted domain's (else a remote row's `ap_id`)."""
+    clause = local_named(model, stored, primary_domain()) if '@' not in stored else named_by_actor(model, stored)
     return db.session.scalar(select(model.id).where(clause).limit(1))
 
 
@@ -276,7 +276,7 @@ def notification_href(notification) -> str | None:
 
 def actor_to_blocklist(actor: str) -> Blocklist:
     """The blocklist a `/b/<actor>` path or a `%name@host` handle names: one of ours by its name (a blocklist is named
-    on the default domain alone), a remote one by its address. Here, not in app.blocklist, so app.hidden_routes can ask
+    on the primary domain alone), a remote one by its address. Here, not in app.blocklist, so app.hidden_routes can ask
     it without importing that blueprint's package (whose routes reach app.activitypub)."""
     actor = actor.strip().lower()
     if actor.startswith('%'):

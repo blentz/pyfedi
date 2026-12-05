@@ -426,7 +426,7 @@ def find_actor_by_url(actor_url, community_only=False, feed_only=False, allow_ba
     else:
         domain = current_storefront()   # a bare name is on the storefront's domain, not on every domain that holds it
         user: User = User.query.filter(local_named(User, actor_url, domain)).first()
-        if user is None and domain.is_default:
+        if user is None and domain.is_primary:
             user = User.query.filter_by(ap_profile_id=f'{current_app.config["SERVER_URL"]}/u/{actor_url.lower()}',
                                         ap_id=None).first()
         return user

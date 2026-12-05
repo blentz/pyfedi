@@ -55,8 +55,8 @@ def _onion_actor(row, kind):
 @pytest.fixture
 def env(db_session):
     local = make_instance('test.piefed.local', software='piefed')
-    if db.session.query(SiteDomain).filter_by(is_default=True).first() is None:
-        db.session.add(SiteDomain(domain='test.piefed.local', is_default=True))
+    if db.session.query(SiteDomain).filter_by(is_primary=True).first() is None:
+        db.session.add(SiteDomain(domain='test.piefed.local', is_primary=True))
     onion = SiteDomain(domain='abc.onion', scheme='http', federates=False)
     db.session.add(onion)
     db.session.commit()

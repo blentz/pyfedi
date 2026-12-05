@@ -47,7 +47,7 @@ CANONICAL_USES: dict[str, dict[str, int]] = {
         'reply_removal_ack_view': 1,
     },
     'app/blocklist/util.py': {
-        # the canonical host in a "this is ours" test: a blocklist is named on the default domain alone
+        # the canonical host in a "this is ours" test: a blocklist is named on the primary domain alone
         'search_for_blocklist': 1,
     },
     'app/cli.py': {
@@ -77,15 +77,15 @@ CANONICAL_USES: dict[str, dict[str, int]] = {
     'app/feed/util.py': {
     },
     'app/local_names.py': {
-        'default_domain_user_url': 1,   # a bare name on the default domain is found by the actor URL SERVER_URL builds
-        'actor_to_blocklist': 1,   # the canonical host in a "this is ours" test: a blocklist is named on the default domain alone
+        'primary_domain_user_url': 1,   # a bare name on the primary domain is found by the actor URL SERVER_URL builds
+        'actor_to_blocklist': 1,   # the canonical host in a "this is ours" test: a blocklist is named on the primary domain alone
     },
     'app/local_only.py': {
         'outbound_refusal': 1,   # the canonical host is ours in the "names our post or comment" test (plan B task 7)
         'notification_stamps': 1,   # the canonical host is ours: its links' paths are read (follow-up F6, stamp)
     },
     'app/main/routes.py': {
-        'modlog_shown_name': 1,   # a handle on SERVER_NAME is shown back as its bare name on the default storefront
+        'modlog_shown_name': 1,   # a handle on SERVER_NAME is shown back as its bare name on the primary storefront
         'test_hashing': 1,
     },
     'app/models.py': {
@@ -140,7 +140,7 @@ CANONICAL_USES: dict[str, dict[str, int]] = {
     'app/shared/tasks/maintenance.py': {
         'add_remote_community_from_post': 1,
         'build_instance_list': 2,        # v1.8.10's crawl: this server lists itself under its default name
-        'refresh_instance_chooser': 1,   # v1.8.10: the main list is this server only when it is the default domain
+        'refresh_instance_chooser': 1,   # v1.8.10: the main list is this server only when it is the primary domain
     },
     'app/shared/tasks/notes.py': {
         'send_reply': 2,
@@ -155,12 +155,12 @@ CANONICAL_USES: dict[str, dict[str, int]] = {
         '_authority': 1,   # SERVER_NAME verbatim is the canonical host's authority; no other host may borrow its port
         '_local_hosts': 1,   # SERVER_NAME's host is one of ours, as in is_local_host: it names no URL
         '_local_only_hosts': 1,   # SERVER_NAME's host federates: it is never one a stored link is moved from
-        '_synthesised_default': 1,
+        '_synthesised_primary': 1,
         'canonical_url': 1,
         'canonicalise_links': 1,   # the canonical host's own links on the canonical origin; embedded ones stay as written
-        'check_default_domain': 2,
-        'domain_authority': 1,   # an owned row's ap_domain on the default domain is SERVER_NAME verbatim
-        'domain_base_url': 1,   # the default domain's identity origin is SERVER_URL itself
+        'check_primary_domain': 2,
+        'domain_authority': 1,   # an owned row's ap_domain on the primary domain is SERVER_NAME verbatim
+        'domain_base_url': 1,   # the primary domain's identity origin is SERVER_URL itself
         'is_local_host': 1,
         'is_served_name': 1,   # SERVER_NAME as configured is a name this site answers on: it names no URL
     },

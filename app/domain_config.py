@@ -25,13 +25,13 @@ def own_config(site_domain_id: int | None) -> models.DomainConfig | None:
     """The row sister domain `site_domain_id` stores its own values in, or None: for the first domain, which has no
     sister's row, as for a sister that has set nothing yet. Not memoised: admin forms and federation read it."""
     row = db.session.get(models.SiteDomain, site_domain_id) if site_domain_id is not None else None
-    return None if row is None or row.is_default else row.own_config
+    return None if row is None or row.is_primary else row.own_config
 
 
 def own_row(domain) -> models.DomainConfig | None:
     """The row `domain` (a DomainInfo or a SiteDomain row) stores its own values in: the first domain's row for the
-    default domain (MT1), a sister's own row or None. What a domain publishes as its own is read here."""
-    return models.first_config() if domain.is_default else own_config(domain.id)
+    primary domain (MT1), a sister's own row or None. What a domain publishes as its own is read here."""
+    return models.first_config() if domain.is_primary else own_config(domain.id)
 
 
 def _inherits(value) -> bool:
@@ -53,15 +53,15 @@ def resolve(row: models.DomainConfig | None, first: models.DomainConfig) -> dict
 
 
 @cache.memoize(timeout=300, make_name=shaped_memo_name)
-def _effective(site_domain_id: int | None, is_default: bool) -> dict:
+def _effective(site_domain_id: int | None, is_primary: bool) -> dict:
     first = models.first_config()
-    return resolve(None if is_default else own_config(site_domain_id), first)
+    return resolve(None if is_primary else own_config(site_domain_id), first)
 
 
 def effective(domain) -> dict:
     """What domain `domain` (a DomainInfo or a SiteDomain row) is configured with: every TENANT_COLUMNS value,
     inherited ones filled in. Memoised per domain; `storefront.clear_domain_cache` clears it."""
-    return _effective(domain.id, domain.is_default)
+    return _effective(domain.id, domain.is_primary)
 
 
 def clear() -> None:
@@ -79,7 +79,7 @@ def every_domains(name: str) -> list:
     """`name` as each domain has it: the first domain's, then each sister's."""
     import app.storefront as storefront   # cycle: storefront imports this module
     return [getattr(models.first_config(), name),
-            *(effective(row)[name] for row in storefront.domain_rows() if not row.is_default)]
+            *(effective(row)[name] for row in storefront.domain_rows() if not row.is_primary)]
 
 
 def any_domain(name: str) -> bool:

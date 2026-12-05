@@ -18,7 +18,7 @@ from app.admin.scope import SESSION_KEY, domain_choices
 from app.domain_config import effective, own_config
 from app.models import DomainConfig, SiteDomain, first_config
 from app.permissions import user_access
-from app.storefront import DomainInfo, default_domain, domain_rows
+from app.storefront import DomainInfo, primary_domain, domain_rows
 
 
 class Tenant(NamedTuple):
@@ -28,7 +28,7 @@ class Tenant(NamedTuple):
 
     @property
     def is_first(self) -> bool:
-        return self.domain.is_default
+        return self.domain.is_primary
 
     @property
     def id(self) -> int:
@@ -46,7 +46,7 @@ class Tenant(NamedTuple):
 
     def inherited(self) -> dict:
         """What a blank field shows here: the first domain's values; nothing on the first domain itself."""
-        return {} if self.is_first else effective(default_domain())
+        return {} if self.is_first else effective(primary_domain())
 
 
 def may_edit_branding(domain) -> bool:
@@ -54,7 +54,7 @@ def may_edit_branding(domain) -> bool:
     settings`, or on a sister `edit domain branding` there."""
     user_id = current_user.get_id()
     return user_access('change instance settings', user_id) or \
-        (not domain.is_default and user_access('edit domain branding', user_id, on=domain))
+        (not domain.is_primary and user_access('edit domain branding', user_id, on=domain))
 
 
 def tenant_for(may_edit: Callable[[DomainInfo], bool]) -> Tenant | None:
@@ -77,15 +77,15 @@ def tenant_for(may_edit: Callable[[DomainInfo], bool]) -> Tenant | None:
         named = request.form.get('domain', type=int)
         named = request.args.get('domain', 0, type=int) if named is None else named
         domain = next((row for row in rows if row.id == named), None) if named else \
-            next((row for row in rows if row.is_default), None)
+            next((row for row in rows if row.is_primary), None)
         if domain is None:
             return None
     else:
         picked = session.get(SESSION_KEY) or None   # app.admin.picker keeps `?domain=<id>` there
         domain = next((row for row in rows if picked is not None and row.id == picked), None) or \
-            next((row for row in rows if row.is_default), rows[0])
+            next((row for row in rows if row.is_primary), rows[0])
     offered = {domain_id for domain_id, _domain in domain_choices(None)}
     choices = [(row.id or 0, row.domain) for row in rows if row.id is None or row.id in offered or row == domain]
-    tenant = Tenant(domain, choices, default_domain().id or 0)
+    tenant = Tenant(domain, choices, primary_domain().id or 0)
     g.admin_tenant = tenant   # the picker in admin/_tabbed_nav.html
     return tenant

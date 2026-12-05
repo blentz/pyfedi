@@ -45,7 +45,7 @@ from app.utils import get_deduped_post_ids
 from app.permissions import STAFF_PERMISSIONS
 def config_of(domain) -> DomainConfig:
     """The configuration row domain `domain` (a DomainInfo or a SiteDomain row) writes to: a sister's own, made empty
-    the first time; the default domain's is the first domain's (app.domain_config)."""
+    the first time; the primary domain's is the first domain's (app.domain_config)."""
     return db.session.get(SiteDomain, domain.id).config()
 
 
@@ -59,7 +59,7 @@ def configure(domain, **values) -> DomainConfig:
 
 def make_instance(domain: str, software: str = 'mastodon') -> Instance:
     """A new Instance row, or the hosted domain's row when a SiteDomain already names `domain`: a domain row makes
-    its own instance row on insert, and a test that adds the default domain before its instance gets that row back
+    its own instance row on insert, and a test that adds the primary domain before its instance gets that row back
     rather than a second one the unique domain index refuses."""
     instance = db.session.query(Instance).join(SiteDomain, SiteDomain.instance_id == Instance.id) \
         .filter(Instance.domain == domain).first()
@@ -276,7 +276,7 @@ def make_local_feed(name: str = 'localfeed', public: bool = False, domain: Domai
     """
     if domain is None:
         base, instance_id, authority, domain_id = (f"https://test.piefed.local/f/{name}", 1, 'test.piefed.local',
-                                                   storefront.default_domain().id)
+                                                   storefront.primary_domain().id)
     else:
         base, instance_id, authority, domain_id = (f"{storefront.domain_base_url(domain)}/f/{name}",
                                                    storefront.instance_id_of(domain),
@@ -1155,7 +1155,7 @@ AS_PUBLIC_URI = 'https://www.w3.org/ns/activitystreams#Public'
 
 
 def give_site_a_key() -> Site:
-    """A pooled RSA keypair on Site row 1, the default domain's instance actor. Its signing
+    """A pooled RSA keypair on Site row 1, the primary domain's instance actor. Its signing
     (`federation_urls.instance_actor_signing`) raises MissingInstanceKey for a row with none (plan C3), so a test
     whose code signs as the instance actor needs one."""
     site = db.session.get(Site, 1)

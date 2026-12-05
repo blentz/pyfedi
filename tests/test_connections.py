@@ -1093,7 +1093,7 @@ def test_the_connections_page(connections_world, monkeypatch):
     assert b'No services are available here yet.' in connections_world.client.get('/user/settings/connections').data
     set_setting(setting_name('fake'), True)
     monkeypatch.setattr('app.user.connections.current_storefront',
-                        lambda: SimpleNamespace(domain='elsewhere.example', id=None, is_default=False))
+                        lambda: SimpleNamespace(domain='elsewhere.example', id=None, is_primary=False))
     page = connections_world.client.get('/user/settings/connections')
     assert b'Accounts are connected on' in page.data and b'Connect Fake' not in page.data
 

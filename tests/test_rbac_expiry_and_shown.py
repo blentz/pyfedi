@@ -25,7 +25,7 @@ def world(app, db_session):
     local = make_instance('test.piefed.local', software='piefed')
     founder = make_user(local, 'founder', local=True)
     assert founder.id == 1
-    first = SiteDomain(domain='first.shown.example', scheme='https', federates=True, is_default=True)
+    first = SiteDomain(domain='first.shown.example', scheme='https', federates=True, is_primary=True)
     x = SiteDomain(domain='x.shown.example', scheme='https', federates=True)
     y = SiteDomain(domain='y.shown.example', scheme='https', federates=True)
     db.session.add_all([first, x, y])
@@ -145,7 +145,7 @@ def test_a_sister_domain_names_the_admins_homed_on_it_and_its_holders(world):
     assert named == [homed.id, on_x.id]
 
 
-def test_the_default_domain_names_every_admin_and_its_own_holders(world):
+def test_the_primary_domain_names_every_admin_and_its_own_holders(world):
     other_admin = make_user(world.local, 'elsewhere', local=True)
     other_admin.site_domain_id = world.y.id
     db.session.commit()

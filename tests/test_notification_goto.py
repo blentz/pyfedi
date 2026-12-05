@@ -10,7 +10,7 @@ from app import db
 from app.constants import NOTIF_NEW_MOD
 from app.local_names import notification_href
 from app.models import Notification
-from tests.two_domains import default_request, onion_request
+from tests.two_domains import primary_request, onion_request
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -48,13 +48,13 @@ def test_an_old_url_without_an_id_goes_to_the_first_domains_community_of_that_na
     row = notification(reader, '/c/alpha')
     with onion_request(app):
         assert notification_href(row) == f'/community/{first_alpha.id}'
-    with default_request(app):
+    with primary_request(app):
         assert notification_href(row) == f'/community/{first_alpha.id}'
 
 
 def test_an_old_url_with_a_domain_goes_to_that_domains_community(app, world):
     reader, first_alpha, onion_alpha = world
-    with default_request(app):
+    with primary_request(app):
         assert notification_href(notification(reader, '/c/alpha@abc.onion')) == f'/community/{onion_alpha.id}'
 
 

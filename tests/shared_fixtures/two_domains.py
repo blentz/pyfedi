@@ -30,8 +30,8 @@ def no_http(monkeypatch):
 @pytest.fixture
 def two_domains(app, db_session):
     instance = make_instance(FIRST, software='piefed')
-    if db.session.query(SiteDomain).filter_by(is_default=True).first() is None:
-        db.session.add(SiteDomain(domain=FIRST, scheme='https', is_default=True))
+    if db.session.query(SiteDomain).filter_by(is_primary=True).first() is None:
+        db.session.add(SiteDomain(domain=FIRST, scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain=ONION, scheme='http', federates=False))
     db.session.commit()
     clear_domain_cache()

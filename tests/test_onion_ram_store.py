@@ -172,7 +172,7 @@ def unchanged(before, after, slack=30):
 
 @pytest.fixture
 def world(app, site, onion_pow_alice, onion_pow_open_registration, main_redis, monkeypatch):
-    """A community with a post by someone else, on the default domain, and alice, who logs in over the onion."""
+    """A community with a post by someone else, on the primary domain, and alice, who logs in over the onion."""
     set_setting('onion_pow_difficulty', 0)      # any nonce solves a challenge
     site.private_instance = False
     monkeypatch.setitem(app.config, 'ENABLE_ALPHA_API', 'true')

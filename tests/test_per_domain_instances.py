@@ -26,7 +26,7 @@ from app.models import (Community, Instance, InstanceInUse, Language, RolePermis
 from app.shared.community import make_community as make_community_api
 from app.shared.post import make_post as make_post_through
 from app.shared.reply import make_reply
-from app.storefront import (clear_domain_cache, current_instance_id, default_domain, domain_for_host,
+from app.storefront import (clear_domain_cache, current_instance_id, primary_domain, domain_for_host,
                             hosted_instance_ids, instance_id_of)
 from tests.factories import bearer, make_community, make_instance, make_post, make_post_reply, make_user
 from tests.test_admin_user_administration import _add_payload, _roles
@@ -36,7 +36,8 @@ from tests.test_shared_community_lifecycle import _api_input, _seed_und_language
 from tests.test_shared_post_edit import _api_input as _api_input_post
 from tests.test_admin_domains import _admin, _form
 from tests.test_admin_site_profile import csrf, login
-from tests.two_domains import FIRST, ONION, default_request, onion_request
+from tests.two_domains import FIRST, ONION, primary_request, onion_request
+from tests.schema_history import PrimaryRename
 
 MIGRATION = Path(__file__).resolve().parent.parent / 'migrations' / 'versions' / 'c8f4d2a6b9e1_per_domain_instance.py'
 
@@ -56,26 +57,26 @@ def real_cache(app, monkeypatch):
     clear_domain_cache()
 
 
-def test_the_default_domain_keeps_instance_one(app, db_session, two_domains):
+def test_the_primary_domain_keeps_instance_one(app, db_session, two_domains):
     first, onion = two_domains.domains
-    assert db.session.query(SiteDomain).filter_by(is_default=True).one().instance_id == 1
-    assert (first.instance_id, instance_id_of(first), instance_id_of(default_domain())) == (1, 1, 1)
+    assert db.session.query(SiteDomain).filter_by(is_primary=True).one().instance_id == 1
+    assert (first.instance_id, instance_id_of(first), instance_id_of(primary_domain())) == (1, 1, 1)
     assert instance_id_of(onion) not in (None, 1)
 
 
 def test_the_default_row_is_instance_one_even_when_another_row_has_its_domain_spelt_otherwise(app, db_session):
     make_instance(FIRST, software='piefed')
     make_instance(FIRST.upper())   # a sparse row find_instance_id could have made from a mixed-case host
-    db.session.add(SiteDomain(domain=FIRST, is_default=True))
+    db.session.add(SiteDomain(domain=FIRST, is_primary=True))
     db.session.commit()
     clear_domain_cache()
-    assert default_domain().instance_id == 1
+    assert primary_domain().instance_id == 1
 
 
-def test_a_synthesised_default_is_instance_one(app, db_session):
+def test_a_synthesised_primary_is_instance_one(app, db_session):
     """An install with no site_domain rows serves SERVER_NAME alone: no row id, but still row 1's domain."""
-    assert default_domain().id is None
-    assert instance_id_of(default_domain()) == 1
+    assert primary_domain().id is None
+    assert instance_id_of(primary_domain()) == 1
     assert hosted_instance_ids() == frozenset({1})
     assert current_instance_id() == 1
 
@@ -85,7 +86,7 @@ def test_adding_a_domain_creates_its_instance_row_without_an_inbox(app, db_sessi
     login(client, _admin())    # makes row 1, test.piefed.local
     response = client.post('/admin/domains', data=_form(csrf(app, client)))
     assert response.status_code == 302
-    seeded = db.session.query(SiteDomain).filter_by(is_default=True).one()
+    seeded = db.session.query(SiteDomain).filter_by(is_primary=True).one()
     added = db.session.query(SiteDomain).filter_by(domain=ONION).one()
     assert seeded.instance_id == 1
     instance = db.session.get(Instance, added.instance_id)
@@ -148,7 +149,7 @@ def test_current_instance_id_follows_the_storefront_and_is_one_outside_a_request
     assert current_instance_id() == 1
     with onion_request(app):
         assert current_instance_id() == onion.instance_id
-    with default_request(app):
+    with primary_request(app):
         assert current_instance_id() == 1
 
 
@@ -189,7 +190,7 @@ def pre_c2(app, db_session):
     first_instance = make_instance(FIRST, software='piefed')
     peer = make_instance('peer.example')
     owner = make_user(first_instance, 'owner', local=True)    # user 1, make_community's owner
-    db.session.add(SiteDomain(domain=FIRST, is_default=True))
+    db.session.add(SiteDomain(domain=FIRST, is_primary=True))
     db.session.add(SiteDomain(domain=ONION, scheme='http', federates=False))
     db.session.commit()
     clear_domain_cache()
@@ -228,6 +229,7 @@ def _upgrade_then_downgrade(connection, rows, peer_id, *, drop_onion_instance: b
     """Downgrade to plan C1's schema, optionally remove the onion's instance row (prod has none), and upgrade."""
     migration = load_migration()
     with Operations.context(MigrationContext.configure(connection)):
+        PrimaryRename().downgrade()
         migration.downgrade()
         if drop_onion_instance:
             connection.execute(text("DELETE FROM instance WHERE domain = :d"), {'d': ONION})
@@ -299,6 +301,7 @@ def test_on_a_database_without_row_one_the_default_gets_a_row_of_its_own(app, db
         transaction = connection.begin()
         try:
             with Operations.context(MigrationContext.configure(connection)):
+                PrimaryRename().downgrade()
                 migration.downgrade()
                 connection.execute(text("INSERT INTO site_domain (domain, scheme, is_default) "
                                         "VALUES (:d, 'https', true)"), {'d': FIRST})
@@ -336,9 +339,9 @@ def test_the_domains_form_refuses_a_server_this_site_federates_with(app, db_sess
 
 
 def test_the_domains_form_refuses_the_main_instance_rows_domain(app, db_session, site):
-    """SERVER_NAME changed since init-db: row 1 still carries the old name, which is not the default's to give."""
+    """SERVER_NAME changed since init-db: row 1 still carries the old name, which is not the primary's to give."""
     make_instance('old.example', software='piefed')
-    db.session.add(SiteDomain(domain=FIRST, is_default=True))
+    db.session.add(SiteDomain(domain=FIRST, is_primary=True))
     db.session.commit()
     client = app.test_client()
     login(client, _admin())
@@ -373,7 +376,7 @@ def test_a_domain_row_never_takes_over_a_server_with_content(app, db_session, co
 
 def test_a_domain_row_never_takes_over_row_one(app, db_session):
     make_instance('old.example', software='piefed')
-    db.session.add(SiteDomain(domain=FIRST, is_default=True))
+    db.session.add(SiteDomain(domain=FIRST, is_primary=True))
     db.session.commit()
     db.session.add(SiteDomain(domain='OLD.example'.lower(), federates=False))
     with pytest.raises(InstanceInUse, match='old.example'):
@@ -385,7 +388,7 @@ def test_the_default_takes_row_one_full_of_its_own_content(app, db_session):
     local = make_instance(FIRST, software='piefed')
     make_user(local, 'owner', local=True)
     make_community('firstish')
-    db.session.add(SiteDomain(domain=FIRST, is_default=True))
+    db.session.add(SiteDomain(domain=FIRST, is_primary=True))
     db.session.commit()
     assert db.session.query(SiteDomain).one().instance_id == 1
 
@@ -413,6 +416,7 @@ def test_the_upgrade_refuses_to_take_over_a_server_with_content(app, pre_c2):
         transaction = connection.begin()
         try:
             with Operations.context(MigrationContext.configure(connection)):
+                PrimaryRename().downgrade()
                 migration.downgrade()
                 connection.execute(text('UPDATE "user" SET instance_id = :i WHERE id = :u'),
                                    {'i': existing, 'u': rows['user']['remote']})
@@ -429,6 +433,7 @@ def test_the_upgrade_takes_the_exactly_spelt_row_first(app, pre_c2):
         transaction = connection.begin()
         try:
             with Operations.context(MigrationContext.configure(connection)):
+                PrimaryRename().downgrade()
                 migration.downgrade()
                 connection.execute(text('UPDATE instance SET domain = :d WHERE id = :i'),
                                    {'d': ONION.upper(), 'i': existing})
@@ -454,6 +459,7 @@ def test_the_downgrade_leaves_remote_rows_on_a_sister_row_alone(app, pre_c2):
             connection.execute(text('UPDATE post SET instance_id = :i WHERE id = :p'),
                                {'i': existing, 'p': rows['post']['remote']})
             with Operations.context(MigrationContext.configure(connection)):
+                PrimaryRename().downgrade()
                 migration.downgrade()
             after = (_instance_ids(connection, 'user', [rows['user']['remote']]),
                      _instance_ids(connection, 'post', [rows['post']['remote']]))

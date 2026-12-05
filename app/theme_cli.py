@@ -103,7 +103,7 @@ def differences(found: ThemeArchive, theme: CustomTheme | None) -> list[str]:
 
 def is_default_on(theme: CustomTheme | None, domain: SiteDomain) -> bool:
     """Whether `theme` is what domain `domain` has set itself as its default theme."""
-    config = domain.config() if domain.is_default else domain.own_config
+    config = domain.config() if domain.is_primary else domain.own_config
     return theme is not None and config is not None and config.default_theme == custom_identifier(theme.id)
 
 
@@ -163,7 +163,7 @@ def make_default_on(theme: CustomTheme, domain: SiteDomain) -> None:
     """Make `theme` domain `domain`'s default theme, as the admin's site page saves it."""
     domain.config().default_theme = custom_identifier(theme.id)
     db.session.commit()   # the commit clears each domain's memoised configuration (app.domain_config)
-    if domain.is_default:
+    if domain.is_primary:
         cache.delete_memoized(get_site_as_dict)
 
 

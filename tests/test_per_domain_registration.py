@@ -135,12 +135,12 @@ def test_adding_a_user_to_a_closed_row_allows_a_holder_of_the_permission(app, on
 
 
 @pytest.mark.parametrize('mode, staff_may', [('Open', True), ('RequireApplication', True), ('Closed', True)])
-def test_adding_a_default_domain_user_is_open_to_an_instance_wide_holder_in_every_mode(app, onion_guard_limits_onion, mode, staff_may):
+def test_adding_a_primary_domain_user_is_open_to_an_instance_wide_holder_in_every_mode(app, onion_guard_limits_onion, mode, staff_may):
     """F7: an instance-wide holder of `administer all users` adds accounts whatever the mode, a Closed site's
     included."""
     _, staff, admin = _staff_and_admin(None)
     _mode(mode)
-    default = SiteDomain.query.filter_by(is_default=True).one()
+    default = SiteDomain.query.filter_by(is_primary=True).one()
     assert (_add_user(app, staff, default.id).status_code != 403) is staff_may
     assert User.query.filter_by(user_name='newbie').count() == (1 if staff_may else 0)
     if not staff_may:
@@ -149,7 +149,7 @@ def test_adding_a_default_domain_user_is_open_to_an_instance_wide_holder_in_ever
 
 
 @pytest.mark.parametrize('mode,closed', [('Open', False), ('Closed', True)])
-def test_the_default_domain_follows_its_mode(app, onion_guard_limits_onion, monkeypatch, mode, closed):
+def test_the_primary_domain_follows_its_mode(app, onion_guard_limits_onion, monkeypatch, mode, closed):
     monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)
     monkeypatch.setattr('app.auth.routes.handle_abandoned_open_instance', lambda: None)
     _mode(mode)
@@ -158,7 +158,7 @@ def test_the_default_domain_follows_its_mode(app, onion_guard_limits_onion, monk
     assert (FORM_TEXT in text) is not closed
 
 
-def test_a_new_oauth_account_is_refused_off_the_default_domain(app, onion_guard_limits_onion):
+def test_a_new_oauth_account_is_refused_off_the_primary_domain(app, onion_guard_limits_onion):
     from app.auth.oauth_util import refuse_new_oauth_account
     _mode('Open')
     _onion_row(None)

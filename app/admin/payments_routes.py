@@ -95,11 +95,11 @@ def _paypal_form() -> PaypalCredentialsForm:
 
 
 def _home_row() -> SiteDomain | None:
-    return SiteDomain.query.filter_by(is_default=True).first()
+    return SiteDomain.query.filter_by(is_primary=True).first()
 
 
 def _membership_tiers(row: SiteDomain | None) -> list[Offer]:
-    """What joining the default domain may cost: subscriptions usable there."""
+    """What joining the primary domain may cost: subscriptions usable there."""
     if row is None:
         return []
     return [offer for offer in offers_on(row.id, row.is_onion) if offer.kind == 'subscription']

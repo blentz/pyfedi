@@ -15,7 +15,7 @@ from app import celery, db
 from app.models import (File, MEDIA_ROOT, Post, Site, _local_owners, flush_cdn_cache, is_hosted_url, is_local_url,
                         named_by_any_other_record, post_file, utcnow)
 from app.relays.expiry import _local_user_ids
-from app.storefront import acting_as_default
+from app.storefront import acting_as_primary
 from app.utils import get_task_session, patch_db_session
 
 MEDIA_CAP_BATCH = 500
@@ -48,7 +48,7 @@ def _has_an_outside_source(file: File) -> bool:
 
 
 @celery.task
-@acting_as_default()   # instance-level: the default domain's, whoever queued it
+@acting_as_primary()   # instance-level: the primary domain's, whoever queued it
 def evict_old_post_media():
     session = get_task_session()
     evicted = failed = 0

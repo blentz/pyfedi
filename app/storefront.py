@@ -44,10 +44,10 @@ class DomainInfo(NamedTuple):
     domain: str
     scheme: str
     federates: bool
-    is_default: bool
+    is_primary: bool
     is_onion: bool
     id: int | None   # the site_domain row; None only for the synthesised default
-    instance_id: int   # the domain's instance row; DEFAULT_INSTANCE_ID for the default (spec 2026-10-19 §3.1)
+    instance_id: int   # the domain's instance row; PRIMARY_INSTANCE_ID for the primary (spec 2026-10-19 §3.1)
     # Its own, never another domain's (OWN_COLUMNS). Who may register and who may read are its configuration's
     # `registration_mode` and `private_instance` (app.domain_config), which a sister inherits.
     paid_membership: bool = False   # its members pay a subscription (paid membership plan M1)
@@ -57,8 +57,8 @@ class DomainInfo(NamedTuple):
     referral_codes: bool = True   # whether a valid referral code opens signup where it is not open to the public (RC11a)
 
 
-# Made by `flask init-db` as the local instance, row 1 is the default domain's. Each other domain has a row of its own.
-DEFAULT_INSTANCE_ID = 1
+# Made by `flask init-db` as the local instance, row 1 is the primary domain's. Each other domain has a row of its own.
+PRIMARY_INSTANCE_ID = 1
 
 
 # Referral-code registration (app/referral.py): signup needs a referral code, so it is closed to the public
@@ -146,32 +146,32 @@ def _authority(storefront) -> str:
     return f'[{storefront.domain}]' if ':' in storefront.domain else storefront.domain
 
 
-def _synthesised_default() -> DomainInfo:
+def _synthesised_primary() -> DomainInfo:
     protocol = current_app.config['HTTP_PROTOCOL']
     scheme = 'https' if protocol in ('https', 'mixed') else protocol
     domain = normalise_host(current_app.config['SERVER_NAME'])
-    return DomainInfo(domain, scheme, True, True, domain.endswith('.onion'), None, DEFAULT_INSTANCE_ID)
+    return DomainInfo(domain, scheme, True, True, domain.endswith('.onion'), None, PRIMARY_INSTANCE_ID)
 
 
 @cache.memoize(timeout=300, make_name=shaped_memo_name)
 def domain_rows() -> tuple[DomainInfo, ...]:
-    # One statement of plain columns: each row with its own configuration columns, the default row's being the first
+    # One statement of plain columns: each row with its own configuration columns, the primary row's being the first
     # domain's (app.domain_config). Only the columns DomainInfo holds, not two whole configuration rows.
     domain, config = models.SiteDomain, models.DomainConfig   # not aliased: an alias proxies all its columns per call
     names = tuple(models.OWN_COLUMNS)
     rows = db.session.query(
-        domain.domain, domain.scheme, domain.federates, domain.is_default, domain.is_onion, domain.id,
+        domain.domain, domain.scheme, domain.federates, domain.is_primary, domain.is_onion, domain.id,
         domain.instance_id, *(getattr(config, name) for name in names)) \
-        .outerjoin(config, or_(and_(domain.is_default, config.site_domain_id.is_(None)),
-                               and_(~domain.is_default, config.site_domain_id == domain.id))) \
+        .outerjoin(config, or_(and_(domain.is_primary, config.site_domain_id.is_(None)),
+                               and_(~domain.is_primary, config.site_domain_id == domain.id))) \
         .order_by(domain.id).all()
     if not rows:
-        return (_synthesised_default(),)
+        return (_synthesised_primary(),)
 
     def info(row):
         own = {name: models.OWN_COLUMNS[name] if value is None else value
                for name, value in zip(names, row[7:])}
-        return DomainInfo(row.domain, row.scheme, row.federates, row.is_default, row.is_onion, row.id,
+        return DomainInfo(row.domain, row.scheme, row.federates, row.is_primary, row.is_onion, row.id,
                           row.instance_id, own['paid_membership'], own['registration_offer_id'],
                           own['lapse_grace_days'], own['paid_since'], own['referral_codes'])
     return tuple(info(row) for row in rows)
@@ -186,21 +186,21 @@ def clear_domain_cache() -> None:
 def domain_for_host(host: str) -> DomainInfo | None:
     """The row serving `host`, or None. SERVER_NAME's host is always served: when no row names it (a seed made under
     another SERVER_NAME, or SERVER_NAME changed since) it is the synthesised default, so the canonical site and its
-    inbox never answer 421. `check_default_domain` logs that mismatch at startup."""
+    inbox never answer 421. `check_primary_domain` logs that mismatch at startup."""
     wanted = normalise_host(host)
     found = next((row for row in domain_rows() if normalise_host(row.domain) == wanted), None)
-    if found is None and wanted == _synthesised_default().domain:
-        return _synthesised_default()
+    if found is None and wanted == _synthesised_primary().domain:
+        return _synthesised_primary()
     return found
 
 
-def default_domain() -> DomainInfo:
-    return next((row for row in domain_rows() if row.is_default), _synthesised_default())
+def primary_domain() -> DomainInfo:
+    return next((row for row in domain_rows() if row.is_primary), _synthesised_primary())
 
 
 def domain_by_id(site_domain_id: int | None) -> DomainInfo:
-    """The row with this id; the default domain for None or an id no row has (a row since removed)."""
-    return next((row for row in domain_rows() if row.id == site_domain_id), None) or default_domain()
+    """The row with this id; the primary domain for None or an id no row has (a row since removed)."""
+    return next((row for row in domain_rows() if row.id == site_domain_id), None) or primary_domain()
 
 
 def instance_id_of(domain: DomainInfo) -> int:
@@ -381,7 +381,7 @@ def domain_boost_expr(column):
 def hidden_instance_ids() -> frozenset[int]:
     """The instance rows this storefront does not show: each local-only (`federates=False`) domain's, but for the
     storefront's own. Off its own domain an onion's row is never listed or shown, so nothing links it to the clearnet
-    (owner ruling, plan C2 task 6). Outside a request the storefront is the default, so they are all hidden. For a
+    (owner ruling, plan C2 task 6). Outside a request the storefront is the primary, so they are all hidden. For a
     query: `Instance.id.not_in(hidden_instance_ids())`."""
     here = current_instance_id()
     return frozenset(instance_id_of(row) for row in domain_rows() if not row.federates and instance_id_of(row) != here)
@@ -428,7 +428,7 @@ def on_domain(domain: DomainInfo, model=None):
     """A filter for the local rows of `model` (users by default) that belong to `domain`: its own, and on the default
     domain the ones no domain was stamped on."""
     column = (model or models.User).site_domain_id
-    if domain.is_default:
+    if domain.is_primary:
         return or_(column == domain.id, column.is_(None))
     return column == domain.id
 
@@ -439,10 +439,10 @@ ON_DOMAIN_PARAM = 'storefront_site_domain_id'
 def on_domain_sql(domain: DomainInfo, alias: str = 'c') -> str:
     """`on_domain` for raw SQL over a community (or user) table aliased `alias`; the caller binds
     `ON_DOMAIN_PARAM` to `domain.id`. It does not say the row is local: a remote row has no domain either, so the
-    default domain's NULL arm matches it. Put the local test beside it. The synthesised default's id is None: its
+    primary domain's NULL arm matches it. Put the local test beside it. The synthesised default's id is None: its
     `= NULL` arm matches nothing and the NULL arm takes the unstamped rows."""
     column = f'{alias}.site_domain_id'
-    if not domain.is_default:
+    if not domain.is_primary:
         return f'{column} = :{ON_DOMAIN_PARAM}'
     return f'({column} = :{ON_DOMAIN_PARAM} OR {column} IS NULL)'
 
@@ -476,8 +476,8 @@ def local_feed_sql(alias: str = 'c') -> str:
     column = f'{alias}.site_domain_id'
     ids = sorted({row.id for row in domains if row.id is not None})
     arms = [f'{column} IN ({", ".join(str(int(i)) for i in ids)})'] if ids else []
-    if any(row.is_default for row in domains):
-        arms.append(f'{column} IS NULL')   # the default domain's unstamped rows, as on_domain_sql has them
+    if any(row.is_primary for row in domains):
+        arms.append(f'{column} IS NULL')   # the primary domain's unstamped rows, as on_domain_sql has them
     return f'({" OR ".join(arms)})'
 
 
@@ -488,22 +488,22 @@ def local_feed_instances_sql(alias: str = 'c') -> str:
 
 def domain_base_url(info: DomainInfo) -> str:
     """The origin that identifies accounts and communities owned by `info`, for ActivityPub URLs stored at creation.
-    The default domain is SERVER_URL itself, so its identity stays byte-for-byte what it was before storefronts."""
-    if info.is_default:
+    The primary domain is SERVER_URL itself, so its identity stays byte-for-byte what it was before storefronts."""
+    if info.is_primary:
         return current_app.config['SERVER_URL']
     return f'{info.scheme}://{_authority(info)}'
 
 
 def federating_base(info: DomainInfo) -> str:
     """The origin anything of `info`'s is named on where it is stored or federated: `domain_base_url(info)` for a
-    domain that federates, the default domain's (SERVER_URL) for a local-only one. The onion's host is never stored:
+    domain that federates, the primary domain's (SERVER_URL) for a local-only one. The onion's host is never stored:
     a page shows the stored URL on whichever host serves it (C1 I4, C2), as it did before plan C3."""
-    return domain_base_url(info if info.federates or info.is_default else default_domain())
+    return domain_base_url(info if info.federates or info.is_primary else primary_domain())
 
 
 def domain_authority(info: DomainInfo) -> str:
-    """`host[:port]` that names `info`'s owned rows as `ap_domain`; SERVER_NAME verbatim for the default domain."""
-    return current_app.config['SERVER_NAME'] if info.is_default else _authority(info)
+    """`host[:port]` that names `info`'s owned rows as `ap_domain`; SERVER_NAME verbatim for the primary domain."""
+    return current_app.config['SERVER_NAME'] if info.is_primary else _authority(info)
 
 
 # The port a URL of each scheme names when it names none. A URL is ours only over http or https: a scheme-relative
@@ -528,7 +528,7 @@ def domain_of_url(url: str | None) -> DomainInfo | None:
     """The hosted domain an http(s) `url` names, else None: its authority is that domain's, ignoring case, a trailing
     dot and the scheme's default port (as `storefront.is_local_host` does). Not a prefix or suffix match:
     shop.example.evil and evil.shop.example are not shop.example, and neither is a URL with userinfo, another port,
-    or another scheme (a scheme-relative `//shop.example/` too). The default domain's authority is SERVER_NAME
+    or another scheme (a scheme-relative `//shop.example/` too). The primary domain's authority is SERVER_NAME
     verbatim, its port included.
 
     Any hosted domain, a local-only one too (the onion). A caller deciding federation, an inbound "is this object
@@ -571,7 +571,7 @@ def is_hosted_uri(uri: str | None) -> bool:
     if destination is None:
         return False
     host, port = destination
-    default = _synthesised_default()   # SERVER_NAME is always ours, as in domain_for_host
+    default = _synthesised_primary()   # SERVER_NAME is always ours, as in domain_for_host
     for ours_host, ours_port in _hosted_destinations((*domain_rows(), default), domain_authority(default)):
         if ours_host == host and (port == ours_port or (ours_port is None and port in (80, 443))):
             return True
@@ -590,7 +590,7 @@ def is_hosted_server(server: str | None) -> bool:
 @lru_cache(maxsize=8)
 def _hosted_destinations(rows: tuple[DomainInfo, ...], default_authority: str) -> tuple[tuple[str, int | None], ...]:
     """`_destination` of each hosted domain in `rows`, SERVER_NAME's among them, parsed once per set of rows and
-    default authority (`domain_authority` gives SERVER_NAME for the default domain, so it is in the key): the key is
+    default authority (`domain_authority` gives SERVER_NAME for the primary domain, so it is in the key): the key is
     the rows themselves, so a changed row is a new entry, never a stale answer. clear_domain_cache clears it with
     domain_rows."""
     found = (_destination(f'{row.scheme}://{domain_authority(row)}') for row in rows)
@@ -657,18 +657,18 @@ def is_local_link(url) -> bool:
     return is_local_host(_link_host(url))
 
 
-def check_default_domain() -> None:
-    """Log an error when the default row is not SERVER_NAME, and a warning when an onion domain is registered while
+def check_primary_domain() -> None:
+    """Log an error when the primary row is not SERVER_NAME, and a warning when an onion domain is registered while
     `ONION_PROXY_IP` is unset (or not one address): no request is then treated as onion, so onion visitors are
     banned, limited and recorded as the one shared tor address. Quiet when the table does not exist yet
     (CLI commands and `flask db upgrade` run this before the migration has made it)."""
     try:
-        default = default_domain()
+        default = primary_domain()
     except SQLAlchemyError:
         db.session.rollback()
         return
-    if not any(row.is_default for row in domain_rows()):
-        current_app.logger.error('site_domain has rows but none is the default; using SERVER_NAME')
+    if not any(row.is_primary for row in domain_rows()):
+        current_app.logger.error('site_domain has rows but none is the primary; using SERVER_NAME')
     elif normalise_host(default.domain) != normalise_host(current_app.config['SERVER_NAME']):
         current_app.logger.error('site_domain default %s does not match SERVER_NAME %s',
                                  default.domain, current_app.config['SERVER_NAME'])
@@ -678,12 +678,12 @@ def check_default_domain() -> None:
 
 
 def current_storefront() -> DomainInfo:
-    """The storefront this request was addressed to; the default one outside a request."""
-    return g.storefront if has_request_context() and 'storefront' in g else default_domain()
+    """The storefront this request was addressed to; the primary one outside a request."""
+    return g.storefront if has_request_context() and 'storefront' in g else primary_domain()
 
 
 def current_instance_id() -> int:
-    """The instance row of the storefront this request was addressed to; the default's (row 1) outside a request."""
+    """The instance row of the storefront this request was addressed to; the primary's (row 1) outside a request."""
     return instance_id_of(current_storefront())
 
 
@@ -703,18 +703,18 @@ def acting_domain() -> DomainInfo:
     - else, in a request, the home domain of the local account acting in it (the API caller `authorise_api_user`
       accepted, or the signed-in user), as a fetch a shop account caused is the shop's;
     - else the domain the request came in on, as an inbox POST to a sister domain is that domain's to answer;
-    - else the default domain, for relays, housekeeping and anything no account or domain caused.
+    - else the primary domain, for relays, housekeeping and anything no account or domain caused.
     A local-only domain (the onion) makes no request another server sees named by it, so it and its accounts act as
-    the default domain, as before C3.
+    the primary domain, as before C3.
 
     Known edge (re-review N2): the storefront step reads `g.storefront`, which `home_storefront(user)` and
-    `default_storefront()` re-pin for their block, so an anonymous request's fetch or task published inside such a
+    `primary_storefront()` re-pin for their block, so an anonymous request's fetch or task published inside such a
     block (mail to one account) acts as the pinned domain, not the one the request came in on. No fetch is made in
     those blocks today; one that is should run in an `acting_for` block."""
     domain = _acting.get()
     if domain is None and has_request_context():
         domain = request.environ.get(_ACTING_ENVIRON) or _signed_in_domain() or current_storefront()
-    return domain if domain is not None and domain.federates else default_domain()
+    return domain if domain is not None and domain.federates else primary_domain()
 
 
 def act_in_this_request(domain: DomainInfo) -> None:
@@ -730,10 +730,10 @@ def _signed_in_domain() -> DomainInfo | None:
 
 @contextmanager
 def acting_for(domain: DomainInfo):
-    """Make the block's instance-level requests as `domain` (the default domain when it does not federate), whoever
-    is signed in: a relay's or the discovery credits' fetches are the default domain's even when a sister domain's
+    """Make the block's instance-level requests as `domain` (the primary domain when it does not federate), whoever
+    is signed in: a relay's or the discovery credits' fetches are the primary domain's even when a sister domain's
     admin asked for them."""
-    token = _acting.set(domain if domain.federates else default_domain())
+    token = _acting.set(domain if domain.federates else primary_domain())
     try:
         yield
     finally:
@@ -741,32 +741,32 @@ def acting_for(domain: DomainInfo):
 
 
 @contextmanager
-def acting_as_default():
-    """`acting_for(default_domain())`; usable as a decorator, `@acting_as_default()`."""
-    with acting_for(default_domain()):
+def acting_as_primary():
+    """`acting_for(primary_domain())`; usable as a decorator, `@acting_as_primary()`."""
+    with acting_for(primary_domain()):
         yield
 
 
 def path_name(name: str, site_domain_id: int | None) -> str:
-    """How the local `name` on the domain with this `site_domain_id` (None: the default's) is written in a path: bare
+    """How the local `name` on the domain with this `site_domain_id` (None: the primary's) is written in a path: bare
     on the current storefront, else `name@domain`. The common case reads no domain row."""
     current = current_storefront()
-    if site_domain_id == current.id or (site_domain_id is None and current.is_default):
+    if site_domain_id == current.id or (site_domain_id is None and current.is_primary):
         return name
     domain = domain_by_id(site_domain_id)
     return name if domain == current else f'{name}@{domain.domain}'
 
 
 def stored_path_name(name: str, site_domain_id: int | None) -> str:
-    """How the local `name` on the domain with this `site_domain_id` (None: the default's) is written in stored data
-    that later renders as a path (a notification's or report's targets): bare on the default domain, else
-    `name@domain`, whichever storefront writes it. A name stored before C1 is bare, and means the default domain."""
+    """How the local `name` on the domain with this `site_domain_id` (None: the primary's) is written in stored data
+    that later renders as a path (a notification's or report's targets): bare on the primary domain, else
+    `name@domain`, whichever storefront writes it. A name stored before C1 is bare, and means the primary domain."""
     domain = domain_by_id(site_domain_id)
-    return name if domain.is_default else f'{name}@{domain.domain}'
+    return name if domain.is_primary else f'{name}@{domain.domain}'
 
 
 def link_host(domain: DomainInfo) -> str:
-    """`host[:port]` that names `domain` in a handle (`name@host`): SERVER_NAME for the default domain, else its host."""
+    """`host[:port]` that names `domain` in a handle (`name@host`): SERVER_NAME for the primary domain, else its host."""
     return _authority(domain)
 
 
@@ -808,10 +808,10 @@ _memo_domain: ContextVar[str | None] = ContextVar('storefront_memo_domain', defa
 
 
 def delete_memoized_everywhere(fn, *args, **kwargs) -> None:
-    """`cache.delete_memoized(fn, *args, **kwargs)` on every storefront: each registered domain and the default.
+    """`cache.delete_memoized(fn, *args, **kwargs)` on every storefront: each registered domain and the primary.
     For a `storefront_memo_name` function called with arguments, the plain call deletes only the entry the current
     storefront keyed, and every other storefront went on serving the stale one. Only these arguments' entries go."""
-    for domain in sorted({row.domain for row in domain_rows()} | {default_domain().domain}):
+    for domain in sorted({row.domain for row in domain_rows()} | {primary_domain().domain}):
         token = _memo_domain.set(domain)
         try:
             cache.delete_memoized(fn, *args, **kwargs)
@@ -844,7 +844,7 @@ def canonical_link(url):
 def link_on(url, base: str):
     """`url` moved onto origin `base` (a hosted domain's `domain_base_url`) when it points at this site: a local file
     named on the domain that stores or federates it (plan C3), as every host serves the same files.
-    `canonical_link` is this for the default domain."""
+    `canonical_link` is this for the primary domain."""
     return _moved_to(url, base)
 
 
@@ -859,7 +859,7 @@ def is_upload_link(url) -> bool:
 def stored_link(url, upload_base: str):
     """`url`, a link pasted into something stored and federated, as it is stored (plan C3): a file of ours on
     `upload_base`, the federating domain that names it (every host serves the same files); a link to a local-only host
-    of ours (the onion) on the default domain's base, as that host is never stored; any other link, a federating
+    of ours (the onion) on the primary domain's base, as that host is never stored; any other link, a federating
     domain's of ours too, as typed: it names that domain's object, which another of our domains does not serve (the
     404 rule). A value that is not a link of ours comes back unchanged."""
     if not is_local_link(url):
@@ -1014,7 +1014,7 @@ def _local_only_hosts() -> frozenset[str]:
     """The bare hosts of ours that do not federate (the onion): the only ones stored text is rewritten from. A
     federating domain's host (SERVER_NAME's included) names that domain's object and stays as typed (plan C3)."""
     federating = {_bare_host(current_app.config.get('SERVER_NAME') or '')} | \
-        {normalise_host(r.domain) for r in domain_rows() if r.federates or r.is_default}
+        {normalise_host(r.domain) for r in domain_rows() if r.federates or r.is_primary}
     return _local_hosts() - federating
 
 
@@ -1079,10 +1079,10 @@ def canonicalise_text(text: str | None, base: str | None = None) -> str | None:
     return _rebase_text(text, base or canonical_url(), _local_only_hosts())
 
 
-def _on_default_storefront(storefront) -> bool:
-    """`is_default` first: the default storefront's every response passes here, and it then reads no domain rows
+def _on_primary_storefront(storefront) -> bool:
+    """`is_primary` first: the primary storefront's every response passes here, and it then reads no domain rows
     (an error handler's response may come from a request whose session can no longer query)."""
-    return storefront.is_default or storefront.domain == default_domain().domain
+    return storefront.is_primary or storefront.domain == primary_domain().domain
 
 
 # Media on the S3 public host is not loaded on an onion storefront (owner ruling 2026-10-18): the link rewrite's one
@@ -1544,23 +1544,23 @@ def rewrite_links(body: str, storefront: DomainInfo) -> str:
 
 
 def storefront_html(html: str | None) -> str | None:
-    """Stored HTML as the current storefront shows it: `rewrite_links` off the default storefront. For HTML that
+    """Stored HTML as the current storefront shows it: `rewrite_links` off the primary storefront. For HTML that
     leaves in something other than a text/html response (an RSS item body)."""
     storefront = current_storefront()
-    if html is None or _on_default_storefront(storefront):
+    if html is None or _on_primary_storefront(storefront):
         return html
     return rewrite_links(html, storefront)
 
 
 def rewrite_response_for_storefront(response: Response) -> Response:
-    """`after_request`: a response on a storefront other than the default has its registered-host links moved onto
+    """`after_request`: a response on a storefront other than the primary has its registered-host links moved onto
     that storefront (spec §3.5), once per response instead of at each `|safe` in the templates, and on an onion
     storefront its remote media pointed at the media proxy (`rewrite_links`). A redirect header
     naming another host of ours moves too; a relative one is already on the storefront. Streamed, passthrough
     (SSE, files) and encoded (Content-Encoding) bodies are never read. set_data recomputes Content-Length; status
     and other headers are kept."""
     storefront = current_storefront()
-    if _on_default_storefront(storefront):
+    if _on_primary_storefront(storefront):
         return response
     base, hosts = _origin(storefront), _local_hosts() - {normalise_host(storefront.domain)}
     for header in _REDIRECT_HEADERS:
@@ -1578,7 +1578,7 @@ def rewrite_response_for_storefront(response: Response) -> Response:
 def adopt_host_storefront() -> None:
     """For a response made before `resolve_storefront` ran (a limit Flask-Limiter checks in its own before_request,
     registered first): `g.storefront` from the Host header, so the after_request hooks treat it as the request's
-    domain's, the onion's policy and rewriting included. An unregistered host stays unresolved: it is the default
+    domain's, the onion's policy and rewriting included. An unregistered host stays unresolved: it is the primary
     domain's, as it was."""
     if 'storefront' not in g:
         storefront = domain_for_host(request.host)
@@ -1615,17 +1615,17 @@ def _pinned(storefront):
 
 
 @contextmanager
-def default_storefront():
-    """Render under the default storefront for the duration of the block, whatever the request's Host was.
+def primary_storefront():
+    """Render under the primary storefront for the duration of the block, whatever the request's Host was.
 
     For mail with no single recipient account: one message to several admins, or to an address that has no account
     (an invite, an applicant's contact address). Mail to one account uses `home_storefront`. Ruling I1 of the
-    storefront ledger, that third-party mail always names the default domain, is replaced by recipient home
-    domains (per-domain identity spec §3.2). Outside a request the default storefront is already in effect."""
+    storefront ledger, that third-party mail always names the primary domain, is replaced by recipient home
+    domains (per-domain identity spec §3.2). Outside a request the primary storefront is already in effect."""
     if not has_request_context():
         yield
         return
-    with _pinned(default_domain()):
+    with _pinned(primary_domain()):
         yield
 
 
@@ -1660,7 +1660,7 @@ def resolve_storefront() -> Response | None:
     follow the host. SERVER_NAME itself is untouched."""
     storefront = domain_for_host(request.host)
     if storefront is None and request.endpoint in HEALTH_ENDPOINTS:
-        storefront = default_domain()   # health checks are exempt from the 421
+        storefront = primary_domain()   # health checks are exempt from the 421
     if storefront is None:
         return Response('Misdirected Request: this host is not served here.\n', status=421, mimetype='text/plain')
     g.storefront = storefront

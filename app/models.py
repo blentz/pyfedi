@@ -63,10 +63,10 @@ from app.rsa_keys import RsaKeys
 
 
 def is_local_url(url) -> bool:
-    """True when `url` is on the default domain: SERVER_URL itself or SERVER_URL then '/'. A bare prefix test took a
+    """True when `url` is on the primary domain: SERVER_URL itself or SERVER_URL then '/'. A bare prefix test took a
     lookalike host (https://piefed.example.evil.com for https://piefed.example) for this one.
 
-    The default domain only, on purpose (plan C3): it backs User/Community/Feed.is_local, where a row of any hosted
+    The primary domain only, on purpose (plan C3): it backs User/Community/Feed.is_local, where a row of any hosted
     domain is local by its NULL ap_id and only a legacy default-domain row is told by its URL, and feeds are the
     default's. `is_hosted_url` is the test for any hosted domain's URL, `storefront.is_federating_url` the inbound
     "is it ours" test of federation (federating domains only, never the onion)."""
@@ -87,21 +87,21 @@ def _hosted_bases() -> tuple[str, ...]:
 
 def is_hosted_url(url) -> bool:
     """`is_local_url` for any hosted domain: a post, comment or private message is named on its owner's domain
-    (plan C3), so a sister domain's is ours too. SERVER_URL is tested first, so the default domain's reads no rows."""
+    (plan C3), so a sister domain's is ours too. SERVER_URL is tested first, so the primary domain's reads no rows."""
     return is_local_url(url) or (isinstance(url, str) and
                                  any(url == base or url.startswith(base + '/') for base in _hosted_bases()))
 
 
 def federation_base(obj) -> str:
     """The origin a post's or comment's URLs are named on: the author's domain when the author is ours, else the
-    domain of the local community it is in, else the default domain's (SERVER_URL); a local-only domain's
-    (`storefront.federating_base`) is the default's too. `federation_urls.object_base`
+    domain of the local community it is in, else the primary domain's (SERVER_URL); a local-only domain's
+    (`storefront.federating_base`) is the primary's too. `federation_urls.object_base`
     returns this for a post or comment (that module imports this one, so this one cannot import it). Never the
     storefront a request came in on: a Celery task has none."""
     for actor in (obj.author, obj.community):
         if actor is not None and actor.is_local():
-            return storefront.federating_base(actor.home_domain())   # a local-only domain's: the default's
-    return storefront.domain_base_url(storefront.default_domain())
+            return storefront.federating_base(actor.home_domain())   # a local-only domain's: the primary's
+    return storefront.domain_base_url(storefront.primary_domain())
 
 
 def votes_cast_key(user_id: int) -> str:
@@ -1917,7 +1917,7 @@ class Community(db.Model):
     )
 
     def home_domain(self):
-        """The hosted domain this community belongs to (the default domain when it has none)."""
+        """The hosted domain this community belongs to (the primary domain when it has none)."""
         return storefront.domain_by_id(self.site_domain_id)
 
     def language_ids(self):
@@ -1961,7 +1961,7 @@ class Community(db.Model):
 
     def stored_link(self) -> str:
         """`link()` for stored data (a notification's or report's targets): the same on any storefront and outside
-        a request, a local community's name bare on the default domain and `name@domain` on another."""
+        a request, a local community's name bare on the primary domain and `name@domain` on another."""
         return storefront.stored_path_name(self.name, self.site_domain_id) if self.ap_id is None else self.ap_id.lower()
 
     def lemmy_link(self) -> str:
@@ -2175,7 +2175,7 @@ class Community(db.Model):
         result = []
 
         if version == 1:
-            default_base = storefront.domain_base_url(storefront.default_domain())   # a remote community's: as before C3
+            default_base = storefront.domain_base_url(storefront.primary_domain())   # a remote community's: as before C3
             for flair in self.flair:
                 result.append({'type': 'lemmy:CommunityTag',
                             'id': self.flair_tag_id(flair, default_base),
@@ -2740,7 +2740,7 @@ class User(UserMixin, db.Model):
         return content
 
     def home_domain(self):
-        """The hosted domain this user belongs to (the default domain when it has none)."""
+        """The hosted domain this user belongs to (the primary domain when it has none)."""
         return storefront.domain_by_id(self.site_domain_id)
 
     def is_donor(self) -> bool:
@@ -2815,7 +2815,7 @@ class User(UserMixin, db.Model):
 
     def stored_link(self) -> str:
         """`link()` for stored data (a notification's or report's targets): the same on any storefront and outside
-        a request, a local account's name bare on the default domain and `name@domain` on another."""
+        a request, a local account's name bare on the primary domain and `name@domain` on another."""
         return storefront.stored_path_name(self.user_name, self.site_domain_id) if self.ap_id is None else self.ap_id
 
     def lemmy_link(self) -> str:
@@ -4541,7 +4541,7 @@ class Post(db.Model):
         return 'https://' + furl(self.url).host + '/'
 
     def generate_ap_id(self, community: Community):
-        base = federation_base(self)   # the author's domain (plan C3): SERVER_URL for the default domain
+        base = federation_base(self)   # the author's domain (plan C3): SERVER_URL for the primary domain
         if not community.post_url_type or community.post_url_type == 'friendly':
             # Make the ActivityPub ID of a post in the format of instance.tld/c/community@instance/p/post_id/post-title-as-slug
             # Use this for posts this instance is creating only - remote posts will already have an AP ID.
@@ -6709,14 +6709,14 @@ class SiteDomain(db.Model):
     """One row per domain the site answers on (a storefront). Exactly one row is the default."""
     __tablename__ = 'site_domain'
     __table_args__ = (
-        Index('ix_site_domain_one_default', 'is_default', unique=True, postgresql_where=text('is_default')),
+        Index('ix_site_domain_one_primary', 'is_primary', unique=True, postgresql_where=text('is_primary')),
         db.UniqueConstraint('instance_id', name='uq_site_domain_instance_id'),
     )
     id = db.Column(db.Integer, primary_key=True)
     domain = db.Column(db.String(255), unique=True, nullable=False)  # lower-case host name, no scheme or port
     scheme = db.Column(db.String(5), nullable=False, default='https')  # https or http
     federates = db.Column(db.Boolean, nullable=False, default=True, server_default='true')
-    is_default = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
+    is_primary = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
     is_onion = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
     # Its own instance row (spec 2026-10-19 §3.1): row 1 for the default. Set on insert, below.
     instance_id = db.Column(db.Integer, db.ForeignKey('instance.id', name='fk_site_domain_instance_id'), nullable=False)
@@ -6724,14 +6724,14 @@ class SiteDomain(db.Model):
     # whose instance actor signs with Site row 1's. Read on demand by app.federation_urls, never cached.
     public_key = db.Column(db.Text)
     private_key = db.Column(db.Text)
-    # Its configuration (DomainConfig): a sister domain's own row; the default domain's is the first domain's row
+    # Its configuration (DomainConfig): a sister domain's own row; the primary domain's is the first domain's row
     own_config = db.relationship('DomainConfig', uselist=False, cascade='all, delete-orphan', passive_deletes=True)
 
     def __init__(self, **kwargs):
         # Whether it is the default decides which configuration row the other arguments write: set it first
-        if 'is_default' in kwargs:
-            self.is_default = kwargs.pop('is_default')
-        if not self.is_default and 'private_instance' not in kwargs and first_config().private_instance is not False:
+        if 'is_primary' in kwargs:
+            self.is_primary = kwargs.pop('is_primary')
+        if not self.is_primary and 'private_instance' not in kwargs and first_config().private_instance is not False:
             # A new domain is readable without login until it says otherwise, whatever the first domain's private
             # instance says (MT7), as a new domain always was. Where the first domain's is off, it inherits that.
             kwargs['private_instance'] = False
@@ -6749,7 +6749,7 @@ class SiteDomain(db.Model):
 
     def config(self) -> 'DomainConfig':
         """The row this domain's configuration is in, made empty (inheriting everything) the first time it is needed."""
-        if self.is_default:
+        if self.is_primary:
             return first_config()
         if self.own_config is None:
             self.own_config = DomainConfig()
@@ -6767,7 +6767,7 @@ class SiteDomain(db.Model):
         if self.id is not None and self.federates is not None and federates != self.federates \
                 and local_only.domain_has_owners(self.id):
             raise ValueError('A domain with accounts or communities cannot change whether it federates.')
-        if federates and self.id is not None and self.is_onion and not self.is_default:
+        if federates and self.id is not None and self.is_onion and not self.is_primary:
             raise ValueError(ONION_NEVER_FEDERATES)   # a new row is checked on insert, once every column is set
         return federates
 
@@ -6777,8 +6777,8 @@ ONION_NEVER_FEDERATES = 'An onion domain never federates: its host is never publ
 
 def refuse_a_federating_onion(target) -> None:
     """A sister domain on an onion host never federates (Task 5 refuses an onion's signatures by `federates`); one
-    added with no choice made is local-only. A site whose own default domain is an onion is not a sister."""
-    if (target.domain or '').endswith('.onion') and not target.is_default:
+    added with no choice made is local-only. A site whose own primary domain is an onion is not a sister."""
+    if (target.domain or '').endswith('.onion') and not target.is_primary:
         if target.federates is None:
             target.federates = False
         elif target.federates:
@@ -6989,7 +6989,7 @@ for _name in SITE_TENANT_COLUMNS:
 def _own_value(name: str):
     """A property for SiteDomain's own column `name`: its configuration row's value, or the default when unset."""
     def read(self):
-        row = first_config() if self.is_default else self.own_config
+        row = first_config() if self.is_primary else self.own_config
         value = getattr(row, name) if row is not None else None
         return OWN_COLUMNS[name] if value is None else value
 
@@ -7000,7 +7000,7 @@ def _own_value(name: str):
 
 for _name in OWN_COLUMNS:
     setattr(SiteDomain, _name, _own_value(_name))
-# Who may register and who may read: a sister's own value (None: the first domain's), the default domain's the first's
+# Who may register and who may read: a sister's own value (None: the first domain's), the primary domain's the first's
 for _name in ('registration_mode', 'private_instance'):
     setattr(SiteDomain, _name, _forward(_name, SiteDomain.config))
 
@@ -7090,11 +7090,11 @@ def instance_row_to_take(connection, domain: str) -> int | None:
     """The instance row a new non-default `domain` takes over, or None when no row is named for it (the domain then
     gets a new one). The row named for it in any case, the exact spelling first, because find_instance_id looks a host
     up by that. Only a sparse row may be taken, such as one find_instance_id made for the host: InstanceInUse for
-    row 1 (the default domain's) or a server whose users, communities or content are stored here."""
+    row 1 (the primary domain's) or a server whose users, communities or content are stored here."""
     instances = Instance.__table__
     found = connection.execute(select(instances.c.id).where(func.lower(instances.c.domain) == domain.lower())
                                .order_by((instances.c.domain == domain).desc(), instances.c.id).limit(1)).scalar()
-    if found is not None and (found == storefront.DEFAULT_INSTANCE_ID or _instance_has_content(connection, found)):
+    if found is not None and (found == storefront.PRIMARY_INSTANCE_ID or _instance_has_content(connection, found)):
         raise InstanceInUse(f'{domain} is already a server this site federates with')
     return found
 
@@ -7105,17 +7105,17 @@ def _give_the_domain_its_instance(mapper, connection, target):
     whatever is on it. Another domain takes the sparse row already named for it, if any (the unique domain index
     allows no second; `instance_row_to_take` refuses one with content), else a new one. Either way it is PieFed's and
     has no inbox: nothing is ever delivered to a domain of our own. An Instance already loaded in the session keeps
-    its old inbox until the commit expires it. A non-default domain also gets its instance actor's key pair, unless
+    its old inbox until the commit expires it. A non-primary domain also gets its instance actor's key pair, unless
     it was given one."""
     refuse_a_federating_onion(target)
-    if not target.is_default and target.private_key is None:
+    if not target.is_primary and target.private_key is None:
         target.private_key, target.public_key = RsaKeys.generate_keypair()
     if target.instance_id is not None:
         return
     instances = Instance.__table__
-    if target.is_default and connection.execute(
-            select(instances.c.id).where(instances.c.id == storefront.DEFAULT_INSTANCE_ID)).first() is not None:
-        target.instance_id = storefront.DEFAULT_INSTANCE_ID
+    if target.is_primary and connection.execute(
+            select(instances.c.id).where(instances.c.id == storefront.PRIMARY_INSTANCE_ID)).first() is not None:
+        target.instance_id = storefront.PRIMARY_INSTANCE_ID
         return
     found = instance_row_to_take(connection, target.domain)
     if found is None:
@@ -7143,9 +7143,9 @@ class BlocklistMember(db.Model):    # subscribers to the blocklist
 
 
 def blocklist_base() -> str:
-    """The origin every local blocklist is named on: the default domain's (SERVER_URL itself), whoever owns it. A
+    """The origin every local blocklist is named on: the primary domain's (SERVER_URL itself), whoever owns it. A
     blocklist's ActivityPub documents are served there alone (app/activitypub/routes.py, `_blocklists_federate_here`)."""
-    return storefront.domain_base_url(storefront.default_domain())
+    return storefront.domain_base_url(storefront.primary_domain())
 
 
 class Blocklist(db.Model):
@@ -7197,7 +7197,7 @@ class Blocklist(db.Model):
 
     def lemmy_link(self) -> str:
         if self.ap_id is None:
-            return f"%{self.machine_name}@{storefront.link_host(storefront.default_domain())}"
+            return f"%{self.machine_name}@{storefront.link_host(storefront.primary_domain())}"
         else:
             return f"%{self.ap_id.lower()}"
 
@@ -7229,7 +7229,7 @@ class Blocklist(db.Model):
         return result
 
     def is_local(self):
-        # blocklists are named on the default domain, as feeds are; a bare prefix test took a lookalike host for it
+        # blocklists are named on the primary domain, as feeds are; a bare prefix test took a lookalike host for it
         return self.ap_id is None or is_local_url(self.profile_id())
 
     def local_url(self):
@@ -7339,7 +7339,7 @@ class Feed(db.Model):
     )
 
     def home_domain(self):
-        """The hosted domain this feed belongs to (the default domain when it has none)."""
+        """The hosted domain this feed belongs to (the primary domain when it has none)."""
         return storefront.domain_by_id(self.site_domain_id)
 
     def __repr__(self):
@@ -7380,7 +7380,7 @@ class Feed(db.Model):
 
     def stored_link(self) -> str:
         """`link()` for stored data: the same on any storefront and outside a request, a local feed's name bare on the
-        default domain and `name@domain` on another."""
+        primary domain and `name@domain` on another."""
         return storefront.stored_path_name(self.name, self.site_domain_id) if self.ap_id is None else self.ap_id.lower()
 
     def lemmy_link(self) -> str:

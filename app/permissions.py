@@ -129,9 +129,9 @@ def is_scopable(permission: str) -> bool:
     return permission in SCOPABLE_PERMISSIONS
 
 
-def default_domain_id() -> int | None:
-    """The default domain's row, the first domain. It owns the local rows no domain was stamped on (storefront.on_domain)."""
-    return db.session.execute(text('SELECT id FROM site_domain WHERE is_default')).scalar()
+def primary_domain_id() -> int | None:
+    """The primary domain's row, the first domain. It owns the local rows no domain was stamped on (storefront.on_domain)."""
+    return db.session.execute(text('SELECT id FROM site_domain WHERE is_primary')).scalar()
 
 
 def _domain_of(table: str, row_id) -> int | None:
@@ -140,7 +140,7 @@ def _domain_of(table: str, row_id) -> int | None:
     row = db.session.execute(text(f'SELECT site_domain_id, ap_id FROM "{table}" WHERE id = :id'), {'id': row_id}).first()
     if row is None:
         return None
-    return row.site_domain_id if row.site_domain_id is not None or row.ap_id is not None else default_domain_id()
+    return row.site_domain_id if row.site_domain_id is not None or row.ap_id is not None else primary_domain_id()
 
 
 def home_domain_id(on) -> int | None:
@@ -148,14 +148,14 @@ def home_domain_id(on) -> int | None:
     kinds of object that are the whole instance's (conversations, instances, topics, link domains, tags, files).
 
     By table name, not by class, so that app.models may import this module."""
-    if type(on).__name__ == 'DomainInfo':   # app.storefront's view of a site_domain row (None: the default's own)
+    if type(on).__name__ == 'DomainInfo':   # app.storefront's view of a site_domain row (None: the primary's own)
         return on.id
     table = getattr(on, '__tablename__', None)
     if table == 'site_domain':
         return on.id
     if table in ('community', 'user', 'feed'):
-        if on.site_domain_id is None and on.ap_id is None:   # local, unstamped: the default domain's
-            return default_domain_id()
+        if on.site_domain_id is None and on.ap_id is None:   # local, unstamped: the primary domain's
+            return primary_domain_id()
         return on.site_domain_id
     if table in ('post', 'post_reply'):
         return _domain_of('community', on.community_id)
@@ -245,7 +245,7 @@ def domain_clause(column, domains: frozenset[int] | None):
     if not domains:
         return false()
     model = getattr(column, 'class_', None)
-    if hasattr(model, 'ap_id') and default_domain_id() in domains:
+    if hasattr(model, 'ap_id') and primary_domain_id() in domains:
         return or_(column.in_(sorted(domains)), and_(column.is_(None), model.ap_id.is_(None)))
     return column.in_(sorted(domains))
 

@@ -211,12 +211,12 @@ def test_a_limited_permission_with_no_domain_left_reaches_nowhere(world):
     assert user_access('ban users', holder.id, anywhere=True) is False
 
 
-def test_a_local_row_no_domain_was_stamped_on_is_the_default_domains(world):
-    """storefront.on_domain has them on the default domain; so do the checks and the list filter. A remote row has no
+def test_a_local_row_no_domain_was_stamped_on_is_the_primary_domains(world):
+    """storefront.on_domain has them on the primary domain; so do the checks and the list filter. A remote row has no
     domain, and is on no one's list."""
     from app.models import User
     from app.permissions import domain_clause
-    first = SiteDomain(domain='first.parity.example', scheme='https', federates=True, is_default=True)
+    first = SiteDomain(domain='first.parity.example', scheme='https', federates=True, is_primary=True)
     db.session.add(first)
     db.session.commit()
     unstamped = make_user(world.local, 'unstamped', local=True)

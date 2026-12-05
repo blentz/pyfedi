@@ -9,7 +9,7 @@ notifications list's own gate passed on the token's domain (hidden there, a mute
 longer readable: app.mastodon.notifications.shown). A push service that answers 404 or 410 has forgotten the subscription, so it is
 forgotten here too. Every message holds only what Mastodon's apps read: the notification's id and type, a title, a
 body and an icon (the token itself is never stored, so `access_token` is empty). Whether a notification is hidden is
-asked as the default domain asks it: a task serves no request, so it has no storefront of its own."""
+asked as the primary domain asks it: a task serves no request, so it has no storefront of its own."""
 import json
 
 from flask import current_app, g

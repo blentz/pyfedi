@@ -93,7 +93,7 @@ from app.shared.tasks import task_selector
 import app.shared.feed as shared_feed
 from app.utils import is_valid_xml_utf8, subscribed_feeds, feed_membership, is_local_microblogs, ap_alternate_url, joined_server_views
 from app.activitypub.serializers.podcast import uses_podcast_episode
-from app.storefront import (canonicalise_text, current_storefront, default_storefront, delete_memoized_everywhere, domain_authority, domain_base_url,
+from app.storefront import (canonicalise_text, current_storefront, primary_storefront, delete_memoized_everywhere, domain_authority, domain_base_url,
                             domain_for_host, federating_base, hosted_instance_ids, instance_id_of, path_name, storefront_host,
                             storefront_link, storefront_query_cache_key, storefront_url)
 from app.local_names import local_named, split_local_name
@@ -2276,8 +2276,8 @@ def community_move(actor):
         form = MoveCommunityForm()
         if form.validate_on_submit():
 
-            # Notify admin, on the default storefront: not the requester's (onion spec §3.4)
-            with default_storefront():
+            # Notify admin, on the primary storefront: not the requester's (onion spec §3.4)
+            with primary_storefront():
                 text_body = flask_render_template('email/move_community.txt', current_user=current_user,
                                                   community=community,
                                                   post_url=form.post_link.data,

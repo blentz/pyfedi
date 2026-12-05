@@ -64,7 +64,7 @@ def test_init_dbs_rebuild_works_on_a_migrated_database_and_stamps_as_it_does(app
                 first, hidden = Instance(domain=FIRST, software='piefed'), Instance(domain=ONION, software='piefed')
                 session.add_all([first, hidden])
                 session.flush()
-                session.add_all([SiteDomain(domain=FIRST, scheme='https', is_default=True, instance_id=first.id),
+                session.add_all([SiteDomain(domain=FIRST, scheme='https', is_primary=True, instance_id=first.id),
                                  SiteDomain(domain=ONION, scheme='http', federates=False, instance_id=hidden.id,
                                             private_key='a key', public_key='a key')])
                 session.flush()

@@ -32,7 +32,7 @@ def admin_domain_branding_domains(app, db_session, admin_domain_branding_media):
     first = current_app.config['SERVER_NAME']
     instance = make_instance(first, software='piefed')
     make_user(instance, 'founder', local=True)   # user 1, who passes every permission check
-    db.session.add(SiteDomain(domain=first, scheme='https', is_default=True))
+    db.session.add(SiteDomain(domain=first, scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain=SHOP, scheme='https', federates=False))
     db.session.add(SiteDomain(domain=ONION, scheme='http', federates=False))
     site = db.session.get(Site, 1)

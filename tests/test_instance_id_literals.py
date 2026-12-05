@@ -1,9 +1,9 @@
 """No code treats instance row 1 alone as "hosted here" (plan C2, task 3).
 
-Each hosted domain has its own instance row (spec 2026-10-19 §3.1): row 1 is the default domain's, and the onion and
+Each hosted domain has its own instance row (spec 2026-10-19 §3.1): row 1 is the primary domain's, and the onion and
 any other domain have rows of their own. So `instance_id == 1` and `Instance.id != 1` no longer mean "ours" and "a
 peer": a peer list, a delivery fan-out or a health check that skips only row 1 takes in a sister domain's row, links
-it to the default domain in public and sends requests to its host. "Hosted here" is
+it to the primary domain in public and sends requests to its host. "Hosted here" is
 `app.storefront.hosted_instance_ids()`; "the request's domain" is `current_instance_id()`.
 
 This sweep finds the spellings of an instance id compared with, assigned or bound to the literal 1, in app/ Python (by
@@ -28,33 +28,33 @@ from tests.app_source import APP, app_trees
 
 ALLOWED = {
     # (path under the repo, enclosing function): (findings in it, reason)
-    ('app/main/routes.py', 'statistics'): (1, "row 1 is the default domain's: v1.8.10's statistics page caches "
+    ('app/main/routes.py', 'statistics'): (1, "row 1 is the primary domain's: v1.8.10's statistics page caches "
                                              "this server's monthly active count on its own Instance row"),
-    ('app/post/routes.py', 'comment_emoji_list'): (1, "row 1 is the default domain's: emoji are site-wide, and the "
+    ('app/post/routes.py', 'comment_emoji_list'): (1, "row 1 is the primary domain's: emoji are site-wide, and the "
                                                       "site's own are stored on row 1, so they sort first"),
-    ('app/shared/site.py', 'save_emoji'): (1, "row 1 is the default domain's: emoji are site-wide, and an "
+    ('app/shared/site.py', 'save_emoji'): (1, "row 1 is the primary domain's: emoji are site-wide, and an "
                                                     "admin's are stored on row 1"),
-    ('app/activitypub/util.py', 'lemmy_site_data'): (3, "row 1 is the default domain's: the Lemmy site document "
-                                                        "describes the default domain's site, its emoji and admins"),
-    ('app/lemmy/v4/admin.py', 'list_custom_emoji'): (1, "row 1 is the default domain's: emoji are site-wide, and "
+    ('app/activitypub/util.py', 'lemmy_site_data'): (3, "row 1 is the primary domain's: the Lemmy site document "
+                                                        "describes the primary domain's site, its emoji and admins"),
+    ('app/lemmy/v4/admin.py', 'list_custom_emoji'): (1, "row 1 is the primary domain's: emoji are site-wide, and "
                                                         "the site's own are stored on row 1, as the site document "
                                                         "lists them"),
-    ('app/utils.py', '<module>'): (1, "row 1 is the default domain's: JOINED_SERVER_SQL reads the microblogs "
-                                      "community, which is the default domain's"),
-    ('app/activitypub/util.py', 'find_microblogging_community'): (1, "row 1 is the default domain's: the "
-                                                                     "microblogs community is the default domain's"),
+    ('app/utils.py', '<module>'): (1, "row 1 is the primary domain's: JOINED_SERVER_SQL reads the microblogs "
+                                      "community, which is the primary domain's"),
+    ('app/activitypub/util.py', 'find_microblogging_community'): (1, "row 1 is the primary domain's: the "
+                                                                     "microblogs community is the primary domain's"),
     ('app/post/util.py', 'convert_archived_replies_to_tree.create_real_reply'): (
-        1, "row 1 is the default domain's: the transient author of an archived reply, never saved; "
+        1, "row 1 is the primary domain's: the transient author of an archived reply, never saved; "
            'author_site_domain_id beside it names its domain'),
-    ('app/models.py', 'Post.new'): (1, "row 1 is the default domain's: an automated report, made by the site itself "
+    ('app/models.py', 'Post.new'): (1, "row 1 is the primary domain's: an automated report, made by the site itself "
                                        '(reporter 1, the first admin)'),
-    ('app/models.py', 'PostReply.new'): (2, "row 1 is the default domain's: an automated report, made by the site "
+    ('app/models.py', 'PostReply.new'): (2, "row 1 is the primary domain's: an automated report, made by the site "
                                             'itself (reporter 1, the first admin)'),
-    ('app/admin/util.py', 'move_community_images_to_here'): (2, "row 1 is the default domain's: an admin move "
+    ('app/admin/util.py', 'move_community_images_to_here'): (2, "row 1 is the primary domain's: an admin move "
                                                                 'brings a remote community and its content home to '
-                                                                'the default domain, whose row 1 the community takes'),
-    ('app/cli.py', 'register.lemmy_import'): (5, "row 1 is the default domain's: in a Lemmy import, Lemmy's row 1 "
-                                                 'is the imported site, which becomes the default domain'),
+                                                                'the primary domain, whose row 1 the community takes'),
+    ('app/cli.py', 'register.lemmy_import'): (5, "row 1 is the primary domain's: in a Lemmy import, Lemmy's row 1 "
+                                                 'is the imported site, which becomes the primary domain'),
 }
 
 TEMPLATES_ALLOWED = {
@@ -240,7 +240,7 @@ def test_every_allowed_site_is_still_there():
 def test_every_allowed_site_has_a_reason():
     reasons = [reason for _count, reason in ALLOWED.values()] + list(TEMPLATES_ALLOWED.values())
     assert [reason for reason in reasons
-            if not reason.startswith("row 1 is the default domain's: ")] == []
+            if not reason.startswith("row 1 is the primary domain's: ")] == []
 
 
 def test_the_sweep_sees_each_spelling():

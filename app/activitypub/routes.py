@@ -73,7 +73,7 @@ from app.mastodon import instance as mastodon_instance
 from app.mastodon.pixelfed_config import pixelfed_configuration
 from app.federation_urls import activity_id, domain_site_name, federating_storefront, instance_actor_url, \
     is_federating_url, object_base, owned_elsewhere, owner_base, owner_domain
-from app.storefront import acting_for, current_storefront, default_domain, domain_authority, domain_base_url, \
+from app.storefront import acting_for, current_storefront, primary_domain, domain_authority, domain_base_url, \
     domain_for_host, federating_base, hosted_instance_ids, is_served_name, open_registrations, registration_mode_on, \
     storefront_cache_key
 from app.discovery.podcast import PODCAST_DROP, podcast_person_follow_target, podcast_route_for, podcast_twin_user
@@ -268,9 +268,9 @@ def process_webfinger_request(resource, host):
 
     object = None
     if blocklist:
-        # blocklists are named on the default domain only (Blocklist.public_url), so no other domain answers for one
+        # blocklists are named on the primary domain only (Blocklist.public_url), so no other domain answers for one
         object = Blocklist.query.filter_by(machine_name=actor.strip().lower(), ap_id=None).first() \
-            if served.is_default else None
+            if served.is_primary else None
         type = 'Blocklist'
     elif not feed:
         # look for the User first, then the Community, then the Feed that matches
@@ -562,7 +562,7 @@ def user_profile(actor):
         # deleted=False/banned=False guards the webfinger lookup above applies
         # to its own User query.
         user: User = User.query.filter(local).filter_by(deleted=False, banned=False).first()
-        if user is None and domain.is_default:
+        if user is None and domain.is_primary:
             user = User.query.filter_by(ap_profile_id=f'{current_app.config["SERVER_URL"]}/u/{name.lower()}',
                                         deleted=False, banned=False, ap_id=None).first()
         if user is None and is_activitypub_request():
@@ -1510,7 +1510,7 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                              "type": "Follow", "id": follow_id},
                                   "type": "Accept",
                                   # the Blocklist actor's own domain, the default one, which alone names blocklists
-                                  "id": activity_id('accept', default_domain(), gibberish(32))}
+                                  "id": activity_id('accept', primary_domain(), gibberish(32))}
                         send_post_request(follow_answer_inbox(user), accept, blocklist.private_key, f"{blocklist.public_url()}#main-key")
                         log_incoming_ap(id, APLOG_FOLLOW, APLOG_SUCCESS, saved_json)
                         return
@@ -4295,9 +4295,9 @@ def feed_followers(actor):
 
 # blocklists
 def _blocklists_federate_here():
-    """404 unless the request came in on the default domain, the one blocklists are named on (Blocklist.public_url):
+    """404 unless the request came in on the primary domain, the one blocklists are named on (Blocklist.public_url):
     another of our domains serves no blocklist document, and a local-only one (the onion) none at all."""
-    if not federating_storefront().is_default:
+    if not federating_storefront().is_primary:
         abort(404)
 
 

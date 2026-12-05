@@ -1,6 +1,6 @@
 """Every hosted domain's instance row counts as "hosted here" (plan C2, task 3).
 
-Row 1 is the default domain's; the onion has a row of its own (tests/two_domains.py). A site that tests
+Row 1 is the primary domain's; the onion has a row of its own (tests/two_domains.py). A site that tests
 `Instance.id != 1` for "a peer" takes the onion's row for one: it lists it beside the first domain's peers in public, which
 links the two, and delivers to, polls and counts failures against its host. Each test here sets up an onion row a
 peer list would take, and a remote peer beside it as the control: the peer is listed, the onion's row never is.

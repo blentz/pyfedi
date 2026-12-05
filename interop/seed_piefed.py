@@ -12,7 +12,7 @@ from app.activitypub.util import find_microblogging_community
 from app.constants import COMMUNITY_KIND_PODCAST, COMMUNITY_KIND_VIDEO_CHANNEL
 from app.models import Community, CommunityMember, Feed, Role, SiteDomain, Topic, User, role_grant
 from app.shared.feed import feed_identity
-from app.storefront import clear_domain_cache, default_domain, domain_for_host, instance_id_of
+from app.storefront import clear_domain_cache, primary_domain, domain_for_host, instance_id_of
 from app.utils import gibberish, set_setting, utcnow
 from flask import current_app
 
@@ -77,7 +77,7 @@ if Feed.query.filter_by(machine_name='conf-feed', ap_id=None).first() is None:
     private_key, public_key = RsaKeys.generate_keypair()
     db.session.add(Feed(user_id=owner.id, title='conf-feed', name='conf-feed', machine_name='conf-feed',
                         private_key=private_key, public_key=public_key, public=True, nsfw=False, nsfl=False,
-                        subscriptions_count=1, **feed_identity(default_domain(), 'conf-feed')))
+                        subscriptions_count=1, **feed_identity(primary_domain(), 'conf-feed')))
     db.session.commit()
 if Feed.query.filter_by(machine_name='apps-feed', ap_id=None).first() is None:
     # the client-app harness's feed and topic: interop/apps/conftest.py puts its community apps in both
@@ -85,7 +85,7 @@ if Feed.query.filter_by(machine_name='apps-feed', ap_id=None).first() is None:
     private_key, public_key = RsaKeys.generate_keypair()
     db.session.add(Feed(user_id=owner.id, title='Interop apps feed', name='apps-feed', machine_name='apps-feed',
                         private_key=private_key, public_key=public_key, public=True, nsfw=False, nsfl=False,
-                        subscriptions_count=0, **feed_identity(default_domain(), 'apps-feed')))
+                        subscriptions_count=0, **feed_identity(primary_domain(), 'apps-feed')))
     db.session.commit()
 if Topic.query.filter_by(machine_name='apps-topic').first() is None:
     db.session.add(Topic(machine_name='apps-topic', name='Interop apps topic', num_communities=0))
@@ -93,7 +93,7 @@ if Topic.query.filter_by(machine_name='apps-topic').first() is None:
 if SiteDomain.query.filter_by(domain='tube.test').first() is None:
     # who may join and whether browsing needs a login are DomainConfig's since multitenant domain config phase 3b
     db.session.add(SiteDomain(domain='tube.test', scheme='https', federates=True, registration_mode='Open',
-                              private_instance=False, is_default=False))
+                              private_instance=False, is_primary=False))
     db.session.commit()
     clear_domain_cache()
 tube = domain_for_host('tube.test')

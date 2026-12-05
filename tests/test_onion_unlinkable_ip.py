@@ -32,7 +32,7 @@ from tests.factories import bearer, make_post as make_post_row, make_site, make_
 from tests.test_onion_marker import REGISTRATION, ONION, PROXY, onion_context, proxy_ip, registration_env
 from tests.test_shared_post_edit import _api_input
 from tests.test_shared_tasks_users import _lowest_randint, _no_sleep, _recording_client, _seed
-from tests.two_domains import default_request
+from tests.two_domains import primary_request
 
 CLEARNET_IP = '203.0.113.7'
 PASSWORD = 'correct horse battery'
@@ -94,7 +94,7 @@ def test_onion_login_keeps_a_clearnet_accounts_ip_and_country(app, onion_unlinka
 @pytest.mark.parametrize('action', [web_login, oauth_login])
 def test_clearnet_login_still_updates_the_ip(app, onion_unlinkable_ip_world, action):
     user = account(onion_unlinkable_ip_world, onion_unlinkable_ip_world.domains[0], 'clearuser')
-    with default_request(app):
+    with primary_request(app):
         action(user)
     user = refreshed(user)
     assert (user.ip_address, user.ip_address_country) == ('198.51.100.4', 'FR')
@@ -102,14 +102,14 @@ def test_clearnet_login_still_updates_the_ip(app, onion_unlinkable_ip_world, act
 
 def test_a_clearnet_account_keeps_its_country_when_login_finds_none(app, onion_unlinkable_ip_world):
     user = account(onion_unlinkable_ip_world, onion_unlinkable_ip_world.domains[0], 'clearuser')
-    with default_request(app):
+    with primary_request(app):
         update_user_session(user, '198.51.100.4', '', FORM.timezone.data)
     assert refreshed(user).ip_address_country == 'NZ'
 
 
 def test_clearnet_api_post_and_reply_still_update_the_ip(app, onion_unlinkable_ip_world):
     user = account(onion_unlinkable_ip_world, onion_unlinkable_ip_world.domains[0], 'clearuser')
-    with default_request(app), patch('app.shared.post.ip_address', return_value='198.51.100.4'), \
+    with primary_request(app), patch('app.shared.post.ip_address', return_value='198.51.100.4'), \
             patch('app.shared.reply.ip_address', return_value='198.51.100.5'):
         a_post(user)
         assert refreshed(user).ip_address == '198.51.100.4'
@@ -137,7 +137,7 @@ def test_onion_registered_account_always_has_the_sentinel(app, onion_unlinkable_
     db.session.commit()
     assert (user.ip_address, user.ip_address_country) == (ONION_ACCOUNT_IP, None)
     for action in ACTIONS:
-        for context in (default_request, None):
+        for context in (primary_request, None):
             if context:
                 with context(app), patch('app.shared.post.ip_address', return_value=CLEARNET_IP), \
                         patch('app.shared.reply.ip_address', return_value=CLEARNET_IP):
@@ -154,7 +154,7 @@ def test_a_legacy_onion_account_is_overwritten_by_every_writer(app, onion_unlink
     for action in ACTIONS:
         user.ip_address, user.ip_address_country = CLEARNET_IP, 'NZ'
         db.session.commit()
-        with default_request(app):
+        with primary_request(app):
             action(user)
         user = refreshed(user)
         assert user.ip_address == ONION_ACCOUNT_IP, action.__name__
@@ -164,7 +164,7 @@ def test_a_legacy_onion_account_is_overwritten_by_every_writer(app, onion_unlink
 
 def test_no_ipinfo_lookup_for_an_onion_account(app, onion_unlinkable_ip_world):
     user = account(onion_unlinkable_ip_world, onion_unlinkable_ip_world.domains[1], 'onionuser')
-    with default_request(app), patch('app.auth.util.get_request') as fetched, \
+    with primary_request(app), patch('app.auth.util.get_request') as fetched, \
             patch.dict(app.config, {'IPINFO_TOKEN': 'token', 'COUNTRY_SOURCE_HEADER': ''}):
         assert get_country(CLEARNET_IP, 'unknown', user=user) == 'unknown'
         fetched.assert_not_called()
@@ -205,7 +205,7 @@ def ban(user):
 
 
 def banned_login_over_the_clearnet(app, user, how):
-    with default_request(app):
+    with primary_request(app):
         if how == 'web':
             handle_banned_user(user, CLEARNET_IP)
         else:
@@ -250,7 +250,7 @@ def test_the_audit_helpers_by_account_and_request(app, onion_unlinkable_ip_world
         assert audit_ip(onion_user, '1.2.3.4') == ONION_ACCOUNT_IP
         assert audit_country(onion_user, 'NZ') is None
         assert audit_ip(clear_user, '1.2.3.4') is audit_field('x') and audit_country(clear_user, 'NZ') is audit_field('x')
-    with default_request(app):
+    with primary_request(app):
         assert audit_ip(onion_user, '1.2.3.4') == ONION_ACCOUNT_IP
         assert audit_country(onion_user, 'NZ') is None
         assert audit_ip(clear_user, '1.2.3.4') == '1.2.3.4' and audit_country(clear_user, 'NZ') == 'NZ'

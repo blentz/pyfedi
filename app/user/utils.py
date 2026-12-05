@@ -12,7 +12,7 @@ from app.activitypub.util import actor_json_to_model, canonical_handle, find_act
     webfinger_self_link_allowed
 from app.constants import AP_FETCH_ACCEPT, COMMUNITY_KIND_MICROBLOGS, POST_STATUS_REVIEWING
 from app.federation_urls import MissingInstanceKey, activity_id, instance_actor_signing
-from app.local_names import default_domain_user, local_named, split_local_name
+from app.local_names import primary_domain_user, local_named, split_local_name
 from app.mentions import stored_user, user_address_parts
 from app.onion import has_real_ip
 from app.models import User, CommunityMember, Community, BannedInstances, Post, \
@@ -34,13 +34,13 @@ import app.profile_privacy as profile_privacy
 def user_for_actor(actor: str, allow_banned: bool = False) -> User | None:
     """The user a `/u/<actor>` page acts on, banned ones only with `allow_banned`. A handle is found as
     find_actor_or_create finds it: a hosted domain's own account, else a stored remote one. A bare name is the
-    storefront's account: on the default domain by the actor URL SERVER_URL builds, as it always was (which also
+    storefront's account: on the primary domain by the actor URL SERVER_URL builds, as it always was (which also
     finds an alternate name); on any other domain by its name there."""
     actor = actor.strip()
     if '@' in actor:
         return find_actor_or_create(actor, create_if_not_found=False, allow_banned=allow_banned)
-    if current_storefront().is_default:
-        return default_domain_user(actor, allow_banned)   # the route gate asks the same (follow-up F6)
+    if current_storefront().is_primary:
+        return primary_domain_user(actor, allow_banned)   # the route gate asks the same (follow-up F6)
     split = split_local_name(actor)
     if split is None:
         return None

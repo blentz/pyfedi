@@ -43,7 +43,7 @@ from app.local_only import federating_clause, federating_sql
 from app.local_names import local_named
 from app.federation_urls import MissingInstanceKey, activity_id, domain_site_name, instance_actor_public_key, \
     instance_actor_signing, is_federating_url, local_object_for_url, object_base, owner_base, owner_domain
-from app.storefront import DomainInfo, acting_domain, default_domain, domain_authority, domain_by_id, domain_base_url, \
+from app.storefront import DomainInfo, acting_domain, primary_domain, domain_authority, domain_by_id, domain_base_url, \
     hosted_instance_ids, instance_id_of, is_hosted_uri, link_on, registration_mode_on
 from app.profiles import received_fields   # modern UI P8
 from app.shared.tasks.people import queue_link_check   # modern UI P8
@@ -198,24 +198,24 @@ def active_day(federated: bool = False, instance_id: int | None = None):
 
 
 def local_posts(federated: bool = False, instance_id: int | None = None):
-    """Posts on `instance_id`'s row: a hosted domain's own. Row 1, the default domain's, when none is named."""
+    """Posts on `instance_id`'s row: a hosted domain's own. Row 1, the primary domain's, when none is named."""
     return db.session.execute(
         text('SELECT COUNT(*) as c FROM "post" WHERE instance_id = :instance_id AND deleted is false'
              + (' AND local_only IS NOT TRUE' if federated else '')),
-        {'instance_id': instance_id or default_domain().instance_id}).scalar()
+        {'instance_id': instance_id or primary_domain().instance_id}).scalar()
 
 
 def local_comments(federated: bool = False, instance_id: int | None = None):
     return db.session.execute(
         text('SELECT COUNT(*) as c FROM "post_reply" WHERE instance_id = :instance_id and deleted is false'
              + (' AND local_only IS NOT TRUE' if federated else '')),
-        {'instance_id': instance_id or default_domain().instance_id}).scalar()
+        {'instance_id': instance_id or primary_domain().instance_id}).scalar()
 
 
 def local_communities(federated: bool = False, instance_id: int | None = None):
     return db.session.execute(text('SELECT COUNT(*) as c FROM "community" WHERE instance_id = :instance_id'
                                    + (f' AND {federating_sql("community")}' if federated else '')),
-                              {'instance_id': instance_id or default_domain().instance_id}).scalar()
+                              {'instance_id': instance_id or primary_domain().instance_id}).scalar()
 
 
 def stable_create_token(object_id: str) -> str:
@@ -6451,7 +6451,7 @@ def process_announce_of_uri(request_json, community, id, store_ap_json) -> Union
                         'Announce has no object URI')
         return None
 
-    if is_federating_url(uri):   # any federating domain's post is ours, not only the default's (plan C3)
+    if is_federating_url(uri):   # any federating domain's post is ours, not only the primary's (plan C3)
         log_incoming_ap(id, APLOG_DUPLICATE, APLOG_IGNORED, request_json if store_ap_json else None,
                         'Activity about local content which is already present')
         return None
@@ -6898,7 +6898,7 @@ def populate_child_feed_worker(feed_id, child_feed):
     try:
         from app.feed.util import search_for_feed  # cycle: importing app.feed runs app.feed.routes, which imports from this module
         server, feed = extract_domain_and_actor(child_feed)
-        # a worker has no session: the default domain's signed-in reader, who is never shown an onion feed
+        # a worker has no session: the primary domain's signed-in reader, who is never shown an onion feed
         new_feed = search_for_feed('~' + feed + '@' + server, retry=True, signed_in=True)
         new_feed.parent_feed_id = feed_id
         db.session.commit()
@@ -7616,10 +7616,10 @@ def find_community(request_json, author=None):
 def find_microblogging_community():
     """ Make a special community to put posts without a community into, e.g. microblog posts """
     community = db.session.query(Community).filter(Community.instance_id == 1, Community.user_id == 1,
-                                                   local_named(Community, MICROBLOGS_COMMUNITY_NAME, default_domain())).first()
+                                                   local_named(Community, MICROBLOGS_COMMUNITY_NAME, primary_domain())).first()
     if community is None:
         private_key, public_key = RsaKeys.generate_keypair()
-        home = default_domain()
+        home = primary_domain()
         base_url = domain_base_url(home)
         community = Community(title=_('Microblogs'), name=MICROBLOGS_COMMUNITY_NAME,
                               description=_('Microblog posts from around the fediverse.'),

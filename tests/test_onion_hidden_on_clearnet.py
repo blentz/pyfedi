@@ -19,7 +19,7 @@ from sqlalchemy import event, text
 from werkzeug.exceptions import NotFound
 
 from app import db
-from app.local_only import content_local_only, hidden_default_domain
+from app.local_only import content_local_only, hidden_primary_domain
 from app.models import ChatMessage, CommunityMember, Conversation, Domain, File, Notification, Post, PostBookmark, \
     PostReplyBookmark, PostVote, Report, Role, Topic, UserRegistration, read_posts, user_file, utcnow
 from tests.factories import COMMUNITY_ADMINISTRATION, grant_permissions, grant_permission, make_instance, make_post, make_post_reply, make_user
@@ -31,7 +31,8 @@ from tests.test_per_domain_html_routes import Visitor
 from tests.test_instance_visible_here import HOSTS, get
 from tests.test_local_only_actors_hidden import ONION_ART, ONION_BOB
 from tests.test_per_domain_ap_routes import onion_proxy
-from tests.two_domains import FIRST, ONION, onion_request, default_request
+from tests.schema_history import on_todays_schema
+from tests.two_domains import FIRST, ONION, onion_request, primary_request
 from tests.conftest import forget_login
 
 pytestmark = pytest.mark.usefixtures('site')
@@ -41,6 +42,7 @@ _SPEC = importlib.util.spec_from_file_location(
     'notification_local_only', Path(__file__).parents[1] / 'migrations/versions/c6e2a8f4b1d9_notification_local_only.py')
 MIGRATION = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(MIGRATION)
+on_todays_schema(MIGRATION)
 
 TOKEN = 'f6-rss-token'
 NOTE = 'Open this on the onion to see it.'
@@ -259,7 +261,7 @@ def test_a_notification_on_the_first_domain_names_an_onion_author_as_text_with_t
         id=1, read=False, created_at=None, subtype=None,
         targets={'author_user_name': ONION_BOB, 'author_id': onion_hidden_on_clearnet_onion.onion_bob.id, 'community_name': 'art',
                  'community_id': onion_hidden_on_clearnet_onion.first_art.id, 'post_id': onion_hidden_on_clearnet_onion.first_post.id, 'post_title': 'a post'})
-    with default_request(app):
+    with primary_request(app):
         html = render_template('user/notifs/0.html', notification=notification, localize_datetime=lambda *a: '',
                                locale='en')
     assert NOTE in html and f'/user/{onion_hidden_on_clearnet_onion.onion_bob.id}"' not in html
@@ -269,7 +271,7 @@ def test_a_notification_on_the_first_domain_names_an_onion_author_as_text_with_t
 def test_a_report_with_no_usable_post_id_shows_its_text(app, onion_hidden_on_clearnet_onion):
     report = SimpleNamespace(id=1, reasons='spam', description='', is_local=lambda *a, **k: True,
                              created_at=datetime(2026, 1, 1), updated=datetime(2026, 1, 1), targets={'orig_post_title': 'a title'})
-    with default_request(app):
+    with primary_request(app):
         html = render_template('admin/reports/post_report.html', report=report)
     assert 'a title' in html and 'href="/post/' not in html
 
@@ -280,7 +282,7 @@ def test_a_first_domain_reply_in_a_report_is_still_a_link(app, onion_hidden_on_c
                              created_at=datetime(2026, 1, 1), updated=datetime(2026, 1, 1),
                              targets={'suspect_comment_id': reply.id, 'orig_comment_body': 'body',
                                       'source_instance_domain': FIRST})
-    with default_request(app):
+    with primary_request(app):
         html = render_template('admin/reports/comment_report.html', report=report)
     assert f'href="/comment/{reply.id}"' in html and f'href="/instance/{FIRST}"' in html
     assert NOTE not in html
@@ -300,14 +302,14 @@ def test_a_report_of_a_hidden_post_keeps_its_title_but_not_its_body_or_the_onion
                'community_report': report_of('community', suspect_community_name=ONION_ART,
                                              suspect_community_id=onion_hidden_on_clearnet_onion.onion_art.id)}
     for template, report in reports.items():
-        with default_request(app):
+        with primary_request(app):
             html = render_template(f'admin/reports/{template}.html', report=report)
         assert 'ONIONBODY' not in html and f'/instance/{ONION}' not in html, (template, near(html, 'ONIONBODY', '/instance/'))
         assert NOTE in html, template
-    with default_request(app):
+    with primary_request(app):
         html = render_template('admin/reports/post_report.html', report=reports['post_report'])
     assert 'ONIONTITLE' in html
-    with default_request(app):
+    with primary_request(app):
         html = render_template('admin/reports/comment_report.html', report=reports['comment_report'])
     assert 'ONIONTEXT' in html
     with onion_request(app):   # on the onion the body and the instance link are shown
@@ -610,7 +612,7 @@ def test_a_notification_is_judged_by_where_following_it_goes(app, onion_hidden_o
     notification = notice(onion_hidden_on_clearnet_onion.first_bob, 999, '/c/art', community_id=onion_hidden_on_clearnet_onion.onion_art.id)
     notification.targets = {'gen': '0', 'community_id': onion_hidden_on_clearnet_onion.onion_art.id}
     db.session.commit()
-    with default_request(app):
+    with primary_request(app):
         assert notification_hidden(SimpleNamespace(url='/c/art', targets={'community_id': onion_hidden_on_clearnet_onion.onion_art.id}))
     response = Visitor(app, onion_hidden_on_clearnet_onion.first_bob, FIRST).get(f'/notification/{notification.id}/goto')
     assert response.status_code == 404 and 'Location' not in response.headers
@@ -691,7 +693,7 @@ def test_off_the_onion_its_instance_sticky_post_is_left_out_for_a_signed_in_read
 
 
 def test_a_moderation_action_on_a_hidden_post_is_refused_behind_the_route_gate(app, onion_hidden_on_clearnet_onion):
-    with default_request(app):
+    with primary_request(app):
         with pytest.raises(NotFound):
             refuse_invisible_unless_moderating(onion_hidden_on_clearnet_onion.post)
 
@@ -712,7 +714,7 @@ def test_a_report_by_an_onion_account_shows_its_reporter_as_the_note_on_the_firs
                        source_instance_domain=FIRST, suspect_post_id=onion_hidden_on_clearnet_onion.first_post.id, orig_post_title='a title',
                        suspect_user_user_name='bob', suspect_user_id=onion_hidden_on_clearnet_onion.first_bob.id,
                        suspect_community_name='art', suspect_community_id=onion_hidden_on_clearnet_onion.first_art.id)
-    with default_request(app):
+    with primary_request(app):
         html = render_template(f'admin/reports/{template}.html', report=report)
     assert ONION_BOB not in html and f'/user/{onion_hidden_on_clearnet_onion.onion_bob.id}"' not in html and NOTE in html
     with onion_request(app):
@@ -759,7 +761,7 @@ def test_checking_notifications_costs_the_same_queries_for_any_number_of_them(ap
         db.session.expire_all()
         return Notification.query.filter(Notification.id.in_([n.id for n in notifications])).order_by(
             Notification.id).all()
-    with default_request(app):
+    with primary_request(app):
         few_rows = loaded(few)
         cost_few = queries_in(lambda: hidden_notifications(few_rows))
         many_rows = loaded(many)
@@ -956,13 +958,13 @@ def test_a_notification_is_stamped_whenever_it_may_name_an_onion_row(app, onion_
     assert [n.local_only for n in onion_related] == [True] * len(onion_related)
     rows = clean + onion_related
     db.session.expire_all()
-    for request in (default_request, onion_request):
+    for request in (primary_request, onion_request):
         with request(app):
             loaded = Notification.query.filter(Notification.id.in_([n.id for n in rows])).order_by(Notification.id).all()
             unjudged = [SimpleNamespace(url=n.url, targets=n.targets, author_id=n.author_id) for n in loaded]   # no stamp
             judged = hidden_notifications(unjudged)
             unstamped = [n.url for n, hidden in zip(loaded, judged) if hidden and not n.local_only]
-        if request is default_request:   # the rule did judge them: every onion-related one is hidden here
+        if request is primary_request:   # the rule did judge them: every onion-related one is hidden here
             assert judged == [False] * len(clean) + [True] * len(onion_related), judged
         assert unstamped == []
 
@@ -988,7 +990,7 @@ def test_the_hidden_counts_by_read_state_cost_the_same_queries_for_any_number(ap
     """The counts of /user/notifications, read and unread, keep to R4's rule: one query and the batch's."""
     def cost():
         db.session.expire_all()
-        with default_request(app):
+        with primary_request(app):
             return [statement for statement in queries_in(lambda: hidden_routes.hidden_by_read_state(onion_hidden_on_clearnet_onion.first_bob.id))
                     if not statement.startswith('SELECT site_domain')]
     many_notices(onion_hidden_on_clearnet_onion, 4)
@@ -998,7 +1000,7 @@ def test_the_hidden_counts_by_read_state_cost_the_same_queries_for_any_number(ap
     db.session.commit()
     many = cost()
     assert len(few) == len(many), Counter(many) - Counter(few)
-    with default_request(app):
+    with primary_request(app):
         assert hidden_routes.hidden_by_read_state(onion_hidden_on_clearnet_onion.first_bob.id) == Counter({False: 6, True: 2})
 
 
@@ -1012,7 +1014,7 @@ def test_the_rows_the_batch_reads_stay_for_the_pages_own_lookups(app, onion_hidd
     del notices
     db.session.expire_all()
     gc.collect()
-    with default_request(app):
+    with primary_request(app):
         hidden_notifications(Notification.query.filter(Notification.id.in_(ids)).all())
         gc.collect()
         cost = queries_in(lambda: [db.session.get(Post, id_) for id_ in post_ids])
@@ -1048,20 +1050,20 @@ def test_the_batch_reads_each_kind_of_link_as_the_gate_does(app, onion_hidden_on
         (f'/private_message/{message.id}', {}, True),
         (f'/admin/instance/{onion_hidden_on_clearnet_onion.onion_bob.instance_id}/edit', {}, True),   # the onion's instance row
         ('/admin/instance/1/edit', {}, False),
-        ('/c/art', {}, False),                                           # a stored name: the default domain's
+        ('/c/art', {}, False),                                           # a stored name: the primary domain's
         (f'/u/{ONION_BOB}', {'suspect_user_id': None}, True),            # a stored handle on the onion
         ('/notifications', {'post_id': 0}, False),                       # a target id no row can have
     ]
-    with default_request(app):
+    with primary_request(app):
         flags = hidden_notifications([a_notice(url, **targets) for url, targets, _ in cases])
-        assert hidden_default_domain() is False
+        assert hidden_primary_domain() is False
     assert flags == [expected for *_, expected in cases], [(url, flag) for (url, *_), flag in zip(cases, flags)]
 
 
-def test_a_stored_bare_name_is_hidden_where_the_default_domain_is(app, onion_hidden_on_clearnet_onion, monkeypatch):
-    """Only where the default domain itself does not federate and this is another storefront; its rows are then
+def test_a_stored_bare_name_is_hidden_where_the_primary_domain_is(app, onion_hidden_on_clearnet_onion, monkeypatch):
+    """Only where the primary domain itself does not federate and this is another storefront; its rows are then
     hidden, and a stored bare name is one of them."""
-    monkeypatch.setattr(hidden_routes, 'hidden_default_domain', lambda: True)
-    with default_request(app):
+    monkeypatch.setattr(hidden_routes, 'hidden_primary_domain', lambda: True)
+    with primary_request(app):
         assert hidden_notifications([a_notice('/c/art'), a_notice('/c/nothing'), a_notice('/u/bob')]) == \
             [True, False, True]

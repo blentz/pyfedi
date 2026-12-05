@@ -34,8 +34,8 @@ SHOP = 'shop.example'
 
 @pytest.fixture
 def shop(app, db_session, fake_service):
-    if SiteDomain.query.filter_by(is_default=True).first() is None:
-        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_default=True))
+    if SiteDomain.query.filter_by(is_primary=True).first() is None:
+        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_primary=True))
     row = SiteDomain(domain=SHOP, scheme='https')
     db.session.add(row)
     db.session.commit()
@@ -278,14 +278,14 @@ def test_the_instance_page_lists_what_to_register(connections_world, shop, meta_
 def test_only_the_domains_admins_reach_its_page(connections_world, shop):
     _admin_of(connections_world, shop)
     assert connections_world.client.get(f'/admin/domains/{shop.id}/connections').status_code == 200
-    first = SiteDomain.query.filter_by(is_default=True).one()
+    first = SiteDomain.query.filter_by(is_primary=True).one()
     assert connections_world.client.get(f'/admin/domains/{first.id}/connections').status_code == 403
     assert connections_world.client.get('/admin/domains/999999/connections').status_code == 404
 
 
-def test_the_default_domains_page_is_the_instances(connections_world, shop):
+def test_the_primary_domains_page_is_the_instances(connections_world, shop):
     login(connections_world.client, db.session.get(User, 1))
-    first = SiteDomain.query.filter_by(is_default=True).one()
+    first = SiteDomain.query.filter_by(is_primary=True).one()
     assert connections_world.client.get(f'/admin/domains/{first.id}/connections').location.endswith('/admin/connections')
 
 

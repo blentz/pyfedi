@@ -2,7 +2,7 @@
 
 Pages, media URLs, RSS feeds and the emails sent during a request use `storefront_url()`. Federation
 (ActivityPub ids and the JSON a peer reads) stays on the canonical SERVER_URL, and a background job, which has no
-request, uses the default storefront.
+request, uses the primary storefront.
 """
 import json
 from datetime import timedelta
@@ -254,7 +254,7 @@ def test_template_storefront_values_are_computed_only_on_use():
     assert len(calls) == 3
 
 
-# --- mail to someone other than the requester follows the default storefront (fix round 1, I1) ---------------------
+# --- mail to someone other than the requester follows the primary storefront (fix round 1, I1) ---------------------
 
 def post_on_onion(app, user, path, data=None, headers=None):
     """A logged-in POST on the onion, carrying the CSRF token login_required checks."""
@@ -268,26 +268,26 @@ def post_on_onion(app, user, path, data=None, headers=None):
                        headers={**(headers or {}), 'X-CSRFToken': token})
 
 
-def _assert_on_default(bodies):
+def _assert_on_primary(bodies):
     assert any(f'https://{CANONICAL}/' in body for body in bodies)
     assert not any(ONION in body for body in bodies)
 
 
-def test_default_storefront_renders_under_the_default_and_restores(app, storefront_presentation_onion):
+def test_primary_storefront_renders_under_the_default_and_restores(app, storefront_presentation_onion):
     with app.test_request_context(base_url=f'http://{ONION}'):
         app.preprocess_request()
-        with storefront.default_storefront():
+        with storefront.primary_storefront():
             assert storefront.storefront_url() == f'https://{CANONICAL}'
             assert url_for('main.index', _external=True) == f'https://{CANONICAL}/home'
         assert storefront.storefront_url() == f'http://{ONION}'
         assert url_for('main.index', _external=True) == f'http://{ONION}/home'
     with app.test_request_context(base_url=f'http://{ONION}'):
         g.pop('storefront', None)   # a request whose storefront was never resolved
-        with storefront.default_storefront():
+        with storefront.primary_storefront():
             assert g.storefront.domain == CANONICAL
         assert 'storefront' not in g
     with app.app_context():
-        with storefront.default_storefront():   # outside a request it is already the default
+        with storefront.primary_storefront():   # outside a request it is already the default
             assert storefront.storefront_url() == f'https://{CANONICAL}'
 
 
@@ -299,7 +299,7 @@ def test_newsletter_sent_from_the_onion_links_to_the_default(app, storefront_pre
         response = post_on_onion(app, founder, '/admin/messaging/new',
                                  {'subject': 'Hi', 'body': 'text, see {site_url}', 'audience': 'all', 'send_now': 'y'})
     assert response.status_code == 302 and sent
-    _assert_on_default([body for kwargs in sent for body in (kwargs['text_body'], kwargs['html_body'])])
+    _assert_on_primary([body for kwargs in sent for body in (kwargs['text_body'], kwargs['html_body'])])
 
 
 def test_registration_approved_from_the_onion_links_to_the_default(app, storefront_presentation_world):
@@ -310,7 +310,7 @@ def test_registration_approved_from_the_onion_links_to_the_default(app, storefro
     with patch('app.email.send_email') as send:
         response = post_on_onion(app, founder, f'/admin/approve_registrations/{newcomer.id}/approve')
     assert response.status_code == 302
-    _assert_on_default([send.call_args.kwargs['html_body']])
+    _assert_on_primary([send.call_args.kwargs['html_body']])
 
 
 def test_verification_resent_by_an_admin_on_the_onion_links_to_the_default(app, storefront_presentation_world):
@@ -319,7 +319,7 @@ def test_verification_resent_by_an_admin_on_the_onion_links_to_the_default(app, 
     with patch('app.email.send_email') as send:
         response = post_on_onion(app, founder, f'/admin/user/{author.id}/resend_email', headers={'HX-Request': 'true'})
     assert response.status_code == 200
-    _assert_on_default([send.call_args.kwargs['text_body'], send.call_args.kwargs['html_body']])
+    _assert_on_primary([send.call_args.kwargs['text_body'], send.call_args.kwargs['html_body']])
 
 
 def test_community_invite_from_the_onion_links_to_the_default(app, storefront_presentation_world):
@@ -329,7 +329,7 @@ def test_community_invite_from_the_onion_links_to_the_default(app, storefront_pr
         login_user(author)
         with patch('app.shared.community.send_email') as send:
             assert invite_with_email(community.id, 'friend@example.com', SRC_WEB) == 1
-    _assert_on_default([send.call_args.args[3], send.call_args.args[4]])
+    _assert_on_primary([send.call_args.args[3], send.call_args.args[4]])
 
 
 def test_topic_suggestion_from_the_onion_links_to_the_default(app, storefront_presentation_world):
@@ -338,7 +338,7 @@ def test_topic_suggestion_from_the_onion_links_to_the_default(app, storefront_pr
         app.preprocess_request()
         with patch('app.email.send_email') as send:
             send_topic_suggestion('general', author, ['admin@example.com'], 'A topic', 'Pies')
-    _assert_on_default([send.call_args.kwargs['html_body']])
+    _assert_on_primary([send.call_args.kwargs['html_body']])
 
 
 def test_community_move_request_from_the_onion_links_to_the_default(app, storefront_presentation_world):
@@ -350,7 +350,7 @@ def test_community_move_request_from_the_onion_links_to_the_default(app, storefr
         response = post_on_onion(app, author, '/community/elsewhere@remote.example/move',
                                  {'old_community_locked': 'y', 'post_link': 'https://remote.example/post/1'})
     assert response.status_code == 200
-    _assert_on_default([send.call_args.args[3], send.call_args.args[4]])
+    _assert_on_primary([send.call_args.args[3], send.call_args.args[4]])
 
 
 # --- page snippets that name the storefront's origin (fix round 1, I2) ---------------------------------------------
@@ -405,7 +405,7 @@ def test_json_ld_urls_name_the_storefront(app, storefront_presentation_world, ho
     author.extra_fields.append(UserExtraField(label='home', text=f'https://{CANONICAL}/u/author'))
     community.ap_profile_id = None   # the fallback URL, built for the page rather than read from the row
     db.session.commit()
-    for path in (f'/post/{post.id}', f'/u/author@{CANONICAL}'):   # a hosted handle: the author is on the default domain
+    for path in (f'/post/{post.id}', f'/u/author@{CANONICAL}'):   # a hosted handle: the author is on the primary domain
         response = on_onion(app).get(path, base_url=f'https://{host}')
         assert response.status_code == 200, (path, response.status_code)
         urls = _json_ld_urls(response.get_data(as_text=True))

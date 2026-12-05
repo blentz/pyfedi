@@ -14,7 +14,7 @@ from app.tier_roles import sync_tier_roles
 from app.payments.discounts import DISCOUNT_KINDS
 from app.payments.holding import held_until
 from app.payments.offers import tiers_on
-from app.storefront import current_storefront, default_domain, domain_rows, paid_registration
+from app.storefront import current_storefront, primary_domain, domain_rows, paid_registration
 from app.utils import get_setting
 
 # What a new member's referral code gets as its own (plan 2026-11-16 R3, X1): {'kind': AUTO | 'gift' | 'discount',
@@ -226,7 +226,7 @@ def sold_on(code: PromoCode, domain) -> bool:
 
 def join_domain(code: PromoCode):
     """The domain a link to join with `code` names: the one this request is on when the code admits there, else the
-    first that it admits to, the default domain first; None when it admits nowhere. An onion only for a request on it."""
+    first that it admits to, the primary domain first; None when it admits nowhere. An onion only for a request on it."""
     here = current_storefront()
-    candidates = [here, default_domain(), *(domain for domain in domain_rows() if not domain.is_onion)]
+    candidates = [here, primary_domain(), *(domain for domain in domain_rows() if not domain.is_onion)]
     return next((domain for domain in candidates if sold_on(code, domain)), None)

@@ -222,7 +222,7 @@ def test_the_discovery_credits_stay_the_defaults_inside_a_shop_task(app, domains
 
 def test_a_task_queued_with_no_app_context_is_the_defaults(app, domains):
     """The stamp reads the database; with no app context (a fresh thread has none) there is none to read, and the
-    task is the default domain's."""
+    task is the primary domain's."""
     found = []
     thread = threading.Thread(target=lambda: found.append(_queuing_domain_id()))
     thread.start()
@@ -244,7 +244,7 @@ def test_a_postrun_for_a_task_that_never_started_acting_is_a_no_op():
 
 
 # --------------------------------------------------------------------------
-# Fix round 2: instance-level tasks are the default domain's, whoever queued them
+# Fix round 2: instance-level tasks are the primary domain's, whoever queued them
 # --------------------------------------------------------------------------
 
 PROBE_URL = f'{REMOTE}/objects/probe'
@@ -312,7 +312,7 @@ def test_an_instance_level_task_a_shop_admin_queues_is_the_defaults(app, domains
 
 
 def test_a_relayed_announce_queued_from_a_shop_inbox_is_fetched_as_the_default(app, domains, router, queued):
-    """A relay is the default domain's: an Announce it delivers to a sister's inbox (an anonymous request there acts
+    """A relay is the primary domain's: an Announce it delivers to a sister's inbox (an anonymous request there acts
     as the sister, and the task is stamped so) is still fetched as the first domain. The task's own flow, unpatched."""
     route = router.get(PROBE_URL).mock(side_effect=lambda request: httpx.Response(
         404 if 'Signature' in request.headers else 401))

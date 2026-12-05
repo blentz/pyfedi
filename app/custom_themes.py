@@ -58,7 +58,7 @@ def manages_themes(user_id, domain) -> bool:
     """Whether user `user_id` manages domain `domain`'s custom themes (CT4): `edit domain branding` on it, or for the
     first domain, whose branding is the site settings, `change instance settings`. `domain` is a `DomainInfo` or a
     `SiteDomain` row."""
-    if domain.is_default:
+    if domain.is_primary:
         return user_access('change instance settings', user_id)
     return user_access('edit domain branding', user_id, on=domain)
 

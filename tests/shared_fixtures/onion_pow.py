@@ -23,7 +23,7 @@ def onion_pow_alice(onion_pow_onion):
 
 @pytest.fixture
 def onion_pow_dora(onion_pow_onion):
-    """An account of the DEFAULT domain: on the onion she is reached as dora@test.piefed.local."""
+    """An account of the PRIMARY domain: on the onion she is reached as dora@test.piefed.local."""
     local = make_instance('test.piefed.local', software='piefed')
     make_user(local, 'founder', local=True)
     user = make_user(local, 'dora', local=True)
@@ -40,7 +40,7 @@ def onion_pow_onion(app, site, monkeypatch, onion_redis):
     monkeypatch.setitem(app.config, 'ONION_PROXY_IP', PROXY)
     monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)   # the login and register forms render their token
     if not SiteDomain.query.filter_by(domain='test.piefed.local').first():
-        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_default=True))
+        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain='abc.onion', scheme='http', federates=False))
     db.session.commit()
     clear_domain_cache()

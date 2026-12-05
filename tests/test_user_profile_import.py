@@ -1937,7 +1937,7 @@ def test_an_account_on_a_local_only_domain_is_not_followed_from_another(app, env
 
 
 def test_an_account_on_your_own_local_only_domain_is_followed(app, env, onion_domain):
-    """The task has no request, so found_here would judge from the default domain and hide the importer's own
+    """The task has no request, so found_here would judge from the primary domain and hide the importer's own
     domain's accounts from them; the import judges from the importer's home domain."""
     client, viewer, other = env
     viewer.site_domain_id = onion_domain.id

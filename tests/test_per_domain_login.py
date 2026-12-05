@@ -14,7 +14,7 @@ from app.models import SiteDomain, User
 from app.nntp.nntpserver import NNTPAuthenticationError
 from app.nntp.server import _authenticate
 from app.shared.auth import api_log_user_in
-from app.storefront import clear_domain_cache, default_domain, domain_by_id
+from app.storefront import clear_domain_cache, primary_domain, domain_by_id
 from app.utils import user_name_is_taken
 from tests.factories import make_community, make_instance, make_user
 from tests.test_passkeys import _passkey, authenticated
@@ -31,7 +31,7 @@ LOGIN = {'timezone': 'UTC', 'submit': 'Log In'}
 
 @pytest.fixture
 def world(app, db_session, monkeypatch, redis_double):
-    """The default domain and an onion, and one `wakko` on each with its own password. The second row is inserted
+    """The primary domain and an onion, and one `wakko` on each with its own password. The second row is inserted
     straight in: creation refuses a name any domain holds until plan C, but the database allows it."""
     monkeypatch.setitem(app.config, 'ONION_PROXY_IP', PROXY)   # so an onion request is one, and the guard runs
     monkeypatch.setattr('app.auth.routes.render_login_form', lambda form: 'the login form')
@@ -40,7 +40,7 @@ def world(app, db_session, monkeypatch, redis_double):
     make_user(local, 'burnseat', local=True)   # id 1 is exempt from every ban check
     first = db.session.query(SiteDomain).filter_by(domain=FIRST).first()
     if first is None:
-        first = SiteDomain(domain=FIRST, scheme='https', is_default=True)
+        first = SiteDomain(domain=FIRST, scheme='https', is_primary=True)
         db.session.add(first)
     onion = SiteDomain(domain=ONION, scheme='http', federates=False)
     db.session.add(onion)
@@ -93,7 +93,7 @@ def test_split_handle(app, world):
     onion = domain_by_id(world.onion_domain.id)
     assert split_handle('wakko', onion) == ('wakko', onion)
     assert split_handle(' @wakko ', onion) == ('wakko', onion)
-    assert split_handle(f'wakko@{FIRST}', onion) == ('wakko', default_domain())
+    assert split_handle(f'wakko@{FIRST}', onion) == ('wakko', primary_domain())
     assert split_handle('wakko@nowhere.example', onion) == ('wakko', None)
 
 
@@ -254,7 +254,7 @@ def test_a_name_taken_on_one_domain_is_free_on_another(app, world):
     assert not user_name_is_taken('yakko', world.first_domain.id)
 
 
-def test_a_name_taken_by_a_legacy_row_with_no_domain_is_taken_on_the_default_domain(app, world):
+def test_a_name_taken_by_a_legacy_row_with_no_domain_is_taken_on_the_primary_domain(app, world):
     legacy = make_user(None, 'legacy', local=True)
     assert legacy.site_domain_id is None
     assert user_name_is_taken('legacy', world.first_domain.id)
@@ -266,7 +266,7 @@ def test_a_name_taken_by_a_legacy_row_with_no_domain_is_taken_on_the_default_dom
     assert not user_name_is_taken('oldcomm', world.onion_domain.id)
 
 
-def test_ldap_is_tried_only_for_the_default_domain(app, world, monkeypatch):
+def test_ldap_is_tried_only_for_the_primary_domain(app, world, monkeypatch):
     with patch('app.auth.util.login_with_ldap', return_value=False) as bind:
         with app.test_request_context(base_url=ONION_URL):
             app.preprocess_request()

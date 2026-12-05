@@ -182,7 +182,7 @@ def referral_discount_refused(referrer: User, domain: DomainInfo) -> bool:
 
 def takes_referral_codes(storefront: DomainInfo) -> bool:
     """Whether a referral code can be used to join on `storefront`: one whose signup a code opens (RC11, RC11a). A
-    domain where joining is paid for takes one too (owner 2026-11-20; was the default domain alone, G4): there it
+    domain where joining is paid for takes one too (owner 2026-11-20; was the primary domain alone, G4): there it
     admits with what it gives on that domain (`benefit_on`), and one that gives nothing there admits nobody."""
     return signup_open_to(storefront, True)
 

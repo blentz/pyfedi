@@ -147,7 +147,7 @@ def test_the_holder_manages_xs_themes_and_not_ys(world):
     db.session.add(y_theme)
     db.session.commit()
     assert opens(client, f'/admin/domains/{world.x.id}/themes')
-    first = SiteDomain.query.filter_by(is_default=True).first()
+    first = SiteDomain.query.filter_by(is_primary=True).first()
     for path in [f'/admin/domains/{world.y.id}/themes'] + ([f'/admin/domains/{first.id}/themes'] if first else []):
         assert not opens(client, path), f'should be refused: {path}'
     token = csrf(world.app, client)

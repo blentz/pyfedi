@@ -19,7 +19,7 @@ from app.utils import finalize_user_setup
 from tests.factories import bearer, make_post, make_post_reply
 from tests.test_onion_marker import ONION, PROXY, onion_context, proxy_ip
 from tests.test_onion_unlinkable_ip import CLEARNET_IP, WORLD, a_post, a_reply, account, api_login, oauth_login, refreshed, web_login
-from tests.two_domains import default_request
+from tests.two_domains import primary_request
 
 LONG_AGO = datetime(2020, 1, 1, 12, 0, 0)
 FROZEN = datetime(2026, 10, 26, 3, 4, 5)
@@ -98,7 +98,7 @@ def test_onion_page_view_vote_and_api_call_leave_last_seen_unchanged(app, stampa
 @pytest.mark.parametrize('action', ACTIONS, ids=lambda action: action.__name__)
 def test_clearnet_request_still_stamps_last_seen(app, stampable, action):
     user = sleepy_account(stampable)
-    with default_request(app), patch('app.shared.post.ip_address', return_value=CLEARNET_IP), \
+    with primary_request(app), patch('app.shared.post.ip_address', return_value=CLEARNET_IP), \
             patch('app.shared.reply.ip_address', return_value=CLEARNET_IP):
         action(user)
     last_seen, unread_sent = stamps(user)
@@ -108,7 +108,7 @@ def test_clearnet_request_still_stamps_last_seen(app, stampable, action):
 @pytest.mark.parametrize('action', ACTIONS, ids=lambda action: action.__name__)
 def test_vote_and_api_writers_leave_email_unread_sent_as_before(app, stampable, action):
     user = sleepy_account(stampable)
-    with default_request(app), patch('app.shared.post.ip_address', return_value=CLEARNET_IP), \
+    with primary_request(app), patch('app.shared.post.ip_address', return_value=CLEARNET_IP), \
             patch('app.shared.reply.ip_address', return_value=CLEARNET_IP):
         action(user)
     assert stamps(user)[1] is True, action.__name__   # only the request hook ever cleared it
@@ -158,7 +158,7 @@ def test_onion_request_leaves_email_unread_sent_unchanged(app, stampable):
 
 def test_clearnet_stamp_sets_both(app, stampable):
     user = sleepy_account(stampable)
-    with default_request(app):
+    with primary_request(app):
         stamp_activity(user, clear_unread=True)
     db.session.commit()
     assert stamps(user) == (FROZEN, False)

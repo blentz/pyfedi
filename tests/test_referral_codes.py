@@ -10,7 +10,7 @@ from app.models import Instance, Referral, Role, Site, SiteDomain, User, UserReg
 from app.oauth_server import admin_scopes
 from app.referral import (REFERRAL_MODE, derive_code, generate_code, may_generate, open_registrations, record_referral,
                           referral_domain, referral_link, referral_namespace, referral_qr_svg, referrer_for, remaining_signups)
-from app.storefront import clear_domain_cache, default_domain, domain_by_id, registration_mode_on
+from app.storefront import clear_domain_cache, primary_domain, domain_by_id, registration_mode_on
 from app.utils import get_setting, set_setting
 from tests.factories import staff_role, make_instance, make_user
 from tests.test_admin_routes_entry import _language, _valid_misc_payload, csrf, login
@@ -81,7 +81,7 @@ def test_the_bare_username_uuid_is_not_the_code(people):
     """RC2: uuid5(ns, username) is computable by anyone, so it must not be a working code."""
     code = _code(people['plain'])
     assert code != str(uuid.uuid5(referral_namespace(), 'plainuser'))
-    assert referrer_for(str(uuid.uuid5(referral_namespace(), 'plainuser')), default_domain()) is None
+    assert referrer_for(str(uuid.uuid5(referral_namespace(), 'plainuser')), primary_domain()) is None
 
 
 def test_regenerating_changes_the_code_and_kills_the_old_one(people):
@@ -90,8 +90,8 @@ def test_regenerating_changes_the_code_and_kills_the_old_one(people):
     first = _code(user)
     second = _code(user)
     assert first != second
-    assert referrer_for(first, default_domain()) is None
-    assert referrer_for(second, default_domain()).id == user.id
+    assert referrer_for(first, primary_domain()) is None
+    assert referrer_for(second, primary_domain()).id == user.id
 
 
 # --------------------------------------------------------------------------
@@ -122,27 +122,27 @@ def test_a_banned_deleted_or_unverified_user_may_not(people, attribute, value):
     setattr(user, attribute, value)
     db.session.commit()
     assert may_generate(user) is False
-    assert referrer_for(code, default_domain()) is None
+    assert referrer_for(code, primary_domain()) is None
 
 
 def test_narrowing_the_setting_disables_codes_and_widening_restores_them(people):
     set_setting('referral_generators', 'all')
     code = _code(people['plain'])
     set_setting('referral_generators', 'admins')
-    assert referrer_for(code, default_domain()) is None
+    assert referrer_for(code, primary_domain()) is None
     set_setting('referral_generators', 'all')
-    assert referrer_for(code, default_domain()).id == people['plain'].id
+    assert referrer_for(code, primary_domain()).id == people['plain'].id
 
 
 @pytest.mark.parametrize('text', ['', 'not-a-uuid', '0f6c3a52-8d1e-4b7a-9c2f-5e4d3b2a1c0e', '   '])
 def test_unknown_or_malformed_codes_are_refused(people, text):
     _code(people['admin'])
-    assert referrer_for(text, default_domain()) is None
+    assert referrer_for(text, primary_domain()) is None
 
 
 def test_a_code_is_read_case_and_space_insensitively(people):
     code = _code(people['admin'])
-    assert referrer_for(f'  {code.upper()} ', default_domain()).id == people['admin'].id
+    assert referrer_for(f'  {code.upper()} ', primary_domain()).id == people['admin'].id
 
 
 # --------------------------------------------------------------------------
@@ -200,11 +200,11 @@ def test_the_per_code_cap_and_regenerate_resets_it(people):
     user = people['plain']
     code = _code(user)
     _referred(user, 'one')
-    assert referrer_for(code, default_domain()) is not None
+    assert referrer_for(code, primary_domain()) is not None
     _referred(user, 'two')
-    assert referrer_for(code, default_domain()) is None
+    assert referrer_for(code, primary_domain()) is None
     fresh = _code(user)
-    assert referrer_for(fresh, default_domain()).id == user.id
+    assert referrer_for(fresh, primary_domain()).id == user.id
 
 
 def test_the_lifetime_cap_survives_regenerate(people):
@@ -215,7 +215,7 @@ def test_the_lifetime_cap_survives_regenerate(people):
     _referred(user, 'one')
     _code(user)
     _referred(user, 'two')
-    assert referrer_for(_code(user), default_domain()) is None
+    assert referrer_for(_code(user), primary_domain()) is None
 
 
 def test_admins_are_exempt_from_both_caps(people):
@@ -225,7 +225,7 @@ def test_admins_are_exempt_from_both_caps(people):
     code = _code(admin)
     _referred(admin, 'one')
     _referred(admin, 'two')
-    assert referrer_for(code, default_domain()).id == admin.id
+    assert referrer_for(code, primary_domain()).id == admin.id
 
 
 def test_zero_caps_mean_unlimited(people):
@@ -236,7 +236,7 @@ def test_zero_caps_mean_unlimited(people):
     code = _code(user)
     for name in ('a1', 'a2', 'a3'):
         _referred(user, name)
-    assert referrer_for(code, default_domain()) is not None
+    assert referrer_for(code, primary_domain()) is not None
 
 
 def test_record_referral_stores_the_code_used(people):
@@ -252,7 +252,7 @@ def test_record_referral_stores_the_code_used(people):
 # --------------------------------------------------------------------------
 
 def _shop(registration_mode=None, paid=False):
-    row = SiteDomain(domain='shop.example', is_default=False, registration_mode=registration_mode, paid_membership=paid)
+    row = SiteDomain(domain='shop.example', is_primary=False, registration_mode=registration_mode, paid_membership=paid)
     db.session.add(row)
     db.session.commit()
     clear_domain_cache()
@@ -281,7 +281,7 @@ def test_the_link_falls_back_to_home_where_codes_are_not_taken(people):
     code = _code(admin)
     with patch('app.referral.url_for', return_value=f'/auth/register?ref={code}'), \
             patch('app.referral.current_storefront', return_value=domain_by_id(shop.id)):
-        assert referral_domain(admin) == default_domain()
+        assert referral_domain(admin) == primary_domain()
         assert referral_link(admin) == f'https://{SERVER}/auth/register?ref={code}'
 
 
@@ -291,7 +291,7 @@ def test_a_code_works_on_any_domain(people):
     admin = people['admin']
     admin.site_domain_id = shop.id
     code = _code(admin)
-    assert referrer_for(code, default_domain()).id == admin.id
+    assert referrer_for(code, primary_domain()).id == admin.id
     assert referrer_for(code, domain_by_id(shop.id)).id == admin.id
 
 
@@ -311,7 +311,7 @@ def test_a_code_is_refused_where_codes_are_not_taken(people):
 
 
 def test_a_paid_domain_that_takes_codes_takes_one(people):
-    """Owner 2026-11-20 (was the default domain alone, G4): a paid domain with codes on takes a referral code, and its
+    """Owner 2026-11-20 (was the primary domain alone, G4): a paid domain with codes on takes a referral code, and its
     link names that domain."""
     shop = _shop(paid=True)
     admin = people['admin']
@@ -336,10 +336,10 @@ def test_the_api_refuses_a_code_that_gives_nothing_on_a_paid_domain(app, people,
     assert User.query.filter_by(user_name='freeloader').count() == 0
 
 
-def test_a_default_domain_code_registers_on_the_domain_used(app, people, no_captcha):
+def test_a_primary_domain_code_registers_on_the_domain_used(app, people, no_captcha):
     """RC10: the account belongs to the domain the code was used on, wherever its referrer lives."""
     shop = _shop('ReferralCode')
-    admin = people['admin']   # home: the default domain
+    admin = people['admin']   # home: the primary domain
     code = _code(admin)
     data = {'user_name': 'shopper', 'hp_field': '', 'real_email': 'shopper@example.com',
             'password': 'a-good-password', 'password2': 'a-good-password', 'timezone': 'UTC', 'question': code,
@@ -384,12 +384,12 @@ def test_the_qr_svg_has_its_own_white_background():
 
 def test_referral_mode_advertises_require_application_and_closed_registrations(people):
     site = db.session.get(Site, 1)
-    assert registration_mode_on(default_domain(), site) == 'RequireApplication'
-    assert open_registrations(default_domain(), site) is False
+    assert registration_mode_on(primary_domain(), site) == 'RequireApplication'
+    assert open_registrations(primary_domain(), site) is False
     site.registration_mode = 'Open'
-    assert open_registrations(default_domain(), site) is True
+    assert open_registrations(primary_domain(), site) is True
     site.registration_mode = 'Closed'
-    assert open_registrations(default_domain(), site) is False
+    assert open_registrations(primary_domain(), site) is False
 
 
 def test_nodeinfo_says_registrations_are_not_open(app, people):

@@ -727,7 +727,7 @@ class TestStorefronts:
         unstamped = SimpleNamespace(ap_id=None, site_domain_id=None)
         with request_on(app, arts.first):
             assert (here(arts.first_art), here(arts.onion_art), here(unstamped), here(remote)) == \
-                (True, False, True, False)   # the default domain's own include the rows no domain was stamped on
+                (True, False, True, False)   # the primary domain's own include the rows no domain was stamped on
         with request_on(app, arts.onion):
             assert (here(arts.first_art), here(arts.onion_art), here(unstamped), here(remote)) == \
                 (False, True, False, False)

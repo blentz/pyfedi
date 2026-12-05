@@ -38,7 +38,7 @@ def onion(app, site, monkeypatch, onion_redis, tmp_path):
     monkeypatch.setitem(app.config, 'ONION_PROXY_IP', PROXY)
     monkeypatch.setitem(app.config, 'MEDIA_PROXY_DIR', str(tmp_path))
     if not SiteDomain.query.filter_by(domain='test.piefed.local').first():
-        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_default=True))
+        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain='abc.onion', scheme='http', federates=False))
     db.session.commit()
     clear_domain_cache()

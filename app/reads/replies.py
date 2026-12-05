@@ -274,7 +274,7 @@ def _listing(replies, user_id, restrictions: Restrictions, listing: CommentListi
     if listing.type == 'Local':
         replies = replies.filter(or_(PostReply.ap_id == None, *[PostReply.ap_id.startswith(domain_base_url(row) + '/')
                                                                  for row in domain_rows()]))
-        # a reply by any hosted domain's account is stored under the default domain's base URL (object ids on the
+        # a reply by any hosted domain's account is stored under the primary domain's base URL (object ids on the
         # author's own domain are not shipped), so it is local when it is on any hosted base; and its author belongs to
         # one of the local feed domains (this one, or every one when it says so), wherever it was posted
         replies = replies.filter(PostReply.user_id.in_(

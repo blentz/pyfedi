@@ -24,9 +24,9 @@ HEARTBEAT_EVERY = 25   # recipients between heartbeats
 
 
 def _domain_clause(domain_ids: list):
-    """Members whose home domain is one of these: the default's are also those with none (a foreign key keeps every
+    """Members whose home domain is one of these: the primary's are also those with none (a foreign key keeps every
     other value a row's)."""
-    default = db.session.scalar(select(SiteDomain.id).where(SiteDomain.is_default.is_(True)))
+    default = db.session.scalar(select(SiteDomain.id).where(SiteDomain.is_primary.is_(True)))
     clauses = [User.site_domain_id.in_(domain_ids)]
     if default in domain_ids:
         clauses.append(User.site_domain_id.is_(None))

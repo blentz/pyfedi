@@ -13,7 +13,7 @@ from cachelib import SimpleCache
 
 from app import cache, db
 from app.models import Site, SiteDomain
-from app.storefront import (check_default_domain, clear_domain_cache, default_domain, domain_for_host,
+from app.storefront import (check_primary_domain, clear_domain_cache, primary_domain, domain_for_host,
                             domain_rows, is_registered_host, normalise_host)
 from tests.schema_history import DomainConfigMigrations
 
@@ -30,37 +30,37 @@ def test_empty_table_synthesises_default(db_session):
     rows = domain_rows()
     assert len(rows) == 1
     assert rows[0].domain == 'test.piefed.local'
-    assert rows[0].is_default and rows[0].scheme == 'https' and rows[0].federates
-    assert default_domain() == rows[0]
+    assert rows[0].is_primary and rows[0].scheme == 'https' and rows[0].federates
+    assert primary_domain() == rows[0]
     assert is_registered_host('TEST.piefed.local:443')
 
 
 def test_second_default_rejected(db_session):
-    add_domain('test.piefed.local', is_default=True)
-    db.session.add(SiteDomain(domain='abc.onion', scheme='http', is_default=True))
+    add_domain('test.piefed.local', is_primary=True)
+    db.session.add(SiteDomain(domain='abc.onion', scheme='http', is_primary=True))
     with pytest.raises(IntegrityError):
         db.session.commit()
     db.session.rollback()
 
 
 def test_domain_for_host_normalises(db_session):
-    add_domain('test.piefed.local', is_default=True)
+    add_domain('test.piefed.local', is_primary=True)
     add_domain('abc.onion', scheme='http')
     for host in ('ABC.onion:80', 'abc.onion.'):
         row = domain_for_host(host)
         assert row.domain == 'abc.onion' and row.is_onion is True
     assert domain_for_host('evil.example') is None
     assert not is_registered_host('evil.example')
-    assert default_domain().domain == 'test.piefed.local'
+    assert primary_domain().domain == 'test.piefed.local'
     assert normalise_host('EXAMPLE.org.:8080') == 'example.org'
 
 
 def test_no_default_row_falls_back_to_server_name(app, db_session, caplog):
     add_domain('abc.onion', scheme='http')
-    assert default_domain().domain == 'test.piefed.local'
+    assert primary_domain().domain == 'test.piefed.local'
     with caplog.at_level(logging.ERROR, logger=app.logger.name):
-        check_default_domain()
-    assert 'none is the default' in caplog.text
+        check_primary_domain()
+    assert 'none is the primary' in caplog.text
 
 
 def test_mixed_protocol_default_is_https(app, db_session, monkeypatch):
@@ -77,7 +77,7 @@ def test_http_protocol_default_keeps_http(app, db_session, monkeypatch):
 
 def test_cache_cleared_on_change(db_session):
     assert len(domain_rows()) == 1
-    add_domain('test.piefed.local', is_default=True)
+    add_domain('test.piefed.local', is_primary=True)
     add_domain('abc.onion', scheme='http')
     assert {r.domain for r in domain_rows()} == {'test.piefed.local', 'abc.onion'}
 
@@ -167,15 +167,15 @@ def test_migration_seeds_the_bare_host(db_session, seed_schema, server_name, dom
 
 
 def test_startup_check_logs_mismatch(app, db_session, caplog):
-    add_domain('other.example', is_default=True)
+    add_domain('other.example', is_primary=True)
     with caplog.at_level(logging.ERROR, logger=app.logger.name):
-        check_default_domain()
+        check_primary_domain()
     assert 'does not match SERVER_NAME' in caplog.text
 
 
 def test_startup_check_quiet_when_matching(app, db_session, caplog):
     with caplog.at_level(logging.ERROR, logger=app.logger.name):
-        check_default_domain()
+        check_primary_domain()
     assert caplog.text == ''
 
 
@@ -185,7 +185,7 @@ def test_startup_check_survives_missing_table(app, db_session, caplog):
     clear_domain_cache()
     try:
         with caplog.at_level(logging.ERROR, logger=app.logger.name):
-            check_default_domain()
+            check_primary_domain()
         assert caplog.text == ''
     finally:
         db.session.execute(db.text('ALTER TABLE site_domain_gone RENAME TO site_domain'))
@@ -194,18 +194,18 @@ def test_startup_check_survives_missing_table(app, db_session, caplog):
 
 @pytest.mark.parametrize('rows', [
     [{'domain': 'abc.onion', 'scheme': 'http'}],                                           # no row names SERVER_NAME
-    [{'domain': 'other.example', 'is_default': True}, {'domain': 'abc.onion', 'scheme': 'http'}],   # a stale seed
+    [{'domain': 'other.example', 'is_primary': True}, {'domain': 'abc.onion', 'scheme': 'http'}],   # a stale seed
 ])
 def test_server_name_is_served_when_no_row_names_it(app, db_session, site, rows):
     """final review Minor 5: the canonical site, inbox included, must never answer 421 because the table's rows
-    were seeded under another SERVER_NAME. Its host is served as the synthesised default; check_default_domain
+    were seeded under another SERVER_NAME. Its host is served as the synthesised default; check_primary_domain
     still logs the mismatch."""
     db.session.query(SiteDomain).delete()   # the migration's seed row survives until the first truncate
     for row in rows:
         add_domain(**row)
     served = domain_for_host('TEST.piefed.local:443')
     assert served is not None
-    assert (served.domain, served.scheme, served.is_default) == ('test.piefed.local', 'https', True)
+    assert (served.domain, served.scheme, served.is_primary) == ('test.piefed.local', 'https', True)
     assert domain_for_host('abc.onion').domain == 'abc.onion'
     assert domain_for_host('evil.example') is None
     response = app.test_client().get('/robots.txt', base_url='https://test.piefed.local')

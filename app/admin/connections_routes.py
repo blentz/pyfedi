@@ -64,7 +64,7 @@ def admin_connections():
     registrations = []   # C9: every domain using an instance app needs its addresses in that app
     for domain in storefront.domain_rows():
         for kind in CALLBACK_SERVICES:
-            if instance_app(kind) is not None and (domain.is_default or domain_app(kind, domain.id) is None):
+            if instance_app(kind) is not None and (domain.is_primary or domain_app(kind, domain.id) is None):
                 registrations.append((domain.domain, KIND_LABELS[kind], callbacks(domain, kind)))
     return render_template('admin/connections.html', title=_('Connected accounts'), services=services,
                            sealing=sealing_available(), registrations=registrations, hosting=_hosting_summary())
@@ -126,7 +126,7 @@ def _domain_or_404(domain_id: int) -> SiteDomain:
 @login_required
 def admin_domain_connections(domain_id):
     row = _domain_or_404(domain_id)
-    if row.is_default:
+    if row.is_primary:
         return redirect(url_for('admin.admin_connections'))
     domain = storefront.domain_by_id(row.id)
     if request.method == 'POST':

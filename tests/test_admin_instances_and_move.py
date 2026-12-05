@@ -511,7 +511,7 @@ class TestMovingACommunityHere:
             community_id=incoming.community.id).count() == 0
 
     def test_a_local_only_account_is_not_made_its_owner(self, env, incoming):
-        """F5 (spec 3.4): the moved community is the default domain's and federates, and a local-only account cannot
+        """F5 (spec 3.4): the moved community is the primary domain's and federates, and a local-only account cannot
         own or moderate one. Nothing is moved."""
         onion = SiteDomain(domain='abc.onion', scheme='http', federates=False)
         db.session.add(onion)

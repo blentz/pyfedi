@@ -20,7 +20,7 @@ from app.storefront import clear_domain_cache
 from app.utils import set_setting
 from tests.conftest import forget_login
 from tests.factories import make_instance, make_post, make_user
-from tests.two_domains import FIRST, ONION, default_request, onion_request
+from tests.two_domains import FIRST, ONION, primary_request, onion_request
 from tests.factories import configure
 
 pytestmark = pytest.mark.usefixtures('site')
@@ -350,7 +350,7 @@ def test_inherited_offsite_image_is_stripped_on_onion_only(app, onion_site, capl
     with onion_request(app):
         assert current_branding().sidebar_html == '<p>The shared sidebar <img alt="badge"/></p>'
         assert app.jinja_env.globals['current_branding']().logo == ''
-    with default_request(app):
+    with primary_request(app):
         assert current_branding().sidebar_html == site.sidebar_html
 
 

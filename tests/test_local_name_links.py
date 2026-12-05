@@ -4,7 +4,7 @@ Local names are unique per domain (spec 2026-10-19 §3.1), and a bare name in a 
 `/u/bob` on the onion is the onion's bob. So a link the app builds from `user.user_name` or `community.name` names
 the storefront's namesake whenever the row is on another domain. `link()` is the one spelling: bare on the row's own
 storefront, `name@domain` elsewhere, a remote row's `ap_id`; `local_path_name` is the same for a local row, and
-`stored_link()` the storefront-independent spelling a notification or report stores (bare on the default domain).
+`stored_link()` the storefront-independent spelling a notification or report stores (bare on the primary domain).
 
 This sweep finds the spellings that bypass them, in app/ Python (by AST) and in the templates (by pattern):
 - the pre-C1 spelling of `link()`, `x.ap_id if ... else x.name` (or `x.user_name`);
@@ -24,7 +24,7 @@ from tests.app_source import APP, app_trees
 
 ALLOWED = {
     # (path under the repo, enclosing function): reason
-    ('app/cli.py', 'register.init_db'): 'federation id of the first admin, on SERVER_URL: the default domain',
+    ('app/cli.py', 'register.init_db'): 'federation id of the first admin, on SERVER_URL: the primary domain',
     ('app/utils.py', 'finalize_user_setup'): "federation ids, on the row's own home domain's origin (a full URL, so "
                                              'the host names the domain)',
     ('app/models.py', 'Community.profile_id'): 'federation id fallback on SERVER_URL for a row with none stored; '

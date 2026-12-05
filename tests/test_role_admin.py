@@ -175,7 +175,7 @@ def test_an_edit_narrowing_a_permission_takes_effect_for_holders(people):
 
 def test_the_seeded_staff_role_reaches_the_first_domain_and_holds_user_administration(people):
     """Owner ruling 2026-11-05: its scopable permissions are the first domain's; its instance-only ones stay."""
-    first = SiteDomain(domain='first.roles.example', scheme='https', federates=True, is_default=True)
+    first = SiteDomain(domain='first.roles.example', scheme='https', federates=True, is_primary=True)
     db.session.add(first)
     db.session.commit()
     Role.query.filter(Role.built_in.is_(True)).update({'name': 'Old admin'})

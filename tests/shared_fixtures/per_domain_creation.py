@@ -29,9 +29,9 @@ def creators(app, db_session, per_domain_creation_domains):
 def per_domain_creation_domains(db_session):
     """The default clearnet row and an onion row, over the local instance row (id 1)."""
     make_instance('test.piefed.local')
-    default = db.session.query(SiteDomain).filter_by(is_default=True).first()
+    default = db.session.query(SiteDomain).filter_by(is_primary=True).first()
     if default is None:
-        default = SiteDomain(domain='default.example', is_default=True)
+        default = SiteDomain(domain='default.example', is_primary=True)
         db.session.add(default)
     onion = SiteDomain(domain='abc.onion', scheme='http', federates=False)
     db.session.add(onion)

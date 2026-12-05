@@ -19,7 +19,7 @@ class AddCopyBlocklistForm(FlaskForm):
             return False
         if not apply_blocklist_url_rules(self.url):
             return False
-        # apply_blocklist_url_rules has refused a clash with the default domain's communities, blocklists, accounts
+        # apply_blocklist_url_rules has refused a clash with the primary domain's communities, blocklists, accounts
         # and feeds; a feed of the name on another hosted domain is refused here too
         feed = Feed.query.filter(Feed.name == self.url.data.strip().lower(), Feed.ap_id == None).first()
         if feed is not None:

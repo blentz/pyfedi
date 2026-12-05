@@ -15,7 +15,7 @@ from app.community.routes import do_subscribe
 from app.community.util import search_for_community
 from app.constants import POST_TYPE_IMAGE
 from app.federation_urls import activity_id
-from app.storefront import acting_as_default, federating_base, home_storefront, hosted_instance_ids, storefront_host, \
+from app.storefront import acting_as_primary, federating_base, home_storefront, hosted_instance_ids, storefront_host, \
     storefront_url
 from app.email import mail_name, send_email
 from app.models import User, Community, Instance, CommunityMember, Post, Topic
@@ -140,7 +140,7 @@ def topics_for_form_children(topics, current_topic: int, depth: int) -> List[Tup
 
 
 @celery.task
-@acting_as_default()   # instance-level: the default domain's, whoever queued it (plan C3)
+@acting_as_primary()   # instance-level: the primary domain's, whoever queued it (plan C3)
 def move_community_images_to_here(community_id):
     with current_app.app_context():
         session = get_task_session()
@@ -278,7 +278,7 @@ def move_community_images_to_here(community_id):
                                         response.close()
                                     continue
                 else:
-                    # the files are named on the community's domain, which the move made the default domain (C3)
+                    # the files are named on the community's domain, which the move made the primary domain (C3)
                     base = federating_base(db.session.get(Community, community_id).home_domain())
                     for post_id in post_ids:
                         post = db.session.get(Post, post_id)
@@ -432,7 +432,7 @@ def create_topic_and_children(topic_data, parent_new_topic):
 
 
 @celery.task
-@acting_as_default()   # instance-level: the default domain's, whoever queued it (plan C3)
+@acting_as_primary()   # instance-level: the primary domain's, whoever queued it (plan C3)
 def process_topic_communities(topic_data, topic_id):
     """Process communities for a topic, subscribing to unknown ones."""
 

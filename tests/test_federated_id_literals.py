@@ -2,9 +2,9 @@
 
 Each federating domain is a separate ActivityPub server, and what a row federates is named on its owner's domain
 (`app.federation_urls`): a post or comment on its author's, an activity on its actor's, an account or community on its
-own. SERVER_URL and SERVER_NAME name the default domain only, so a string built from them names the first domain whatever
+own. SERVER_URL and SERVER_NAME name the primary domain only, so a string built from them names the first domain whatever
 the row's owner is, and a sister domain's activity would carry the first domain's name (owner ruling: nothing a sister
-domain federates names the first domain). For the default domain the helpers return exactly the string SERVER_URL made.
+domain federates names the first domain). For the primary domain the helpers return exactly the string SERVER_URL made.
 
 This sweep finds, in app/ Python (by AST), a URL built on SERVER_URL or SERVER_NAME (an f-string, a `+` or a
 `.replace()` whose origin is one of them, first or after `://`, directly or through a local alias such as
@@ -47,7 +47,7 @@ ALLOWED = {
     ('app/shared/reply.py', 'report_reply'): {RENDERED: 1},
     ('app/shared/tasks/notes.py', 'send_reply'): {RENDERED: 1},
     ('app/shared/tasks/pages.py', 'send_post'): {RENDERED: 1},
-    # relays are subscribed by the default domain only (spec), so their activities are its instance actor's
+    # relays are subscribed by the primary domain only (spec), so their activities are its instance actor's
     ('app/relays/subscribe.py', 'remove_relay'): {RELAYS: 1},
     ('app/relays/subscribe.py', 'send_follow_accept'): {RELAYS: 1},
 }
@@ -218,7 +218,7 @@ def test_no_federated_id_is_built_from_server_url_or_server_name():
     lines = [f'{path}:{line}' for path, scope, line in server_built_ids()
              if f'{path} in {scope}: {counts[(path, scope)]}' in unlisted]
     assert unlisted == [], ("build these on the owner's domain (federation_urls.activity_id, owner_base, object_base), "
-                            'or, if the default domain is meant, add them to ALLOWED with the count under one of '
+                            'or, if the primary domain is meant, add them to ALLOWED with the count under one of '
                             'REASONS: ' + ', '.join(lines))
 
 

@@ -21,14 +21,14 @@ from app.constants import SRC_API
 from app.feed.forms import AddCopyFeedForm
 from app.models import Community, Feed, Instance, RolePermission, Site, User, role_grant
 from app.shared.community import make_community
-from app.storefront import default_domain
+from app.storefront import primary_domain
 from app.utils import user_name_is_taken
 from tests.factories import bearer, make_user
 from tests.test_admin_user_administration import _add_payload, _roles
 from tests.test_community_lifecycle import csrf, login
 from tests.test_per_domain_creation import _api_creator, _form
 from tests.test_shared_community_lifecycle import _api_input, _seed_und_language
-from tests.two_domains import FIRST, ONION, default_request, onion_request
+from tests.two_domains import FIRST, ONION, primary_request, onion_request
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -91,7 +91,7 @@ def test_an_admin_can_add_an_onion_bob_when_first_has_one(app, per_domain_creati
 def test_registering_first_bob_works_when_only_the_onion_has_a_bob(app, two_domains):
     first, onion = two_domains.domains
     two_domains.local_user('bob', onion)
-    with default_request(app):
+    with primary_request(app):
         g.site = db.session.get(Site, 1)
         assert _registration_error(app, 'bob') is None
         made = create_new_user(_form('bob'), '127.0.0.1', 'GB', 'token')
@@ -120,7 +120,7 @@ def test_a_registration_name_is_refused_on_its_own_domain(app, two_domains):
     two_domains.local_user('bob', first)
     two_domains.local_user('alice', onion)
     two_domains.local_community('pets', onion)
-    with default_request(app):
+    with primary_request(app):
         assert _registration_error(app, 'Bob') == 'An account with this user name already exists.'
         assert _registration_error(app, 'alice') is None
         assert _registration_error(app, 'pets') is None
@@ -146,7 +146,7 @@ def test_user_name_is_taken_requires_the_domain():
         user_name_is_taken('bob')
 
 
-def test_oauth_and_ldap_names_are_checked_on_the_default_domain(app, two_domains):
+def test_oauth_and_ldap_names_are_checked_on_the_primary_domain(app, two_domains):
     first, onion = two_domains.domains
     two_domains.local_user('wakko', onion)
     two_domains.local_user('yakko', first)
@@ -180,7 +180,7 @@ def test_a_user_name_on_one_domain_does_not_block_a_community_on_the_other(app, 
     _seed_und_language()
     clearnet = _api_creator('clearnetter', default)
     onionite = _api_creator('onionite', onion)
-    _make_on(app, default, 'ONIONITE', onionite)   # the onion's user name, free on the default domain
+    _make_on(app, default, 'ONIONITE', onionite)   # the onion's user name, free on the primary domain
     assert Community.query.filter_by(name='onionite', site_domain_id=default.id).count() == 1
     with pytest.raises(Exception, match='User with that name'):
         _make_on(app, onion, 'onionite', clearnet)
@@ -224,7 +224,7 @@ def test_the_add_community_form_checks_the_domain_it_is_on(app, two_domains):
     assert _community_form(app, creator, 'pets', first) == (False, ['A community with this url already exists.'])
 
 
-def test_a_moved_community_url_is_checked_on_the_default_domain(app, two_domains):
+def test_a_moved_community_url_is_checked_on_the_primary_domain(app, two_domains):
     first, onion = two_domains.domains
     two_domains.local_community('pets', onion)
     two_domains.local_community('toys', first)
@@ -255,7 +255,7 @@ def test_a_feed_name_is_per_domain(app, two_domains):
     """Per-domain feeds (task 9) made feed names unique per domain, as user and community names already were."""
     first, onion = two_domains.domains
     owner = two_domains.local_user('feedowner', onion)
-    # a row with no domain stamped on it is the default domain's
+    # a row with no domain stamped on it is the primary domain's
     db.session.add(Feed(user_id=owner.id, title='f', name='shared', public=True, instance_id=two_domains.instance.id))
     db.session.commit()
     first_user = two_domains.local_user('firstfeeder', first)

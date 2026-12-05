@@ -15,7 +15,7 @@ from app.domain_config import own_row
 from app.models import DomainConfig, SiteDomain, first_config
 from app.storefront import clear_domain_cache
 from tests.schema_history import DomainConfigMigrations
-from tests.two_domains import default_request, onion_request
+from tests.two_domains import primary_request, onion_request
 from tests.factories import config_of
 from app.domain_config import own_config
 
@@ -48,7 +48,7 @@ def set_branding(domain, **values):
     clear_domain_cache()
 
 
-def test_default_domain_is_the_site(two_domains, site_values):
+def test_primary_domain_is_the_site(two_domains, site_values):
     default, _onion = two_domains.domains
     assert branding_for(default)._asdict() == site_values
     assert own_row(default) is first_config()   # the first domain's own row is the first row (MT1)
@@ -94,7 +94,7 @@ def test_own_values_win(two_domains, site_values):
     assert branding_for(onion)._asdict() == ONION_VALUES
 
 
-def test_the_default_domains_configuration_is_the_sites(two_domains, site, site_values):
+def test_the_primary_domains_configuration_is_the_sites(two_domains, site, site_values):
     default, onion = two_domains.domains
     set_branding(default, name='Shared')
     db.session.expire_all()
@@ -114,7 +114,7 @@ def test_current_branding_follows_the_storefront(app, two_domains, site_values):
     set_branding(onion, name='Onion name')
     with onion_request(app):
         assert current_branding().name == 'Onion name'
-    with default_request(app):
+    with primary_request(app):
         assert current_branding().name == site_values['name']
     assert current_branding().name == site_values['name']
 

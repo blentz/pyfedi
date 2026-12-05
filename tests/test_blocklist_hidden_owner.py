@@ -12,7 +12,7 @@ from tests.test_hidden_routes import NOBODY, answer, assert_same, visit
 from tests.test_local_only_actors_hidden import ONION_BOB
 from tests.test_onion_hidden_on_clearnet import api
 from tests.test_per_domain_ap_routes import onion_proxy  # noqa: F401 (an autouse fixture)
-from tests.two_domains import FIRST, ONION, default_request, onion_request
+from tests.two_domains import FIRST, ONION, primary_request, onion_request
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -128,7 +128,7 @@ def test_the_api_answers_an_onion_accounts_blocklist_as_an_id_nobody_holds(app, 
 
 
 def test_a_member_line_naming_an_account_hidden_here_is_left_unresolved(app, lists):
-    with default_request(app):
+    with primary_request(app):
         assert resolve_blocklist_member(ONION_BOB) is None
         assert resolve_blocklist_member(f'@{ONION_BOB}') is None
         assert resolve_blocklist_member('bob') == lists.first_bob   # a bare name is this storefront's own account
@@ -142,14 +142,14 @@ def test_a_member_line_naming_an_account_hidden_here_is_left_unresolved(app, lis
 def test_a_deleted_account_is_left_unresolved(app, lists):
     lists.first_bob.deleted = True
     db.session.commit()
-    with default_request(app):
+    with primary_request(app):
         assert resolve_blocklist_member('bob') is None
 
 
 def test_the_members_box_names_each_local_account_on_its_own_domain(app, lists):
     lists.first_list.items.append(BlocklistItem(user_id=lists.peer_user.id))
     db.session.commit()
-    with default_request(app):
+    with primary_request(app):
         lines = blocklist_members_for_edit(lists.first_list.id).split('\n')
     assert f'bob@{FIRST}' in lines
     assert lists.peer_user.ap_id in lines   # a remote account by its own handle
@@ -183,7 +183,7 @@ def test_the_owner_edits_their_blocklist_through_the_api(app, lists, monkeypatch
 
 def test_the_members_box_leaves_out_an_account_hidden_here_and_the_onion_names_it(app, lists):
     """Owner ruling 2026-11-30: off the onion its account is not named in the box (which would show it there)."""
-    with default_request(app):
+    with primary_request(app):
         clearnet = blocklist_members_for_edit(lists.first_list.id).split('\n')
     with onion_request(app):
         onion = blocklist_members_for_edit(lists.first_list.id).split('\n')
@@ -196,7 +196,7 @@ def test_saving_the_box_off_the_onion_keeps_the_account_it_could_not_name(app, l
     from app.shared.blocklist import edit_blocklist
     from app.constants import SRC_API
 
-    with default_request(app):
+    with primary_request(app):
         members = blocklist_members_for_edit(lists.first_list.id)
         edit_blocklist({'title': 'FIRSTLIST', 'members': members}, lists.first_list, SRC_API,
                        f'Bearer {lists.admin.encode_jwt_token()}')

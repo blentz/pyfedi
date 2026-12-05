@@ -17,8 +17,8 @@ VERIFY = '/api/v1/accounts/verify_credentials'
 
 @pytest.fixture
 def world(app, api_baseline):
-    if db.session.query(SiteDomain).filter_by(is_default=True).first() is None:
-        db.session.add(SiteDomain(domain=FIRST, scheme='https', is_default=True))
+    if db.session.query(SiteDomain).filter_by(is_primary=True).first() is None:
+        db.session.add(SiteDomain(domain=FIRST, scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain=SHOP, scheme='https'))
     db.session.commit()
     clear_domain_cache()

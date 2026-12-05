@@ -13,7 +13,7 @@ from app import db
 from app.models import MemberSubscription, Offer, OfferDomain, PromoCode, PromoCodeUse, Site, SiteDomain, utcnow
 from app.payments.gifts import delete_gift_code, join_domain, sold_on
 from app.referral import GENERATORS_SETTING, REFERRAL_MODE, generate_code
-from app.storefront import clear_domain_cache, default_domain
+from app.storefront import clear_domain_cache, primary_domain
 from app.utils import set_setting
 from tests.factories import make_user
 
@@ -31,7 +31,7 @@ def env(app, api_baseline, monkeypatch):
                    provider_price_id='price_k', amount_minor=666, currency='usd', interval='month', position=1)
     db.session.add(knight)
     db.session.flush()
-    home = SiteDomain(domain=current_app.config['SERVER_NAME'], scheme='https', federates=True, is_default=True,
+    home = SiteDomain(domain=current_app.config['SERVER_NAME'], scheme='https', federates=True, is_primary=True,
                       paid_membership=True, registration_offer_id=knight.id, lapse_grace_days=3,
                       paid_since=utcnow() - timedelta(days=10))
     db.session.add(home)
@@ -147,7 +147,7 @@ class TestWhatEachSays:
 
 
 class TestItsLink:
-    def test_it_registers_with_the_code_on_the_default_domain(self, env):
+    def test_it_registers_with_the_code_on_the_primary_domain(self, env):
         holder = member(env)
         row = code_for(env, holder)
         login(env, holder)
@@ -378,7 +378,7 @@ class TestItsLinkIsOnTheDomainItWorksOn:
         db.session.commit()
         clear_domain_cache()
         holder = member(env)
-        row = code_for(env, holder)   # Furcas: the default domain's
+        row = code_for(env, holder)   # Furcas: the primary domain's
         login(env, holder, self.SECOND)
         assert self.link_on(env, row, self.SECOND) == f'{env.base}/auth/register?code=hand-out-one'
 
@@ -400,12 +400,12 @@ class TestSoldOn:
         clear_domain_cache()
         row = code_for(env, None)
         with env.app.test_request_context():
-            assert not sold_on(row, default_domain()) and join_domain(row) is None
+            assert not sold_on(row, primary_domain()) and join_domain(row) is None
 
     def test_a_discount_for_any_offer_wherever_joining_is_paid_for(self, env):
         row = code_for(env, None, kind='percent', percent=10, offer_id=None, periods=None)
         with env.app.test_request_context():
-            assert sold_on(row, default_domain())
+            assert sold_on(row, primary_domain())
 
     def test_a_discount_for_one_tier_where_that_tier_is_sold(self, env):
         other = Offer(provider_kind='stripe', kind='subscription', title='Other', offer_group='elsewhere',
@@ -415,4 +415,4 @@ class TestSoldOn:
         on_knight = code_for(env, None, text='knight-off-ten', kind='percent', percent=10, periods=None)
         on_other = code_for(env, None, text='other-off-ten', kind='percent', percent=10, offer_id=other.id, periods=None)
         with env.app.test_request_context():
-            assert sold_on(on_knight, default_domain()) and not sold_on(on_other, default_domain())
+            assert sold_on(on_knight, primary_domain()) and not sold_on(on_other, primary_domain())

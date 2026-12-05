@@ -727,7 +727,7 @@ FIRST_HANDLE = 'dora@test.piefed.local'
 
 @pytest.fixture
 def dora(onion_guard_limits_onion):
-    """An account of the DEFAULT domain: on the onion she is reached as dora@test.piefed.local."""
+    """An account of the PRIMARY domain: on the onion she is reached as dora@test.piefed.local."""
     local = make_instance('test.piefed.local', software='piefed')
     make_user(local, 'founder', local=True)   # id 1 is exempt from every ban check
     user = make_user(local, 'dora', local=True)
@@ -739,13 +739,13 @@ def dora(onion_guard_limits_onion):
     return user
 
 
-def test_a_default_domain_account_logs_in_on_the_onion_by_its_handle(app, dora, onion_redis, onion_guard_limits_clock, ldap_off):
+def test_a_primary_domain_account_logs_in_on_the_onion_by_its_handle(app, dora, onion_redis, onion_guard_limits_clock, ldap_off):
     client = app.test_client()
     a_session(client)
     assert logged_in(web_login(client, FIRST_HANDLE, PASSWORD))
 
 
-def test_a_bare_default_domain_name_is_nobody_on_the_onion(app, dora, onion_redis, onion_guard_limits_clock, ldap_off):
+def test_a_bare_primary_domain_name_is_nobody_on_the_onion(app, dora, onion_redis, onion_guard_limits_clock, ldap_off):
     client = app.test_client()
     a_session(client)
     assert not logged_in(web_login(client, 'dora', PASSWORD))
@@ -762,7 +762,7 @@ def test_failures_typed_as_a_handle_make_the_next_attempt_wait(app, dora, onion_
     assert 'Please try again in 2 seconds' in flashes(client)
 
 
-def test_a_hot_default_domain_account_answers_like_a_wrong_password(app, dora, onion_redis, onion_guard_limits_clock, ldap_off):
+def test_a_hot_primary_domain_account_answers_like_a_wrong_password(app, dora, onion_redis, onion_guard_limits_clock, ldap_off):
     """The account is in backoff and her email is typed with the CORRECT password: no wait message, nothing linking
     the email to the account, the same answer as an unknown email."""
     account_failures(dora.id, 6)
@@ -776,7 +776,7 @@ def test_a_hot_default_domain_account_answers_like_a_wrong_password(app, dora, o
     assert 'Please try again' in answer(client, web_login(client, FIRST_HANDLE, PASSWORD))[2]
 
 
-def test_a_success_clears_both_counters_of_a_default_domain_account(app, dora, onion_redis, onion_guard_limits_clock, ldap_off):
+def test_a_success_clears_both_counters_of_a_primary_domain_account(app, dora, onion_redis, onion_guard_limits_clock, ldap_off):
     typed_failures(FIRST_HANDLE, 2)
     account_failures(dora.id, 2)
     client = app.test_client()
@@ -786,7 +786,7 @@ def test_a_success_clears_both_counters_of_a_default_domain_account(app, dora, o
     assert not onion_redis.exists(f'onion_login_fail:acct:{dora.id}')
 
 
-def test_api_login_of_a_default_domain_account_over_the_onion(app, dora, onion_redis, onion_guard_limits_clock, ldap_off, alpha_api):
+def test_api_login_of_a_primary_domain_account_over_the_onion(app, dora, onion_redis, onion_guard_limits_clock, ldap_off, alpha_api):
     client = app.test_client(use_cookies=False)
     for _ in range(6):
         onion_post(client, '/api/alpha/user/login', json={'username': FIRST_HANDLE, 'password': 'wrong one'})

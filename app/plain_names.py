@@ -227,7 +227,7 @@ def here(community) -> bool:
     if community.ap_id is not None:
         return False
     domain = current_storefront()
-    return community.site_domain_id == domain.id or (domain.is_default and community.site_domain_id is None)
+    return community.site_domain_id == domain.id or (domain.is_primary and community.site_domain_id is None)
 
 
 def _here_sql():

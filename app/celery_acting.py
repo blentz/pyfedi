@@ -2,12 +2,12 @@
 
 `storefront.acting_domain()` names the domain an instance-level request is made as: in a web or API request, the
 acting account's or the storefront's. A worker has no request, so without this every fetch a task made named the
-default domain (the first domain), whoever caused it, and a task run inline (DEBUG, `send_async=False`) named another
+primary domain (the first domain), whoever caused it, and a task run inline (DEBUG, `send_async=False`) named another
 domain than the same task queued. Here the domain is stamped into each task's message headers when it is queued and
 entered for the task's run: `ActingTask` is every task's class (`Celery(task_cls=...)`), so every `delay` and
 `apply_async`, eager or not, carries it; `task_prerun` enters `acting_for` it and `task_postrun`, sent even when the
 task fails, leaves it, so nothing carries over to the next task on a worker. An explicit `acting_for` or
-`@acting_as_default()` inside a task (the discovery credits, relays) still wins, being the inner block.
+`@acting_as_primary()` inside a task (the discovery credits, relays) still wins, being the inner block.
 """
 from contextlib import ExitStack
 
@@ -17,7 +17,7 @@ from flask import has_app_context
 
 from app.storefront import acting_domain, acting_for, domain_by_id
 
-# The message header that names the queuing domain: its site_domain id, or None for the default domain
+# The message header that names the queuing domain: its site_domain id, or None for the primary domain
 ACTING_HEADER = 'piefed_acting_domain'
 
 
@@ -25,7 +25,7 @@ def _queuing_domain_id() -> int | None:
     if not has_app_context():   # nothing to read the domain from (no task is queued so; the default then)
         return None
     domain = acting_domain()
-    return None if domain.is_default else domain.id
+    return None if domain.is_primary else domain.id
 
 
 class ActingTask(Task):
@@ -52,8 +52,8 @@ _runs: dict[str, ExitStack] = {}
 
 @task_prerun.connect
 def _act_as_the_queuing_domain(task_id=None, task=None, **_kwargs):
-    """The queuing domain (the default when the message names none, or a domain since removed; `acting_for` maps a
-    local-only one to the default)."""
+    """The queuing domain (the primary when the message names none, or a domain since removed; `acting_for` maps a
+    local-only one to the primary)."""
     stack = ExitStack()
     stack.enter_context(acting_for(domain_by_id(queued_domain_id(task.request))))
     _runs[task_id] = stack

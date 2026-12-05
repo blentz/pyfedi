@@ -1,7 +1,7 @@
 """v1.9.3's blocklists on a multi-domain site (plan C3's rule, merged).
 
-A blocklist is named on the default domain alone, whoever owns it: its actor, its collections and the activities the
-Blocklist actor sends (Announce, Accept) are the default domain's, as the `/b/` routes serve them there alone. What an
+A blocklist is named on the primary domain alone, whoever owns it: its actor, its collections and the activities the
+Blocklist actor sends (Announce, Accept) are the primary domain's, as the `/b/` routes serve them there alone. What an
 account sends about a blocklist (its Follow, its Undo, its owner's Delete) is named on that account's own domain, as
 every other activity of it is (`federation_urls.activity_id`). Accounts that hold a grant (Admin, Staff, any role with a
 permission, and user 1) are never blocked through a blocklist, as `block_another_user` refuses them by hand (RBAC)."""
@@ -44,7 +44,7 @@ def a_remote_blocklist(sites) -> Blocklist:
     return blocklist
 
 
-def test_a_sister_domain_accounts_blocklist_is_named_on_the_default_domain(app, sites, acting):
+def test_a_sister_domain_accounts_blocklist_is_named_on_the_primary_domain(app, sites, acting):
     acting.user = sites.sam
     blocklist, unresolved = shared_blocklist.make_blocklist({'url': 'SamList', 'title': 'Sam'}, SRC_API, 'token')
     assert unresolved == []
@@ -56,7 +56,7 @@ def test_a_sister_domain_accounts_blocklist_is_named_on_the_default_domain(app, 
     assert BlocklistMember.query.filter_by(blocklist_id=blocklist.id, user_id=sites.sam.id, is_owner=True).count() == 1
 
 
-def test_a_blocklists_own_urls_name_the_default_domain_when_none_is_stored(app, sites):
+def test_a_blocklists_own_urls_name_the_primary_domain_when_none_is_stored(app, sites):
     blocklist = Blocklist(user_id=sites.sam.id, title='Sam', machine_name='samlist')
     db.session.add(blocklist)
     db.session.commit()

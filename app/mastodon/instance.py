@@ -60,7 +60,7 @@ def _configuration() -> dict:
 
 
 def _contact(domain) -> str:
-    """`domain`'s own contact email: the first domain's for the default domain, a sister's where it set one."""
+    """`domain`'s own contact email: the first domain's for the primary domain, a sister's where it set one."""
     return own_value(domain, 'contact_email')
 
 

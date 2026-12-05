@@ -5,7 +5,7 @@ from flask import g, url_for
 from app import db
 from app.models import SiteDomain
 from app.storefront import (DomainInfo, _authority, canonical_url, clear_domain_cache, current_storefront,
-                            default_domain, domain_for_host, normalise_host, storefront_url)
+                            primary_domain, domain_for_host, normalise_host, storefront_url)
 
 
 @pytest.fixture
@@ -67,7 +67,7 @@ def test_url_for_external_follows_host(app, onion):
 
 def test_outside_request_is_default(app, db_session):
     with app.app_context():
-        assert current_storefront() == default_domain()
+        assert current_storefront() == primary_domain()
         assert storefront_url() == 'https://test.piefed.local'
         assert canonical_url() == app.config['SERVER_URL']
 
@@ -115,7 +115,7 @@ def test_server_name_with_port_serves_with_empty_table(app, server_name, name, h
 
 def test_server_name_with_port_serves_with_seeded_row(app, server_name):
     server_name('127.0.0.1:5000')
-    db.session.add(SiteDomain(domain='127.0.0.1:5000', scheme='http', is_default=True))   # as an old migration seeded it
+    db.session.add(SiteDomain(domain='127.0.0.1:5000', scheme='http', is_primary=True))   # as an old migration seeded it
     db.session.commit()
     clear_domain_cache()
     assert app.test_client().get('/robots.txt', headers={'Host': '127.0.0.1:5000'}).status_code == 200
@@ -124,11 +124,11 @@ def test_server_name_with_port_serves_with_seeded_row(app, server_name):
 def test_default_row_is_the_bare_host(app, server_name):
     server_name('127.0.0.1:5000')
     with app.app_context():
-        assert default_domain().domain == '127.0.0.1'
+        assert primary_domain().domain == '127.0.0.1'
         assert storefront_url().endswith('://127.0.0.1:5000')
     server_name('[::1]:5000')
     with app.app_context():
-        assert default_domain().domain == '::1'
+        assert primary_domain().domain == '::1'
         assert storefront_url().endswith('://[::1]:5000')
 
 
@@ -168,4 +168,4 @@ def test_authority_is_configured_never_requested(app, onion):
     with app.app_context():
         assert _authority(domain_for_host('abc.onion')) == 'abc.onion'
         assert _authority(DomainInfo('::1', 'http', True, False, False, None, 1)) == '[::1]'
-        assert _authority(default_domain()) == app.config['SERVER_NAME']
+        assert _authority(primary_domain()) == app.config['SERVER_NAME']

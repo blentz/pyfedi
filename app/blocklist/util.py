@@ -10,7 +10,7 @@ from sqlalchemy import func
 
 from app import db
 from app.local_names import actor_handle, actor_to_blocklist, local_named, split_local_name  # noqa: F401 (actor_to_blocklist: the views' name)
-from app.storefront import default_domain
+from app.storefront import primary_domain
 from app.local_only import hidden_here
 from app.models import Blocklist, BannedInstances, BlocklistItem, User, Community, Feed
 from app.utils import get_request
@@ -38,14 +38,14 @@ def apply_blocklist_url_rules(field) -> bool:
     if db.session.query(Blocklist).filter(Blocklist.machine_name == url, Blocklist.ap_id == None).first():
         field.errors.append(_l('A blocklist with this url already exists.'))
         return False
-    # the blocklist is named on the default domain (the only one it is served on), beside that domain's own names
-    if db.session.query(Community).filter(local_named(Community, url, default_domain())).first():
+    # the blocklist is named on the primary domain (the only one it is served on), beside that domain's own names
+    if db.session.query(Community).filter(local_named(Community, url, primary_domain())).first():
         field.errors.append(_l('A community with this url already exists.'))
         return False
-    if db.session.query(Feed).filter(local_named(Feed, url, default_domain())).first():
+    if db.session.query(Feed).filter(local_named(Feed, url, primary_domain())).first():
         field.errors.append(_l('A feed with this url already exists.'))
         return False
-    user = db.session.query(User).filter(local_named(User, url, default_domain())).first()
+    user = db.session.query(User).filter(local_named(User, url, primary_domain())).first()
     if user is not None:
         if user.deleted:
             field.errors.append(_l('This name was used in the past and cannot be reused.'))

@@ -13,7 +13,7 @@ from app.storefront import clear_domain_cache
 @pytest.fixture
 def storefronts(db_session, site):
     if not SiteDomain.query.filter_by(domain='test.piefed.local').first():   # the first test finds the seeded row
-        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_default=True))
+        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain='abc.onion', scheme='http', federates=False))
     db.session.commit()
     clear_domain_cache()

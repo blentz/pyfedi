@@ -31,7 +31,7 @@ import app.shared.community as shared_community
 # package before they are defined (import cycle: app.shared.post)
 import app.shared.post as shared_post
 from app.federation_urls import admins_shown_on, domain_site_name
-from app.storefront import DomainInfo, current_storefront, default_domain, domain_base_url, hosted_instance_ids, registration_mode_on, storefront_link, storefront_memo_name, storefront_url
+from app.storefront import DomainInfo, current_storefront, primary_domain, domain_base_url, hosted_instance_ids, registration_mode_on, storefront_link, storefront_memo_name, storefront_url
 from app.local_names import hidden_note_text
 from app.local_only import hidden_here, hidden_here_clause, hidden_here_sql, hides_nothing, reporter_hidden_here, \
     shown_here, without_local_only_actors
@@ -1564,8 +1564,8 @@ def advertised_registration_mode() -> str:
 
 def described_domain() -> DomainInfo:
     """The domain the site documents describe: a federating storefront itself (plan C3), so nothing a sister domain
-    publishes names the first domain; a local-only one (the onion) the default domain's site, as before."""
-    return current_storefront() if current_storefront().federates else default_domain()
+    publishes names the first domain; a local-only one (the onion) the primary domain's site, as before."""
+    return current_storefront() if current_storefront().federates else primary_domain()
 
 
 def site_view(user) -> dict:
@@ -1797,12 +1797,12 @@ def cached_modlist_for_user(user):
 
 @cache.memoize(timeout=3000)
 def users_total(instance_id: int | None = None):
-    """The accounts on `instance_id`'s row (the default domain's when None): what other servers and logged-out callers
+    """The accounts on `instance_id`'s row (the primary domain's when None): what other servers and logged-out callers
     are told, as NodeInfo tells them. A hosted local-only domain's accounts are on its own instance row, so they are
     not counted on another domain's. The row is part of the memo key."""
     return db.session.execute(text(
         'SELECT COUNT(*) as c FROM "user" WHERE ap_id is null AND verified is true AND banned is false AND deleted is false'
-        ' AND instance_id = :instance_id'), {'instance_id': instance_id or default_domain().instance_id}).scalar()
+        ' AND instance_id = :instance_id'), {'instance_id': instance_id or primary_domain().instance_id}).scalar()
 
 
 def moderating_communities_view(user):

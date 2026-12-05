@@ -238,8 +238,8 @@ def test_a_deleted_local_only_account_is_404_not_gone(app, local_only_invisible_
     assert _get(app, '/u/bob/outbox').status_code == 410
 
 
-def test_when_the_default_domain_does_not_federate_its_unstamped_accounts_are_local_only(app, local_only_invisible_world):
-    """bob has no site_domain_id: he belongs to the default domain, so its federates setting decides. The lock on
+def test_when_the_primary_domain_does_not_federate_its_unstamped_accounts_are_local_only(app, local_only_invisible_world):
+    """bob has no site_domain_id: he belongs to the primary domain, so its federates setting decides. The lock on
     federates is bypassed here; this is the state the filters must still read right."""
     db.session.execute(update(SiteDomain).where(SiteDomain.id == local_only_invisible_world.default.id).values(federates=False))
     db.session.commit()
@@ -260,7 +260,7 @@ def test_when_every_domain_federates_nothing_is_left_out(app, local_only_invisib
     db.session.execute(update(SiteDomain).where(SiteDomain.id == local_only_invisible_world.onion.id).values(federates=True))
     db.session.commit()
     clear_domain_cache()
-    assert _webfinger(app, 'acct:onionite@abc.onion').status_code == 404   # the onion's to answer, not the default domain's
+    assert _webfinger(app, 'acct:onionite@abc.onion').status_code == 404   # the onion's to answer, not the primary domain's
     assert _webfinger(app, f"acct:~nofeed@{app.config['SERVER_NAME']}").status_code == 404   # the feed lookup runs
     assert _get(app, '/nodeinfo/2.0').json['usage']['users']['total'] == 3
     assert _get(app, '/api/v3/site').json['site_view']['counts']['communities'] == 2
@@ -407,7 +407,7 @@ NEWS_MODERATORS = (b'{"@context":["https://www.w3.org/ns/activitystreams","https
 
 def test_first_domain_actor_and_webfinger_are_byte_identical(app, local_only_invisible_world):
     """A snapshot of the documents taken on the code before this task: an account and a community of the first domain
-    (the default domain) are served exactly as they were."""
+    (the primary domain) are served exactly as they were."""
     _snapshot_world(app, local_only_invisible_world)
     server = app.config['SERVER_NAME']
     assert _get(app, '/u/alice').data == ALICE_ACTOR

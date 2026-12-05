@@ -11,7 +11,7 @@ from app.models import Domain, Post, SiteDomain
 from app.storefront import clear_domain_cache, host_hidden_here, host_not_hidden_clause
 from tests.test_instance_visible_here import get
 from tests.test_per_domain_ap_routes import onion_proxy
-from tests.two_domains import FIRST, ONION, default_request
+from tests.two_domains import FIRST, ONION, primary_request
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -108,7 +108,7 @@ def test_a_like_wildcard_in_a_hidden_host_matches_only_itself(app, two_domains):
     db.session.add_all([Domain(name='x.a_b.onion'), Domain(name='x.aXb.onion'), Domain(name='a_b.onion')])
     db.session.commit()
     clear_domain_cache()
-    with default_request(app):
+    with primary_request(app):
         shown = {d.name for d in Domain.query.filter(host_not_hidden_clause(Domain.name))}
         assert not host_hidden_here('x.aXb.onion') and host_hidden_here('X.A_B.ONION.')
     assert shown == {'x.aXb.onion'}

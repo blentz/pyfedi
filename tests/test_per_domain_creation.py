@@ -14,7 +14,7 @@ from app.auth.oauth_util import initialize_new_user
 from app.auth.util import create_new_user, create_new_user_from_ldap
 from app.activitypub.util import find_microblogging_community
 from app.models import Community, Instance, Language, Role, RolePermission, Site, SiteDomain, User, role_grant, utcnow
-from app.storefront import clear_domain_cache, default_domain, domain_base_url, domain_by_id
+from app.storefront import clear_domain_cache, primary_domain, domain_base_url, domain_by_id
 from app.utils import finalize_user_setup
 from app.local_only import community_local_only
 from app.constants import SRC_API
@@ -34,17 +34,17 @@ def _form(name):
 
 
 def test_the_default_base_url_is_server_url_exactly(app, db_session, per_domain_creation_domains):
-    assert domain_base_url(default_domain()) == app.config['SERVER_URL']
+    assert domain_base_url(primary_domain()) == app.config['SERVER_URL']
     clear_domain_cache()
     db.session.query(SiteDomain).delete()
     db.session.commit()
     clear_domain_cache()
-    assert domain_base_url(default_domain()) == app.config['SERVER_URL']
+    assert domain_base_url(primary_domain()) == app.config['SERVER_URL']
 
 
 def test_an_onion_base_url_is_its_scheme_and_host(app, db_session, per_domain_creation_domains):
     default, onion = per_domain_creation_domains
-    assert domain_base_url(default_domain()) == app.config['SERVER_URL']
+    assert domain_base_url(primary_domain()) == app.config['SERVER_URL']
     assert domain_base_url(domain_by_id(onion.id)) == 'http://abc.onion'
 
 
@@ -60,7 +60,7 @@ def test_registering_on_a_storefront_stamps_its_domain(app, db_session, per_doma
     assert on_default.site_domain_id == default.id
 
 
-def test_a_default_domain_user_gets_exactly_todays_urls(app, db_session, per_domain_creation_domains):
+def test_a_primary_domain_user_gets_exactly_todays_urls(app, db_session, per_domain_creation_domains):
     default, onion = per_domain_creation_domains
     user = make_user(None, 'Dot', local=True)
     user.site_domain_id = default.id
@@ -106,7 +106,7 @@ def test_an_admin_added_onion_user_gets_onion_urls(app, db_session, per_domain_c
     assert user.ap_inbox_url == 'http://abc.onion/u/newbie/inbox'
 
 
-def test_an_admin_added_user_defaults_to_the_default_domain(app, db_session, per_domain_creation_domains):
+def test_an_admin_added_user_defaults_to_the_primary_domain(app, db_session, per_domain_creation_domains):
     default, onion = per_domain_creation_domains
     instance = db.session.get(Instance, 1)
     make_user(instance, 'founder', local=True)
@@ -127,7 +127,7 @@ def test_an_admin_added_user_defaults_to_the_default_domain(app, db_session, per
     assert user.ap_profile_id == f"{app.config['SERVER_URL']}/u/newbie"
 
 
-def test_ldap_and_oauth_users_belong_to_the_default_domain(app, db_session, per_domain_creation_domains):
+def test_ldap_and_oauth_users_belong_to_the_primary_domain(app, db_session, per_domain_creation_domains):
     default, onion = per_domain_creation_domains
     with app.test_request_context(base_url='http://abc.onion'):
         app.preprocess_request()
@@ -139,7 +139,7 @@ def test_ldap_and_oauth_users_belong_to_the_default_domain(app, db_session, per_
     assert oauth_user.site_domain_id == default.id
 
 
-def test_the_microblogs_community_belongs_to_the_default_domain(app, db_session, per_domain_creation_domains):
+def test_the_microblogs_community_belongs_to_the_primary_domain(app, db_session, per_domain_creation_domains):
     default, onion = per_domain_creation_domains
     make_user(db.session.get(Instance, 1), 'founder', local=True)
     community = find_microblogging_community()
@@ -183,7 +183,7 @@ def test_a_community_belongs_to_the_domain_it_is_created_on(app, creators, per_d
     assert made.ap_domain == 'abc.onion'
     assert made.user_id == founder.id
 
-    made = _create(app, other, default.domain, url='clearnet')   # an onion member, on the default domain
+    made = _create(app, other, default.domain, url='clearnet')   # an onion member, on the primary domain
     assert made.site_domain_id == default.id
     assert made.ap_profile_id == f'{base}/c/clearnet'
     assert made.ap_public_url == f'{base}/c/clearnet'
@@ -257,7 +257,7 @@ def test_add_local_takes_a_name_only_once_on_the_domain_it_is_created_on(app, cr
     assert named('shared_name') == [onion.id]
     _create(app, other, 'abc.onion', url='Shared_Name')   # taken there, whoever asks
     assert named('shared_name') == [onion.id]
-    _create(app, other, default.domain, url='SHARED_NAME')   # free on the default domain
+    _create(app, other, default.domain, url='SHARED_NAME')   # free on the primary domain
     assert named('shared_name') == sorted([default.id, onion.id])
 
 
@@ -310,7 +310,7 @@ def test_a_storefront_home_community_and_user_resolve_by_name(app, creators, per
     assert client.get('/u/onionite', headers={**AP, 'Host': 'shop.example'}).status_code == 200
 
 
-def test_a_default_domain_community_document_is_unchanged(app, creators, per_domain_creation_domains):
+def test_a_primary_domain_community_document_is_unchanged(app, creators, per_domain_creation_domains):
     founder, other = creators
     made = _create(app, founder, 'default.example', url='clearnet')
     response = app.test_client().get('/c/clearnet', headers={**AP, 'Host': 'default.example'})

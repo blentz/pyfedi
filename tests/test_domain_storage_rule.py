@@ -35,8 +35,8 @@ SISTER = 'sister.example.org'
 def sister(app, db_session):
     """The first domain's row at SERVER_NAME and a sister domain, which inherits everything until it sets a value."""
     first = app.config['SERVER_NAME']
-    if db.session.query(SiteDomain).filter_by(is_default=True).first() is None:
-        db.session.add(SiteDomain(domain=first, scheme='https', is_default=True))
+    if db.session.query(SiteDomain).filter_by(is_primary=True).first() is None:
+        db.session.add(SiteDomain(domain=first, scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain=SISTER, scheme='https', federates=False))
     db.session.commit()
     clear_domain_cache()

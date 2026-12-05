@@ -935,7 +935,7 @@ def test_edit_feed_from_scratch_removes_the_old_banner_row(app, db_session):
 def _api_ctx_on(app, user, host):
     """_api_ctx, served as storefront `host` (abc.onion is registered beside the canonical host)."""
     if SiteDomain.query.filter_by(domain='test.piefed.local').first() is None:   # the canonical host stays served
-        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_default=True))
+        db.session.add(SiteDomain(domain='test.piefed.local', scheme='https', is_primary=True))
     db.session.add(SiteDomain(domain='abc.onion', scheme='http', federates=False))
     db.session.commit()
     clear_domain_cache()

@@ -21,7 +21,7 @@ from tests.test_admin_domain_branding import REPO
 from tests.test_admin_site_profile import csrf, login
 from tests.test_branding import load_migration
 from tests.test_branding_pages import onion_branding, page
-from tests.two_domains import default_request, onion_request
+from tests.two_domains import primary_request, onion_request
 from tests.factories import config_of
 from app.domain_config import own_config
 
@@ -105,7 +105,7 @@ def test_a_domains_own_order_is_its_alone(app, two_domains, site):
     with onion_request(app):
         assert shown_boxes(COMMUNITY) == ['related_communities'] + \
             [name for name in COMMUNITY_DEFAULT if name not in OPTIONAL | {'related_communities'}]
-    with default_request(app):
+    with primary_request(app):
         assert 'actions' not in shown_boxes(COMMUNITY)
 
 
@@ -113,7 +113,7 @@ def test_sidebar_boxes_writes_the_shown_boxes_in_order_and_skips_empty_ones(app,
     site.home_sidebar = 'recent_tags,about,-active_communities'
     db.session.commit()
     clear_domain_cache()
-    with default_request(app):
+    with primary_request(app):
         written = sidebar_boxes(HOME, {'about': '<p>about</p>', 'active_communities': '<p>active</p>',
                                        'recent_tags': '<p>tags</p>', 'new_communities': '  \n  '})
     assert str(written) == '<p>tags</p>\n<p>about</p>'

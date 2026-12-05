@@ -1,4 +1,4 @@
-"""Paid membership on the default domain (spec 2026-11-15-paid-membership-design.md, plan phase 1, M1-M7)."""
+"""Paid membership on the primary domain (spec 2026-11-15-paid-membership-design.md, plan phase 1, M1-M7)."""
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -15,7 +15,7 @@ from app.payments.gifts import REFERRAL_BENEFIT_SETTING, \
 from app.utils import markdown_to_html
 from app.auth.oauth_util import refuse_new_oauth_account
 from app.auth.util import sync_user_with_ldap
-from app.storefront import clear_domain_cache, default_domain, open_registrations, paid_registration, \
+from app.storefront import clear_domain_cache, primary_domain, open_registrations, paid_registration, \
     public_registration_open, registration_mode_on
 from app.payments.adapters.base import ProviderError
 from app.payments.registration import registration_checkout, remove_unpaid_registrations
@@ -41,7 +41,7 @@ def env(app, api_baseline, monkeypatch):
                  amount_minor=500, currency='usd')
     db.session.add_all([knight, duke, gift])
     db.session.flush()
-    home = SiteDomain(domain=current_app.config['SERVER_NAME'], scheme='https', federates=True, is_default=True,
+    home = SiteDomain(domain=current_app.config['SERVER_NAME'], scheme='https', federates=True, is_primary=True,
                       paid_membership=True, registration_offer_id=knight.id, lapse_grace_days=3,
                       paid_since=utcnow() - timedelta(days=10))
     db.session.add(home)
@@ -67,16 +67,16 @@ def lapsed_since(user, days):
 
 class TestTheDefaultDomainCanCharge:
     def test_paid_on_its_own_row_makes_it_paid(self, env):
-        assert paid_registration(default_domain())
+        assert paid_registration(primary_domain())
 
     def test_anyone_on_its_own_row_keeps_it_free(self, env):
         env.home.paid_membership = False
         db.session.commit()
         clear_domain_cache()
-        assert not paid_registration(default_domain())
+        assert not paid_registration(primary_domain())
 
     def test_the_date_it_began_charging_is_known(self, env):
-        assert default_domain().paid_since == env.home.paid_since
+        assert primary_domain().paid_since == env.home.paid_since
 
 
 class TestLapsing:
@@ -164,7 +164,7 @@ class TestTheSwitch:
         row = db.session.get(SiteDomain, env.home.id)
         assert (row.paid_membership, row.registration_offer_id, row.lapse_grace_days) == (True, env.duke.id, 3)
         assert row.paid_since >= before.replace(microsecond=0)
-        assert paid_registration(default_domain())
+        assert paid_registration(primary_domain())
 
     def test_saving_again_keeps_the_date(self, env, admin):
         since = env.home.paid_since
@@ -176,7 +176,7 @@ class TestTheSwitch:
         self.switch(env, membership_offer_id=env.knight.id, membership_grace_days=3)
         row = db.session.get(SiteDomain, env.home.id)
         assert row.paid_membership is False and row.paid_since is None
-        assert not paid_registration(default_domain())
+        assert not paid_registration(primary_domain())
 
     def test_a_one_off_cannot_be_what_joining_costs(self, env, admin):
         self.free(env)
@@ -188,7 +188,7 @@ class TestTheSwitch:
         self.switch(env, membership='y', membership_offer_id=0, membership_grace_days=3)
         assert db.session.get(SiteDomain, env.home.id).paid_membership is False
 
-    def test_without_a_default_domain_row_there_is_nothing_to_switch(self, env, admin):
+    def test_without_a_primary_domain_row_there_is_nothing_to_switch(self, env, admin):
         db.session.delete(env.home)
         db.session.commit()
         clear_domain_cache()
@@ -204,7 +204,7 @@ class TestTheSwitch:
 
 class TestOtherWaysInAreClosed:
     """Paying needs the provider's page, which only /register leads to (plan M5): every other way of making an account
-    is closed on a paid default domain, as on a paid sister domain (S9, S11). A referral code still admits (M4)."""
+    is closed on a paid primary domain, as on a paid sister domain (S9, S11). A referral code still admits (M4)."""
 
     def test_the_api_refuses(self, env, monkeypatch):
         monkeypatch.setitem(current_app.config, 'ENABLE_ALPHA_API', 'true')
@@ -215,17 +215,17 @@ class TestOtherWaysInAreClosed:
         assert User.query.filter_by(user_name='joiner').first() is None
 
     def test_it_is_not_public(self, env):
-        assert not public_registration_open(default_domain())
+        assert not public_registration_open(primary_domain())
 
     def test_clients_are_told_it_is_closed(self, env):
-        assert registration_mode_on(default_domain(), env.site) == 'Closed'
-        assert not open_registrations(default_domain(), env.site)
+        assert registration_mode_on(primary_domain(), env.site) == 'Closed'
+        assert not open_registrations(primary_domain(), env.site)
 
     def test_with_referral_codes_clients_are_still_offered_the_code(self, env):
         env.site.registration_mode = 'ReferralCode'
         db.session.commit()
-        assert registration_mode_on(default_domain(), env.site) == 'RequireApplication'
-        assert not open_registrations(default_domain(), env.site)
+        assert registration_mode_on(primary_domain(), env.site) == 'RequireApplication'
+        assert not open_registrations(primary_domain(), env.site)
 
     def test_an_oauth_signup_is_refused(self, env):
         with env.app.test_request_context('/', base_url=env.base):
@@ -237,12 +237,12 @@ class TestOtherWaysInAreClosed:
             sync_user_with_ldap(member(env), 'a-good-password')
         write.assert_not_called()
 
-    def test_a_free_default_domain_is_open_as_before(self, env):
+    def test_a_free_primary_domain_is_open_as_before(self, env):
         env.home.paid_membership = False
         db.session.commit()
         clear_domain_cache()
-        assert public_registration_open(default_domain())
-        assert registration_mode_on(default_domain(), env.site) == 'Open'
+        assert public_registration_open(primary_domain())
+        assert registration_mode_on(primary_domain(), env.site) == 'Open'
 
 
 FORM = {'user_name': 'joiner', 'hp_field': '', 'real_email': 'joiner@example.com', 'password': 'a-good-password',
@@ -500,7 +500,7 @@ class TestReferralCodesCarryGifts:
 
 
 class TestJoiningWithACode:
-    """At /register on a paid default domain a working code admits for free, with its gift (PM3, plan G4)."""
+    """At /register on a paid primary domain a working code admits for free, with its gift (PM3, plan G4)."""
 
     def register(self, env, **values):
         return env.client.post('/auth/register', data={**FORM, **values}, base_url=env.base)
@@ -891,7 +891,7 @@ class TestReferralBenefitAwayFromHome:
     tiers, so elsewhere it gives the site's default for that domain, and keeps its own."""
 
     def test_another_domains_member_gives_the_default_here_and_keeps_its_own(self, env, referrer):
-        shop = SiteDomain(domain='shop.example', is_default=False)
+        shop = SiteDomain(domain='shop.example', is_primary=False)
         db.session.add(shop)
         db.session.commit()
         clear_domain_cache()
@@ -899,7 +899,7 @@ class TestReferralBenefitAwayFromHome:
         row = row_of(referrer)
         row.benefit, row.offer_id, row.periods = 'gift', env.duke.id, 12
         db.session.commit()
-        benefit = benefit_on(referrer, row, default_domain())
+        benefit = benefit_on(referrer, row, primary_domain())
         assert (benefit.offer.id, benefit.periods) == (env.knight.id, 1)   # the default here
         db.session.refresh(row)
         assert (row.benefit, row.offer_id, row.periods) == ('gift', env.duke.id, 12)   # its own, untouched
@@ -908,7 +908,7 @@ class TestReferralBenefitAwayFromHome:
         row = row_of(referrer)
         row.benefit, row.offer_id, row.periods = 'gift', env.duke.id, 12
         db.session.commit()
-        benefit = benefit_on(referrer, row, default_domain())
+        benefit = benefit_on(referrer, row, primary_domain())
         assert (benefit.offer.id, benefit.periods) == (env.duke.id, 12)
 
 

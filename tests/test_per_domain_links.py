@@ -4,14 +4,14 @@ import pytest
 from app.models import User
 from app.storefront import canonicalise_links, canonicalise_text, home_storefront, storefront_html
 from app.utils import allowlist_html, markdown_to_html
-from tests.two_domains import FIRST, ONION, default_request, onion_request
+from tests.two_domains import FIRST, ONION, primary_request, onion_request
 
 
-def test_links_on_the_default_storefront_are_unchanged(app, two_domains):
+def test_links_on_the_primary_storefront_are_unchanged(app, two_domains):
     first, _onion = two_domains.domains
     bob = two_domains.local_user('bob', first)
     art = two_domains.local_community('art', first)
-    with default_request(app):
+    with primary_request(app):
         assert bob.link() == 'bob'
         assert art.link() == 'art'
         assert bob.lemmy_link() == f'bob@{FIRST}'
@@ -32,7 +32,7 @@ def test_on_the_onion_a_first_account_links_with_its_domain(app, two_domains):
 def test_on_first_an_onion_community_links_with_its_domain(app, two_domains):
     _first, onion = two_domains.domains
     art = two_domains.local_community('art', onion)
-    with default_request(app):
+    with primary_request(app):
         assert art.link() == f'art@{ONION}'
         assert art.lemmy_link() == f'!art@{ONION}'
 
@@ -64,8 +64,8 @@ def test_only_an_exact_profile_path_is_qualified(app, two_domains):
 
 def test_a_stored_link_moves_only_its_host_and_is_qualified_on_render(app, two_domains):
     """Important 4 (ruling 2026-10-20): canonicalising never writes `name@<onion>` into stored content, which
-    federates; it moves the host alone. A bare path names the default domain's account wherever it was typed."""
-    with default_request(app):
+    federates; it moves the host alone. A bare path names the primary domain's account wherever it was typed."""
+    with primary_request(app):
         out = canonicalise_links(f'<a href="http://{ONION}/u/bob">b</a><a href="https://{FIRST}/u/bob">b</a>')
     assert out == f'<a href="https://{FIRST}/u/bob">b</a><a href="https://{FIRST}/u/bob">b</a>'
 

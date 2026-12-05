@@ -19,7 +19,7 @@ from tests.conftest import forget_login
 from tests.factories import make_user
 from tests.test_branding import load_migration
 from tests.test_branding_pages import DEFAULT_BASE, log_in, onion_branding, page, visit
-from tests.two_domains import default_request
+from tests.two_domains import primary_request
 
 HOME_DEFAULT = [name for name in BOXES[HOME] if name not in OPTIONAL]          # shown unless a value says otherwise
 COMMUNITY_DEFAULT = [name for name in BOXES[COMMUNITY] if name not in OPTIONAL]
@@ -87,7 +87,7 @@ def set_reader(user, **values):
 
 def shown_for(app, user, area):
     forget_login()
-    with default_request(app):
+    with primary_request(app):
         from flask_login import login_user
         if user is not None:
             login_user(user)

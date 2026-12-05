@@ -12,7 +12,7 @@ from app.activitypub.signature import send_post_request, default_context, RsaKey
 from app.constants import *
 from app.federation_urls import activity_id
 from app.permissions import holds_any_grant, holds_any_grant_sql
-from app.storefront import default_domain, domain_authority, instance_id_of
+from app.storefront import primary_domain, domain_authority, instance_id_of
 from app.models import User, Blocklist, blocklist_base, BlocklistMember, BlocklistItem, BlocklistJoinRequest, utcnow
 from app.utils import authorise_api_user, get_request, blocked_users, get_task_session, instance_banned, \
     piefed_markdown_to_lemmy_markdown, markdown_to_html, blocklist_membership, patch_db_session
@@ -329,7 +329,7 @@ def make_blocklist(input, src, auth=None) -> tuple[Blocklist, List[str]]:
         user = current_user
 
     machine_name = machine_name.strip().lower()
-    server_url = blocklist_base()   # blocklists are named on the default domain only (Blocklist.public_url)
+    server_url = blocklist_base()   # blocklists are named on the primary domain only (Blocklist.public_url)
     private_key, public_key = RsaKeys.generate_keypair()
     blocklist = Blocklist(user_id=user.id, title=title, machine_name=machine_name,
                           description=piefed_markdown_to_lemmy_markdown(description),
@@ -342,9 +342,9 @@ def make_blocklist(input, src, auth=None) -> tuple[Blocklist, List[str]]:
                           ap_outbox_url=f'{server_url}/b/{machine_name}/outbox',
                           ap_inbox_url=f'{server_url}/b/{machine_name}/inbox',
                           ap_moderators_url=f'{server_url}/b/{machine_name}/moderators',
-                          ap_domain=domain_authority(default_domain()),
+                          ap_domain=domain_authority(primary_domain()),
                           subscriptions_count=1, num_blocked=0,
-                          instance_id=instance_id_of(default_domain()))
+                          instance_id=instance_id_of(primary_domain()))
     db.session.add(blocklist)
     db.session.commit()
 
@@ -454,7 +454,7 @@ def announce_blocklist_add_remove(blocklist: Blocklist, action: str, blocked_use
     blocked_user = db.session.get(User, blocked_user_id)
     if blocked_user is None:
         return
-    blocklists_domain = default_domain()   # the Blocklist actor's own domain: blocklists are named on it alone
+    blocklists_domain = primary_domain()   # the Blocklist actor's own domain: blocklists are named on it alone
     activity_json = {
         "@context": default_context(),
         "type": "Announce",

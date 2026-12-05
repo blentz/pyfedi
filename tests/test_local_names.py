@@ -4,7 +4,7 @@ import pytest
 from app.local_names import local_named, local_path_name, split_local_name
 from app import db
 from app.models import Community, User
-from tests.two_domains import FIRST, ONION, default_request, onion_request
+from tests.two_domains import FIRST, ONION, primary_request, onion_request
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -14,7 +14,7 @@ def test_a_bare_name_is_on_the_storefront(app, two_domains, raw):
     first, onion = two_domains.domains
     with onion_request(app):
         assert split_local_name(raw) == ('bob', onion)
-    with default_request(app):
+    with primary_request(app):
         assert split_local_name(raw) == ('bob', first)
 
 
@@ -56,7 +56,7 @@ def test_local_path_name_qualifies_only_off_its_own_domain(app, two_domains, mak
     first, onion = two_domains.domains
     first_one = getattr(two_domains, make)('bob', first)
     onion_one = getattr(two_domains, make)('bob', onion)
-    with default_request(app):
+    with primary_request(app):
         assert local_path_name(first_one) == 'bob'
         assert local_path_name(onion_one) == f'bob@{ONION}'
     with onion_request(app):

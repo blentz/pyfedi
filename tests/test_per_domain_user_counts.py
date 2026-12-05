@@ -1,5 +1,5 @@
 """User counts per domain (plan C2 final wave, owner ruling). A count served to other servers or to logged-out callers
-counts the default domain's instance row only, as NodeInfo does: a hosted local-only domain's accounts are on its own
+counts the primary domain's instance row only, as NodeInfo does: a hosted local-only domain's accounts are on its own
 row and are not counted. The home page's "This server" counts follow the domain the page is on, and its cached
 fragment is one per domain, so one domain's numbers are never served on the other."""
 import re
@@ -39,7 +39,7 @@ def counted(domain):
 
 
 @pytest.mark.parametrize('on', [0, 1])
-def test_the_site_api_and_the_instance_chooser_count_only_the_default_domains_accounts(app, crowd, on):
+def test_the_site_api_and_the_instance_chooser_count_only_the_primary_domains_accounts(app, crowd, on):
     first = crowd.domains[0]
     with request_on(app, crowd.domains[on]):
         g.site, g.admin_ids = db.session.get(Site, 1), []
@@ -53,7 +53,7 @@ def test_the_home_page_counts_follow_its_domain(app, crowd):
             site = db.session.get(Site, 1)
             assert (site.active_daily(), site.active_weekly(), site.active_monthly(), site.active_6monthly()) == \
                 (expected,) * 4
-    assert db.session.get(Site, 1).active_monthly() == 101   # no request: the default domain's
+    assert db.session.get(Site, 1).active_monthly() == 101   # no request: the primary domain's
 
 
 def monthly_users(response):

@@ -186,7 +186,7 @@ def test_an_image_link_a_shop_user_read_on_first_is_stored_on_the_shop(app, site
      f'{SHOP_BASE}/static/media/posts/ab/cd/abcdefghijklmno.png'),   # a file of ours: the post's to federate
 ])
 def test_a_pasted_link_keeps_the_federating_host_typed(app, onion_rows, http_mock, author, typed, stored):
-    """Only a file of ours moves (onto the post's domain), and a local-only host (onto the default domain's base);
+    """Only a file of ours moves (onto the post's domain), and a local-only host (onto the primary domain's base);
     a link to any federating domain of ours names that domain's object and keeps its host (ruling 2)."""
     http_mock.head(url__regex=r'.*').respond(200, headers={'Content-Type': 'image/png'})
     user = getattr(onion_rows, author)
@@ -390,7 +390,7 @@ def no_onion(text) -> bool:
     return ONION not in (text if isinstance(text, str) else json.dumps(text))
 
 
-def test_an_onion_users_upload_is_stored_on_the_default_domain(app, onion_rows):
+def test_an_onion_users_upload_is_stored_on_the_primary_domain(app, onion_rows):
     url = process_upload(an_image(), user=onion_rows.ollie)
     assert re.fullmatch(rf'{DEFAULT_BASE}/static/media/posts/{NAME}\.\w+', url), url
 
@@ -410,7 +410,7 @@ def test_an_onion_users_post_and_its_image_name_no_onion_host(app, onion_rows, h
                                                    if key not in ('attributedTo', 'cc', 'to')})
 
 
-def test_an_onion_users_pasted_upload_link_is_stored_on_the_default_domain(app, onion_rows, http_mock):
+def test_an_onion_users_pasted_upload_link_is_stored_on_the_primary_domain(app, onion_rows, http_mock):
     http_mock.head(url__regex=r'.*').respond(200, headers={'Content-Type': 'image/png'})
     post = a_post(onion_rows.pit, onion_rows.ollie)
     edit_post(_api_input(url=f'http://{ONION}/static/media/posts/ab/cd/abcdefghijklmno.png'), post, POST_TYPE_IMAGE,
@@ -419,7 +419,7 @@ def test_an_onion_users_pasted_upload_link_is_stored_on_the_default_domain(app, 
     assert post.url == post.image.source_url == f'{DEFAULT_BASE}/static/media/posts/ab/cd/abcdefghijklmno.png'
 
 
-def test_an_onion_communitys_icon_from_the_api_is_stored_on_the_default_domain(app, onion_rows, monkeypatch):
+def test_an_onion_communitys_icon_from_the_api_is_stored_on_the_primary_domain(app, onion_rows, monkeypatch):
     monkeypatch.setattr(community_module, 'authorise_api_user', lambda auth, return_type=None: onion_rows.ollie)
     monkeypatch.setattr(community_module, 'is_image_url', lambda url: True)
     monkeypatch.setattr(community_module, 'make_image_sizes', lambda *args: None)
@@ -443,7 +443,7 @@ def test_an_api_avatar_and_cover_are_stored_on_the_accounts_federating_domain(ap
         (f'{base}/static/media/users/ab/cd/avatar.png', f'{base}/static/media/users/ab/cd/cover.png')
 
 
-def test_an_onion_media_upload_and_its_thumbnail_are_on_the_default_domain(app, onion_rows, monkeypatch):
+def test_an_onion_media_upload_and_its_thumbnail_are_on_the_primary_domain(app, onion_rows, monkeypatch):
     set_setting('allow_video_file_uploads', 'users')
     for name in ('task_selector', 'notify_about_post', 'make_image_sizes'):
         monkeypatch.setattr(media_tasks, name, lambda *args, **kwargs: None)
@@ -508,7 +508,7 @@ def test_canonicalisation_rewrites_only_a_local_only_host(app, onion_rows):
     for base in (SHOP_BASE, DEFAULT_BASE):
         assert canonicalise_text(text, base) == f'see {SHOP_BASE}/post/5, {FIRST_BASE}/post/6 and {base}/post/7'
         assert canonicalise_links(html, base) == html.replace(f'http://{ONION}', base)
-    assert canonicalise_text(text) == canonicalise_text(text, DEFAULT_BASE)   # no owner known: the default's
+    assert canonicalise_text(text) == canonicalise_text(text, DEFAULT_BASE)   # no owner known: the primary's
 
 
 @pytest.mark.parametrize('author, base', [('sam', SHOP_BASE), ('hal', FIRST_BASE), ('ollie', DEFAULT_BASE)])

@@ -39,8 +39,8 @@ def env(app, api_baseline):
     site.private_instance = False
     site.name = 'Test Site'
     g.site = site
-    if SiteDomain.query.filter_by(is_default=True).first() is None:
-        db.session.add(SiteDomain(domain=DEFAULT_HOST, scheme='https', is_default=True))
+    if SiteDomain.query.filter_by(is_primary=True).first() is None:
+        db.session.add(SiteDomain(domain=DEFAULT_HOST, scheme='https', is_primary=True))
     other = SiteDomain(domain='other.example', scheme='https')
     db.session.add(other)
     db.session.commit()
@@ -58,7 +58,7 @@ def env(app, api_baseline):
         user.newsletter = False
     db.session.commit()
     yield SimpleNamespace(app=app, site=site, admin=admin, client=client, baseline=api_baseline,
-                          default=SiteDomain.query.filter_by(is_default=True).one(), other=other)
+                          default=SiteDomain.query.filter_by(is_primary=True).one(), other=other)
     clear_domain_cache()
 
 

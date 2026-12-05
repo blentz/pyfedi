@@ -41,7 +41,7 @@ def env(app, api_baseline, monkeypatch):
                  currency='usd')
     db.session.add_all([tier, regular, once])
     db.session.flush()
-    home = SiteDomain(domain=current_app.config['SERVER_NAME'], scheme='https', federates=True, is_default=True,
+    home = SiteDomain(domain=current_app.config['SERVER_NAME'], scheme='https', federates=True, is_primary=True,
                       paid_membership=True, registration_offer_id=tier.id, lapse_grace_days=3,
                       paid_since=utcnow() - timedelta(days=100))
     db.session.add(home)

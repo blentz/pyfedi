@@ -11,7 +11,7 @@ pytestmark = pytest.mark.usefixtures('site')
 
 
 def _row(domain='shop.example', **kw):
-    row = SiteDomain(domain=domain, scheme='https', federates=True, is_default=False, **kw)
+    row = SiteDomain(domain=domain, scheme='https', federates=True, is_primary=False, **kw)
     db.session.add(row)
     db.session.commit()
     return row
@@ -52,7 +52,7 @@ def test_row_with_community_refuses_change():
 
 def test_default_row_owns_unstamped_local_users():
     row = _row('def.example', )
-    row.is_default = True
+    row.is_primary = True
     db.session.commit()
     make_user(make_instance('test.piefed.local', software='piefed'), 'legacy', local=True)
     assert domain_has_owners(row.id)

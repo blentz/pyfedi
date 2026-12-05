@@ -14,7 +14,7 @@ from app.mastodon.entities import absolute
 from app.models import Community, CommunityMember, Emoji, FeaturedTag, FollowedTag, Tag
 from app.oauth_server.protect import require_oauth
 from app.shared import featured
-from app.storefront import DEFAULT_INSTANCE_ID, current_storefront, domain_base_url
+from app.storefront import PRIMARY_INSTANCE_ID, current_storefront, domain_base_url
 from app.utils import get_setting
 
 _PG_INT_MAX = 2 ** 31 - 1
@@ -50,7 +50,7 @@ def one_list(list_id):
 @require_oauth(user_required=False, optional=True)
 def custom_emojis():
     """This instance's own emojis (another instance's come with the statuses that use them)."""
-    emojis = Emoji.query.filter(Emoji.instance_id == DEFAULT_INSTANCE_ID).order_by(Emoji.token)
+    emojis = Emoji.query.filter(Emoji.instance_id == PRIMARY_INSTANCE_ID).order_by(Emoji.token)
     answer = []
     for emoji in emojis:
         shortcode = (emoji.token or '').strip(':')

@@ -19,7 +19,7 @@ from tests.conftest import forget_login
 from tests.factories import make_post
 from tests.test_models_post_new_branches import new
 from tests.test_models_post_reply_new import a_reply
-from tests.two_domains import default_request, onion_request
+from tests.two_domains import primary_request, onion_request
 
 pytestmark = pytest.mark.usefixtures('site')
 
@@ -77,17 +77,17 @@ def test_an_old_bare_url_resolves_to_the_first_domains_account(app, bobs):
 
 
 def test_an_old_url_resolves_by_the_suspect_id_in_its_targets_first(app, bobs):
-    with default_request(app):
+    with primary_request(app):
         assert notification_href(row('/u/bob', {'suspect_user_id': bobs.onion.id})) == f'/user/{bobs.onion.id}'
 
 
 def test_an_old_url_with_a_domain_resolves_to_that_domains_account(app, bobs):
-    with default_request(app):
+    with primary_request(app):
         assert notification_href(row('/u/bob@abc.onion')) == f'/user/{bobs.onion.id}'
 
 
 def test_an_old_url_that_names_nothing_has_no_href(app, bobs):
-    with default_request(app):
+    with primary_request(app):
         assert notification_href(row('/u/ghost')) is None
 
 

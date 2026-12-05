@@ -28,11 +28,11 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% if implicit_default %}
+                    {% if implicit_primary %}
                     <tr>
-                        <td><input type="radio" name="default" checked disabled aria-label="{{ _('Default domain') }}"></td>
-                        <td>{{ implicit_default.domain }}</td>
-                        <td>{{ implicit_default.scheme }}</td>
+                        <td><input type="radio" name="default" checked disabled aria-label="{{ _('Primary domain') }}"></td>
+                        <td>{{ implicit_primary.domain }}</td>
+                        <td>{{ implicit_primary.scheme }}</td>
                         <td>{{ _('Yes') }}</td>
                         <td>{{ registration_modes[None] }}</td>
                         <td></td>
@@ -40,16 +40,16 @@
                     {% endif %}
                     {% for row in rows %}
                     <tr>
-                        <td><input type="radio" name="default" value="{{ row.id }}" {% if row.is_default %}checked{% endif %} disabled aria-label="{{ _('Default domain') }}"></td>
+                        <td><input type="radio" name="default" value="{{ row.id }}" {% if row.is_primary %}checked{% endif %} disabled aria-label="{{ _('Primary domain') }}"></td>
                         <td>{{ row.domain }}{% if row.is_onion %} <span class="badge bg-secondary">onion</span>{% endif %}</td>
                         <td>{{ row.scheme }}</td>
                         <td>{{ _('Yes') if row.federates else _('No') }}</td>
                         <td>{{ registration_modes[row.id] }}{% if row.paid_membership %} ({{ _('members pay') }}){% endif %}</td>
                         <td>
                             {% if row.id in theme_rows %}
-                            <a href="{{ url_for('admin.admin_domain_themes', domain_id=row.id) }}">{{ _('Themes') }}</a>{% if not row.is_default %} |{% endif %}
+                            <a href="{{ url_for('admin.admin_domain_themes', domain_id=row.id) }}">{{ _('Themes') }}</a>{% if not row.is_primary %} |{% endif %}
                             {% endif %}
-                            {% if not row.is_default %}
+                            {% if not row.is_primary %}
                             <a href="{{ url_for('admin.admin_site', domain=row.id) }}">{{ _('Branding') }}</a> |
                             <a href="{{ url_for('admin.admin_sidebar', domain=row.id) }}">{{ _('Sidebar') }}</a> |
                             <a href="{{ url_for('admin.admin_domain_connections', domain_id=row.id) }}">{{ _('Connected accounts') }}</a>
@@ -64,7 +64,7 @@
                 </tbody>
             </table>
         </div>
-        <p class="text-muted">{{ _('The default domain is the one this site federates as, and changing the default domain is not supported yet.') }}</p>
+        <p class="text-muted">{{ _('The primary domain is the one this site federates as, and changing the primary domain is not supported yet.') }}</p>
 
         {% if can_manage -%}
         <h3>{{ _('Add a domain') }}</h3>
