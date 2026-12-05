@@ -5,6 +5,8 @@ run, the PeerTube account videos seed: 5.1 s)."""
 import time
 from pathlib import Path
 
+import pytest
+
 from tests.fuzz import routes
 
 SEED = Path(__file__).parent / 'fuzz' / 'corpus' / 'routes_peertube' / 'rule-921e21f0'   # GET .../accounts/<h>/videos
@@ -71,3 +73,35 @@ def test_a_route_slow_every_time_is_still_timed_slow(app, db_session, monkeypatc
     finally:
         monkeypatch.undo()
         routes.forget()
+
+
+def _timed(monkeypatch, *times_ms):
+    """The web target's check with routes.check answering `times_ms` in turn: the times it was asked for."""
+    from tests.fuzz.targets.routes import TARGETS
+    answers, asked = iter(times_ms), []
+
+    def check(family, data):
+        asked.append(family)
+        return 'GET /x as nobody', next(answers)
+
+    monkeypatch.setattr(routes, 'check', check)
+    return next(target for target in TARGETS if target.name == 'routes_web').check, asked
+
+
+def test_a_request_within_budget_is_asked_once(monkeypatch):
+    check, asked = _timed(monkeypatch, 100.0)
+    check(b'')
+    assert asked == ['web']
+
+
+def test_one_stall_over_budget_is_timed_again_and_the_faster_kept(monkeypatch):
+    check, asked = _timed(monkeypatch, 4161.0, 107.0)   # the stall a loaded CI runner gave /modlog
+    check(b'')
+    assert asked == ['web', 'web']
+
+
+def test_a_request_over_budget_both_times_is_a_finding(monkeypatch):
+    check, asked = _timed(monkeypatch, 60000.0, 50000.0)   # over the budget on any machine's slowdown
+    with pytest.raises(AssertionError, match=r'GET /x as nobody took 50000 ms, over its 4000 ms budget'):
+        check(b'')
+    assert asked == ['web', 'web']

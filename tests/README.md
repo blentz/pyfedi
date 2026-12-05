@@ -480,6 +480,9 @@ instrumentation or starts libFuzzer.
   route's first request in a process is asked once untimed (it compiles templates and queries and fills caches,
   about ten times its warm time), and the snapshot restore after each input is not counted
   (`tests/test_fuzz_routes_timing.py`). Both had put a 30 ms PeerTube read at 5.1 s in a loaded full run.
+  The request's time is wall-clock (its queries run in Postgres, which CPU time would not count), so a request
+  over the budget is timed once more and the faster time held to it: one stall of a loaded runner had put a 100 ms
+  `/modlog` at 4.2 s, gone again by the time the machine's slowdown was measured.
 
 ### Running a campaign
 
