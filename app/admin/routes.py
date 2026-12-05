@@ -46,7 +46,7 @@ from app.admin.forms import ADMIN_SCOPE_ROLE_DEFAULT, DeleteCommunityForm, Feder
     EditTopicForm, AddUserForm, PreLoadCommunitiesForm, ImportExportBannedListsForm, \
     EditInstanceForm, RemoteInstanceScanForm, MoveCommunityForm, EditBlockedImageForm, AddBlockedImageForm, \
     CmsPageForm, CreateOfflineInstanceForm, InstanceChooserForm, CloseInstanceForm, EmojiForm, TopicImportForm, \
-    EmojiFilterForm, ContactInstanceForm, MastodonDirectoryScanForm, SiteDomainForm, CustomThemeForm, DomainSettingsForm, \
+    EmojiFilterForm, ContactInstanceForm, MastodonDirectoryScanForm, SiteDomainForm, CustomThemeForm, CustomizerForm, DomainSettingsForm, \
     ComplimentaryForm, MassBanForm, AutoBanForm
 from flask_wtf import FlaskForm
 from app.admin.util import ban_list_entries, unsubscribe_from_everything_then_delete, unsubscribe_from_community, \
@@ -718,13 +718,42 @@ def admin_domain_themes(domain_id):
     """A domain's themes (custom themes spec §3.5): the shipped ones, to view and copy, and its own. The picker here
     opens another domain's (/admin/themes)."""
     row = _themes_domain(domain_id)
+    form = CustomizerForm(data={'customizer_url': get_setting('customizer_url', '')}) if _may_set_customizer() else None
+    return _domain_themes_page(row, form)
+
+
+def _may_set_customizer() -> bool:
+    """Whether the current user changes the instance-wide theme customizer address (modern UI P6): `change instance
+    settings` holders only, as on the Misc page where it was before, since it decides who may frame a preview."""
+    return user_access('change instance settings', current_user.get_id())
+
+
+def _domain_themes_page(row: SiteDomain, customizer_form):
     session[SESSION_KEY] = row.id   # the page is this domain's: the picker says so, and the other pages follow
     tenant_for(may_manage_any_themes)
     shipped = [(name, shipped_name(name)) for name in shipped_themes()]
     custom = [(theme, uses(theme)) for theme in custom_themes_for(row.id, include_retired=True)]
     return render_template('admin/domain_themes.html', title=_('Themes: %(domain)s', domain=row.domain), row=row,
                            shipped=shipped, custom=custom, describe_uses=_describe_uses,
-                           on_this_domain=current_storefront().id == row.id)
+                           on_this_domain=current_storefront().id == row.id, customizer_form=customizer_form)
+
+
+@bp.route('/domains/<int:domain_id>/themes/customizer', methods=['POST'])
+@login_required
+def admin_domain_themes_customizer(domain_id):
+    """Save the theme customizer's address from a domain's Themes page. It is instance-wide: the same on every
+    domain's page, and stored as the bare origin. A refused address shows the page again with the error."""
+    row = _themes_domain(domain_id)
+    if not _may_set_customizer():
+        abort(403)
+    form = CustomizerForm()
+    if not form.validate_on_submit():
+        return _domain_themes_page(row, form)
+    before = settings_snapshot()
+    set_setting('customizer_url', origin_of(form.customizer_url.data) or '')   # kept as the bare origin
+    log_settings_changes(current_user, _('Themes'), f'admin/domains/{row.id}/themes', before, row.id)
+    flash(_('Settings saved.'))
+    return redirect(url_for('admin.admin_domain_themes', domain_id=row.id))
 
 
 @bp.route('/domains/<int:domain_id>/themes/import', methods=['POST'])
@@ -1102,7 +1131,7 @@ JOINING_SETTINGS = [Setting('registration_mode'), Setting('private_instance')]
 JOINING = tuple(setting.field for setting in JOINING_SETTINGS)
 INSTANCE_WIDE = ('oauth_admin_role', 'log_activitypub_json', 'honeypot', 'ban_check_servers',
                  'cache_remote_images_locally', 'read_posts_cutoff', 'onion_pow_difficulty', 'remote_image_cache_days',
-                 'remote_community_themes', 'customizer_url', 'onion_media_cache_mb', 'onion_media_image_max_mb', 'onion_media_av_max_mb')
+                 'remote_community_themes', 'onion_media_cache_mb', 'onion_media_image_max_mb', 'onion_media_av_max_mb')
 # Whether and how a sister's members pay: its own, never the first domain's
 DOMAIN_JOINING = ('paid_membership', 'referral_codes', 'registration_offer_id', 'lapse_grace_days')
 
@@ -1129,7 +1158,6 @@ def _load_instance_wide(form, site) -> None:
     form.honeypot.data = site.honeypot
     form.remote_image_cache_days.data = site.remote_image_cache_days
     form.remote_community_themes.data = get_setting('remote_community_themes', False)
-    form.customizer_url.data = get_setting('customizer_url', '')
     form.ban_check_servers.data = get_setting('ban_check_servers', '')
     form.cache_remote_images_locally.data = get_setting('cache_remote_images_locally', True)
     form.read_posts_cutoff.data = get_setting('read_posts_cutoff', 180)
@@ -1150,7 +1178,6 @@ def _save_instance_wide(form, site) -> None:
         site.remote_image_cache_days = form.remote_image_cache_days.data
     set_setting('ban_check_servers', form.ban_check_servers.data)
     set_setting('remote_community_themes', bool(form.remote_community_themes.data))
-    set_setting('customizer_url', origin_of(form.customizer_url.data) or '')   # kept as the bare origin
     set_setting('cache_remote_images_locally', form.cache_remote_images_locally.data)
     set_setting('read_posts_cutoff', int(form.read_posts_cutoff.data))
     if form.onion_pow_difficulty.data is not None:

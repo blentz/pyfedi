@@ -6,6 +6,7 @@ import hashlib
 import os
 
 import pytest
+from bs4 import BeautifulSoup
 from flask import g, session as flask_session
 from flask_wtf.csrf import generate_csrf
 from markupsafe import escape
@@ -416,3 +417,61 @@ def test_css_the_form_refuses_is_not_saved(custom_themes_admin_world):
     assert response.status_code == 200
     db.session.expire_all()
     assert db.session.get(CustomTheme, night.id).css == '.night{}'
+
+
+# --- The modern UI's theme and the customizer address (moved here from the Misc page) ---
+
+def soup(response):
+    return BeautifulSoup(response.get_data(as_text=True), 'html.parser')
+
+
+def test_the_themes_page_has_the_customizer_address_and_the_domain_theme_link(custom_themes_admin_world):
+    from app.utils import set_setting
+    set_setting('customizer_url', 'https://customizer.example')
+    body = soup(custom_themes_admin_world['admin'].get(themes_url(custom_themes_admin_world['default'])))
+    assert body.find('a', id='domain-theme-link')['href'] == '/admin/appearance/theme'
+    form = body.find('form', id='customizer-form')
+    assert form['action'] == themes_url(custom_themes_admin_world['default'], '/customizer')
+    assert form.find('input', attrs={'name': 'customizer_url'})['value'] == 'https://customizer.example'
+
+
+def test_another_domains_page_says_where_to_change_its_modern_theme(custom_themes_admin_world):
+    body = soup(custom_themes_admin_world['admin'].get(themes_url(custom_themes_admin_world['onion'])))
+    assert body.find('a', id='domain-theme-link') is None
+    assert f"open this page on {custom_themes_admin_world['onion'].domain}" in body.get_text()
+    assert body.find('form', id='customizer-form') is not None   # instance-wide: on every domain's page
+
+
+def test_a_theme_holder_without_change_instance_settings_cannot_set_the_customizer(custom_themes_admin_world):
+    from app.utils import get_setting, set_setting
+    set_setting('customizer_url', 'https://customizer.example')
+    holder, onion = custom_themes_admin_world['holder'], custom_themes_admin_world['onion']
+    assert soup(holder.get(themes_url(onion))).find('form', id='customizer-form') is None
+    assert holder.post(themes_url(onion, '/customizer'), customizer_url='https://evil.example').status_code == 403
+    assert holder.post(themes_url(custom_themes_admin_world['default'], '/customizer'),
+                       customizer_url='https://evil.example').status_code == 403
+    db.session.expire_all()
+    assert get_setting('customizer_url', '') == 'https://customizer.example'
+
+
+def test_saving_the_customizer_address(custom_themes_admin_world):
+    from app.utils import get_setting
+    admin, default = custom_themes_admin_world['admin'], custom_themes_admin_world['default']
+    response = admin.post(themes_url(default, '/customizer'), customizer_url='https://Customizer.example/')
+    assert response.status_code == 302 and response.headers['Location'].endswith(themes_url(default))
+    assert get_setting('customizer_url', '') == 'https://customizer.example'   # kept as the bare origin
+    entry = db.session.query(ModLog).filter_by(action='edit_settings').one()
+    assert 'customizer_url' in entry.reason and entry.public is False
+    refused = admin.post(themes_url(default, '/customizer'), customizer_url='http://nope.example/x')
+    assert refused.status_code == 200
+    assert 'An https address with no path' in refused.get_data(as_text=True)
+    assert soup(refused).find('input', attrs={'name': 'customizer_url'})['value'] == 'http://nope.example/x'
+    assert get_setting('customizer_url', '') == 'https://customizer.example'
+    assert admin.post(themes_url(default, '/customizer'), customizer_url='').status_code == 302
+    assert get_setting('customizer_url', 'unset') == ''   # empty: no customizer
+    assert admin.post('/admin/domains/999999/themes/customizer', customizer_url='').status_code == 404
+
+
+def test_the_misc_page_no_longer_has_them(custom_themes_admin_world):
+    body = custom_themes_admin_world['admin'].get('/admin/misc').get_data(as_text=True)
+    assert 'customizer_url' not in body and 'domain-theme-link' not in body

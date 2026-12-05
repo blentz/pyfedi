@@ -107,7 +107,7 @@ def test_instance_wide_settings_are_shown_on_a_sister_and_changed_on_the_first_d
     body = get(admin_domain_branding_admin[0], f'/admin/misc?domain={shop.id}')
     for field in ('honeypot', 'read_posts_cutoff', 'onion_pow_difficulty', 'log_activitypub_json'):
         assert ' disabled' in tag(body, field), field
-    assert body.count('Applies to every domain.') == 13   # modern UI P5 and P6 added remote_community_themes, customizer_url
+    assert body.count('Applies to every domain.') == 12   # modern UI P5 added remote_community_themes; P6's customizer_url is on the Themes page
     assert "It is changed on the first domain&#39;s page." in body or "It is changed on the first domain's page." in body
     honeypot = db.session.get(Site, 1).honeypot
     post(admin_domain_branding_admin, shop, honeypot='' if honeypot else 'y', read_posts_cutoff='3')

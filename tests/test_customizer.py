@@ -46,21 +46,6 @@ class TestTheSetting:
             set_setting('customizer_url', 'http://stored.otherwise.example')
             assert customize_link('community', 3) is None
 
-    def test_the_admin_form(self, app, db_session):
-        from app.utils import get_setting
-        from tests.test_media_cap import _misc_client
-        client = _misc_client(app)
-        with patch('app.admin.routes.render_template', return_value='rendered') as render:
-            client.post('/admin/misc', data=dict(client.misc_payload, customizer_url='https://Customizer.example/'))
-        assert get_setting('customizer_url', '') == 'https://customizer.example'
-        with patch('app.admin.routes.render_template', return_value='rendered') as render:
-            client.post('/admin/misc', data=dict(client.misc_payload, customizer_url='http://nope.example/x'))
-        assert 'customizer_url' in render.call_args.kwargs['form'].errors
-        assert get_setting('customizer_url', '') == 'https://customizer.example'
-        with patch('app.admin.routes.render_template', return_value='rendered') as render:
-            client.get('/admin/misc')
-        assert render.call_args.kwargs['form'].customizer_url.data == 'https://customizer.example'
-
 
 class TestTheScopes:
     def test_tokens_stand_apart_from_read_and_write(self):

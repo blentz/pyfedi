@@ -4,6 +4,7 @@
     {% extends "base.html" -%}
 {% endif -%}
 {% set active_child = 'admin_themes' %}
+{% from 'bootstrap5/form.html' import render_field %}
 {% set picker_action = url_for('admin.admin_themes') %}
 
 {% macro copy_button(source) -%}
@@ -82,6 +83,21 @@
             <input type="file" id="archive" name="archive" class="form-control w-auto" accept=".zip,application/zip" required>
             <button type="submit" class="btn btn-outline-primary">{{ _('Import') }}</button>
         </form>
+
+        <h2 id="modern-ui-theme">{{ _('The modern UI\'s theme') }}</h2>
+        {% if on_this_domain and may_edit_theme('domain', row.instance_id) %}
+        <p><a href="{{ url_for('ui.domain_theme') }}" id="domain-theme-link">{{ _('This domain\'s modern UI theme: colours, type and spacing') }}</a></p>
+        {% elif not on_this_domain %}
+        <p class="text-muted">{{ _('To change this domain\'s modern UI theme, open this page on %(domain)s.', domain=row.domain) }}</p>
+        {% endif %}
+        {% if customizer_form %}
+        <form method="post" action="{{ url_for('admin.admin_domain_themes_customizer', domain_id=row.id) }}" id="customizer-form" class="mb-4">
+            {{ customizer_form.csrf_token }}
+            {{ render_field(customizer_form.customizer_url) }}
+            <p class="small field_hint">{{ _('A separate application for editing modern UI themes with a live preview. Previews may be framed by this address only. It applies to every domain. Leave empty for none.') }}</p>
+            {{ render_field(customizer_form.customizer_submit) }}
+        </form>
+        {% endif %}
 
         <h2>{{ _('Themes that ship with PieFed') }}</h2>
         <div class="table-responsive">

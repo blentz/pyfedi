@@ -108,6 +108,18 @@ class CustomThemeForm(FlaskForm):
 ADMIN_SCOPE_ROLE_DEFAULT = _l('The role named Staff (the default)')
 
 
+class CustomizerForm(FlaskForm):
+    """The theme customizer's address (modern UI P6, spec §8), on the admin Themes page: an https origin, or empty for
+    none. Instance-wide; previews may be framed by this origin alone."""
+    customizer_url = StringField(_l('Theme customizer address'), validators=[Optional(), Length(max=200)],
+                                 render_kw={'placeholder': 'https://customizer.example'})
+    customizer_submit = SubmitField(_l('Save the customizer address'))
+
+    def validate_customizer_url(self, field):
+        if field.data and origin_of(field.data) is None:
+            raise ValidationError(_l('An https address with no path, such as https://customizer.example.'))
+
+
 class SiteMiscForm(FlaskForm):
     oauth_admin_role = SelectField(_l("Role for apps' admin scopes"), validators=[Optional()],
                                    choices=select_choices([(0, ADMIN_SCOPE_ROLE_DEFAULT)]),
@@ -210,13 +222,6 @@ class SiteMiscForm(FlaskForm):
     # Onion remote-media cache (app/onion_media.py), in MiB here and bytes in the settings. Optional like the above.
     # modern UI P5 (MU9, MU18): a remote community whose federated theme is a shipped one takes its token counterpart
     remote_community_themes = BooleanField(_l("In the modern UI, show remote communities in their own theme"))
-    # modern UI P6 (spec §8): the customizer application, an https origin; empty for none
-    customizer_url = StringField(_l('Theme customizer address'), validators=[Optional(), Length(max=200)],
-                                 render_kw={'placeholder': 'https://customizer.example'})
-
-    def validate_customizer_url(self, field):
-        if field.data and origin_of(field.data) is None:
-            raise ValidationError(_l('An https address with no path, such as https://customizer.example.'))
     remote_image_cache_days = IntegerField(_l("Keep local copies of remote posts' images for this many days (0 = forever)"),
                                            validators=[Optional(), NumberRange(min=0, max=36500)])
     onion_media_cache_mb = IntegerField(_l('Onion media cache size (MB)'),
