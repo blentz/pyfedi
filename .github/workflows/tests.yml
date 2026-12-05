@@ -101,9 +101,12 @@ jobs:
 
       # run_tests.sh fails the job on any test failure, error or warning. `--cov-report=` writes no report: a quarter
       # of the suite's coverage means nothing alone; the data file (.coverage) is what the final job combines.
-      # --durations: the slowest tests, to keep the shards even and find tests worth speeding up.
+      # --durations: the slowest tests, worth speeding up. --shard-times: each module's seconds, which the final job
+      # merges into the shard-times artifact; committed as tests/shard_times.json, it keeps the shards even.
       - name: Test suite
-        run: ./run_tests.sh tests/ -q --shard=${{ matrix.shard }}/4 --durations=25 --cov=app --cov-branch --cov-report=
+        run: >-
+          ./run_tests.sh tests/ -q --shard=${{ matrix.shard }}/4 --durations=25
+          --shard-times=shard-times/shard${{ matrix.shard }}.json --cov=app --cov-branch --cov-report=
 
       - name: Keep the coverage data
         run: |
@@ -116,6 +119,14 @@ jobs:
           name: coverage-shard-${{ matrix.shard }}
           path: coverage-data/
           include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Upload the module times
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: shard-times-${{ matrix.shard }}
+          path: shard-times/
           if-no-files-found: error
           retention-days: 3
 
@@ -174,3 +185,25 @@ jobs:
           && coverage combine --keep coverage-data
           && coverage json -q -o coverage.json
           && python tests/check_coverage_floors.py coverage.json coverage_floors.ini'
+
+      # Not a gate: the four shards' module times as one tests/shard_times.json, to commit when the shards drift apart
+      # (tests/README.md). A missing shard's file only leaves its modules out.
+      - name: Download the module times
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: shard-times-*
+          path: shard-times
+          merge-multiple: true
+
+      - name: Merge the module times
+        run: >-
+          podman-compose -f compose.test.yaml run --rm -T --no-deps test-runner sh -c
+          'python -m tests.sharding merge shard-times/*.json'
+
+      - name: Upload the merged module times
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: shard-times
+          path: tests/shard_times.json
+          if-no-files-found: error
+          retention-days: 30

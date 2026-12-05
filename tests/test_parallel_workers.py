@@ -387,6 +387,7 @@ class TestWhichRunsGetWorkers:
         ('tests/', '-o', 'addopts='),
         ('tests/', '--shard=2/4'),   # one machine's share of a split CI run is still a whole-suite run there
         ('tests/', '--shard', '2/4', '-q'),
+        ('tests/', '--shard-times', 'shard-times/shard2.json', '--shard=2/4'),
     ])
     def test_the_whole_suite_keeps_its_workers(self, arguments):
         assert self.decide(*arguments) == 'whole'

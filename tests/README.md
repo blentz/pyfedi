@@ -297,8 +297,16 @@ on four machines at once, then combines their coverage in its final `tests` job
 
 - Every shard collects the whole suite and keeps its share, before `-m` or `-k` deselect anything, so the shares are
   disjoint and together are the whole suite in each phase (parallel and serial).
-- A share is made of whole worker groups (a module, or the shared-static modules together), dealt out largest first
-  to the share with the fewest tests, so module- and class-scoped fixtures are still built once.
+- A share is made of whole worker groups (a module, or the shared-static modules together), so module- and
+  class-scoped fixtures are still built once. Groups are dealt out heaviest first to the share with the least weight
+  so far. A group's weight is its seconds in `tests/shard_times.json`; a group missing from it (a new module) weighs
+  its test count at the measured seconds per test, and with no file every group weighs its test count. Equal counts
+  gave shards of 7 to 15 minutes: module speeds differ that much.
+- `--shard-times=FILE` adds each group's seconds to FILE. Every CI run uploads the four shards' times merged as the
+  `shard-times` artifact. When the shard jobs drift apart, commit it as `tests/shard_times.json`:
+
+      gh run download RUN_ID -n shard-times -D tests/
+
 - `run_tests.sh` still gives a shard its workers (`--shard` is not a subset) and runs the JavaScript tests in shard 1
   only.
 - A shard's coverage data (`.coverage`) means nothing alone: combine every shard's

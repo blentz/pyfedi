@@ -181,7 +181,7 @@ names_a_subset() {
         case "$argument" in
             -n|-n*|--dist|--dist=*) return 0 ;;
             -k|-k*|-m|-m*) return 0 ;;
-            -p|-c|-o|-W|--rootdir|--override-ini|--deselect|--ignore|--junit-xml|--log-file|--shard)
+            -p|-c|-o|-W|--rootdir|--override-ini|--deselect|--ignore|--junit-xml|--log-file|--shard|--shard-times)
                 skip_next=true ;;
             -*) ;;
             tests|tests/) ;;

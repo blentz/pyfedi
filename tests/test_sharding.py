@@ -1,8 +1,10 @@
 """`--shard=I/N` (tests/sharding.py): the shares are disjoint, cover the suite, keep groups whole and come out the same
 on every machine."""
+import json
+
 import pytest
 
-from tests.sharding import assign_groups, kept, parse_shard
+from tests.sharding import add_times, assign_groups, kept, merge, parse_shard, read_times, weights
 
 
 def group_of(nodeid):
@@ -54,3 +56,55 @@ def test_the_split_does_not_depend_on_collection_order():
 def test_more_shares_than_groups_leaves_some_empty():
     shares = [kept(['tests/test_a.py::t', 'tests/test_b.py::t'], index, 4, group_of) for index in (1, 2, 3, 4)]
     assert shares == [['tests/test_a.py::t'], ['tests/test_b.py::t'], [], []]
+
+
+# --- weighting by recorded seconds (tests/shard_times.json) ---
+
+def test_recorded_seconds_outweigh_test_counts():
+    # by count: big alone (9) against mid+small (7); by seconds the slow small module goes alone instead
+    sizes = {'big': 9, 'mid': 5, 'small': 2}
+    assert assign_groups(weights(sizes, {'big': 10.0, 'mid': 10.0, 'small': 30.0}), 2) == \
+        {'small': 1, 'big': 2, 'mid': 2}
+
+
+def test_an_unmeasured_group_weighs_its_count_at_the_measured_rate():
+    assert weights({'old': 4, 'new': 3}, {'old': 8.0}) == {'old': 8.0, 'new': 6.0}   # 2 s a test
+    assert weights({'a': 2, 'b': 3}, {}) == {'a': 2.0, 'b': 3.0}                      # nothing measured: counts
+    assert weights({'a': 2}, {'gone': 5.0}) == {'a': 2.0}                             # a removed module's entry is unused
+
+
+def test_the_split_with_times_still_covers_the_suite_once():
+    times = {'tests/test_big.py': 1.0, 'tests/test_tiny.py': 50.0}
+    shares = [kept(SUITE, index, 3, group_of, times) for index in (1, 2, 3)]
+    assert sorted(nodeid for share in shares for nodeid in share) == sorted(SUITE)
+    assert shares[0] == [nodeid for nodeid in SUITE if 'tiny' in nodeid]   # the slowest group alone
+
+
+@pytest.mark.parametrize('text', [None, '', 'not json', '[1, 2]', '"x"'])
+def test_an_unreadable_times_file_means_no_times(tmp_path, text):
+    path = tmp_path / 'times.json'
+    if text is not None:
+        path.write_text(text)
+    assert read_times(path) == {}
+
+
+def test_only_sound_entries_are_read(tmp_path):
+    path = tmp_path / 'times.json'
+    path.write_text('{"a": 1.5, "b": 2, "c": -1, "d": "3", "e": true, "f": null}')
+    assert read_times(path) == {'a': 1.5, 'b': 2.0}
+
+
+def test_add_times_adds_to_what_is_there_and_rounds(tmp_path):
+    path = tmp_path / 'sub' / 'times.json'
+    add_times(path, {'b': 1.004, 'a': 2.0})
+    add_times(path, {'a': 0.5})
+    assert read_times(path) == {'a': 2.5, 'b': 1.0}
+    assert list(json.loads(path.read_text())) == ['a', 'b']
+
+
+def test_merge_is_the_union_of_the_shards(tmp_path):
+    first, second, out = tmp_path / '1.json', tmp_path / '2.json', tmp_path / 'out.json'
+    first.write_text('{"a": 1.0}')
+    second.write_text('{"b": 2.0}')
+    assert merge([str(first), str(second), str(tmp_path / 'missing.json')], out) == {'a': 1.0, 'b': 2.0}
+    assert read_times(out) == {'a': 1.0, 'b': 2.0}
