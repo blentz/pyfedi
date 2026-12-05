@@ -542,6 +542,18 @@ def _row_counts(db) -> dict:
         return {name: count for name, count in connection.exec_driver_sql(sql)}
 
 
+def _app_context_for(application):
+    """The context to read the database in: none of its own when an app context is active, else `application`'s.
+
+    A module may override `app` with an app of its own that pushes no context (test_post_slug). Pushing one only
+    when none is active matters: Flask-SQLAlchemy scopes db.session to the active app context, so a new context
+    over an active one would roll back a different session from the test's."""
+    from contextlib import nullcontext
+
+    from flask import has_app_context
+    return nullcontext() if has_app_context() else application.app_context()
+
+
 @pytest.fixture(autouse=True)
 def _app_tests_leave_no_trace(request):
     """A test that uses the session `app` without `db_session` leaves no rows and no app.config change behind.
@@ -566,21 +578,23 @@ def _app_tests_leave_no_trace(request):
     from app import db
     application = request.getfixturevalue('app')
     config_before = dict(application.config)
-    rows_before = _row_counts(db)
+    with _app_context_for(application):
+        rows_before = _row_counts(db)
     yield
     changed = sorted(key for key in config_before.keys() | application.config.keys()
                      if config_before.get(key, _ABSENT) != application.config.get(key, _ABSENT))
-    db.session.rollback()
-    left = {name: count - rows_before.get(name, 0) for name, count in _row_counts(db).items()
-            if count != rows_before.get(name, 0)}
-    problems = []
-    if changed:
-        problems.append(f'changed app.config {changed} (use monkeypatch.setitem)')
-    if left:
-        problems.append(f'left rows behind {left} (use db_session)')
-    if problems:
-        pytest.fail(f'{request.node.nodeid} ' + '; '.join(problems), pytrace=False)
-    _fail_on_abandoned_transactions(db, request.node.nodeid)
+    with _app_context_for(application):
+        db.session.rollback()
+        left = {name: count - rows_before.get(name, 0) for name, count in _row_counts(db).items()
+                if count != rows_before.get(name, 0)}
+        problems = []
+        if changed:
+            problems.append(f'changed app.config {changed} (use monkeypatch.setitem)')
+        if left:
+            problems.append(f'left rows behind {left} (use db_session)')
+        if problems:
+            pytest.fail(f'{request.node.nodeid} ' + '; '.join(problems), pytrace=False)
+        _fail_on_abandoned_transactions(db, request.node.nodeid)
 
 
 _ABSENT = object()
