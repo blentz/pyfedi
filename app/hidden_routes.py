@@ -231,7 +231,7 @@ NON_OBJECT_ARGUMENTS = {
     'id': ('/activity_result/', '/activities/'),
     'filename': ('/static/', '/bootstrap/static/', '/theme/'),   # a static file, or a custom theme's image or font
     # a domain's custom themes (custom themes spec): a theme, a shipped theme's name and what to do to one
-    'theme_id': ('/admin/domains/', '/theme/'),
+    'theme_id': ('/admin/domains/', '/theme/', '/admin/themes/'),   # and a custom theme's modern look's editor
     'name': ('/admin/domains/', '/api/v1/tags/', '/tokens/classic/'),   # and a shipped theme's token counterpart (P5)
     'change': ('/admin/domains/', '/api/v1/admin/', '/admin/report/'),   # what to do: a theme's, or an admin API's undo of a state
 }
