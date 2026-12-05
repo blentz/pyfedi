@@ -1,6 +1,6 @@
 # Custom themes in the modern UI: token set counterparts and one theme choice
 
-Status: DRAFT, awaiting owner approval. Rulings CM1-CM2 given 2026-12-05 (§2).
+Status: APPROVED 2026-12-05 (CM1-CM4, §2).
 
 Date: 2026-12-05. Builds on custom themes (`2026-11-18-custom-themes-design.md`, CT1-CT9), theme code
 (`2026-11-18-theme-code-import-export-design.md`) and the modern UI (`2026-11-29-modern-ui-design.md`, MU1-MU28),
@@ -31,6 +31,8 @@ Two problems today:
 |---|---|
 | CM1 | **The modern UI shows no classic theme picker.** Where the modern UI offers a theme choice, it offers modern themes: token sets. |
 | CM2 | **A custom theme's counterpart is seeded from its base theme's counterpart**, or from the source theme's counterpart when a custom theme is copied. Existing custom themes are seeded the same way. Holders then adjust it in the editor or the customizer. |
+| CM3 | **Each layer is the owner's own token set, else its theme choice's counterpart** (§3.2), for shipped and custom themes alike, including the visible change for owners who picked a shipped theme. |
+| CM4 | **The modern theme choice is radio cards with swatches** (§3.3). |
 
 ## 3. Design
 
@@ -134,6 +136,4 @@ server running this UI shows that shipped theme's counterpart. Federating a toke
 
 ## 7. Owner questions
 
-- Q1: Is §3.2's fallback (own set wins, else the theme choice's counterpart) the behaviour you want, including the
-  visible change for owners who picked a shipped theme?
-- Q2: In modern settings, radio cards with swatches (§3.3), or a plain drop-down of the same modern themes?
+Answered 2026-12-05: Q1 (CM3), Q2 (CM4). No questions open.
