@@ -42,6 +42,8 @@ This repo is application code only and must stay deployment agnostic:
   runs the JS tests if `node` is installed. `./run_tests.sh --down` cleans up after a killed run.
 - `./run_tests_remote.sh [pytest args]`: the same on another podman connection (`REMOTE_PODMAN`, default
   `remote-gpu`). Prefer it for full-suite or coverage runs so the laptop isn't loaded.
+- CI (`.github/workflows/tests.yml`) splits the suite over four machines (`--shard=I/4`, tests/README.md) and
+  combines their coverage in its final `tests` job.
 - `coverage_floors.ini` sets per-module coverage floors. Floors only ever rise: never lower one to make a run pass.
   The target is 100% for every module (see "Quality bar" above); raise floors as coverage reaches them.
 - Lint with `ruff` (`ruff.toml`).

@@ -385,6 +385,8 @@ class TestWhichRunsGetWorkers:
         ('tests/', '-p', 'no:cacheprovider', '-q'),
         ('tests/', '--ignore', 'tests/test_slow.py'),
         ('tests/', '-o', 'addopts='),
+        ('tests/', '--shard=2/4'),   # one machine's share of a split CI run is still a whole-suite run there
+        ('tests/', '--shard', '2/4', '-q'),
     ])
     def test_the_whole_suite_keeps_its_workers(self, arguments):
         assert self.decide(*arguments) == 'whole'
@@ -411,3 +413,31 @@ class TestWhichRunsGetWorkers:
         and pytest takes the last one, so a caller asking for two workers would
         get four."""
         assert self.decide(*arguments) == 'subset'
+
+
+class TestTheJavaScriptTestsRunOnceInASplitRun:
+    """`run_tests.sh --shard=I/N` runs the JavaScript tests only in share 1, so a CI run split over N machines does
+    them once, not N times."""
+
+    def shard_and_decision(self, *arguments):
+        import subprocess
+
+        script = Path('run_tests.sh').read_text(encoding='utf8')
+        start = script.index('shard=""')
+        end = script.index('elif command -v node', start)
+        harness = script[start:end] + 'else echo run; fi\necho "shard=$shard"\n'
+        result = subprocess.run(['bash', '-c', harness, 'run_tests.sh', *arguments], capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+        lines = result.stdout.splitlines()
+        return lines[-1], 'run' in lines   # a line of its own: the skip message says "run" too
+
+    @pytest.mark.parametrize('arguments, shard, runs', [
+        ((), 'shard=', True),
+        (('tests/', '-q'), 'shard=', True),
+        (('tests/', '--shard=1/4'), 'shard=1/4', True),
+        (('tests/', '--shard=2/4'), 'shard=2/4', False),
+        (('tests/', '--shard', '4/4', '-q'), 'shard=4/4', False),
+        (('tests/', '--shard', '1/4'), 'shard=1/4', True),
+    ])
+    def test_only_the_first_share_runs_them(self, arguments, shard, runs):
+        assert self.shard_and_decision(*arguments) == (shard, runs)

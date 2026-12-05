@@ -126,6 +126,7 @@ importlib.import_module('app')
 # conftest.py at the repository root: these modules import the app, which must come after the environment
 # set up above.
 pytest_plugins = [
+    'tests.sharding',   # --shard=I/N: one machine's share of a split run (CI)
     'tests.shared_fixtures.admin_domain_branding',
     'tests.shared_fixtures.admin_reports',
     'tests.shared_fixtures.admin_site_profile',

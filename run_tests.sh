@@ -31,9 +31,21 @@ if [ "${1:-}" = "--down" ]; then
     exit 0
 fi
 
+# --shard=I/N (tests/sharding.py): this run is one machine's share of a split suite. The JavaScript tests below
+# belong to the first share alone, so a split run does them once.
+shard=""
+previous=""
+for argument in "$@"; do
+    case "$argument" in --shard=*) shard="${argument#--shard=}" ;; esac
+    [ "$previous" = --shard ] && shard="$argument"
+    previous="$argument"
+done
+
 # The client-side tests (package.json's test:js) need only node, on the host: the test
 # container has none. They take about a second and fail below 100% coverage of live_feed.js.
-if command -v node >/dev/null 2>&1; then
+if [ -n "$shard" ] && [ "${shard%%/*}" != 1 ]; then
+    echo "run_tests.sh: shard $shard: the JavaScript tests run in shard 1."
+elif command -v node >/dev/null 2>&1; then
     npm run --silent test:js
 else
     echo "run_tests.sh: node not found; the JavaScript tests did not run." >&2
@@ -169,7 +181,7 @@ names_a_subset() {
         case "$argument" in
             -n|-n*|--dist|--dist=*) return 0 ;;
             -k|-k*|-m|-m*) return 0 ;;
-            -p|-c|-o|-W|--rootdir|--override-ini|--deselect|--ignore|--junit-xml|--log-file)
+            -p|-c|-o|-W|--rootdir|--override-ini|--deselect|--ignore|--junit-xml|--log-file|--shard)
                 skip_next=true ;;
             -*) ;;
             tests|tests/) ;;

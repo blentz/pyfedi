@@ -1,9 +1,15 @@
 # The whole quality bar on every push: lint, the JavaScript tests, the full suite in disposable containers
 # (run_tests.sh), and the per-module coverage floors.
 #
-# The job's check run is named "tests". A deployment can require that check run to have passed on a commit before it
-# takes that commit (GitHub's check-runs API: /repos/{owner}/{repo}/commits/{sha}/check-runs?check_name=tests).
-# Keep the job name stable for that reason.
+# The suite is split over four machines that run at once (`--shard=I/4`, tests/sharding.py): each takes a quarter of
+# the test modules, its own serial phase included, and keeps its raw coverage data. The final job, `tests`, fails
+# unless every shard passed, then combines their coverage and checks the floors. A split run takes about a quarter of
+# the 30 minutes one machine needed.
+#
+# The final job's check run is named "tests". A deployment can require that check run to have passed on a commit
+# before it takes that commit (GitHub's check-runs API: /repos/{owner}/{repo}/commits/{sha}/check-runs?check_name=tests).
+# Keep its name stable for that reason, and give no other job that name. It runs even when a shard failed, so the check
+# run concludes "failure" rather than "skipped", and only a cancelled (superseded) run leaves it out.
 #
 # Push only, no pull_request: a pull_request run tests the merge with the base branch but reports on the head commit,
 # so its result would not be a statement about that commit. A push run tests exactly the commit it reports on.
@@ -21,14 +27,25 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  FORCE_COLOR: "1"
+  # The test image, cached between runs (about 80 s to build, about half that to load). Keyed on what the Dockerfile's
+  # `test` target is built from, and on the ISO week, so the python:3.14-slim base still refreshes weekly.
+  TEST_IMAGE: localhost/pyfedi_test-runner:latest
+  TEST_IMAGE_ARCHIVE: /tmp/test-image.tar.zst
+
 jobs:
-  tests:
-    name: tests
+  shard:
+    name: shard ${{ matrix.shard }}/4
     runs-on: ubuntu-24.04
-    # pytest.ini's session_timeout is 45 minutes per phase; the image build and the serial phase come on top.
-    timeout-minutes: 120
+    # pytest.ini's session_timeout is 45 minutes per phase; a quarter of the suite needs far less.
+    timeout-minutes: 60
+    strategy:
+      # Every shard reports, so one run shows every failure.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
-      FORCE_COLOR: "1"
       PYTEST_WORKERS: "4"
     steps:
       - name: Checkout
@@ -36,12 +53,15 @@ jobs:
         with:
           persist-credentials: false
 
+      # run_tests.sh runs the JavaScript tests in shard 1 only.
       - name: Node
+        if: matrix.shard == 1
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: "22"
 
       - name: Lint
+        if: matrix.shard == 1
         run: pipx run ruff check
 
       - name: podman-compose
@@ -50,13 +70,107 @@ jobs:
           podman --version
           podman-compose --version
 
-      # run_tests.sh also runs the JavaScript tests (node is on PATH) and fails the job on any test failure, error or
-      # warning. Its coverage report is the input to the floors check below.
-      - name: Test suite
-        run: ./run_tests.sh tests/ -q --cov=app --cov-branch --cov-report=json:coverage.json
+      - name: Test image cache key
+        id: image
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
 
-      # `run --rm`, not `exec`: run_tests.sh has already removed its stack (tests/README.md).
+      - name: Restore the test image
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ env.TEST_IMAGE_ARCHIVE }}
+          key: test-image-${{ hashFiles('Dockerfile', 'requirements.txt', 'requirements-test.txt') }}-${{ steps.image.outputs.week }}
+
+      - name: Load or build the test image
+        run: |
+          if [ "${{ steps.restore.outputs.cache-hit }}" = true ]; then
+            zstd -dc "$TEST_IMAGE_ARCHIVE" | podman load
+          else
+            podman-compose -f compose.test.yaml build test-runner
+            podman save "$TEST_IMAGE" | zstd -T0 -3 -q -o "$TEST_IMAGE_ARCHIVE"
+          fi
+
+      # Several shards may build it at once; the first save wins and the rest warn and go on.
+      - name: Save the test image
+        if: steps.restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ env.TEST_IMAGE_ARCHIVE }}
+          key: test-image-${{ hashFiles('Dockerfile', 'requirements.txt', 'requirements-test.txt') }}-${{ steps.image.outputs.week }}
+
+      # run_tests.sh fails the job on any test failure, error or warning. `--cov-report=` writes no report: a quarter
+      # of the suite's coverage means nothing alone; the data file (.coverage) is what the final job combines.
+      # --durations: the slowest tests, to keep the shards even and find tests worth speeding up.
+      - name: Test suite
+        run: ./run_tests.sh tests/ -q --shard=${{ matrix.shard }}/4 --durations=25 --cov=app --cov-branch --cov-report=
+
+      - name: Keep the coverage data
+        run: |
+          mkdir coverage-data
+          mv .coverage coverage-data/.coverage.shard${{ matrix.shard }}
+
+      - name: Upload the coverage data
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: coverage-data/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  tests:
+    name: tests
+    needs: shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Every shard passed
+        run: |
+          echo "shards: ${{ needs.shard.result }}"
+          test "${{ needs.shard.result }}" = success
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: podman-compose
+        run: pipx install podman-compose
+
+      - name: Test image cache key
+        id: image
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the test image
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ env.TEST_IMAGE_ARCHIVE }}
+          key: test-image-${{ hashFiles('Dockerfile', 'requirements.txt', 'requirements-test.txt') }}-${{ steps.image.outputs.week }}
+
+      - name: Load or build the test image
+        run: |
+          if [ "${{ steps.restore.outputs.cache-hit }}" = true ]; then
+            zstd -dc "$TEST_IMAGE_ARCHIVE" | podman load
+          else
+            podman-compose -f compose.test.yaml build test-runner
+          fi
+
+      - name: Download the coverage data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: coverage-shard-*
+          path: coverage-data
+          merge-multiple: true
+
+      # In the test container: the data names files under /app, where the checkout is mounted, and the floors check
+      # needs the same coverage version that wrote it.
       - name: Coverage floors
         run: >-
-          podman-compose -f compose.test.yaml run --rm -T --no-deps test-runner
-          python tests/check_coverage_floors.py coverage.json coverage_floors.ini
+          podman-compose -f compose.test.yaml run --rm -T --no-deps test-runner sh -c
+          'test "$(ls -A coverage-data | wc -l)" = 4
+          && coverage combine --keep coverage-data
+          && coverage json -q -o coverage.json
+          && python tests/check_coverage_floors.py coverage.json coverage_floors.ini'

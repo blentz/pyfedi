@@ -287,6 +287,23 @@ test_no_csp_header_on_a_304_response in tests/test_request_hooks.py -- listed
 here as an example of the kind of gap this paragraph is warning about, and of
 what closing one looks like.)
 
+## Splitting the suite over machines (`--shard`)
+
+`--shard=I/N` (tests/sharding.py) runs the I-th of N shares of the collected tests. CI runs the suite as four shards
+on four machines at once, then combines their coverage in its final `tests` job
+(`.github/workflows/tests.yml`):
+
+    ./run_tests.sh tests/ -q --shard=2/4 --cov=app --cov-branch --cov-report=
+
+- Every shard collects the whole suite and keeps its share, before `-m` or `-k` deselect anything, so the shares are
+  disjoint and together are the whole suite in each phase (parallel and serial).
+- A share is made of whole worker groups (a module, or the shared-static modules together), dealt out largest first
+  to the share with the fewest tests, so module- and class-scoped fixtures are still built once.
+- `run_tests.sh` still gives a shard its workers (`--shard` is not a subset) and runs the JavaScript tests in shard 1
+  only.
+- A shard's coverage data (`.coverage`) means nothing alone: combine every shard's
+  (`coverage combine`) before reporting or checking the floors.
+
 ## Fuzzing
 
 Every parser of remote or user-supplied bytes is fuzzed with atheris
