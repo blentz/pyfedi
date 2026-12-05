@@ -682,8 +682,9 @@ def _domain_theme(row: SiteDomain, theme_id: int) -> CustomTheme:
 
 
 def _log_theme(action: str, row: SiteDomain, name: str, reason: str = '') -> None:
+    # relative, as every modlog link is: the modlog writes '/' + link, and '//admin/…' would name another host
     add_to_modlog(action, actor=current_user, reason=reason, link_text=name,
-                  link=url_for('admin.admin_domain_themes', domain_id=row.id), site_domain_id=row.id)
+                  link=url_for('admin.admin_domain_themes', domain_id=row.id).lstrip('/'), site_domain_id=row.id)
 
 
 def _describe_uses(found: dict) -> str:

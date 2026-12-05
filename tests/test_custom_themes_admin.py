@@ -151,6 +151,8 @@ def test_copying_a_shipped_theme(custom_themes_admin_world):
     assert copy.retired is False and copy.updated_by == custom_themes_admin_world['holder'].user.id
     log = db.session.query(ModLog).filter_by(action='create_theme').one()
     assert log.site_domain_id == custom_themes_admin_world['onion'].id and log.link_text == copy.name
+    # the modlog writes '/' + link: a link that starts with '/' would be '//admin/…', another host altogether
+    assert log.link == f"admin/domains/{custom_themes_admin_world['onion'].id}/themes"
 
 
 def test_copying_piefed_gives_an_empty_stylesheet(custom_themes_admin_world):
@@ -475,3 +477,20 @@ def test_saving_the_customizer_address(custom_themes_admin_world):
 def test_the_misc_page_no_longer_has_them(custom_themes_admin_world):
     body = custom_themes_admin_world['admin'].get('/admin/misc').get_data(as_text=True)
     assert 'customizer_url' not in body and 'domain-theme-link' not in body
+
+
+def test_the_migration_makes_stored_theme_links_relative(custom_themes_admin_world):
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from tests.test_custom_themes import _migration
+    actor = custom_themes_admin_world['admin'].user
+    db.session.add_all([ModLog(user_id=actor.id, type='admin', action='create_theme', link='/admin/domains/2/themes'),
+                        ModLog(user_id=actor.id, type='admin', action='ban_user', link='u/someone')])
+    db.session.commit()
+    migration = _migration('a9d2e6f4c8b1_*.py')
+    with db.engine.begin() as connection:
+        with Operations.context(MigrationContext.configure(connection)):
+            migration.upgrade()
+            migration.downgrade()
+    db.session.expire_all()
+    assert sorted(log.link for log in db.session.query(ModLog)) == ['admin/domains/2/themes', 'u/someone']
