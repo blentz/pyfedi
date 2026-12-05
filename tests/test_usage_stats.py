@@ -322,9 +322,9 @@ def test_the_hook_records_a_real_request(app, redis, local):
 def test_the_windows_keys_are_touched_at_most_every_few_minutes(monkeypatch):
     redis = MagicMock()
     redis.pipeline.return_value.execute.return_value = [['Chrome 131 / Windows']] + [[]] * 23
-    clock = iter([1000.0, 1000.0, 1100.0, 1400.0, 1400.0])
+    clock = iter([1000.0, 1100.0, 1400.0])
     monkeypatch.setattr(usage_stats.time, 'monotonic', lambda: next(clock))
-    monkeypatch.setattr(usage_stats, '_last_warmed', 0.0)
+    monkeypatch.setattr(usage_stats, '_last_warmed', None)
 
     keep_window_warm(redis, NOW)
     keys = redis.touch.call_args.args
@@ -342,11 +342,22 @@ def test_the_windows_keys_are_touched_at_most_every_few_minutes(monkeypatch):
 
 
 def test_a_visit_keeps_the_window_warm(app, redis, monkeypatch):
-    monkeypatch.setattr(usage_stats, '_last_warmed', 0.0)
+    monkeypatch.setattr(usage_stats, '_last_warmed', None)
     with patch('app.usage_stats.keep_window_warm', wraps=keep_window_warm) as warm:
         visit(app)
     warm.assert_called_once()
-    assert usage_stats._last_warmed > 0
+    assert usage_stats._last_warmed is not None
+
+
+def test_a_process_started_just_after_boot_still_warms_at_once(monkeypatch):
+    # time.monotonic() counts from boot: 10 s after it, a "never" of 0.0 read as warmed 10 s ago (a fresh CI machine)
+    redis = MagicMock()
+    redis.pipeline.return_value.execute.return_value = [[]] * 24
+    monkeypatch.setattr(usage_stats.time, 'monotonic', lambda: 10.0)
+    monkeypatch.setattr(usage_stats, '_last_warmed', None)
+    keep_window_warm(redis, NOW)
+    redis.touch.assert_called_once()
+    assert usage_stats._last_warmed == 10.0
 
 
 # --- anonymous_usage_24h ----------------------------------------------------------------------------------------------

@@ -83,7 +83,7 @@ FEDIVERSE = ('Mastodon', 'Misskey', 'Sharkey', 'Iceshrimp', 'Firefish', 'Pleroma
 PRODUCT = re.compile(r'[A-Za-z][A-Za-z0-9._-]{0,39}')
 AGENT_LENGTH = 80
 
-_last_warmed = 0.0   # per process: when keep_window_warm last ran (time.monotonic)
+_last_warmed: float | None = None   # per process: when keep_window_warm last ran (time.monotonic); None: not yet
 
 
 class AgentUsage(NamedTuple):
@@ -244,9 +244,12 @@ def keep_window_warm(redis, now: datetime) -> None:
     """Touch every key of the window, at most every WARM_EVERY_SECONDS in this process, so a full cache evicts the
     app's idle entries before the window's older hours, which nothing reads or writes until the admin home asks."""
     global _last_warmed
-    if time.monotonic() - _last_warmed < WARM_EVERY_SECONDS:
+    # Not `0.0` for "never": time.monotonic() counts from boot, so a process started within WARM_EVERY_SECONDS of
+    # boot would have skipped its first warming.
+    started = time.monotonic()
+    if _last_warmed is not None and started - _last_warmed < WARM_EVERY_SECONDS:
         return
-    _last_warmed = time.monotonic()
+    _last_warmed = started
     buckets = window_buckets(now)
     pipe = redis.pipeline(transaction=False)
     for bucket in buckets:
