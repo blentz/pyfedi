@@ -5463,7 +5463,12 @@ def current_theme():
     if current_user.is_authenticated and current_user.theme and \
             (custom_theme_id(current_user.theme) is None or theme_counts(current_user.theme, domain)):
         return current_user.theme
-    # The domain's own default theme, else the first domain's (app.domain_config): one value for the first domain
+    return domain_default_theme(domain)
+
+
+def domain_default_theme(domain) -> str:
+    """The theme `domain`'s pages default to: its own default theme, else the first domain's (app.domain_config: one
+    value for the first domain), the first that counts there; else piefed."""
     themes = (branding_for(domain).default_theme, branding_for(default_domain()).default_theme)
     return next((theme for theme in themes if theme_counts(theme, domain)), 'piefed')
 

@@ -589,3 +589,21 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 /* The customizer's preview (P6): the bridge outlines the element under the pointer and the one selected */
 .m-token-hover { outline: 2px dashed var(--m-color-focus); outline-offset: 2px; cursor: crosshair; }
 .m-token-selected { outline: 3px solid var(--m-color-focus); outline-offset: 2px; }
+
+/* The theme choice (custom theme tokens spec §3.3): radio cards, each with a swatch in the scheme the page shows */
+.m-theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0.5rem; }
+.m-theme-card { display: flex; align-items: center; gap: 0.625rem; min-height: var(--m-target); padding: 0.5rem 0.75rem;
+  border: var(--m-border) solid var(--m-color-control-border); border-radius: calc(var(--m-radius) / 2); cursor: pointer;
+  background: var(--m-color-surface-raised); }
+.m-theme-card:has(input:checked) { border-color: var(--m-color-accent); box-shadow: inset 0 0 0 1px var(--m-color-accent); }
+.m-theme-card:has(input:focus-visible) { outline: 3px solid var(--m-color-focus); outline-offset: 2px; }
+.m-theme-card .m-radio { width: 1.5rem; height: 1.5rem; flex: none; accent-color: var(--m-color-accent); }
+.m-theme-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.m-theme-swatch { flex: none; border: 1px solid var(--m-color-border); border-radius: 4px; }
+.m-theme-swatch-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-scheme="light"]) .m-theme-swatch-light { display: none; }
+  :root:not([data-scheme="light"]) .m-theme-swatch-dark { display: block; }
+}
+:root[data-scheme="dark"] .m-theme-swatch-light { display: none; }
+:root[data-scheme="dark"] .m-theme-swatch-dark { display: block; }

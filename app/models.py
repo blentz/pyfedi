@@ -6429,6 +6429,10 @@ class ModLog(db.Model):
         'rollback_community_look': _l('Restored an earlier community theme'),
         'remove_community_look': _l('Removed community theme'),
         'create_theme': _l('Created theme'),
+        # a custom theme's modern UI counterpart (custom theme tokens spec §3.1)
+        'publish_theme_look': _l("Published a theme's modern look"),
+        'rollback_theme_look': _l("Restored an earlier modern look of a theme"),
+        'remove_theme_look': _l("Removed a theme's modern look"),
         'rename_theme': _l('Renamed theme'),
         'edit_theme': _l('Edited theme'),
         'retire_theme': _l('Retired theme'),
@@ -6482,7 +6486,8 @@ class ModLog(db.Model):
                           'revoke_role', 'grant_expired', 'edit_offer_roles', 'create_theme', 'rename_theme',
                           'edit_theme', 'retire_theme', 'unretire_theme', 'delete_theme', 'add_theme_file',
                           'remove_theme_file', 'import_theme', 'edit_theme_template', 'remove_theme_template',
-                          'edit_theme_script', 'remove_theme_script',
+                          'edit_theme_script', 'remove_theme_script', 'publish_theme_look', 'rollback_theme_look',
+                          'remove_theme_look',
                           # that something was reported is not public, even where the modlog is
                           'resolve_report', 'ignore_report',
                           # the audit of admin settings and federation lists (app.admin.audit, D7 and D12)

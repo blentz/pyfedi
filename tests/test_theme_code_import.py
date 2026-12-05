@@ -134,12 +134,12 @@ def test_the_whole_archive_is_limited_too(app, monkeypatch):
 
 
 def test_entries_each_within_their_limit_can_still_be_too_much_together(app, monkeypatch):
-    for key, value in (('CUSTOM_THEME_MAX_FILE_BYTES', 100_000), ('CUSTOM_THEME_MAX_BYTES', 1),
+    for key, value in (('CUSTOM_THEME_MAX_FILE_BYTES', 200_000), ('CUSTOM_THEME_MAX_BYTES', 1),
                        ('CUSTOM_THEME_MAX_CSS_BYTES', 1000), ('CUSTOM_THEME_MAX_SCRIPT_BYTES', 1),
                        ('CUSTOM_THEME_MAX_TEMPLATES', 0)):
-        monkeypatch.setitem(app.config, key, value)   # altogether: the manifest's 64 KB and about 1 KB more
+        monkeypatch.setitem(app.config, key, value)   # altogether: the manifest's and tokens.json's 64 KB each, ~1 KB
     with pytest.raises(ThemeCodeError) as refused:
-        read_archive(make_zip({'files/a.png': b'x' * 90_000}))
+        read_archive(make_zip({'files/a.png': b'x' * 140_000}))
     assert 'more than a theme may' in str(refused.value)
 
 

@@ -486,7 +486,7 @@ def edit_community(input, community, src, auth=None, uploaded_icon_file=None, up
         local_only = input.local_only.data
         discussion_languages = input.languages.data
         question_answer = input.question_answer.data
-        settings = {'private': input.private.data, 'topic_id': input.topic.data, 'theme': input.theme.data,
+        settings = {'private': input.private.data, 'topic_id': input.topic.data,
                     'posting_warning': input.posting_warning.data, 'nsfl': input.nsfl.data,
                     'ai_generated': input.ai_generated.data, 'invitations': input.invitations.data,
                     'new_mods_wanted': input.new_mods_wanted.data, 'default_layout': input.default_layout.data,
@@ -494,6 +494,8 @@ def edit_community(input, community, src, auth=None, uploaded_icon_file=None, up
                     'downvote_accept_mode': input.downvote_accept_mode.data,
                     'post_url_type': input.post_url_type.data,
                     'default_hashtag': input.default_hashtag.data}
+        if 'theme' in input:   # the modern UI's edit form has none: Appearance sets it (custom theme tokens CM1)
+            settings['theme'] = input.theme.data
         user = current_user
 
     else:

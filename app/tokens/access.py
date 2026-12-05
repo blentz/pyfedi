@@ -4,7 +4,8 @@ caller: the stylesheet route answers 404, and a page simply does not link the se
 - a domain's set, only on that domain;
 - a community's, only for a local community this request could open (not banned, not hidden here, and for a private
   community only for its members);
-- a profile's or a user's, only for a local account that is not deleted, banned or hidden here.
+- a profile's or a user's, only for a local account that is not deleted, banned or hidden here;
+- a custom theme's counterpart, only on the theme's own domain (custom themes CT3; custom theme tokens spec §3.1).
 """
 from __future__ import annotations
 
@@ -32,4 +33,7 @@ def owner_visible(kind: str, owner_id: int) -> bool:
         user = db.session.get(models.User, owner_id)
         return user is not None and user.ap_id is None and not user.deleted and not user.banned and \
             not hidden_here(user)
+    if kind == 'theme':
+        theme = db.session.get(models.CustomTheme, owner_id)
+        return theme is not None and theme.site_domain_id == storefront.current_storefront().id
     return False

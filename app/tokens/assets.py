@@ -209,6 +209,18 @@ def add(kind: str, owner_id: int, upload_name: str, data: bytes):
     return row
 
 
+def copy_of(asset, kind: str, owner_id: int):
+    """A copy of `asset`, file and all, owned by (`kind`, `owner_id`): a copied custom theme's (custom theme tokens
+    spec §3.1). It was checked when it was uploaded and is copied byte for byte. OSError when its file is gone."""
+    stored = read(asset)
+    row = models.TokenAsset(owner_kind=kind, owner_id=owner_id, kind=asset.kind, name=asset.name, path=_store(stored),
+                            mime_type=asset.mime_type, size=asset.size, digest=asset.digest, width=asset.width,
+                            height=asset.height, created_at=models.utcnow())
+    db.session.add(row)
+    db.session.flush()
+    return row
+
+
 def used_by_published(asset) -> bool:
     """Whether the owner's published set names `asset` (a font family or the banner)."""
     row = tokens_pkg.find(asset.owner_kind, asset.owner_id)

@@ -21,7 +21,7 @@
 <div class="row">
     <div class="col">
         <h1>{{ _('Themes: %(domain)s', domain=row.domain) }}</h1>
-        <p>{{ _('The themes that ship with PieFed cannot be changed, but any of them can be copied. A copy belongs to this domain: rename it, change its CSS and add images and fonts to it, then choose it as the domain\'s default theme. People and communities on this domain can choose it too.') }}</p>
+        <p>{{ _('The themes that ship with PieFed cannot be changed, but any of them can be copied. A copy belongs to this domain: rename it, change its CSS and add images and fonts to it, then choose it as the domain\'s default theme. People and communities on this domain can choose it too.') }} {{ _('Each theme has a modern look as well: the colours, type and spacing the modern interface shows for it. A copy starts with the look of the theme it was copied from.') }}</p>
 
         <h2>{{ _('This domain\'s themes') }}</h2>
         {% if custom %}
@@ -45,6 +45,9 @@
                         <td>{{ describe_uses(found) or _('Not in use') }}</td>
                         <td class="text-nowrap">
                             <a href="{{ url_for('admin.admin_domain_theme_edit', domain_id=row.id, theme_id=own.id) }}" class="btn btn-sm btn-outline-primary">{{ _('Edit') }}</a>
+                            <a href="{{ url_for('ui.theme_look', theme_id=own.id) }}" class="btn btn-sm btn-outline-primary theme-look-link">{{ _('Edit modern look') }}</a>
+                            {%- set customize = customize_link('theme', own.id) if on_this_domain else none %}{% if customize %}
+                            <a href="{{ customize }}" class="btn btn-sm btn-outline-secondary theme-customize-link">{{ _('Customize') }}</a>{% endif %}
                             {{ copy_button('custom:' ~ own.id) }}
                             <form method="post" action="{{ url_for('admin.admin_domain_theme_export', domain_id=row.id, theme_id=own.id) }}" class="d-inline">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

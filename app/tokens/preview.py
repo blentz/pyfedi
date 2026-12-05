@@ -97,11 +97,12 @@ def preview_url(row, signer=None) -> str:
 
 
 def _layer(kind: str) -> str:
-    return 'context' if kind in tokens_pkg.CONTEXT_KINDS else kind
+    return tokens_pkg._layer(kind)
 
 
 def _target(row) -> str | None:
-    """The owner's page: a community's (or one of its posts, `?post=<id>`), a profile, or the home page."""
+    """The owner's page: a community's (or one of its posts, `?post=<id>`), a profile, or the home page (a domain's,
+    a user's own and a custom theme's counterpart)."""
     if row.owner_kind == 'community':
         community = db.session.get(models.Community, row.owner_id)
         if community is None:
@@ -128,7 +129,8 @@ def stylesheet_for(context, domain: list[str]) -> list[str] | None:
     row, signed = grant
     draft = url_for('tokens.preview_css', signed=signed) + '#m-token-preview'
     # the domain's published layer by the signature too, so a private instance's gate lets the framed page load it
-    hrefs = [draft] if row.owner_kind == 'domain' else \
+    # a custom theme's counterpart previews as the look of a site that chose it (custom theme tokens spec §3.1)
+    hrefs = [draft] if row.owner_kind in ('domain', 'theme') else \
         [url_for('tokens.preview_domain_css', signed=signed)] if domain else []
     if row.owner_kind in tokens_pkg.CONTEXT_KINDS and isinstance(context, (tuple, list)) and \
             tuple(context) == (row.owner_kind, row.owner_id):
@@ -196,7 +198,7 @@ def draft_css(signed: str) -> str:
 def domain_css(signed: str) -> str:
     """The domain's published layer, for a preview of another owner's set (P8: a private instance's gate)."""
     row = grant_for(signed, same_draft=False)
-    if row is None or row.owner_kind == 'domain':
+    if row is None or row.owner_kind in ('domain', 'theme'):
         abort(404)
     published = tokens_pkg.find('domain', storefront.current_storefront().instance_id)
     if published is None or published.published is None:

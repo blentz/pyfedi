@@ -22,6 +22,7 @@ from app.custom_themes import (ThemeNameError, add_theme_file, check_name, custo
                                remove_theme_files)
 from app.models import CustomTheme, CustomThemeTemplate, SiteDomain
 from app.theme_code import ThemeArchive, ThemeCodeError, read_archive
+from app.tokens.seed import seed_theme
 from app.utils import get_site_as_dict
 
 
@@ -154,6 +155,7 @@ def apply(found: ThemeArchive, domain: SiteDomain) -> CustomTheme:
     for filename, content in found.files.items():
         if current.get(filename) != content:
             add_theme_file(theme, filename, content, True, file_limits())
+    seed_theme(theme, data=found.tokens)   # a new theme's modern look; an existing one's is kept (app.tokens.seed)
     return theme
 
 

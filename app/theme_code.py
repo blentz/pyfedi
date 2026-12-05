@@ -221,9 +221,10 @@ def archive_name(theme_name: str) -> str:
     return f'{slug}{ARCHIVE_SUFFIX}'
 
 
-def write_archive(theme) -> tuple[bytes, list[str]]:
-    """`theme` as one zip: manifest.json, styles.css, files/<name>, templates/<name> and scripts.js (spec §3.4).
-    Returns the zip and the names of stored files that could not be read, which it leaves out."""
+def write_archive(theme, tokens: dict | None = None) -> tuple[bytes, list[str]]:
+    """`theme` as one zip: manifest.json, styles.css, files/<name>, templates/<name> and scripts.js (spec §3.4), and
+    `tokens`, its published modern look, as tokens.json (custom theme tokens spec §3.1; the look's uploads are not
+    exported). Returns the zip and the names of stored files that could not be read, which it leaves out."""
     buffer, missing = io.BytesIO(), []
 
     with zipfile.ZipFile(buffer, 'w') as archive:
@@ -242,6 +243,8 @@ def write_archive(theme) -> tuple[bytes, list[str]]:
             add(f'templates/{template.name}', template.source)
         if theme.script:
             add('scripts.js', theme.script)
+        if tokens is not None:
+            add('tokens.json', json.dumps(tokens, indent=2))
     return buffer.getvalue(), missing
 
 
@@ -251,7 +254,8 @@ MANIFEST_BYTES = 64 * 1024
 _ZIP_ERRORS = (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, EOFError, OSError, ValueError,
                NotImplementedError, RuntimeError, struct.error, OverflowError)
 _SYMLINK = 0o120000
-_TOP_LEVEL = ('manifest.json', 'styles.css', 'scripts.js')
+_TOP_LEVEL = ('manifest.json', 'styles.css', 'scripts.js', 'tokens.json')
+TOKENS_BYTES = 64 * 1024   # app.tokens.validate.MAX_BYTES: a token set is a few kilobytes
 
 
 @dataclass
@@ -263,6 +267,7 @@ class ThemeArchive:
     files: dict = field(default_factory=dict)       # file name: bytes
     templates: dict = field(default_factory=dict)   # template name: source
     script: str | None = None
+    tokens: dict | None = None   # its modern look, checked only when it is stored (app.tokens.seed)
 
     @property
     def has_code(self) -> bool:
@@ -272,6 +277,8 @@ class ThemeArchive:
 def _entry_limit(name: str, config) -> int:
     if name == 'manifest.json':
         return MANIFEST_BYTES
+    if name == 'tokens.json':
+        return TOKENS_BYTES
     if name == 'styles.css':
         return config['CUSTOM_THEME_MAX_CSS_BYTES']
     if name == 'scripts.js':
@@ -289,8 +296,8 @@ def _check_entry_name(name: str) -> None:
         raise ThemeCodeError(f'{name}: not a name an archive may hold.')
     if name in _TOP_LEVEL or (parts[0] == 'files' and len(parts) == 2) or (parts[0] == 'templates' and len(parts) > 1):
         return
-    raise ThemeCodeError(f'{name}: not part of a theme (only manifest.json, styles.css, scripts.js, files/ and '
-                         f'templates/ are).')
+    raise ThemeCodeError(f'{name}: not part of a theme (only manifest.json, styles.css, scripts.js, tokens.json, '
+                         f'files/ and templates/ are).')
 
 
 def _text(name: str, data: bytes) -> str:
@@ -314,6 +321,7 @@ def read_archive(data: bytes) -> ThemeArchive:
     if len(entries) > most:
         raise ThemeCodeError(f'The archive has {len(entries)} entries; a theme has at most {most}.')
     total_limit = (config['CUSTOM_THEME_MAX_BYTES'] + config['CUSTOM_THEME_MAX_CSS_BYTES'] + MANIFEST_BYTES +
+                   TOKENS_BYTES +
                    config['CUSTOM_THEME_MAX_SCRIPT_BYTES'] +
                    config['CUSTOM_THEME_MAX_TEMPLATES'] * config['CUSTOM_THEME_MAX_TEMPLATE_BYTES'])
     contents, total, templates = {}, 0, 0
@@ -368,6 +376,13 @@ def read_archive(data: bytes) -> ThemeArchive:
         found.script = _text('scripts.js', contents['scripts.js'])
         if '\x00' in found.script:
             raise ThemeCodeError('scripts.js: contains a NUL character.')
+    if 'tokens.json' in contents:
+        try:
+            found.tokens = json.loads(_text('tokens.json', contents['tokens.json']))
+        except (ValueError, RecursionError):
+            raise ThemeCodeError('tokens.json: not valid JSON.') from None
+        if not isinstance(found.tokens, dict):
+            raise ThemeCodeError('tokens.json: not a JSON object.')
     for name, content in contents.items():
         if name.startswith('templates/'):
             template = name[len('templates/'):]

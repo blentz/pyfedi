@@ -4,7 +4,8 @@ every kind of set.
 - `/community/<id>/appearance/theme`: a local community's (its moderators, and admins who may moderate it; Q9);
 - `/user/appearance/profile`: what visitors to the signed-in person's profile see (MU7);
 - `/user/appearance/theme`: the signed-in person's own theme, over every page they view (§5.3 layer 4);
-- `/admin/appearance/theme`: the current domain's (admins who may change the site's settings).
+- `/admin/appearance/theme`: the current domain's (admins who may change the site's settings);
+- `/admin/themes/<id>/look`: a custom theme's counterpart (its holders; custom theme tokens spec §3.1).
 
 Who may edit is asked of `app.tokens.sets.may_edit` on every request, and anyone else gets the same 404 as for an
 owner that does not exist. Every posted set is validated by the server whatever the form held.
@@ -18,7 +19,7 @@ from flask_babel import _
 from flask_login import current_user
 
 from app import db
-from app.models import Community
+from app.models import Community, CustomTheme
 import app.storefront as storefront
 from app.tokens import default_tokens, find
 from app.tokens.editor import (FIELD_LABELS, ROLE_LABELS, SCHEME_LABELS, colour_name, data_from, font_choices,
@@ -35,6 +36,8 @@ from app.community_look import ALT_MAX, HEADER_STYLES, LAYOUTS, MODES, SORTS, lo
 from app.community_look import sidebar_changed
 from app.merged_theme import choose, may_choose
 from app.plain_names import community_href, merged_view_members
+from app.community.util import community_theme_list
+from app.shared.tasks import task_selector
 
 ACTIONS = ('save', 'publish', 'discard', 'remove', 'restore', 'upload', 'delete_asset')
 _ROLE = re.compile('|'.join(sorted((re.escape(role) for role in ROLES), key=len, reverse=True)))
@@ -79,16 +82,17 @@ def _asset_action(kind: str, owner_id: int, action: str) -> tuple[list[str], str
 
 
 def _beneath(kind: str):
-    """What the layers under the set show: the defaults, and for any set but a domain's, the domain's set."""
+    """What the layers under the set show: the defaults, and for any set but a domain's or a custom theme's (a
+    domain's look in its own right), the domain's set."""
     tokens = default_tokens()
-    if kind != 'domain':
+    if kind not in ('domain', 'theme'):
         row = find('domain', storefront.current_storefront().instance_id)
         if row is not None and row.published is not None:
             tokens = overlaid(tokens, parse(row.published)[0])
     return tokens
 
 
-EDITORS = frozenset({'ui.community_theme', 'ui.profile_theme', 'ui.own_theme', 'ui.domain_theme'})
+EDITORS = frozenset({'ui.community_theme', 'ui.profile_theme', 'ui.own_theme', 'ui.domain_theme', 'ui.theme_look'})
 
 
 @bp.before_request
@@ -179,6 +183,17 @@ def domain_theme():
     return _editor('domain', storefront.current_storefront().instance_id, _('This site\'s theme'), '/admin/')
 
 
+@bp.route('/admin/themes/<int:theme_id>/look', methods=['GET', 'POST'])
+@login_required
+def theme_look(theme_id: int):
+    """A custom theme's look in the modern UI (custom theme tokens spec §3.1): its counterpart, for its holders."""
+    theme = db.session.get(CustomTheme, theme_id) if 0 < theme_id < 2 ** 31 else None
+    if theme is None:
+        abort(404)
+    return _editor('theme', theme.id, _('Modern look of %(name)s', name=theme.name),
+                   url_for('admin.admin_domain_themes', domain_id=theme.site_domain_id))
+
+
 # --- a community's appearance beyond its token set (plan P5 task 4; spec §7, MU8)
 
 def _editable_community(community_id: int) -> Community:
@@ -202,8 +217,14 @@ def community_appearance(community_id: int):
     community = _editable_community(community_id)
     errors = {}
     look = look_of(community)
+    # the community's theme (custom theme tokens spec §3.3): the classic form's choices, as radio cards here
+    themes = [(value, str(label)) for value, label in
+              community_theme_list(community.home_domain().id, community.theme)]
     if request.method == 'POST':
         form = request.form
+        theme = form.get('theme') or community.theme   # none picked (a community that never chose): kept
+        if theme != community.theme and theme not in {value for value, _label in themes}:
+            errors['theme'] = _('Choose one of the themes.')
         alt = (form.get('banner_alt') or '').strip()
         decorative = bool(form.get('banner_decorative'))
         focus = [_int(form.get('banner_focus_x'), 0, 100), _int(form.get('banner_focus_y'), 0, 100)]
@@ -224,17 +245,22 @@ def community_appearance(community_id: int):
             community.default_sort = form.get('default_sort') or None
             community.default_layout = form.get('default_layout') or ''
             community.default_mode = form.get('default_mode') or None
+            theme_changed = theme != community.theme
+            community.theme = theme
             db.session.commit()
+            if theme_changed:   # its theme federates (custom themes spec §3.9), as the classic edit form's does
+                task_selector('edit_community', user_id=current_user.id, community_id=community.id)
             flash(_('The community\'s appearance was saved.'))
             return redirect(request.path)
         look = dict(look, header=form.get('header'), banner_alt=alt, banner_decorative=decorative,
                     banner_focus=[form.get('banner_focus_x', ''), form.get('banner_focus_y', '')])
     values = {'default_sort': request.form.get('default_sort', community.default_sort or ''),
               'default_layout': request.form.get('default_layout', community.default_layout or ''),
-              'default_mode': request.form.get('default_mode', community.default_mode or '')}
+              'default_mode': request.form.get('default_mode', community.default_mode or ''),
+              'theme': request.form.get('theme', community.theme or '')}
     return render_template('ui/modern/community/appearance.html', title=_('Appearance of %(name)s',
                                                                           name=community.display_name()),
-                           community=community, look=look, values=values, errors=errors,
+                           community=community, look=look, values=values, errors=errors, themes=themes,
                            boxes=sidebar_of(community)), 200 if not errors else 400
 
 

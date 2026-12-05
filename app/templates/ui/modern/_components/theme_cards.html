@@ -1,0 +1,36 @@
+{#- The modern UI's theme choice (custom theme tokens spec §3.3, CM1, CM4): a theme field's choices as radio cards, each
+    with a swatch of its counterpart's surface, text and accent colours in the scheme the page shows. A native radio
+    group: it works without JavaScript and is read and moved through as any radio group is. The swatch is
+    decoration; the theme's name is its label. Import `with context`.
+
+    theme_cards(f, label='', hint='', choices=none, selected=none, errors=none)
+        `f` a WTForms SelectField (its name, label, choices, data and errors), or a plain field name with `label`,
+        `choices` [(value, label)], `selected` and `errors` given instead.
+-#}
+{% macro theme_cards(f, label='', hint='', choices=none, selected=none, errors=none) -%}
+{% set name = f.name if f.name is defined else f -%}
+{% set options = choices if choices is not none else f.choices -%}
+{% set current = selected if selected is not none else f.data -%}
+{% set failures = errors if errors is not none else (f.errors if f.errors is defined else []) -%}
+{% set described = ([name ~ '-hint'] if hint else []) + ([name ~ '-errors'] if failures else []) -%}
+<fieldset class="m-fieldset m-theme-cards" id="{{ name }}"{% if described %} aria-describedby="{{ described|join(' ') }}"{% endif %}>
+  <legend class="m-label">{{ label or f.label.text }}</legend>
+  {% if hint %}<p class="m-hint" id="{{ name }}-hint">{{ hint }}</p>{% endif %}
+  <div class="m-theme-grid">
+    {%- for choice in options %}{# (value, label) pairs, or WTForms' SelectChoice #}
+    {%- set value, text = (choice.value, choice.label) if choice.value is defined else (choice[0], choice[1]) %}
+    {%- set swatch = theme_swatch(value) %}
+    <label class="m-theme-card">
+      <input class="m-radio" type="radio" name="{{ name }}" value="{{ value }}"{{ ' checked' if value == current }}{% if failures %} aria-invalid="true"{% endif %}>
+      <span class="m-theme-name">{{ text }}</span>
+      {%- for scheme in ('light', 'dark') %}
+      <svg class="m-theme-swatch m-theme-swatch-{{ scheme }}" viewBox="0 0 48 16" width="48" height="16" aria-hidden="true" focusable="false">
+        {%- for colour in swatch[scheme] %}<rect x="{{ loop.index0 * 16 }}" y="0" width="16" height="16" fill="{{ colour }}"/>{% endfor -%}
+      </svg>
+      {%- endfor %}
+    </label>
+    {%- endfor %}
+  </div>
+  {% if failures %}<ul class="m-error" id="{{ name }}-errors">{% for error in failures %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+</fieldset>
+{%- endmacro %}

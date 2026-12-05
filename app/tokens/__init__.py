@@ -10,6 +10,10 @@
      sees it unless they turned community themes off, or this community's;
   4. the viewer's own set.
   The viewer's settings (the `viewer` layer) come after all of them.
+
+Each of layers 2-4 falls back to a theme choice's counterpart when its owner has no published set of its own
+(custom theme tokens spec §3.2, CM3): the domain's default theme, a local community's `theme`, the viewer's `theme`.
+A shipped theme's counterpart is its file in `classic/`; a custom theme's is the set of owner kind `theme` (§3.1).
 """
 from __future__ import annotations
 
@@ -28,17 +32,20 @@ from app.tokens.access import owner_visible
 from app.tokens.compile import compile_css
 from app.tokens.validate import MAX_BYTES, ParsedTokens, parse
 import hashlib
-from app.custom_themes import received_theme
+from app.custom_themes import custom_theme_here, received_theme
 from app.local_only import hidden_here
-from app.utils import community_membership_private, get_setting
+from app.utils import community_membership_private, domain_default_theme, get_setting, theme_preview
 import app.tokens.assets as token_assets
 import app.tokens.sets as token_sets
 import app.tokens.preview as token_preview
 from app.preview_cookies import ENVIRON
 
 # A profile's set is what visitors to that profile see (MU7); a user's is that user's own theme, over every page they
-# view (§5.3 layer 4). Both are owned by the user's id.
-KINDS = ('domain', 'community', 'profile', 'user')
+# view (§5.3 layer 4). Both are owned by the user's id. A theme's is a custom theme's counterpart (custom theme tokens
+# spec §3.1), owned by the CustomTheme's id: it has no layer of its own, but fills whichever chose it.
+KINDS = ('domain', 'community', 'profile', 'user', 'theme')
+# The layers a counterpart may be linked into (the stylesheet's `layer`); `context` when none is named
+COUNTERPART_LAYERS = ('domain', 'context', 'user')
 _MEMO = 'pyfedi.token_sets'   # in the request's environ, one lookup per owner per request
 CONTEXT_KINDS = ('community', 'profile')
 DEFAULT_PATH = os.path.join(os.path.dirname(__file__), 'default.tokens.json')
@@ -130,21 +137,47 @@ def store(kind: str, owner_id: int, data) -> list[str]:
     return token_sets.publish(kind, owner_id, None, data=data)
 
 
-def stylesheet(row) -> str:
-    """Stored set `row` compiled into its layer. A stored set that no longer validates (the rules got stricter since)
-    serves as an empty layer, never unchecked."""
+def stylesheet(row, layer: str | None = None) -> str:
+    """Stored set `row` compiled into its layer, or `layer` (a counterpart's, linked into another). A stored set that
+    no longer validates (the rules got stricter since) serves as an empty layer, never unchecked."""
+    layer = layer or _layer(row.owner_kind)
     tokens, _failures = parse(row.published, assets=token_assets.asset_kinds(row.owner_kind, row.owner_id))
     if tokens is None:
-        return f'/* this token set no longer validates */\n@layer tokens.{_layer(row.owner_kind)} {{}}\n'
-    return compile_css(tokens, _layer(row.owner_kind), token_assets.asset_urls(row.owner_kind, row.owner_id))
+        return f'/* this token set no longer validates */\n@layer tokens.{layer} {{}}\n'
+    return compile_css(tokens, layer, token_assets.asset_urls(row.owner_kind, row.owner_id))
 
 
 def _layer(kind: str) -> str:
-    return 'context' if kind in CONTEXT_KINDS else kind   # domain, user
+    """The layer a set of owner kind `kind` compiles into: a theme's, unless linked into another, is a site's look."""
+    return 'context' if kind in CONTEXT_KINDS else 'domain' if kind == 'theme' else kind   # domain, user
 
 
-def _href(row) -> str:
-    return url_for('tokens.stylesheet', kind=row.owner_kind, owner_id=row.owner_id, v=row.version)
+def _href(row, layer: str = 'context') -> str:
+    extra = {'layer': layer} if row.owner_kind == 'theme' and layer != 'context' else {}
+    return url_for('tokens.stylesheet', kind=row.owner_kind, owner_id=row.owner_id, v=row.version, **extra)
+
+
+def counterpart_href(identifier: str | None, layer: str) -> str | None:
+    """The stylesheet of theme choice `identifier`'s counterpart in `layer`, or None: for a custom theme that counts on
+    this domain, its published set; for a shipped theme, its file; for piefed, nothing, or anything else (§3.2)."""
+    if not isinstance(identifier, str) or not identifier:
+        return None
+    custom = custom_theme_here(identifier, storefront.current_storefront())
+    if custom is not None:
+        row = find('theme', custom.id)
+        return _href(row, layer) if _shown(row) else None
+    if identifier in classic_names() and classic_set(identifier)[0] is not None:
+        extra = {'layer': layer} if layer != 'context' else {}
+        return url_for('tokens.classic', name=identifier, v=classic_set(identifier)[1], **extra)
+    return None
+
+
+def _context_choice(kind: str, owner_id: int) -> str | None:
+    """A local community's theme choice; a profile has none of its own (its owner's `theme` is their view's)."""
+    if kind != 'community':
+        return None
+    community = db.session.get(models.Community, owner_id)
+    return community.theme if community is not None else None
 
 
 def context_allowed(kind: str, owner_id: int) -> bool:
@@ -160,7 +193,13 @@ def token_stylesheets(context=None) -> list[str]:
     """The URLs of the token stylesheets this page links after the defaults, in precedence order. `context` is the
     page's (kind, owner id): a community's or a profile's, or None. Whether the owner may be seen at all is the
     `app.tokens.access`'s to decide, so a link here never shows what the stylesheet would refuse."""
-    hrefs = [_href(row) for row in [find('domain', storefront.current_storefront().instance_id)] if _shown(row)]
+    domain = storefront.current_storefront()
+    row = find('domain', domain.instance_id)
+    if _shown(row):
+        hrefs = [_href(row)]
+    else:
+        fallback = counterpart_href(domain_default_theme(domain), 'domain')
+        hrefs = [fallback] if fallback is not None else []
     previewed = token_preview.stylesheet_for(context, hrefs)   # a customizer's preview: the draft in its owner's layer (P6)
     if previewed is not None:
         return previewed
@@ -169,13 +208,43 @@ def token_stylesheets(context=None) -> list[str]:
         if isinstance(owner_id, int) and not isinstance(owner_id, bool) and context_allowed(kind, owner_id):
             if owner_visible(kind, owner_id):
                 row = find(kind, owner_id)
-                hrefs += [_href(row)] if _shown(row) else []
+                fallback = None if _shown(row) else counterpart_href(_context_choice(kind, owner_id), 'context')
+                hrefs += [_href(row)] if _shown(row) else [fallback] if fallback is not None else []
             elif kind == 'community' and (name := remote_theme(owner_id)) is not None:
                 hrefs.append(url_for('tokens.classic', name=name, v=classic_set(name)[1]))
     if current_user.is_authenticated:
         row = find('user', current_user.id)
-        hrefs += [_href(row)] if _shown(row) else []
+        fallback = None if _shown(row) else counterpart_href(current_user.theme, 'user')
+        hrefs += [_href(row)] if _shown(row) else [fallback] if fallback is not None else []
+        # a theme holder previewing a theme (custom themes spec §3.5) sees it here too, over their own
+        previewing = counterpart_href(theme_preview(domain), 'user')
+        hrefs += [previewing] if previewing is not None and previewing not in hrefs else []
     return hrefs
+
+
+SWATCH_ROLES = ('surface', 'text', 'accent')
+
+
+def theme_swatch(identifier: str | None) -> dict[str, list[str]]:
+    """What a theme picker shows of theme choice `identifier` (custom theme tokens spec §3.3, CM4): its counterpart's
+    surface, text and accent colours, as hex, in each scheme; the modern defaults' for piefed, for anything that has
+    no counterpart, and for any role a counterpart leaves out."""
+    tokens = None
+    custom = custom_theme_here(identifier, storefront.current_storefront()) if isinstance(identifier, str) else None
+    if custom is not None:
+        row = find('theme', custom.id)
+        if _shown(row):
+            tokens = parse(row.published, assets=token_assets.asset_kinds('theme', custom.id))[0]
+    elif identifier in classic_names():
+        tokens = classic_set(identifier)[0]
+    colours = default_tokens().colors | (tokens.colors if tokens is not None else {})
+    return {scheme: ['#' + ''.join(f'{part:02x}' for part in colours[role][scheme]) for role in SWATCH_ROLES]
+            for scheme in ('light', 'dark')}
+
+
+def own_set_shown(kind: str, owner_id) -> bool:
+    """Whether owner (`kind`, `owner_id`) has a published set of its own, which wins over its theme choice (§3.2)."""
+    return isinstance(owner_id, int) and not isinstance(owner_id, bool) and _shown(find(kind, owner_id))
 
 
 def context_banner(context) -> dict | None:

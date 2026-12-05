@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from app import db, limiter
 from flask import Blueprint, Response, abort, jsonify, redirect, request, url_for
-from app.tokens import KINDS, classic_names, classic_set, find, stylesheet as compiled
+from app.tokens import COUNTERPART_LAYERS, KINDS, classic_names, classic_set, find, stylesheet as compiled
 from app.tokens.compile import compile_css
 from app.tokens.access import owner_visible
 from app.tokens.schema import SCHEMA_VERSION, json_schema
@@ -31,7 +31,8 @@ from app.tokens.preview import compiled as compiled_patch
 bp = Blueprint('tokens', __name__)
 
 LONG_CACHE = 'public, max-age=31536000, immutable'
-# Every set but a domain's: who may see a community's or profile's depends on the reader (a private community's
+# A domain's set and a custom theme's counterpart are the same for everyone on their own domain and refused on every
+# other: cached for good. Every other set: who may see a community's or profile's depends on the reader (a private community's
 # members, a local-only owner hidden from visitors), so no shared cache may keep one answer for everyone
 PRIVATE_CACHE = 'private, max-age=31536000, immutable'
 
@@ -43,11 +44,13 @@ def stylesheet(kind, owner_id):
     row = find(kind, owner_id)
     if row is None or row.published is None:   # a draft is never served here (P6's preview is its only reader)
         abort(404)
+    layer = _counterpart_layer() if kind == 'theme' else None
     if request.args.get('v') != str(row.version):
-        return redirect(url_for('tokens.stylesheet', kind=kind, owner_id=owner_id, v=row.version))
-    response = Response(compiled(row), mimetype='text/css')
+        return redirect(url_for('tokens.stylesheet', kind=kind, owner_id=owner_id, v=row.version,
+                                **({'layer': layer} if layer not in (None, 'context') else {})))
+    response = Response(compiled(row, layer), mimetype='text/css')
     response.headers['X-Content-Type-Options'] = 'nosniff'
-    if kind == 'domain':   # the same for everyone on its own domain, and refused on every other
+    if kind in ('domain', 'theme'):
         response.headers['Cache-Control'] = LONG_CACHE
     else:
         response.headers['Cache-Control'] = PRIVATE_CACHE
@@ -55,16 +58,27 @@ def stylesheet(kind, owner_id):
     return response
 
 
+def _counterpart_layer() -> str:
+    """The layer a counterpart is linked into (custom theme tokens spec §3.2): `layer`, `context` when none is named;
+    any other value is a 404, as a stylesheet that does not exist is."""
+    layer = request.args.get('layer', 'context')
+    if layer not in COUNTERPART_LAYERS:
+        abort(404)
+    return layer
+
+
 @bp.route('/tokens/classic/<name>.css', methods=['GET'])
 def classic(name):
     """A shipped classic theme's counterpart (spec §7.2): shipped content, the same for everyone, so cached for good
-    under its digest. Which pages link it is token_stylesheets' to decide."""
+    under its digest, in the layer it is linked into. Which pages link it is token_stylesheets' to decide."""
     tokens, version = classic_set(name) if name in classic_names() else (None, '')
     if tokens is None:
         abort(404)
+    layer = _counterpart_layer()
     if request.args.get('v') != version:
-        return redirect(url_for('tokens.classic', name=name, v=version))
-    response = Response(compile_css(tokens, 'context'), mimetype='text/css')
+        return redirect(url_for('tokens.classic', name=name, v=version,
+                                **({'layer': layer} if layer != 'context' else {})))
+    response = Response(compile_css(tokens, layer), mimetype='text/css')
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Cache-Control'] = LONG_CACHE
     return response
@@ -91,7 +105,7 @@ def _asset_response(row, cached: bool) -> Response:
     response.headers['Content-Security-Policy'] = "default-src 'none'"
     if not cached:
         response.headers['Cache-Control'] = 'no-store'
-    elif row.owner_kind == 'domain':
+    elif row.owner_kind in ('domain', 'theme'):
         response.headers['Cache-Control'] = LONG_CACHE
     else:
         response.headers['Cache-Control'] = PRIVATE_CACHE

@@ -16,6 +16,7 @@ import app.models as models
 import app.storefront as storefront
 from app.oauth_server.protect import require_oauth
 from app.tokens import KINDS
+from app.custom_themes import custom_themes_for
 from app.tokens import sets
 from app.tokens.routes import bp
 from app.tokens.bodies import _body, _failed
@@ -61,7 +62,8 @@ def describe(kind: str, owner_id: int) -> dict:
 @bp.route(f'{PREFIX}/owners', methods=['GET'])
 @require_oauth('tokens:read')
 def api_owners():
-    """The sets this person may edit: their profile's and own, their local communities', and the domain's."""
+    """The sets this person may edit: their profile's and own, their local communities', the domain's, and the
+    counterparts of this domain's custom themes (custom theme tokens spec §3.1)."""
     person = g.oauth_user
     owners = [{'kind': 'profile', 'owner': person.id, 'name': person.display_name()},
               {'kind': 'user', 'owner': person.id, 'name': person.display_name()}]
@@ -74,6 +76,8 @@ def api_owners():
     domain = storefront.current_storefront().instance_id
     if sets.may_edit('domain', domain, person):
         owners.append({'kind': 'domain', 'owner': domain, 'name': storefront.current_storefront().domain})
+    owners += [{'kind': 'theme', 'owner': theme.id, 'name': theme.name}
+               for theme in custom_themes_for(storefront.current_storefront().id, include_retired=True)]
     return jsonify([owner for owner in owners if sets.may_edit(owner['kind'], owner['owner'], person)])
 
 

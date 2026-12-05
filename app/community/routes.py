@@ -146,6 +146,8 @@ def add_local():
 
     form.languages.choices = select_choices(languages_for_form(all_languages=True))
     form.theme.choices = select_choices(community_theme_list(current_storefront().id))   # where it will live
+    if ui.is_modern():   # no classic picker in the modern UI (custom theme tokens CM1): the theme is Appearance's
+        del form.theme
 
     if form.validate_on_submit():
         # No slugify here any more: AddCommunityForm.validate normalises before
@@ -172,7 +174,7 @@ def add_local():
         community = Community(title=form.community_name.data, name=form.url.data,
                               description=piefed_markdown_to_lemmy_markdown(form.description.data,
                                                                             federating_base(home)),
-                              theme=form.theme.data,
+                              theme=form.theme.data if 'theme' in form else '',
                               nsfw=form.nsfw.data, private_key=private_key,
                               nsfl=form.nsfl.data and site.enable_nsfl is not False,  # R203: the site's switch wins
                               public_key=public_key,
@@ -1757,6 +1759,8 @@ def community_edit(community_id: int):
         form = EditCommunityForm()
         form.topic.choices = select_choices(topics_for_form(0))
         form.theme.choices = select_choices(community_theme_list(community.home_domain().id, community.theme))
+        if ui.is_modern():   # the theme is the Appearance page's here (custom theme tokens CM1): kept as it is
+            del form.theme
         form.languages.choices = select_choices(languages_for_form(all_languages=True))
         if g.site.enable_nsfw is False:
             form.nsfw.render_kw = {'disabled': True}
@@ -1798,7 +1802,8 @@ def community_edit(community_id: int):
             form.description.data = community.description
             form.kind.data = community.kind
             form.podcast_category.data = community.podcast_category or ''
-            form.theme.data = community.theme
+            if 'theme' in form:
+                form.theme.data = community.theme
             form.posting_warning.data = community.posting_warning
             form.nsfw.data = community.nsfw
             form.nsfl.data = community.nsfl

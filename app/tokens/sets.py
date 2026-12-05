@@ -24,16 +24,20 @@ import app.storefront as storefront
 from app.utils import can_moderate, user_access
 from sqlalchemy.dialects.postgresql import insert
 from app.utils import add_to_modlog
+from app.custom_themes import manages_themes
 
 HISTORY_KEPT = 10
 MODLOG = {'publish': 'publish_community_look', 'rollback': 'rollback_community_look',
           'remove': 'remove_community_look'}
+# a custom theme's counterpart: logged as the theme's other changes are, for admins only (custom themes §3.5)
+THEME_MODLOG = {'publish': 'publish_theme_look', 'rollback': 'rollback_theme_look', 'remove': 'remove_theme_look'}
 
 
 def may_edit(kind: str, owner_id, user) -> bool:
     """Whether `user` may edit owner (`kind`, `owner_id`)'s set: a local community's, its moderators and the admins who
     may moderate it (Q9: the people who may edit its settings); a profile's or a person's own, that local person; a
-    domain's, an admin who may change the site's settings, on that domain."""
+    domain's, an admin who may change the site's settings, on that domain; a custom theme's counterpart, the theme's
+    holders (custom themes CT4), from any domain, as its other changes are (custom theme tokens spec §3.1)."""
     if user is None or not getattr(user, 'is_authenticated', False) or user.banned or kind not in tokens_pkg.KINDS or \
             not isinstance(owner_id, int) or isinstance(owner_id, bool):
         return False
@@ -43,6 +47,10 @@ def may_edit(kind: str, owner_id, user) -> bool:
             can_moderate(community, user)
     if kind in ('profile', 'user'):
         return owner_id == user.id and user.is_local() and not user.deleted
+    if kind == 'theme':
+        theme = db.session.get(models.CustomTheme, owner_id)
+        domain = db.session.get(models.SiteDomain, theme.site_domain_id) if theme is not None else None
+        return domain is not None and manages_themes(user.id, domain)
     return owner_id == storefront.current_storefront().instance_id and \
         user_access('change instance settings', user.id)
 
@@ -58,6 +66,11 @@ def row_of(kind: str, owner_id: int, create: bool = False, lock: bool = False):
     query = db.session.query(models.TokenSet).filter_by(owner_kind=kind, owner_id=owner_id)
     # locked, and read afresh: a copy loaded earlier in the request could hold an old version number
     return (query.with_for_update().populate_existing() if lock or create else query).first()
+
+
+def forget() -> None:
+    """Forget this request's memo of stored sets, after a change made outside this module (app.tokens.seed)."""
+    _forget()
 
 
 def _forget() -> None:
@@ -101,6 +114,12 @@ def _published(row, data, by, action: str) -> None:
 
 
 def _logged(row, by, action: str) -> None:
+    if row.owner_kind == 'theme' and by is not None:
+        theme = db.session.get(models.CustomTheme, row.owner_id)
+        if theme is not None:
+            add_to_modlog(THEME_MODLOG[action], actor=by, link_text=theme.name,
+                          link=f'admin/domains/{theme.site_domain_id}/themes', site_domain_id=theme.site_domain_id)
+        return
     if row.owner_kind != 'community' or by is None:
         return
     community = db.session.get(models.Community, row.owner_id)

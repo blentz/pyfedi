@@ -213,5 +213,6 @@ def register(app) -> None:
         my_profile_items=my_profile_items, profile_view=profile_view, may_edit_theme=may_edit_theme,
         community_look=community_look, flair_look=flair_look, customize_link=_customize_link,
         token_preview_bridge=_token_preview_bridge, merged_theme_owner=_merged_theme_owner,
-        merged_theme_form=_merged_theme_form, postable_members=_postable_members, context_banner=_context_banner)
+        merged_theme_form=_merged_theme_form, postable_members=_postable_members, context_banner=_context_banner,
+        theme_swatch=tokens.theme_swatch, own_set_shown=tokens.own_set_shown)
     app.jinja_env.filters['field_html'] = _field_html

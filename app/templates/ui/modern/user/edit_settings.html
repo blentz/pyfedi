@@ -4,6 +4,7 @@
     shown by their scripts; neither has a name, so neither is sent with the form. -#}
 {% extends 'ui/modern/base.html' %}
 {% from 'ui/modern/_components/form.html' import field, errors_summary with context %}
+{% from 'ui/modern/_components/theme_cards.html' import theme_cards with context %}
 {% macro maybe(name, hint='') -%}{% if name in form %}{{ field(form[name], hint=hint) }}{% endif %}{%- endmacro %}
 {% block app_content %}
 <div class="m-page">
@@ -40,7 +41,12 @@
       <section id="appearance" class="m-fieldset" aria-labelledby="appearance-heading">
         <h2 id="appearance-heading" class="m-section-title">{{ _('Appearance') }}</h2>
         {% if modern_offered() %}{{ maybe('ui') }}{% endif %}
-        {{ maybe('interface_language') }}{{ maybe('theme', _('The classic interface\'s theme. The modern interface follows the site\'s and your token sets.')) }}
+        {{ maybe('interface_language') }}
+        {%- if 'theme' in form %}
+        {%- set own = own_set_shown('user', current_user.id) %}
+        {{ theme_cards(form.theme, hint=_('Your own theme is in use and replaces the theme picked here.') if own else _('Colours, type and spacing, in this interface and the classic one.')) }}
+        {%- endif %}
+        {% if may_edit_theme('user', current_user.id) %}<p><a href="{{ url_for('ui.own_theme') }}" id="own-theme-link">{{ _('Your own theme: colours, type and spacing on every page you view') }}</a></p>{% endif %}
         {{ maybe('compaction') }}{{ maybe('font') }}
         <div class="m-field font_size" hidden>
           <span class="m-label" id="font-size-label">{{ _('Text size on this device') }}</span>
@@ -52,7 +58,6 @@
           <p class="m-hint" aria-live="polite" data-template="{{ _('Text size: %(num)s%%', num='{n}') }}"></p>
         </div>{{ maybe('allow_community_themes') }}{{ maybe('show_instance_details') }}
         {{ maybe('profiles_layout') }}
-        {% if may_edit_theme('user', current_user.id) %}<p><a href="{{ url_for('ui.own_theme') }}" id="own-theme-link">{{ _('Your own theme: colours, type and spacing on every page you view') }}</a></p>{% endif %}
         {{ maybe('markdown_editor') }}{{ maybe('low_bandwidth_mode') }}
         {{ maybe('keyboard_shortcuts', _('Keys like J, K, A and Z move between posts and vote. Turn them off if you use speech input or often press keys by accident. Ctrl + Enter still sends what you are writing.')) }}
         {{ maybe('code_style') }}

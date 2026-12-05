@@ -27,7 +27,7 @@ from app.cms import cms_nav_links_changed
 from app.branding import ends_inside_markup, offsite_references
 from app.custom_themes import THEME_PREVIEW, ThemeFileError, ThemeNameError, add_theme_file, check_name, copy_theme, \
     custom_identifier, custom_themes_for, in_use, is_shipped, manages_themes, remove_theme_files, shipped_css, shipped_name, shipped_themes, \
-    theme_file_paths, unique_copy_name, uses
+    owned_theme, theme_file_paths, unique_copy_name, uses
 from app.theme_code import ThemeCodeError, archive_name, check_template_name, check_template_source, last_failure, \
     app_template_names, read_archive, write_archive
 from app.discovery import sync as discovery_sync
@@ -111,6 +111,8 @@ import time
 from app.plugins import get_loaded_plugins, get_plugin_hooks
 from app.form_choices import select_choices
 from app.tokens.customizer import origin_of
+from app.tokens import sets as token_sets
+from app.tokens.seed import remove_theme_looks, seed_theme
 
 
 @cache.memoize(timeout=3600, cache_none=True)
@@ -625,7 +627,9 @@ def admin_domains_delete(domain_id):
         # Its branding row goes with it: the files its logo upload wrote go once nothing names them
         branding = own_config(row.id)
         logos = [getattr(branding, field) for field in LOGO_FIELDS + DARK_LOGO_FIELDS] if branding is not None else []
-        theme_files = theme_file_paths(custom_themes_for(row.id, include_retired=True))   # its themes go with it
+        themes = custom_themes_for(row.id, include_retired=True)   # its themes go with it, and their modern looks
+        theme_files = theme_file_paths(themes)
+        remove_theme_looks([theme.id for theme in themes])
         db.session.delete(row)
         db.session.flush()
         db.session.query(Instance).filter(Instance.id == instance_id).delete(synchronize_session='fetch')
@@ -799,6 +803,7 @@ def admin_domain_theme_import(domain_id):
     db.session.commit()
     for filename, content in found.files.items():   # checked above: none of these can be refused
         add_theme_file(theme, filename, content, False, limits)
+    seed_theme(theme, data=found.tokens)
     _log_theme('import_theme', row, theme.name,
                reason=upload.filename + (_(', with code') if found.has_code else ''))
     flash(_('Imported %(name)s.', name=theme.name))
@@ -824,9 +829,11 @@ def admin_domain_theme_copy(domain_id):
     """Copy a shipped theme, or one of this domain's own, into a new custom theme of this domain."""
     row = _themes_domain(domain_id)
     try:
-        theme = copy_theme(request.form.get('source', ''), row.id, current_user.id)
+        source = request.form.get('source', '')
+        theme = copy_theme(source, row.id, current_user.id)
     except ValueError:
         abort(400)
+    seed_theme(theme, source=owned_theme(source, row.id))   # its modern look (custom theme tokens spec §3.1)
     _log_theme('create_theme', row, theme.name)
     flash(_('Theme "%(name)s" created.', name=theme.name))
     return redirect(url_for('admin.admin_domain_themes', domain_id=row.id))
@@ -896,7 +903,8 @@ def admin_domain_theme_export(domain_id, theme_id):
     """A custom theme as one zip, code included (theme code spec §3.4). Any theme holder may; it changes nothing."""
     row = _themes_domain(domain_id)
     theme = _domain_theme(row, theme_id)
-    data, missing = write_archive(theme)
+    look = token_sets.row_of('theme', theme.id)
+    data, missing = write_archive(theme, look.published if look is not None else None)
     if missing:
         flash(_('These files of %(theme)s could not be read and were left out of the export: %(files)s',
                 theme=theme.name, files=', '.join(missing)), 'warning')
@@ -1094,6 +1102,7 @@ def admin_domain_theme_delete(domain_id, theme_id):
                 name=theme.name, uses=_describe_uses(uses(theme))), 'error')
     else:
         name, paths = theme.name, theme_file_paths([theme])
+        remove_theme_looks([theme.id])
         db.session.delete(theme)
         db.session.commit()
         remove_theme_files(paths)

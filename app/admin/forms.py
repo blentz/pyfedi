@@ -77,7 +77,7 @@ class SiteProfileForm(FlaskForm):
                           render_kw={'accept': 'image/*'})
     remove_logo_dark = BooleanField(_l('Remove the dark mode logo'))
     # Checked by the route: a theme it does not offer, or none posted, keeps the one stored
-    default_theme = SelectField(_l('Default theme'), choices=[], validate_choice=False, render_kw={'class': 'form-select'})
+    default_theme = SelectField(_l('Default theme (both interfaces)'), choices=[], validate_choice=False, render_kw={'class': 'form-select'})
     # The modern UI (modern UI spec §11). Checked by the route against UI_CHOICES and OFFER_CHOICES, as default_theme is
     default_ui = SelectField(_l('Default interface'), choices=[], validate_choice=False, render_kw={'class': 'form-select'})
     offer_modern_ui = SelectField(_l('Offer the modern interface to members'), choices=[], validate_choice=False,
