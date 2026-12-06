@@ -74,6 +74,10 @@ def send_feedback(sender: User, kind: str, message: str) -> bool:
 def user_feedback():
     form = FeedbackForm()
     if form.validate_on_submit():
+        if current_user.banned or not current_user.verified or not current_user.can_send_pm:
+            # the chat's own gate (chat_home): an admin's "no messages" for this member holds here too
+            flash(_('Your account cannot send messages, so it cannot send feedback.'), 'error')
+            return redirect(url_for('user.user_feedback'))
         if send_feedback(current_user, form.kind.data, form.message.data):
             flash(_('Thank you for your feedback. Your feedback is a gift. If we need more information, an admin will '
                     'direct message you. No one from %(site_name)s will ever ask you for your password.',

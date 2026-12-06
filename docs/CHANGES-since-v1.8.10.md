@@ -1932,7 +1932,8 @@ commit each:
   for any message rather than sent a request. The member is thanked and told that an admin will message them if more
   information is needed, and that no one from the site (its domain's name) will ever ask for their password; the
   page warns against putting a password in feedback. Feedback every admin has blocked the sender from is dropped
-  (logged), with the same thanks. At most 10 a member an hour. No migration.
+  (logged), with the same thanks. An account that cannot send messages (banned, unverified, or with messaging
+  turned off by an admin) cannot send feedback either. At most 10 a member an hour. No migration.
 - **Usage counts on the admin home.** Beside resource usage, the admin home shows how many local accounts were
   active in the last 24 hours (`user.last_seen`) and how many anonymous visitors there were: unique client addresses
   served an HTML page while signed out that did not sign in from the same address in the window, with the pages

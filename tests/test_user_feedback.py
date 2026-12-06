@@ -134,6 +134,15 @@ class TestSending:
         assert 'There is no admin to send feedback to.' in html and THANKS not in html
         assert ChatMessage.query.count() == 0
 
+    @pytest.mark.parametrize('field, value', [('can_send_pm', False), ('verified', False)])
+    def test_an_account_that_cannot_send_messages_cannot_send_feedback(self, app, people, field, value):
+        _, member = people
+        setattr(member, field, value)
+        db.session.commit()
+        status, html = submit(app, member)
+        assert status == 200 and 'cannot send feedback' in html and THANKS not in html
+        assert ChatMessage.query.count() == 0
+
     def test_an_existing_conversation_is_reused_and_rejoined(self, app, people):
         founder, member = people
         submit(app, member)
