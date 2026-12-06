@@ -17,6 +17,8 @@
             <a href="{{ url_for('auth.login') }}">{{ _('Log in') }}</a></p>
         <noscript><p>{{ _('This site checks that visitors are browsers, which needs JavaScript. Turn it on to read on, or log in.') }}
             <a href="{{ url_for('auth.login') }}">{{ _('Log in') }}</a></p></noscript>
+        {#- The trap (app/anoobis.py): hidden from people and from assistive technology, disallowed in robots.txt. -#}
+        {% if trap %}<a href="{{ url_for('main.anoobis_more', t=trap) }}" hidden aria-hidden="true" tabindex="-1">{{ _('More') }}</a>{% endif %}
     </main>
 </body>
 </html>

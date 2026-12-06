@@ -16,6 +16,10 @@ User-Agent: *
   Disallow: /post/*/comment/*
   Disallow: /honey
   Disallow: /honey/
+  Disallow: /anoobis
+{%- if tarpit %}
+  Disallow: {{ tarpit }}
+{%- endif %}
   Content-Signal: ai-train=no, search=yes, ai-input=no
 
 User-agent: Applebot

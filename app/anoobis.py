@@ -23,24 +23,39 @@ Not challenged: signed-in members, onion visitors (Tor Browser's safer modes tur
 visitor shares one address anyway), and the user agents in ALLOWED_AGENTS: fediverse servers fetching a link
 preview, search engines and chat apps' previews. A user agent is easy to fake; those that fake one of these get the
 page, as without the challenge.
+
+**An optional classifier** (`ANOOBIS_CLASSIFIER_URL`, docs/anoobis-classifier.md) replaces ALLOWED_AGENTS with a
+verdict per request: `likely-legitimate-bot` gets the page (a search engine from its published address ranges, say),
+`likely-human` the challenge, and `likely-malicious` is redirected to `ANOOBIS_TARPIT_URL` when one is set (an
+endless maze served by other software), else challenged. The classifier is told when the challenge is served, when
+it is solved, and when the challenge page's hidden link (`/anoobis/more`, disallowed in robots.txt) is followed, so
+it can keep a list of clients that never solve it. When it cannot be reached in CLASSIFIER_TIMEOUT, ALLOWED_AGENTS
+decides, as without it.
 """
 from __future__ import annotations
 
 import re
+import threading
 import time
 from hashlib import sha256
 from secrets import token_hex
 from typing import NamedTuple
 
+import httpx
 from flask import current_app, request
 from flask_login import current_user
 from itsdangerous import BadData, TimestampSigner, URLSafeTimedSerializer
 
+from app import get_ip_address
+from app.cookies import cookie_secure
+# A module import, looked up when called: usage_stats imports app.utils, which imports this module.
+import app.usage_stats as usage_stats
 from app.onion import is_onion_request
 
 COOKIE = 'anoobis3'
 CHALLENGE_SALT = 'anoobis-challenge'
 PASS_SALT = 'anoobis-pass'
+TRAP_SALT = 'anoobis-trap'
 CHALLENGE_MAX_AGE = 600
 PASS_MAX_AGE = 30 * 24 * 3600
 MAX_BITS = 24          # about 16 million hashes on average, as app.onion_guard.MAX_POW_DIFFICULTY
@@ -130,10 +145,144 @@ def allowed_agent(user_agent: str) -> bool:
     return any(name in user_agent for name in ALLOWED_AGENTS)
 
 
-def challenge_needed() -> bool:
-    """Whether this request is sent to the challenge instead of the page it asked for."""
+# --- what a guarded page does -----------------------------------------------------------------------------------------
+
+PAGE = 'page'
+CHALLENGE = 'challenge'
+TARPIT = 'tarpit'
+
+
+def decision() -> str:
+    """PAGE, CHALLENGE or TARPIT for this request to a guarded page."""
     if not current_app.config['ANOOBIS'] or not current_user.is_anonymous:
-        return False
-    if is_onion_request() or allowed_agent(request.user_agent.string or ''):
-        return False
-    return not passed()
+        return PAGE
+    if is_onion_request() or passed():
+        return PAGE
+    verdict = classifier_verdict() if classifier_configured() else None
+    if verdict is None:
+        return PAGE if allowed_agent(request.user_agent.string or '') else CHALLENGE
+    usage_stats.record_verdict(verdict)
+    if verdict.cls == LEGIT:
+        return PAGE
+    if verdict.cls == MALICIOUS and tarpit_url():
+        return TARPIT
+    return CHALLENGE
+
+
+def challenge_needed() -> bool:
+    """Whether this request is sent somewhere other than the page it asked for."""
+    return decision() != PAGE
+
+
+# --- the optional classifier (docs/anoobis-classifier.md) -------------------------------------------------------------
+
+HUMAN = 'likely-human'
+LEGIT = 'likely-legitimate-bot'
+MALICIOUS = 'likely-malicious'
+CLASSES = (HUMAN, LEGIT, MALICIOUS)
+SIGNAL = re.compile(r'[a-z][a-z-]{0,39}')
+MAX_SIGNALS = 8
+CLASSIFIER_TIMEOUT = 0.25   # seconds; a slower answer counts as none
+LOG_EVERY_SECONDS = 60
+
+_client: httpx.Client | None = None
+_client_lock = threading.Lock()
+_last_logged: float | None = None
+
+
+class Verdict(NamedTuple):
+    cls: str
+    signals: tuple[str, ...]
+
+
+def classifier_configured() -> bool:
+    return bool(current_app.config.get('ANOOBIS_CLASSIFIER_URL'))
+
+
+def tarpit_url() -> str:
+    return current_app.config.get('ANOOBIS_TARPIT_URL') or ''
+
+
+def _http() -> httpx.Client:
+    global _client
+    with _client_lock:
+        if _client is None:
+            _client = httpx.Client(timeout=CLASSIFIER_TIMEOUT, follow_redirects=False)
+        return _client
+
+
+def _payload() -> dict:
+    headers = request.headers
+    return {'address': get_ip_address(), 'user_agent': request.user_agent.string or '',
+            'sec_fetch_mode': headers.get('Sec-Fetch-Mode', ''), 'sec_ch_ua': headers.get('Sec-CH-UA', ''),
+            'accept_language': headers.get('Accept-Language', ''),
+            'secure': cookie_secure(current_app.config.get('SESSION_COOKIE_SECURE'))}
+
+
+def ask_classifier(action: str) -> dict | None:
+    """POST this request's details to the classifier's /v1/<action>; its JSON object, or None when it is not
+    configured, not reachable within CLASSIFIER_TIMEOUT, or answers anything but a 200 with an object. A failure is
+    logged at most every LOG_EVERY_SECONDS, so an outage does not flood the log."""
+    global _last_logged
+    base = current_app.config.get('ANOOBIS_CLASSIFIER_URL')
+    if not base:
+        return None
+    try:
+        response = _http().post(f'{base.rstrip("/")}/v1/{action}', json=_payload(), headers={
+            'Authorization': f'Bearer {current_app.config.get("ANOOBIS_CLASSIFIER_TOKEN") or ""}'})
+        answer = response.json() if response.status_code == 200 else None
+    except (httpx.HTTPError, ValueError) as e:
+        answer, problem = None, type(e).__name__
+    else:
+        problem = None if isinstance(answer, dict) else f'status {response.status_code}'
+    if problem is None and isinstance(answer, dict):
+        return answer
+    now = _now()
+    if _last_logged is None or now - _last_logged >= LOG_EVERY_SECONDS:
+        _last_logged = now
+        current_app.logger.warning(f'anoobis classifier /v1/{action}: {problem}')
+    return None
+
+
+def classifier_verdict() -> Verdict | None:
+    answer = ask_classifier('verdict')
+    if answer is None or answer.get('class') not in CLASSES or not isinstance(answer.get('signals'), list):
+        return None
+    signals = tuple(signal for signal in answer['signals'] if isinstance(signal, str) and SIGNAL.fullmatch(signal))
+    return Verdict(answer['class'], signals[:MAX_SIGNALS])
+
+
+def note_challenged():
+    """The challenge page was served to a signed-out visitor."""
+    if classifier_configured():
+        ask_classifier('challenged')
+
+
+def note_passed():
+    """A signed-out visitor solved the challenge."""
+    if classifier_configured():
+        ask_classifier('passed')
+
+
+def _client_tag() -> str:
+    """This client, as the keyed hash of its address with its user agent: what binds a trap link to the client the
+    challenge page was served to."""
+    material = f'{usage_stats.address_digest(get_ip_address()) or ""}|{request.user_agent.string or ""}'
+    return sha256(material.encode()).hexdigest()[:32]
+
+
+def trap_token() -> str:
+    """The hidden link's token: signed, for this client, good for CHALLENGE_MAX_AGE. A copy of the link shared
+    elsewhere (posted to the fediverse, say) does nothing for anyone else: fetching it is a 404, not a listing."""
+    return _serializer(TRAP_SALT).dumps(_client_tag())
+
+
+def trap_token_valid(token) -> bool:
+    return _load(TRAP_SALT, token, CHALLENGE_MAX_AGE) == _client_tag()
+
+
+def note_trap() -> bool:
+    """The hidden link was followed; whether to send the client to the tarpit. A verified crawler is not (the
+    classifier answers listed: false); with no answer, the client is a crawler that ignored robots.txt anyway."""
+    answer = ask_classifier('trap')
+    return answer is None or answer.get('listed') is True

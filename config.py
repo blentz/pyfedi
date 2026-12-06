@@ -366,6 +366,10 @@ class Config(object):
     ANOOBIS = os.environ.get('ANOOBIS') or False
     ANOOBIS_DIFFICULTY_DESKTOP = int(os.environ.get('ANOOBIS_DIFFICULTY_DESKTOP') or 19)
     ANOOBIS_DIFFICULTY_MOBILE = int(os.environ.get('ANOOBIS_DIFFICULTY_MOBILE') or 12)
+    # An optional classifier service (docs/anoobis-classifier.md) and where its likely-malicious verdicts are sent
+    ANOOBIS_CLASSIFIER_URL = os.environ.get('ANOOBIS_CLASSIFIER_URL') or ''
+    ANOOBIS_CLASSIFIER_TOKEN = os.environ.get('ANOOBIS_CLASSIFIER_TOKEN') or ''
+    ANOOBIS_TARPIT_URL = os.environ.get('ANOOBIS_TARPIT_URL') or ''
 
     RSS_FEEDS = os.environ.get('RSS_FEEDS') or False
 

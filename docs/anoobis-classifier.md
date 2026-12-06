@@ -1,0 +1,51 @@
+# The bot challenge's classifier protocol
+
+The bot challenge (`ANOOBIS`, `app/anoobis.py`) can ask an external service, the *classifier*, what each signed-out
+request to a guarded page is. It is optional: without `ANOOBIS_CLASSIFIER_URL` the challenge decides by user agent
+alone (`ALLOWED_AGENTS`), as before.
+
+| Setting | Meaning |
+|---|---|
+| `ANOOBIS_CLASSIFIER_URL` | The classifier's base URL, e.g. `http://classifier:8080`. Reachable only on a private network. |
+| `ANOOBIS_CLASSIFIER_TOKEN` | Sent as `Authorization: Bearer <token>` on every call. |
+| `ANOOBIS_TARPIT_URL` | Where `likely-malicious` clients are redirected, e.g. `/maze/` (served by other software). Unset: they get the challenge. Also added to robots.txt's `Disallow` lines. |
+
+## What PieFed sends
+
+Every call is a `POST` with a JSON body describing the current request:
+
+```json
+{"address": "203.0.113.5", "user_agent": "...", "sec_fetch_mode": "navigate", "sec_ch_ua": "...",
+ "accept_language": "en", "secure": true}
+```
+
+`secure` is whether the site is served over HTTPS (`SESSION_COOKIE_SECURE` and the request's storefront).
+
+| Call | When | Answer used |
+|---|---|---|
+| `/v1/verdict` | a signed-out visitor without a pass asks for a guarded page | `{"class": "likely-human" \| "likely-legitimate-bot" \| "likely-malicious", "signals": ["..."]}` |
+| `/v1/challenged` | the challenge page is served to a signed-out visitor | ignored |
+| `/v1/passed` | a signed-out visitor solves the challenge | ignored |
+| `/v1/trap` | `/anoobis/more`, the challenge page's hidden link, is followed | `{"listed": bool}`: false means do not trap (a 404) |
+
+## What PieFed does with the verdict
+
+| Class | Response |
+|---|---|
+| `likely-legitimate-bot` | the page |
+| `likely-human` | the challenge |
+| `likely-malicious` | a redirect to `ANOOBIS_TARPIT_URL`, or the challenge when it is unset |
+
+Signed-in members, onion visitors and visitors with a valid pass never reach the classifier. Any failure (no answer
+within 0.25 s, a status other than 200, an answer of the wrong shape) falls back to `ALLOWED_AGENTS`, and is logged at
+most once a minute. A `/v1/trap` call that fails still sends the client to the tarpit: only a crawler that ignores
+robots.txt and reads links hidden from people follows that link.
+
+The hidden link appears only when both `ANOOBIS_CLASSIFIER_URL` and `ANOOBIS_TARPIT_URL` are set; otherwise
+`/anoobis/more` is a 404.
+
+## Counts
+
+Each verdict is counted in the admin home's usage statistics: requests per class and per signal, and addresses per
+class (`app/usage_stats.py`, `record_verdict`). Signal names must match `[a-z][a-z-]{0,39}`; at most eight are kept
+per verdict and forty names an hour.

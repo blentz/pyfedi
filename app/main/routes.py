@@ -14,7 +14,7 @@ from ua_parser import parse as uaparse
 from app import db, cache, limiter, plugins
 from app import anoobis as anoobis_challenge
 from app.cookies import cookie_secure
-from app.usage_stats import record_script_run
+from app.usage_stats import record_script_run, record_verdict
 from app.cms import members_only_refusal
 from app.branding import current_branding, onion_url, own_value
 from app.activitypub.util import users_total, active_month, local_posts, local_communities, \
@@ -928,7 +928,8 @@ def login():
 
 @bp.route('/robots.txt')
 def robots():
-    resp = make_response(render_template('robots.txt', use_rsl=not current_app.config['ALLOW_AI_CRAWLERS']))
+    resp = make_response(render_template('robots.txt', use_rsl=not current_app.config['ALLOW_AI_CRAWLERS'],
+                                          tarpit=anoobis_challenge.tarpit_url()))
     resp.mimetype = 'text/plain'
     return resp
 
@@ -1925,7 +1926,11 @@ def anoobis():
     # rejects all four, accepts a relative path and this server's own host, and
     # honours the admin's `redirect_policy` as every other redirect does.
     if next and is_safe_redirect_target(next):
-        return render_template('anoobis.html', next=next, challenge=anoobis_challenge.issue_challenge())
+        if current_user.is_anonymous:
+            anoobis_challenge.note_challenged()
+        trap = anoobis_challenge.classifier_configured() and bool(anoobis_challenge.tarpit_url())
+        return render_template('anoobis.html', next=next, challenge=anoobis_challenge.issue_challenge(),
+                               trap=anoobis_challenge.trap_token() if trap else None)
     else:
         # abort(403), which is what the line below the raise always meant. The
         # raise turned a refused open-redirect attempt -- the guard working --
@@ -1945,11 +1950,29 @@ def anoobis_pass():
         abort(403)
     if not anoobis_challenge.verify(request.args.get('token'), request.args.get('nonce')):
         return redirect(url_for('main.anoobis', next=next))
+    if current_user.is_anonymous:
+        anoobis_challenge.note_passed()
     response = redirect(next)
     response.set_cookie(anoobis_challenge.COOKIE, anoobis_challenge.pass_token(),
                         max_age=anoobis_challenge.PASS_MAX_AGE, httponly=True, samesite='Lax',
                         secure=cookie_secure(current_app.config['SESSION_COOKIE_SECURE']))
     return response
+
+
+@bp.route('/anoobis/more')
+def anoobis_more():
+    """The challenge page's hidden link (app/anoobis.py), disallowed in robots.txt: only a crawler that reads links a
+    person never sees and ignores robots.txt comes here. It goes to the tarpit and the classifier lists it. Without a
+    classifier and a tarpit there is no link, and this is a 404; so is a link whose token was not issued to this
+    client in the last CHALLENGE_MAX_AGE (a copy posted elsewhere)."""
+    if not (anoobis_challenge.classifier_configured() and anoobis_challenge.tarpit_url()):
+        abort(404)
+    if current_user.is_authenticated or anoobis_challenge.passed():
+        return redirect('/')
+    if not anoobis_challenge.trap_token_valid(request.args.get('t')) or not anoobis_challenge.note_trap():
+        abort(404)
+    record_verdict(anoobis_challenge.Verdict(anoobis_challenge.MALICIOUS, ('trap',)))
+    return redirect(anoobis_challenge.tarpit_url())
 
 
 @bp.route('/usage/script', methods=['POST'])

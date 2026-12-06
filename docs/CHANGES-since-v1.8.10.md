@@ -1960,6 +1960,13 @@ commit each:
   (Tor Browser's safer modes run no script), the allowlist of link previewers and search engines grows (Misskey,
   Sharkey, Akkoma, GoToSocial, Bluesky, Slack, Telegram, WhatsApp and others), and the page says what to do without
   JavaScript (`app/anoobis.py`).
+- **The bot challenge can ask a classifier, and send crawlers to a tarpit.** Optional: with
+  `ANOOBIS_CLASSIFIER_URL` set, each signed-out request to a guarded page is classed by an external service as
+  likely-human (challenged), likely-legitimate-bot (served) or likely-malicious (redirected to `ANOOBIS_TARPIT_URL`,
+  or challenged when that is unset), in place of the user-agent allowlist. The service is told when the challenge is
+  served and solved, and when the challenge page's hidden link `/anoobis/more` (disallowed in robots.txt) is followed,
+  so it can list clients that never solve it. Any failure falls back to the allowlist. The admin home counts
+  requests per class and signal. Protocol: `docs/anoobis-classifier.md`.
 - **Mastodon streaming.** Apps signed in through the Mastodon API get live updates: the ten
   `/api/v1/streaming/*` operations and the WebSocket, from a separate uvicorn process fed by Redis, each event
   checked against the REST read it stands for. Off until `STREAMING_URL` is set. The Mastodon API now reports
