@@ -74,6 +74,7 @@ ONION_SESSION_EXEMPT: frozenset[str] = frozenset({
     'activitypub.api_is_email_banned',
     'main.receive_webhook',
     # Keyed by the logged-in user's id (their own key_func), not by session; anonymous callers are sent to log in.
+    'user.user_feedback',
     'main.home_live_posts',
     'main.sidebar_live_posts',
     'community.live_posts_fragment',

@@ -209,6 +209,20 @@ class AccountAliasForm(FlaskForm):
     submit = SubmitField(_l('Create alias'))
 
 
+class FeedbackForm(FlaskForm):
+    """Feedback to the site's admins: a bug, a feature wanted, or something to improve (app/user/feedback.py)."""
+    kind = RadioField(_l('What is this about?'), validators=[DataRequired()], default='bug', choices=select_choices([
+        ('bug', _l('Report a bug')),
+        ('feature', _l('Request a feature')),
+        ('improvement', _l('Suggest an improvement')),
+    ]))
+    message = TextAreaField(_l('Your feedback'), validators=[DataRequired(), Length(max=5000)],
+                            render_kw={'rows': 8, 'placeholder': _l('What happened, what you expected, or what you '
+                                                                    'would like. For a bug, say which page and '
+                                                                    'what you clicked.')})
+    submit = SubmitField(_l('Send feedback'))
+
+
 class RemoveAccountAliasForm(FlaskForm):
     alias = HiddenField(validators=[DataRequired(), Length(max=512)])
     submit = SubmitField(_l('Remove'))

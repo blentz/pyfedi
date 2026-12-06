@@ -1925,6 +1925,14 @@ commit each:
 
 ## 5. New features
 
+- **Feedback form in settings.** A new settings page, Feedback (`/user/settings/feedback`, in the classic and modern
+  settings navs), lets a signed-in member report a bug, request a feature or suggest an improvement. It is sent as a
+  direct message to the longest-standing admin who is not the sender, deleted or banned, and has not blocked the
+  sender (`app/user/feedback.py`); the pair's conversation is reused if there is one, and the admin is notified as
+  for any message rather than sent a request. The member is thanked and told that an admin will message them if more
+  information is needed, and that no one from the site (its domain's name) will ever ask for their password; the
+  page warns against putting a password in feedback. Feedback every admin has blocked the sender from is dropped
+  (logged), with the same thanks. At most 10 a member an hour. No migration.
 - **Usage counts on the admin home.** Beside resource usage, the admin home shows how many local accounts were
   active in the last 24 hours (`user.last_seen`) and how many anonymous visitors there were: unique client addresses
   served an HTML page while signed out that did not sign in from the same address in the window, with the pages
