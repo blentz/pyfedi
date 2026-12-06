@@ -383,6 +383,19 @@ class TestConversations:
         assert soup.find('nav', class_='m-modes').find(attrs={'aria-current': 'page'}).get_text(strip=True) == 'Microblog'
 
 
+class TestNoteMenu:
+    def test_a_note_card_does_not_offer_to_block_the_microblogs_community(self, app, world):
+        """Blocking it would empty Microblog mode of every note; a teaser elsewhere still offers it."""
+        note = world['note'](world['friend'])
+        hx = {'HX-Request': 'true', 'X-PF-UI': 'modern'}
+        _response, card = fetch(app, f'/post/{note.id}/options_menu?card=note', world['member'], headers=hx)
+        items = [i.get_text(' ', strip=True) for i in card.find('ul', class_='m-menu-list').find_all(['a', 'button'])]
+        assert not any(i.startswith('Block community') for i in items)
+        assert any(i.startswith('Block post author') for i in items)
+        _response, teaser = fetch(app, f'/post/{note.id}/options_menu', world['member'], headers=hx)
+        assert teaser.find('button', string=lambda s: s and s.startswith('Block community'))
+
+
 class TestMicroblogsCommunity:
     def test_it_is_a_timeline_of_notes_with_a_way_to_write(self, app, world):
         post = world['note'](world['friend'])

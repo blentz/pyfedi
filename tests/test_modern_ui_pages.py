@@ -378,6 +378,55 @@ class TestMenus:
         assert {'Flair and labels', 'Sticky', 'Lock', 'View voting activity'} <= set(items)   # the page offers 'Set flair'
         assert any(item.startswith('Ban post author') for item in items)
 
+    def groups(self, soup):
+        """Each group's heading ('' for none) and its items, in order."""
+        out = []
+        for group in soup.find('ul', class_='m-menu-list').find_all('li', class_='m-menu-group', recursive=False):
+            heading = group.find('span', class_='m-menu-heading')
+            items = [i.get_text(' ', strip=True) for i in group.find_all(['a', 'summary', 'button'])
+                     if not i.find_parent('details', class_='m-confirm') or i.name == 'summary']
+            out.append((heading.get_text() if heading else '', items, 'm-menu-group-danger' in group['class']))
+        return out
+
+    def test_the_menu_is_grouped_with_deleting_last(self, app, world):
+        """Usability, 2026-12-05: one flat list of up to twenty items, Delete first under the pointer. Now the
+        reader's items, Hide and block, Moderation, then Delete apart; a group with nothing in it is not shown."""
+        from tests.factories import make_community_member, make_user
+        mod = make_user(world['member'].instance, 'groupmod', local=True)
+        db.session.commit()
+        make_community_member(mod, world['community'], is_moderator=True)
+        _response, soup = fetch(app, f"/post/{world['post'].id}/options_menu", mod, headers=self.HX)
+        groups = self.groups(soup)
+        assert [heading for heading, _items, _danger in groups] == ['', 'Hide and block', 'Moderation', '']
+        assert groups[0][1][:5] == ['Flair and labels', 'Move to another community', 'Bookmark', 'Share',
+                                    'Remind me about this']
+        assert 'Flair and labels' not in groups[2][1]   # with the post's own items, for its author as for a moderator
+        assert 'Report to moderators' in groups[1][1] and any(i.startswith('Block post author') for i in groups[1][1])
+        assert {'Sticky', 'Lock', 'View voting activity'} <= set(groups[2][1])
+        assert groups[-1] == ('', ['Delete'], True)
+        moderation = soup.find('span', string='Moderation').find_next_sibling('ul')
+        assert moderation['aria-label'] == 'Moderation'   # the heading is for the eye; the list carries the name
+        # the author: their own items first, no moderation group, nothing to block
+        _response, soup = fetch(app, f"/post/{world['post'].id}/options_menu", world['member'], headers=self.HX)
+        groups = self.groups(soup)
+        assert [heading for heading, _items, _danger in groups] == ['', 'Hide and block', '']
+        assert groups[0][1][:3] == ['Edit', 'Flair and labels', 'Move to another community']
+        assert groups[1][1] == ['Hide this post from me', 'Report to moderators']
+        # a visitor: no headings at all but the one for reporting
+        _response, soup = fetch(app, f"/post/{world['post'].id}/options_menu", headers=self.HX)
+        assert [heading for heading, _items, _danger in self.groups(soup)] == ['', 'Hide and block']
+
+    def test_the_comment_menu_is_grouped_too(self, app, world):
+        from tests.factories import make_post_reply, make_user
+        other = make_user(world['member'].instance, 'replier', local=True)
+        reply = make_post_reply(world['post'], other, body='theirs')
+        db.session.commit()
+        _response, soup = fetch(app, f"/post/{world['post'].id}/comment/{reply.id}/options_menu", world['member'],
+                                headers=self.HX)
+        groups = self.groups(soup)
+        assert [heading for heading, _items, _danger in groups] == ['', 'Hide and block']
+        assert groups[1][1][0] == 'Block @replier' and groups[1][1][-1] == 'Report to moderators'
+
     def test_a_visitor_gets_share_and_report(self, app, world):
         _response, soup = fetch(app, f"/post/{world['post'].id}/options_menu", headers=self.HX)
         assert 'Share' in self.items(soup) and 'Edit' not in self.items(soup)
