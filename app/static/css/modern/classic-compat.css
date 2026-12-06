@@ -35,6 +35,15 @@
   .m-compat-content dd { margin: 0 0 0.5rem; }
   /* Bootstrap's grey outline button text is too faint on a dark scheme: an <a class="btn"> took it, a <button> did not */
   .m-compat-content .btn-outline-secondary { --bs-btn-color: var(--m-color-text); }
+  /* Bootstrap's blue and red outline buttons, and the file picker's button, are fixed colours that fade on a dark
+     scheme: the theme's link, accent and danger colours instead, which every token set keeps readable. */
+  .m-compat-content .btn-outline-primary {
+    --bs-btn-color: var(--m-color-link); --bs-btn-border-color: var(--m-color-link);
+    --bs-btn-hover-color: var(--m-color-accent-text); --bs-btn-hover-bg: var(--m-color-accent); --bs-btn-hover-border-color: var(--m-color-accent);
+    --bs-btn-active-color: var(--m-color-accent-text); --bs-btn-active-bg: var(--m-color-accent); --bs-btn-active-border-color: var(--m-color-accent);
+  }
+  .m-compat-content .btn-outline-danger { --bs-btn-color: var(--m-color-danger); --bs-btn-border-color: var(--m-color-danger); }
+  .m-compat-content { --bs-tertiary-bg: var(--m-color-surface-raised); --bs-secondary-bg: var(--m-color-surface); }
   /* A wide admin table asks for the whole width rather than the reading measure (admin/domains.html) */
   .m-compat-content:has(.m-compat-wide) { max-width: none; }
 }

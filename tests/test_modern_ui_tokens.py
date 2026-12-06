@@ -445,7 +445,12 @@ def test_classic_pages_in_the_modern_shell_keep_their_spacing_and_contrast():
                  '.m-compat-content :is(p, dl, blockquote, figure) { margin: 0 0 1rem; }',
                  '.m-compat-content dd { margin: 0 0 0.5rem; }',
                  '.m-compat-content .btn-outline-secondary { --bs-btn-color: var(--m-color-text); }',
-                 '.m-compat-content:has(.m-compat-wide) { max-width: none; }'):
+                 '.m-compat-content:has(.m-compat-wide) { max-width: none; }',
+                 '--bs-btn-color: var(--m-color-link); --bs-btn-border-color: var(--m-color-link);',
+                 '.m-compat-content .btn-outline-danger { --bs-btn-color: var(--m-color-danger); '
+                 '--bs-btn-border-color: var(--m-color-danger); }',
+                 '.m-compat-content { --bs-tertiary-bg: var(--m-color-surface-raised); '
+                 '--bs-secondary-bg: var(--m-color-surface); }'):
         assert rule in layer, rule
     reset = (folder / 'reset.css').read_text()
     assert 'h1, h2, h3, h4, h5, h6, p, figure, blockquote, dl, dd { margin: 0; }' in reset   # what the rules undo

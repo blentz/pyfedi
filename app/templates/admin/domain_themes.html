@@ -27,10 +27,23 @@
             importing one, its modern UI theme, the shipped themes to copy, then the instance-wide customizer address. #}
         <h2 class="mt-5">{{ _('This domain\'s themes') }}</h2>
         {% if custom %}
+        {#- Three ways to edit one theme: say what each changes, so the buttons are not a guess #}
+        <dl class="row small mb-2" id="theme-edit-help">
+            <dt class="col-sm-3 col-lg-2">{{ _('Edit') }}</dt>
+            <dd class="col-sm-9 col-lg-10">{{ _('The theme\'s stylesheet, images and fonts: what the classic interface shows.') }}</dd>
+            <dt class="col-sm-3 col-lg-2">{{ _('Edit modern look') }}</dt>
+            <dd class="col-sm-9 col-lg-10">{{ _('The colours, type and spacing the modern interface shows for this theme.') }}</dd>
+            {%- if on_this_domain and customize_link('theme', custom[0][0].id) %}   {#- the same test as each row's Customize #}
+            <dt class="col-sm-3 col-lg-2">{{ _('Customize') }}</dt>
+            <dd class="col-sm-9 col-lg-10">{{ _('The same modern look, in the theme customizer with a live preview.') }}</dd>
+            {%- endif %}
+            <dt class="col-sm-3 col-lg-2">{{ _('More') }}</dt>
+            <dd class="col-sm-9 col-lg-10">{{ _('Copy, export, preview, or retire the theme.') }}</dd>
+        </dl>
         <div class="table-responsive">
             <table class="table table-striped">
                 <thead>
-                    <tr><th>{{ _('Name') }}</th><th>{{ _('Copied from') }}</th><th>{{ _('In use as') }}</th><th></th></tr>
+                    <tr><th>{{ _('Name') }}</th><th>{{ _('Copied from') }}</th><th>{{ _('In use as') }}</th><th><span class="visually-hidden">{{ _('Actions') }}</span></th></tr>
                 </thead>
                 <tbody>
                     {% for own, found in custom %}
@@ -46,12 +59,16 @@
                         <td>{{ own.base_theme }}</td>
                         <td>{{ describe_uses(found) or _('Not in use') }}</td>
                         <td>
-                            {#- Editing first, then the rest; Delete apart from them. They wrap rather than squeeze the name. #}
-                            <div class="d-flex flex-wrap gap-1 align-items-center">
+                            {#- The three ways to edit first; the rarer actions folded under More; Delete apart from them. They
+                                wrap rather than squeeze the name. More is a <details>, so it opens without a script. #}
+                            <div class="d-flex flex-wrap gap-1 align-items-start">
                             <a href="{{ url_for('admin.admin_domain_theme_edit', domain_id=row.id, theme_id=own.id) }}" class="btn btn-sm btn-outline-primary">{{ _('Edit') }}</a>
                             <a href="{{ url_for('ui.theme_look', theme_id=own.id) }}" class="btn btn-sm btn-outline-primary theme-look-link">{{ _('Edit modern look') }}</a>
                             {%- set customize = customize_link('theme', own.id) if on_this_domain else none %}{% if customize %}
                             <a href="{{ customize }}" class="btn btn-sm btn-outline-secondary theme-customize-link">{{ _('Customize') }}</a>{% endif %}
+                            <details class="d-inline-block theme-more">
+                            <summary class="btn btn-sm btn-outline-secondary" aria-label="{{ _('More actions for %(name)s', name=own.name) }}">{{ _('More') }}</summary>
+                            <div class="d-flex flex-wrap gap-1 mt-1">
                             {{ copy_button('custom:' ~ own.id) }}
                             <form method="post" action="{{ url_for('admin.admin_domain_theme_export', domain_id=row.id, theme_id=own.id) }}" class="d-inline">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -67,6 +84,8 @@
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="submit" class="btn btn-sm btn-outline-secondary">{{ _('Offer again') if own.retired else _('Retire') }}</button>
                             </form>
+                            </div>
+                            </details>
                             <form method="post" action="{{ url_for('admin.admin_domain_theme_delete', domain_id=row.id, theme_id=own.id) }}" class="d-inline ms-3">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="submit" class="btn btn-sm btn-outline-danger confirm_first" data-confirm="{{ _('Delete the theme %(name)s? This cannot be undone.', name=own.name) }}">{{ _('Delete') }}</button>
@@ -94,6 +113,7 @@
         </form>
 
         <h2 id="modern-ui-theme" class="mt-5">{{ _('The modern UI\'s theme') }}</h2>
+        <p id="modern-ui-theme-help">{{ _('This domain\'s own colours, type and spacing in the modern interface. When it has them, they take the place of the modern look of the domain\'s default theme. A community\'s or a person\'s own theme still applies over them.') }}</p>
         {% if on_this_domain and may_edit_theme('domain', row.instance_id) %}
         <p><a href="{{ url_for('ui.domain_theme') }}" id="domain-theme-link">{{ _('This domain\'s modern UI theme: colours, type and spacing') }}</a></p>
         {% elif not on_this_domain %}
@@ -101,8 +121,12 @@
         {% endif %}
 
         <h2 class="mt-5">{{ _('Themes that ship with PieFed') }}</h2>
+        {#- w-auto: the buttons sit beside each name, not across the page from it #}
         <div class="table-responsive">
-            <table class="table table-striped">
+            <table class="table table-striped w-auto" id="shipped-themes">
+                <thead>
+                    <tr><th>{{ _('Theme') }}</th><th><span class="visually-hidden">{{ _('Actions') }}</span></th></tr>
+                </thead>
                 <tbody>
                     {% for name, display_name in shipped %}
                     <tr>

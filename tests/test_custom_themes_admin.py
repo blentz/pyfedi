@@ -511,3 +511,40 @@ def test_the_page_reads_in_sections_with_the_instance_wide_setting_last(custom_t
     assert 'text-nowrap' not in actions.get('class', []) and 'flex-wrap' in actions.find('div')['class']
     delete = actions.find('button', class_='btn-outline-danger')
     assert delete.get_text() == 'Delete' and 'ms-3' in delete.find_parent('form')['class']   # apart from the rest
+
+
+def test_the_page_says_what_each_way_of_editing_changes(custom_themes_admin_world):
+    """Edit, Edit modern look and Customize each change something different; the page says what, and the modern UI
+    section says how the domain's own look relates to its default theme's."""
+    from app.utils import set_setting
+    admin, onion = custom_themes_admin_world['admin'], custom_themes_admin_world['onion']
+    body = soup(admin.get(themes_url(onion)))
+    terms = [dt.get_text() for dt in body.find('dl', id='theme-edit-help').find_all('dt')]
+    assert terms == ['Edit', 'Edit modern look', 'More']   # no customizer set: Customize is neither offered nor explained
+    assert 'take the place of the modern look of the domain' in body.find('p', id='modern-ui-theme-help').get_text()
+    set_setting('customizer_url', 'https://customizer.example')
+    default = custom_themes_admin_world['default']
+    admin.post(themes_url(default, '/copy'), source='forest')   # a theme of the domain this page is served on
+    body = soup(admin.get(themes_url(default)))
+    terms = [dt.get_text() for dt in body.find('dl', id='theme-edit-help').find_all('dt')]
+    assert terms == ['Edit', 'Edit modern look', 'Customize', 'More'] and body.find('a', class_='theme-customize-link')
+
+
+def test_the_rarer_actions_fold_under_more(custom_themes_admin_world):
+    body = soup(custom_themes_admin_world['admin'].get(themes_url(custom_themes_admin_world['onion'])))
+    row = body.find('input', attrs={'name': 'name', 'value': 'Night'}).find_parent('tr')
+    more = row.find('details', class_='theme-more')
+    summary = more.find('summary')
+    assert summary.get_text() == 'More' and summary['aria-label'] == 'More actions for Night'
+    assert [b.get_text() for b in more.find_all('button')] == ['Copy', 'Export', 'Retire']   # Preview: on its own domain only
+    shown = [a.get_text() for a in row.find_all('a') if not a.find_parent('details')]
+    assert shown == ['Edit', 'Edit modern look']
+    assert row.find('button', class_='btn-outline-danger').find_parent('details') is None   # Delete stays out
+
+
+def test_the_shipped_themes_have_headings_and_their_buttons_beside_them(custom_themes_admin_world):
+    body = soup(custom_themes_admin_world['admin'].get(themes_url(custom_themes_admin_world['onion'])))
+    table = body.find('table', id='shipped-themes')
+    assert 'w-auto' in table['class']
+    headings = table.find('thead').find_all('th')
+    assert headings[0].get_text() == 'Theme' and headings[1].find(class_='visually-hidden').get_text() == 'Actions'
