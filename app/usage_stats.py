@@ -57,7 +57,8 @@ from ua_parser import parse as parse_user_agent
 import app as app_pkg
 from app import db
 from app.clock import utcnow
-from app.utils import is_bot
+# A module import, looked up when called: app.utils imports app.anoobis, which imports this module.
+import app.utils as utils
 
 WINDOW_HOURS = 24
 ANON_KEY = 'usage:hll:anon:{hour}'
@@ -163,7 +164,7 @@ def counts_as_page_view(response) -> bool:
     bot challenge page first, as `challenge_served`, so it never counts here.)"""
     if request.method != 'GET' or response.status_code != 200 or response.mimetype != 'text/html':
         return False
-    return not is_bot(request.user_agent.string or '')
+    return not utils.is_bot(request.user_agent.string or '')
 
 
 def challenge_served(response) -> bool:

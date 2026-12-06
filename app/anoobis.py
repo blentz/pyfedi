@@ -46,7 +46,10 @@ from flask import current_app, request
 from flask_login import current_user
 from itsdangerous import BadData, TimestampSigner, URLSafeTimedSerializer
 
+from app import get_ip_address
 from app.cookies import cookie_secure
+# A module import, looked up when called: usage_stats imports app.utils, which imports this module.
+import app.usage_stats as usage_stats
 from app.onion import is_onion_request
 
 COOKIE = 'anoobis3'
@@ -158,8 +161,7 @@ def decision() -> str:
     verdict = classifier_verdict() if classifier_configured() else None
     if verdict is None:
         return PAGE if allowed_agent(request.user_agent.string or '') else CHALLENGE
-    from app.usage_stats import record_verdict   # not at the top: usage_stats imports app.utils, which imports this
-    record_verdict(verdict)
+    usage_stats.record_verdict(verdict)
     if verdict.cls == LEGIT:
         return PAGE
     if verdict.cls == MALICIOUS and tarpit_url():
@@ -210,7 +212,6 @@ def _http() -> httpx.Client:
 
 
 def _payload() -> dict:
-    from app import get_ip_address
     headers = request.headers
     return {'address': get_ip_address(), 'user_agent': request.user_agent.string or '',
             'sec_fetch_mode': headers.get('Sec-Fetch-Mode', ''), 'sec_ch_ua': headers.get('Sec-CH-UA', ''),
@@ -266,9 +267,7 @@ def note_passed():
 def _client_tag() -> str:
     """This client, as the keyed hash of its address with its user agent: what binds a trap link to the client the
     challenge page was served to."""
-    from app import get_ip_address
-    from app.usage_stats import address_digest
-    material = f'{address_digest(get_ip_address()) or ""}|{request.user_agent.string or ""}'
+    material = f'{usage_stats.address_digest(get_ip_address()) or ""}|{request.user_agent.string or ""}'
     return sha256(material.encode()).hexdigest()[:32]
 
 

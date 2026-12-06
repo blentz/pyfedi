@@ -14,7 +14,7 @@ from ua_parser import parse as uaparse
 from app import db, cache, limiter, plugins
 from app import anoobis as anoobis_challenge
 from app.cookies import cookie_secure
-from app.usage_stats import record_script_run
+from app.usage_stats import record_script_run, record_verdict
 from app.cms import members_only_refusal
 from app.branding import current_branding, onion_url, own_value
 from app.activitypub.util import users_total, active_month, local_posts, local_communities, \
@@ -1971,7 +1971,6 @@ def anoobis_more():
         return redirect('/')
     if not anoobis_challenge.trap_token_valid(request.args.get('t')) or not anoobis_challenge.note_trap():
         abort(404)
-    from app.usage_stats import record_verdict
     record_verdict(anoobis_challenge.Verdict(anoobis_challenge.MALICIOUS, ('trap',)))
     return redirect(anoobis_challenge.tarpit_url())
 
