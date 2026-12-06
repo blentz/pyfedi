@@ -68,6 +68,10 @@ SCRIPT_KEY = 'usage:hll:script:{hour}'
 SCRIPT_AGENT_KEY = 'usage:hll:script-agent:{hour}:{agent}'
 CHALLENGED_KEY = 'usage:hll:challenged:{hour}'
 CHALLENGE_ENDPOINT = 'main.anoobis'
+VERDICTS_KEY = 'usage:verdicts:{hour}'   # a hash: "class:<name>" or "signal:<name>" -> requests that hour
+VERDICT_CLASS_KEY = 'usage:hll:verdict:{hour}:{cls}'   # addresses given that class
+VERDICT_CLASSES = ('likely-human', 'likely-legitimate-bot', 'likely-malicious')   # app.anoobis.CLASSES
+VERDICT_FIELDS_PER_HOUR = 40
 TTL_SECONDS = (WINDOW_HOURS + 1) * 3600   # a bucket outlives the window by an hour, so the window is always whole
 DIGEST_BYTES = 16
 AGENTS_PER_HOUR = 50
@@ -100,6 +104,10 @@ class AnonymousUsage(NamedTuple):
     page_views: int
     hours: int        # how many of the window's hours had anything recorded
     agents: list[AgentUsage]   # the most page views first, at most AGENTS_SHOWN
+    # the classifier's verdicts (app/anoobis.py), when one is configured: requests per class and per signal, and
+    # addresses per class (approximate)
+    verdicts: dict[str, int] = {}
+    verdict_addresses: dict[str, int] = {}
 
 
 def hour_bucket(now: datetime) -> str:
@@ -240,6 +248,32 @@ def record_script_run() -> None:
         current_app.logger.warning(f'usage stats: could not record a script run: {e}')
 
 
+def record_verdict(verdict) -> None:
+    """A guarded page asked the classifier about a signed-out request (app/anoobis.py): count the request under its
+    class and each signal, and its address under its class. At most VERDICT_FIELDS_PER_HOUR names an hour, so a
+    classifier answering with ever new signals cannot grow the keyspace. A Redis failure is logged."""
+    redis = app_pkg.redis_client
+    if redis is None or verdict.cls not in VERDICT_CLASSES:
+        return
+    hour = hour_bucket(utcnow())
+    views = VERDICTS_KEY.format(hour=hour)
+    fields = [f'class:{verdict.cls}'] + [f'signal:{signal}' for signal in verdict.signals]
+    try:
+        known = redis.hlen(views)
+        pipe = redis.pipeline(transaction=False)
+        for field in fields[:max(1, VERDICT_FIELDS_PER_HOUR - known)]:
+            pipe.hincrby(views, field, 1)
+        pipe.expire(views, TTL_SECONDS)
+        digest = address_digest(app_pkg.get_ip_address())
+        if digest is not None:
+            key = VERDICT_CLASS_KEY.format(hour=hour, cls=verdict.cls)
+            pipe.pfadd(key, digest)
+            pipe.expire(key, TTL_SECONDS)
+        pipe.execute()
+    except RedisError as e:
+        current_app.logger.warning(f'usage stats: could not record a verdict: {e}')
+
+
 def keep_window_warm(redis, now: datetime) -> None:
     """Touch every key of the window, at most every WARM_EVERY_SECONDS in this process, so a full cache evicts the
     app's idle entries before the window's older hours, which nothing reads or writes until the admin home asks."""
@@ -258,6 +292,8 @@ def keep_window_warm(redis, now: datetime) -> None:
     for bucket, agents in zip(buckets, pipe.execute()):
         keys += [ANON_KEY.format(hour=bucket), SIGNED_IN_KEY.format(hour=bucket), VIEWS_KEY.format(hour=bucket),
                  SCRIPT_KEY.format(hour=bucket), CHALLENGED_KEY.format(hour=bucket)]
+        keys += [VERDICTS_KEY.format(hour=bucket)]
+        keys += [VERDICT_CLASS_KEY.format(hour=bucket, cls=cls) for cls in VERDICT_CLASSES]
         keys += [AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
         keys += [SCRIPT_AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
     redis.touch(*keys)
@@ -296,11 +332,31 @@ def anonymous_usage_24h(now: datetime | None = None) -> AnonymousUsage | None:
             pipe.pfcount(*[SCRIPT_AGENT_KEY.format(hour=bucket, agent=agent) for bucket in buckets])
         counts = pipe.execute()
         agents = [AgentUsage(agent, counts[2 * i], counts[2 * i + 1], views[agent]) for i, agent in enumerate(shown)]
+        verdicts, verdict_addresses = _verdicts(redis, buckets)
     except RedisError as e:
         current_app.logger.warning(f'usage stats: could not count anonymous visitors: {e}')
         return None
     return AnonymousUsage(max(0, either - signed), max(0, script_or_signed - signed),
-                          max(0, challenged_or_anon - anonymous), sum(views.values()), hours, agents)
+                          max(0, challenged_or_anon - anonymous), sum(views.values()), hours, agents,
+                          verdicts, verdict_addresses)
+
+
+def _verdicts(redis, buckets: list[str]) -> tuple[dict[str, int], dict[str, int]]:
+    """The window's verdict counts (field -> requests, most first) and addresses per class."""
+    pipe = redis.pipeline(transaction=False)
+    for bucket in buckets:
+        pipe.hgetall(VERDICTS_KEY.format(hour=bucket))
+    for cls in VERDICT_CLASSES:
+        pipe.pfcount(*[VERDICT_CLASS_KEY.format(hour=bucket, cls=cls) for bucket in buckets])
+    *hourly, = pipe.execute()
+    counts: dict[str, int] = {}
+    for hour in hourly[:len(buckets)]:
+        for field, count in hour.items():
+            field = field.decode() if isinstance(field, bytes) else field
+            counts[field] = counts.get(field, 0) + int(count)
+    ordered = dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
+    addresses = {cls: count for cls, count in zip(VERDICT_CLASSES, hourly[len(buckets):]) if count}
+    return ordered, addresses
 
 
 def users_seen_24h() -> int:

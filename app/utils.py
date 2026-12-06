@@ -59,7 +59,8 @@ from wtforms.validators import ValidationError
 from markupsafe import Markup
 import boto3
 from app import db, cache, httpx_client, celery, get_ip_address, plugins, shaped_memo_name
-from app.anoobis import challenge_needed
+from app.anoobis import CHALLENGE as ANOOBIS_CHALLENGE, TARPIT as ANOOBIS_TARPIT, decision as anoobis_decision, \
+    tarpit_url as anoobis_tarpit_url
 from app.onion import is_onion_request, stamp_activity
 from app.onion_store import onion_store_needed, onion_store_optional, request_redis
 from app.pinned_http import fetch_deadline, is_refused_address
@@ -3790,7 +3791,10 @@ def auth_required_if_private(func):
 def check_anoobis(func):
     @wraps(func)
     def decorated_view(*args, **kwargs):
-        if challenge_needed():   # app/anoobis.py: who is asked, and the signed pass that lets them through
+        outcome = anoobis_decision()   # app/anoobis.py: who is asked, and the signed pass that lets them through
+        if outcome == ANOOBIS_TARPIT:
+            return redirect(anoobis_tarpit_url())
+        if outcome == ANOOBIS_CHALLENGE:
             return redirect(url_for('main.anoobis', next=request.path))
         return func(*args, **kwargs)
 

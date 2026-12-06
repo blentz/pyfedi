@@ -328,9 +328,11 @@ def test_the_windows_keys_are_touched_at_most_every_few_minutes(monkeypatch):
 
     keep_window_warm(redis, NOW)
     keys = redis.touch.call_args.args
-    assert len(keys) == 24 * 5 + 2
+    assert len(keys) == 24 * (5 + 1 + len(usage_stats.VERDICT_CLASSES)) + 2   # + the classifier's verdicts
     assert {ANON_KEY.format(hour=HOUR), SIGNED_IN_KEY.format(hour=HOUR), VIEWS_KEY.format(hour=HOUR),
             SCRIPT_KEY.format(hour=HOUR), CHALLENGED_KEY.format(hour=HOUR),
+            usage_stats.VERDICTS_KEY.format(hour=HOUR),
+            usage_stats.VERDICT_CLASS_KEY.format(hour=HOUR, cls='likely-malicious'),
             AGENT_KEY.format(hour=HOUR, agent='Chrome 131 / Windows'),
             SCRIPT_AGENT_KEY.format(hour=HOUR, agent='Chrome 131 / Windows'),
             ANON_KEY.format(hour='2026022801')} <= set(keys)
