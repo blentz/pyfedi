@@ -1,14 +1,16 @@
 {#- Form fields (plan P1 task 4): the same WTForms objects classic renders with Bootstrap's render_field, written
     without Bootstrap. Import `with context`.
 
-    field(f, hint='', wrap='', **attrs)   one field: its label, the control, its hint and its errors, tied together with
-                                 aria-describedby, and aria-invalid when it has errors. A checkbox puts its label
-                                 after the box; a hidden field is the control alone; a submit is a button. `attrs`
-                                 go on the control (rows, placeholder, autocomplete and so on).
+    field(f, hint='', wrap='', label='', **attrs)   one field: its label, the control, its hint and its errors, tied
+                                 together with aria-describedby, and aria-invalid when it has errors. A checkbox puts
+                                 its label after the box; a hidden field is the control alone; a submit is a button.
+                                 `label` replaces a text field's own label text where the page says it already (a box
+                                 headed with the same words). `attrs` go on the control (rows, placeholder, autocomplete
+                                 and so on).
     errors_summary(form)         the form's errors at its top, each a link to its field (WCAG 3.3.1), in an alert
                                  region; nothing when there are none.
 -#}
-{% macro field(f, hint='', wrap='') -%}
+{% macro field(f, hint='', wrap='', label='') -%}
 {% set described = [] -%}
 {% if hint or f.description %}{% set appended = described.append(f.id ~ '-hint') %}{% endif -%}
 {% if f.errors %}{% set appended = described.append(f.id ~ '-errors') %}{% endif -%}
@@ -28,7 +30,7 @@
   </div>
 {%- else -%}
   <div class="m-field {{ wrap }}">
-    {{ f.label(class='m-label') }}{% if f.flags.required %} <span class="m-required" aria-hidden="true">*</span>{% endif %}
+    {{ f.label(text=label, class='m-label') if label else f.label(class='m-label') }}{% if f.flags.required %} <span class="m-required" aria-hidden="true">*</span>{% endif %}
     {% if hint or f.description %}<p class="m-hint" id="{{ f.id }}-hint">{{ hint or f.description }}</p>{% endif %}
     {{ f(class='m-input' ~ (' m-textarea' if f.type == 'TextAreaField' else ''), **extra) }}
     {% if f.errors %}<ul class="m-error" id="{{ f.id }}-errors">{% for error in f.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}

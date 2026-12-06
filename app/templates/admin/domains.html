@@ -10,8 +10,9 @@
 {% include 'admin/_tabbed_nav.html' %}
 <br>
 
+{#- m-compat-wide: in the modern UI the table takes the whole width, not the reading measure #}
 <div class="row">
-    <div class="col-12 col-md-10">
+    <div class="col-12 m-compat-wide">
         <h2>{{ _('Domains') }}</h2>
         <p>{{ _('These are the domains this site answers on. Adding a domain here does not set up DNS, TLS or a Tor onion service: those are configured on the server.') }}</p>
 
@@ -42,7 +43,7 @@
                     {% endif %}
                     {% for row in rows %}
                     <tr>
-                        <td>{{ row.domain }}{% if row.is_onion %} <span class="badge bg-secondary">onion</span>{% endif %}</td>
+                        <td class="text-break">{{ row.domain }}{% if row.is_onion %} <span class="badge bg-secondary">onion</span>{% endif %}</td>
                         <td>
                             {%- if row.id == default_id %}<span class="badge bg-primary">{{ _('Default') }}</span>
                             {%- elif may_choose_default and not row.is_onion %}<a href="{{ url_for('admin.admin_domains_default', domain_id=row.id) }}">{{ _('Make default') }}</a>

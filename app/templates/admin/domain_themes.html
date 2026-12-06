@@ -23,7 +23,9 @@
         <h1>{{ _('Themes: %(domain)s', domain=row.domain) }}</h1>
         <p>{{ _('The themes that ship with PieFed cannot be changed, but any of them can be copied. A copy belongs to this domain: rename it, change its CSS and add images and fonts to it, then choose it as the domain\'s default theme. People and communities on this domain can choose it too.') }} {{ _('Each theme has a modern look as well: the colours, type and spacing the modern interface shows for it. A copy starts with the look of the theme it was copied from.') }}</p>
 
-        <h2>{{ _('This domain\'s themes') }}</h2>
+        {#- Sections are spaced apart (mt-5) and ordered by what an admin comes here for: this domain's own themes and
+            importing one, its modern UI theme, the shipped themes to copy, then the instance-wide customizer address. #}
+        <h2 class="mt-5">{{ _('This domain\'s themes') }}</h2>
         {% if custom %}
         <div class="table-responsive">
             <table class="table table-striped">
@@ -36,14 +38,16 @@
                         <td>
                             <form method="post" action="{{ url_for('admin.admin_domain_theme_rename', domain_id=row.id, theme_id=own.id) }}" class="d-flex gap-1">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <input type="text" name="name" value="{{ own.name }}" maxlength="100" class="form-control form-control-sm" aria-label="{{ _('Name') }}">
+                                <input type="text" name="name" value="{{ own.name }}" maxlength="100" size="24" class="form-control form-control-sm" aria-label="{{ _('Name') }}">
                                 <button type="submit" class="btn btn-sm btn-outline-secondary">{{ _('Rename') }}</button>
                             </form>
                             {% if own.retired %}<span class="badge bg-secondary">{{ _('retired') }}</span>{% endif %}
                         </td>
                         <td>{{ own.base_theme }}</td>
                         <td>{{ describe_uses(found) or _('Not in use') }}</td>
-                        <td class="text-nowrap">
+                        <td>
+                            {#- Editing first, then the rest; Delete apart from them. They wrap rather than squeeze the name. #}
+                            <div class="d-flex flex-wrap gap-1 align-items-center">
                             <a href="{{ url_for('admin.admin_domain_theme_edit', domain_id=row.id, theme_id=own.id) }}" class="btn btn-sm btn-outline-primary">{{ _('Edit') }}</a>
                             <a href="{{ url_for('ui.theme_look', theme_id=own.id) }}" class="btn btn-sm btn-outline-primary theme-look-link">{{ _('Edit modern look') }}</a>
                             {%- set customize = customize_link('theme', own.id) if on_this_domain else none %}{% if customize %}
@@ -63,10 +67,11 @@
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="submit" class="btn btn-sm btn-outline-secondary">{{ _('Offer again') if own.retired else _('Retire') }}</button>
                             </form>
-                            <form method="post" action="{{ url_for('admin.admin_domain_theme_delete', domain_id=row.id, theme_id=own.id) }}" class="d-inline">
+                            <form method="post" action="{{ url_for('admin.admin_domain_theme_delete', domain_id=row.id, theme_id=own.id) }}" class="d-inline ms-3">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="submit" class="btn btn-sm btn-outline-danger confirm_first" data-confirm="{{ _('Delete the theme %(name)s? This cannot be undone.', name=own.name) }}">{{ _('Delete') }}</button>
                             </form>
+                            </div>
                         </td>
                     </tr>
                     {% endfor %}
@@ -80,29 +85,22 @@
         {% else %}
         <p>{{ _('None yet. Copy one of the themes below to start.') }}</p>
         {% endif %}
-        <form method="post" enctype="multipart/form-data" action="{{ url_for('admin.admin_domain_theme_import', domain_id=row.id) }}" class="d-flex flex-wrap gap-2 align-items-center mb-4">
+        <h3 class="h5 mt-4" id="import-theme">{{ _('Import a theme') }}</h3>
+        <form method="post" enctype="multipart/form-data" action="{{ url_for('admin.admin_domain_theme_import', domain_id=row.id) }}" class="d-flex flex-wrap gap-2 align-items-center mb-4" aria-labelledby="import-theme">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label for="archive">{{ _('Import a theme exported from this or another site:') }}</label>
             <input type="file" id="archive" name="archive" class="form-control w-auto" accept=".zip,application/zip" required>
             <button type="submit" class="btn btn-outline-primary">{{ _('Import') }}</button>
         </form>
 
-        <h2 id="modern-ui-theme">{{ _('The modern UI\'s theme') }}</h2>
+        <h2 id="modern-ui-theme" class="mt-5">{{ _('The modern UI\'s theme') }}</h2>
         {% if on_this_domain and may_edit_theme('domain', row.instance_id) %}
         <p><a href="{{ url_for('ui.domain_theme') }}" id="domain-theme-link">{{ _('This domain\'s modern UI theme: colours, type and spacing') }}</a></p>
         {% elif not on_this_domain %}
         <p class="text-muted">{{ _('To change this domain\'s modern UI theme, open this page on %(domain)s.', domain=row.domain) }}</p>
         {% endif %}
-        {% if customizer_form %}
-        <form method="post" action="{{ url_for('admin.admin_domain_themes_customizer', domain_id=row.id) }}" id="customizer-form" class="mb-4">
-            {{ customizer_form.csrf_token }}
-            {{ render_field(customizer_form.customizer_url) }}
-            <p class="small field_hint">{{ _('A separate application for editing modern UI themes with a live preview. Previews may be framed by this address only. It applies to every domain. Leave empty for none.') }}</p>
-            {{ render_field(customizer_form.customizer_submit) }}
-        </form>
-        {% endif %}
 
-        <h2>{{ _('Themes that ship with PieFed') }}</h2>
+        <h2 class="mt-5">{{ _('Themes that ship with PieFed') }}</h2>
         <div class="table-responsive">
             <table class="table table-striped">
                 <tbody>
@@ -118,6 +116,17 @@
                 </tbody>
             </table>
         </div>
+
+        {#- Instance-wide, so after this domain's own sections rather than between them #}
+        {% if customizer_form %}
+        <h2 class="mt-5" id="theme-customizer">{{ _('Theme customizer') }}</h2>
+        <form method="post" action="{{ url_for('admin.admin_domain_themes_customizer', domain_id=row.id) }}" id="customizer-form" class="mb-4">
+            {{ customizer_form.csrf_token }}
+            {{ render_field(customizer_form.customizer_url) }}
+            <p class="small field_hint">{{ _('A separate application for editing modern UI themes with a live preview. Previews may be framed by this address only. It applies to every domain. Leave empty for none.') }}</p>
+            {{ render_field(customizer_form.customizer_submit) }}
+        </form>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

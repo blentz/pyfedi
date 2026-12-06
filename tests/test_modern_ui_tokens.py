@@ -433,6 +433,31 @@ def test_every_rule_in_modern_css_is_in_a_layer():
     assert re.findall(r'@import url\("[^"]+"\) layer\(classic\);', compat) and '@layer components {' in compat
 
 
+def test_classic_pages_in_the_modern_shell_keep_their_spacing_and_contrast():
+    """The modern reset zeroes heading and paragraph margins from a later layer than Bootstrap's, so on every
+    compatibility-shell page they ran together (the admin themes page, usability review 2026-12-05). The compat
+    sheet puts Bootstrap's spacing back inside the classic content, lifts the faint grey outline button text, and lets
+    a wide admin table opt out of the reading measure."""
+    folder = REPO / 'app' / 'static' / 'css' / 'modern'
+    compat = re.sub(r'/\*.*?\*/', '', (folder / 'classic-compat.css').read_text(), flags=re.S)
+    layer = compat[compat.index('@layer components {'):]
+    for rule in ('.m-compat-content :is(h1, h2, h3, h4, h5, h6) { margin: 0 0 0.5rem; }',
+                 '.m-compat-content :is(p, dl, blockquote, figure) { margin: 0 0 1rem; }',
+                 '.m-compat-content dd { margin: 0 0 0.5rem; }',
+                 '.m-compat-content .btn-outline-secondary { --bs-btn-color: var(--m-color-text); }',
+                 '.m-compat-content:has(.m-compat-wide) { max-width: none; }'):
+        assert rule in layer, rule
+    reset = (folder / 'reset.css').read_text()
+    assert 'h1, h2, h3, h4, h5, h6, p, figure, blockquote, dl, dd { margin: 0; }' in reset   # what the rules undo
+
+
+def test_a_two_label_toggle_shows_the_label_for_its_state():
+    """timeline.html's composer box: one label shows when folded, the other when open, never both."""
+    components = (REPO / 'app' / 'static' / 'css' / 'modern' / 'components.css').read_text()
+    assert 'details:not([open]) > summary .m-when-open, details[open] > summary .m-when-closed { display: none; }' \
+        in components
+
+
 def test_every_modern_stylesheet_is_balanced():
     """A stray brace makes the browser drop the rule after it, silently: every sheet's blocks open and close."""
     for css in (REPO / 'app' / 'static' / 'css' / 'modern').glob('*.css'):

@@ -1,5 +1,6 @@
 """Admin "Domains" section (spec 2026-10-17 §3.1, §3.2)."""
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -309,3 +310,17 @@ def test_a_federating_onion_domain_is_refused_by_the_model(app):
     onion_install = SimpleNamespace(domain='onlyonion.onion', federates=True, is_primary=True)
     refuse_a_federating_onion(onion_install)   # a site whose own SERVER_NAME is an onion federates over Tor, as before
     assert onion_install.federates is True
+
+
+def test_the_table_takes_the_whole_width_and_long_names_wrap(app):
+    """The modern UI's compatibility shell holds a classic page to a reading measure; the domains table asked for more,
+    so it scrolled sideways and cut off its last column. Its column opts out of the measure (classic-compat.css), and
+    a domain name (an onion address is 62 characters) wraps rather than widening the table."""
+    client = app.test_client()
+    login(client, _admin())
+    client.post('/admin/domains', data=_form(csrf(app, client), domain='a' * 56 + '.onion'))
+    page = client.get('/admin/domains').get_data(as_text=True)
+    assert '<div class="col-12 m-compat-wide">' in page and 'col-md-10' not in page
+    assert re.search(r'<td class="text-break">a{56}\.onion', page)
+    compat = (Path(app.root_path) / 'static' / 'css' / 'modern' / 'classic-compat.css').read_text()
+    assert '.m-compat-content:has(.m-compat-wide) { max-width: none; }' in compat

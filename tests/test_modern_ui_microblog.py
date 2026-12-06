@@ -148,7 +148,11 @@ class TestTimelines:
         assert soup.find('script', src=lambda v: v and 'compose_count.js' in v)
         assert soup.find(class_='m-timeline-end')
         box = soup.find('details', id='m-composer-box')   # folds away; open on a plain timeline
-        assert box.has_attr('open') and box.find('summary').get_text(strip=True) == 'Write a post'
+        assert box.has_attr('open')
+        # the toggle names what a click does in each state, not the same words open and closed (CSS shows one)
+        summary = box.find('summary')
+        assert summary.find('span', class_='m-when-closed').get_text() == 'Show the post box'
+        assert summary.find('span', class_='m-when-open').get_text() == 'Hide the post box'
         assert box.find('form', id='m-composer')
 
     def test_caught_up_marks_what_was_seen_last_time(self, app, world):
@@ -269,6 +273,15 @@ class TestComposer:
         response, soup = fetch(app, '/timeline/write', world['member'])
         assert response.status_code == 200 and soup.find('h1').get_text() == 'Write a post'
         assert soup.find('input', attrs={'name': 'private_microblog', 'value': 'private'}).has_attr('checked')
+
+    def test_the_quick_post_box_says_quick_post_once(self, app, world):
+        # the chooser's box is headed Quick post; its field's label said Quick post again under it
+        response, soup = fetch(app, '/add_post', world['member'])
+        box = soup.find('section', id='quick_post')
+        assert response.status_code == 200 and box.find('h2').get_text() == 'Quick post'
+        assert box.get_text().count('Quick post') == 1
+        textarea = box.find('textarea', attrs={'name': 'body'})
+        assert box.find('label', attrs={'for': textarea['id']}).get_text() == 'What do you want to say?'
 
     def test_a_failure_in_the_shared_path_is_a_message(self, app, world, monkeypatch):
         import app.timeline_routes as routes

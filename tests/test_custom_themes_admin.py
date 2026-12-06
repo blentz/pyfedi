@@ -494,3 +494,20 @@ def test_the_migration_makes_stored_theme_links_relative(custom_themes_admin_wor
             migration.downgrade()
     db.session.expire_all()
     assert sorted(log.link for log in db.session.query(ModLog)) == ['admin/domains/2/themes', 'u/someone']
+
+
+def test_the_page_reads_in_sections_with_the_instance_wide_setting_last(custom_themes_admin_world):
+    """Usability review 2026-12-05: the page's parts ran together, the instance-wide customizer address sat between
+    this domain's sections, and eight buttons in one unbreakable row squeezed the theme's name field."""
+    body = soup(custom_themes_admin_world['admin'].get(themes_url(custom_themes_admin_world['onion'])))
+    sections = [h.get_text() for h in body.find_all(['h2', 'h3'])]
+    assert sections == ["This domain's themes", 'Import a theme', "The modern UI's theme",
+                        'Themes that ship with PieFed', 'Theme customizer']
+    assert all('mt-5' in h['class'] for h in body.find_all('h2'))   # space between the sections
+    assert body.find('h2', id='theme-customizer').find_next('form')['id'] == 'customizer-form'
+    assert body.find('form', attrs={'aria-labelledby': 'import-theme'}).find('input', id='archive')
+    row = body.find('input', attrs={'name': 'name', 'value': 'Night'}).find_parent('tr')
+    actions = row.find_all('td')[-1]
+    assert 'text-nowrap' not in actions.get('class', []) and 'flex-wrap' in actions.find('div')['class']
+    delete = actions.find('button', class_='btn-outline-danger')
+    assert delete.get_text() == 'Delete' and 'ms-3' in delete.find_parent('form')['class']   # apart from the rest

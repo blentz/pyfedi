@@ -1,4 +1,6 @@
-if(!setTheme) {
+// set_theme.js defines setTheme on classic pages. The modern UI's compatibility shell loads this file without it, and
+// a bare `!setTheme` there is a ReferenceError that stopped the whole file, every setup below included.
+if (typeof setTheme === 'undefined') {
     const setTheme = theme => {
         if (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
           document.documentElement.setAttribute('data-bs-theme', 'dark')
@@ -450,6 +452,9 @@ window.addEventListener("load", function () {
 function setupMobileNav() {
     var navbarToggler = document.getElementById('navbar-toggler');
     var navbarSupportedContent = document.getElementById('navbarSupportedContent');
+    if (!navbarToggler || !navbarSupportedContent) {
+        return; // the modern UI's compatibility shell has its own navigation
+    }
     navbarToggler.addEventListener("click", function(event) {
         toggleClass('navbarSupportedContent', 'show_menu');
         var isExpanded = navbarSupportedContent.classList.contains('show_menu');
@@ -462,15 +467,20 @@ function setupMobileNav() {
 
     // back button for use on iOS devices. See def display_back_button()
     const back_button = document.getElementById('navbar-back-ios');
-    back_button.addEventListener('click', function(event) {
-        event.preventDefault();
-        history.back();
-    });
+    if (back_button) {
+        back_button.addEventListener('click', function(event) {
+            event.preventDefault();
+            history.back();
+        });
+    }
 }
 
 function setupLightDark() {
     const elem = document.getElementById('color_mode');
     const icon = document.getElementById('color_mode_icon');
+    if (!elem || !icon) {
+        return; // no light/dark button: the modern UI's compatibility shell has its own
+    }
 
     const showActiveTheme = (theme) => {
         if (theme === 'dark') {
@@ -1688,10 +1698,15 @@ window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
     // Stash the event so it can be triggered later.
     deferredPrompt = e;
-    document.getElementById('btn_add_home_screen').style.display = 'inline-block';
+    const button = document.getElementById('btn_add_home_screen');
+    if (button) {
+        button.style.display = 'inline-block';
+    }
 });
 
-document.getElementById('btn_add_home_screen').addEventListener('click', function () {
+// The modern UI's compatibility shell has no install button: without this check the line below threw, and the
+// file stopped there, before copyIcon and checkmark were defined.
+document.getElementById('btn_add_home_screen')?.addEventListener('click', function () {
     // iOS doesn't support beforeinstallprompt, so show manual instructions
     if (/iPad|iPhone|iPod/.test(navigator.userAgent)) {
         alert('To add this app to your home screen:\n\n1. Tap the Share button at the bottom of the screen\n2. Select "Add to Home Screen" from the menu\n3. Tap "Add" to confirm');

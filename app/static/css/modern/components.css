@@ -395,6 +395,8 @@ button.m-reaction:hover { border-color: var(--m-color-border); }
 .m-error-summary ul { margin: 0; padding-inline-start: 1.25rem; }
 .m-more-options > summary { cursor: pointer; min-height: var(--m-target); display: flex; align-items: center; font-weight: 600; }
 .m-more-options[open] { display: flex; flex-direction: column; gap: 0.75rem; }
+/* A toggle that names what a click does: one label for each state (timeline.html's composer box) */
+details:not([open]) > summary .m-when-open, details[open] > summary .m-when-closed { display: none; }
 
 /* Compose (P1 task 10) */
 .m-compose .m-input { width: 100%; }
