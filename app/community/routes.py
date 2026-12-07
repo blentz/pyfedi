@@ -111,6 +111,12 @@ def _forget_sidebar_new_communities(user_id):
 
 
 
+# The sorts show_community orders by. Any other value, which no ordering branch matches, would list the posts in no
+# order at all, so it falls back to the default ('').
+COMMUNITY_SORTS = ('', 'hot', 'top_12h', 'top', 'top_1w', 'top_1m', 'top_1y', 'top_all', 'new', 'live', 'old',
+                   'active')
+
+
 def _community_sort(community) -> str | None:
     """The sort a local community's moderators chose for its modern page when the URL names none (modern UI P5 task 4,
     MU8); the classic page keeps the viewer's own default."""
@@ -500,8 +506,8 @@ def show_community(community: Community, from_instance=None, merged=None):
     page = request.args.get('page', 1, type=int)
     sort = request.args.get('sort', _community_sort(community) or
                             ('' if current_user.is_anonymous else current_user.default_sort))
-    if sort == 'scaled':
-        sort = ''
+    if sort not in COMMUNITY_SORTS:
+        sort = ''   # 'scaled', or one this page cannot order by (a malformed link): its default order, never none
     content_type = request.args.get('content_type', 'posts')
     flair = request.args.get('flair', '')
     tag = request.args.get('tag', '')

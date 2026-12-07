@@ -18,7 +18,9 @@
 {% set is_member = member_state in [SUBSCRIPTION_MEMBER, SUBSCRIPTION_MODERATOR, SUBSCRIPTION_OWNER] %}
 {% set can_see = not (community.private and (current_user.is_anonymous or not community.is_member(current_user))) %}
 {% set may_post = not banned_from_community and (not community.restricted_to_mods or member_state in [SUBSCRIPTION_MODERATOR, SUBSCRIPTION_OWNER]) %}
-{% set here = '?layout=' ~ (post_layout or '') ~ '&content_type=' ~ (content_type or 'posts') ~ '&flair=' ~ (flair or '') %}
+{#- the query a sort link keeps after its own ?sort=...: '&', for one query string (a second '?' made the sort
+    unreadable, and the page unordered) #}
+{% set here = '&layout=' ~ (post_layout or '') ~ '&content_type=' ~ (content_type or 'posts') ~ '&flair=' ~ (flair or '') %}
 
 {% block app_content %}
 <div class="m-page m-page-with-side m-page-feed">
