@@ -126,6 +126,15 @@ class TestTheLivePage:
         assert live_list(soup).find('li', class_='m-timeline-more')   # live_feed.js trims entries, never this
         assert soup.find('form', id='m-composer')
 
+    @pytest.mark.parametrize('choice, shown', [('open', True), ('closed', False), ('sideways', False)])
+    def test_the_post_box_follows_the_members_last_choice(self, app, world, choice, shown):
+        # opened to post on one live tab, it stays open on the next; an unknown value keeps live's folded default
+        client, _token = signed_in(app, world['member'])
+        client.set_cookie('m_composer_box', choice, domain=HOST)
+        soup = soup_of(client.get(TABS['federated'] + '?live=1'))
+        live_list(soup)
+        assert soup.find('details', id='m-composer-box').has_attr('open') is shown
+
 
 class TestTheFragment:
     def get(self, app, user, url, headers=PAGE):

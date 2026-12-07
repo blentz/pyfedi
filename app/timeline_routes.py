@@ -27,6 +27,7 @@ from wtforms import StringField
 
 TABS = ('following', 'local', 'federated')
 CLASSIC = {'following': '/home/subscribed', 'local': '/c/microblogs', 'federated': '/c/microblogs'}
+COMPOSER_BOX = 'm_composer_box'   # the member's last show or hide of the post box, 'open' or 'closed' (composer_box.js)
 
 
 class _NoteDiscussion(CreateDiscussionForm):
@@ -65,6 +66,13 @@ def _microblogs():
     return microblogs if can_create_post(current_user, microblogs) else None
 
 
+def _composer_open(live: bool) -> bool:
+    """Whether the post box starts open. The tabs are whole pages, so the member's last show or hide holds across them;
+    with none (or a value not ours) it is open on a plain timeline and folded on a live one, so arriving notes show."""
+    choice = request.cookies.get(COMPOSER_BOX)
+    return choice == 'open' if choice in ('open', 'closed') else not live
+
+
 def _page(tab: str, form: NoteForm | None = None, status: int = 200):
     before = timeline.parse_cursor(request.args.get('before'))
     viewer = current_user if current_user.is_authenticated else None
@@ -91,11 +99,12 @@ def _page(tab: str, form: NoteForm | None = None, status: int = 200):
         return render_template('timeline/_entries.html', **context)
     microblogs = _microblogs()
     joined = sorted(joined_server_views(viewer.id)) if viewer else []
+    live = timeline_live.page_context(tab, before is None, result.entries)
     context.update(form=form or (_note_form() if microblogs else None),
                    quiet_friends=timeline.quiet_friends(viewer) if viewer else [],
                    server_views=Instance.query.filter(Instance.id.in_(joined)).order_by(Instance.domain).all()
                    if joined else [],
-                   **timeline_live.page_context(tab, before is None, result.entries))
+                   composer_open=_composer_open(live['live']), **live)
     return render_template('timeline/timeline.html', **context), status
 
 

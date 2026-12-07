@@ -154,6 +154,21 @@ class TestTimelines:
         assert summary.find('span', class_='m-when-closed').get_text() == 'Show the post box'
         assert summary.find('span', class_='m-when-open').get_text() == 'Hide the post box'
         assert box.find('form', id='m-composer')
+        assert soup.find('script', src=lambda v: v and 'composer_box.js' in v)   # remembers a show or hide
+
+    @pytest.mark.parametrize('path', ['/timeline', '/timeline/local', '/timeline/federated'])
+    def test_a_hidden_post_box_stays_hidden_on_every_tab(self, app, world, path):
+        # The tabs are whole pages: the member's last choice (composer_box.js's cookie) holds across them
+        client, _token = signed_in(app, world['member'])
+        client.set_cookie('m_composer_box', 'closed', domain=HOST)
+        box = soup_of(client.get(path)).find('details', id='m-composer-box')
+        assert not box.has_attr('open') and box.find('form', id='m-composer')
+
+    @pytest.mark.parametrize('choice', ['open', 'sideways', ''])
+    def test_a_shown_or_unknown_choice_shows_the_box(self, app, world, choice):
+        client, _token = signed_in(app, world['member'])
+        client.set_cookie('m_composer_box', choice, domain=HOST)
+        assert soup_of(client.get('/timeline/local')).find('details', id='m-composer-box').has_attr('open')
 
     def test_caught_up_marks_what_was_seen_last_time(self, app, world):
         world['note'](world['friend'], 30)
