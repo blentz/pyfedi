@@ -25,6 +25,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import cached_property
 from celery import Celery
 from celery.signals import task_failure, task_prerun, worker_init, worker_process_init
+import sqlalchemy
 from sqlalchemy_searchable import make_searchable
 import httpx
 from authlib.integrations.flask_client import OAuth
@@ -155,9 +156,7 @@ MEMO_SHAPE = 'v7'
 @functools.cache
 def memo_shape() -> str:
     """MEMO_SHAPE and a digest of the fields of everything shaped memos pickle. Worked out on first use: the classes'
-    modules import this package."""
-    import sqlalchemy
-    from app import branding, storefront   # models: imported at the foot of this module
+    modules import this package, so they are imported at its foot."""
     shapes = [('DomainInfo', storefront.DomainInfo._fields), ('Branding', branding.Branding._fields),
               ('domain config', tuple(models.TENANT_COLUMNS))]
     shapes += [(model.__name__, tuple(column.key for column in sqlalchemy.inspect(model).column_attrs))
@@ -584,6 +583,7 @@ def create_app(config_class=Config):
 
 from app import models
 from app.storefront import storefront_url
+from app import branding, storefront   # down here, as above: memo_shape reads their classes' fields
 from app.onion_media_routes import bp as onion_media_bp   # down here: it imports db and celery from this package
 from app.tokens.routes import bp as tokens_bp   # down here, as above: it imports db from this package
 from app.ui_routes import bp as ui_bp   # down here, as above
