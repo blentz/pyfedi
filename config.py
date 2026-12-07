@@ -87,6 +87,10 @@ class Config(object):
     # The RAM-only onion store (app/onion_store.py): a Redis run with `save ""`, `appendonly no` and no volume. Every key an
     # onion request writes goes here, never to CACHE_REDIS_URL, whose Redis persists to disk.
     ONION_REDIS_URL = os.environ.get('ONION_REDIS_URL') or 'redis://localhost:6379/2'
+    # What the site keeps about visitors and must not lose while the cache is full: scraper bans and honeypot hits
+    # (app.main.routes.honey_pot) and the rate limiter's counters. CACHE_REDIS_URL by default; point it at a Redis that
+    # does not evict when the cache does, or a swarm of addresses can evict the bans and the sign-in limits with it.
+    STATE_REDIS_URL = os.environ.get('STATE_REDIS_URL') or CACHE_REDIS_URL
     # Seconds the onion client and the limiter's onion storage wait to connect, and for a reply. The store is a local
     # container that answers in well under a millisecond, so half a second is only ever reached when it is gone: an
     # unreachable host that drops packets (not refusing them) then costs an onion request half a second per call, not
@@ -237,9 +241,9 @@ class Config(object):
     SERVE_API_DOCS = os.environ.get('SERVE_API_DOCS') or False
     RATELIMIT_ENABLED = os.environ.get('RATELIMIT_ENABLED', 'True') in ('True', 'true', '1')
     # Flask-Limiter's storage (app.onion_store.OnionRoutedStorage): an onion request's buckets in the onion store, the
-    # rest in the main Redis. A unix socket URL is `redis+unix://` to the limits library.
+    # rest in STATE_REDIS_URL. A unix socket URL is `redis+unix://` to the limits library.
     RATELIMIT_STORAGE_URI = 'onion-routed://'
-    RATELIMIT_STORAGE_OPTIONS = {'main': limits_redis_uri(CACHE_REDIS_URL), 'onion': limits_redis_uri(ONION_REDIS_URL),
+    RATELIMIT_STORAGE_OPTIONS = {'main': limits_redis_uri(STATE_REDIS_URL), 'onion': limits_redis_uri(ONION_REDIS_URL),
                                  'onion_options': {'socket_connect_timeout': ONION_REDIS_TIMEOUT,
                                                    'socket_timeout': ONION_REDIS_TIMEOUT}}
 

@@ -3434,7 +3434,7 @@ def block_honey_pot():
     if is_onion_request():
         return
     if current_user.is_anonymous and g.site.honeypot:
-        if app_pkg.redis_client.exists(f"ban:{ip_address()}"):
+        if app_pkg.state_redis_client.exists(f"ban:{ip_address()}"):
             abort(403)
 
 

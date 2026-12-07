@@ -1040,19 +1040,19 @@ def honey_pot(whatever=None):
     score = now
     member = str(now)  # unique enough for repeated entries
 
-    added = app_pkg.redis_client.zadd(key, {member: score})
+    added = app_pkg.state_redis_client.zadd(key, {member: score})
 
-    if added == 1 and app_pkg.redis_client.ttl(key) == -1:
-        app_pkg.redis_client.expire(key, 86400)  # auto-expire key after 24h of inactivity
+    if added == 1 and app_pkg.state_redis_client.ttl(key) == -1:
+        app_pkg.state_redis_client.expire(key, 86400)  # auto-expire key after 24h of inactivity
 
     # Remove entries older than 24 hours
-    app_pkg.redis_client.zremrangebyscore(key, 0, now - 86400)
+    app_pkg.state_redis_client.zremrangebyscore(key, 0, now - 86400)
 
     # Count recent events
-    count = app_pkg.redis_client.zcount(key, now - 86400, now)
+    count = app_pkg.state_redis_client.zcount(key, now - 86400, now)
 
     if count >= 3:
-        app_pkg.redis_client.set(f"ban:{ip}", 1, ex=86400 * 7 * 4)  # ban scraper for 4 weeks
+        app_pkg.state_redis_client.set(f"ban:{ip}", 1, ex=86400 * 7 * 4)  # ban scraper for 4 weeks
 
     return gibberish(100)
 

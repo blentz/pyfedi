@@ -174,6 +174,8 @@ domain name, without https:// on the front or a slash on the end.
 * `CACHE_TYPE` can be `FileSystemCache` or `RedisCache`. `FileSystemCache` is fine during development (set `CACHE_DIR` to `/tmp/piefed` or `/dev/shm/piefed`)
 while `RedisCache` **should** be used in production. If using `RedisCache`, set `CACHE_REDIS_URL` to `redis://localhost:6379/1` or `unix:///var/run/redis/redis.sock?db=1`. Visit https://yourdomain/testredis to check if your redis url is working.
 
+* `STATE_REDIS_URL` (optional, defaults to `CACHE_REDIS_URL`) holds scraper bans, honeypot hits and rate-limit counters. If your cache Redis has a memory cap and evicts keys when full, point this at a Redis that does not, e.g. `redis://localhost:6379/3` on a Redis without `maxmemory`.
+
 * `CELERY_BROKER_URL` is similar to `CACHE_REDIS_URL` but with a different number on the end: `redis://localhost:6379/0`.
  If using unix socket, try something like `CELERY_BROKER_URL='redis+socket:///var/run/redis/redis.sock?virtual_host=0'`
 

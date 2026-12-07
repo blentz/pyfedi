@@ -922,6 +922,7 @@ def redis_double(monkeypatch):
     for module in ('app.utils', 'app.main.routes', 'app.cli', 'app.activitypub.routes'):
         monkeypatch.setattr(f'{module}.get_redis_connection', lambda *args, **kwargs: server)
     monkeypatch.setattr('app.redis_client', server)
+    monkeypatch.setattr('app.state_redis_client', server)   # STATE_REDIS_URL: bans, honeypot hits
     return server
 
 

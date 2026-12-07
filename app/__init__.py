@@ -209,6 +209,7 @@ def _forget_the_previous_tasks_site(**kwargs):
 httpx_client = httpx.Client(http2=True, transport=pinned_transport(http2=True))  # R162
 oauth = OAuth()
 redis_client = None  # Will be initialized in create_app()
+state_redis_client = None  # STATE_REDIS_URL (config.py): scraper bans and honeypot hits; set in create_app()
 onion_redis_client = None  # the RAM-only onion store (ONION_REDIS_URL, app/onion_store.py); set in create_app()
 
 
@@ -387,9 +388,10 @@ def create_app(config_class=Config):
     })
 
     # Initialize redis_client
-    global redis_client, onion_redis_client
+    global redis_client, state_redis_client, onion_redis_client
     from app.utils import get_redis_connection, get_notable_accounts  # cycle: app.utils imports db and the other extensions from this package
     redis_client = get_redis_connection(app.config['CACHE_REDIS_URL'])
+    state_redis_client = get_redis_connection(app.config['STATE_REDIS_URL'])
     onion_redis_client = get_redis_connection(app.config['ONION_REDIS_URL'],
                                               socket_connect_timeout=app.config['ONION_REDIS_TIMEOUT'],
                                               socket_timeout=app.config['ONION_REDIS_TIMEOUT']) \

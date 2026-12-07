@@ -61,7 +61,7 @@ def redis_server(url: str) -> tuple:
 
 def check_onion_store(app) -> bool:
     """At startup, for a site with an onion: whether `ONION_REDIS_URL` names a Redis of its own. One that shares a
-    server with `CACHE_REDIS_URL` or `CELERY_BROKER_URL` is a database of the persisted main Redis, so the onion's keys
+    server with `CACHE_REDIS_URL`, `STATE_REDIS_URL` or `CELERY_BROKER_URL` is a database of the persisted main Redis, so the onion's keys
     would reach its dump.rdb: that is logged as an ERROR and the caller treats the onion store as down (False). Never a
     reason to fail startup. A Redis Flask cache on the main Redis (the broker's server) is warned about: every cache
     write an onion request makes would go there. A cache Redis of its own may be RAM-only, so it is not."""
@@ -73,7 +73,8 @@ def check_onion_store(app) -> bool:
         app.logger.warning(f"CACHE_TYPE is {config['CACHE_TYPE']}: the onion's cache writes go to the main Redis, "
                            'which persists to disk. Use a FileSystemCache in /dev/shm, or a RAM-only Redis of its own.')
     onion = redis_server(config['ONION_REDIS_URL'])
-    shared = [name for name in ('CACHE_REDIS_URL', 'CELERY_BROKER_URL') if redis_server(config[name]) == onion]
+    shared = [name for name in ('CACHE_REDIS_URL', 'STATE_REDIS_URL', 'CELERY_BROKER_URL')
+              if redis_server(config.get(name) or config['CACHE_REDIS_URL']) == onion]
     if shared:
         app.logger.error(f"ONION_REDIS_URL is on the same Redis server as {' and '.join(shared)}, which persists to "
                          'disk: the onion store is treated as down until it has a Redis of its own.')
