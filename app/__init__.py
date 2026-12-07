@@ -1,6 +1,8 @@
 # This file is part of PieFed, which is licensed under the GNU Affero General Public License (AGPL) version 3.0.
 # You should have received a copy of the GPL along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+import functools
+import hashlib
 import logging
 import os
 import warnings
@@ -139,16 +141,32 @@ babel = Babel(locale_selector=get_locale)
 cache = Cache()
 
 
-# The shape of the classes memos pickle (DomainInfo, Post, PostReply, User, Community). Bump it when one of them
-# gains or loses a field: every memo whose value holds one passes `make_name=shaped_memo_name`, so new code never unpickles an entry the
-# old code left in redis, and a rollback never reads one the new code wrote. v2: per-domain identity (site_domain_id,
-# local_only, DomainInfo.id). v3: DomainInfo.instance_id (plan C2). v4: Branding.sidebar (per-domain branding). v5: DomainInfo's login, offer and grace (monetization phase 3).
-# v6: DomainInfo's paid_membership for registration and login_required (multitenant domain config MT6, MT7).
-MEMO_SHAPE = 'v6'
+# The shape of what memos pickle (DomainInfo, Branding, a domain's configuration dict, and Post, PostReply, User,
+# Community and CommunityMember rows). Every memo whose value holds one passes `make_name=shaped_memo_name`, so new code
+# never reads an entry the old code left in redis, and a rollback never reads one the new code wrote. The name carries
+# a digest of those classes' fields (`memo_shape`), so a field added or dropped moves every such memo to a new name by
+# itself: a hand-bumped version was once forgotten when the domain configuration gained `taglines`, and the old
+# entries, lacking it, raised KeyError until they expired. Bump MEMO_SHAPE by hand only for a change the fields do not
+# show (a value's meaning). v2: per-domain identity. v3: DomainInfo.instance_id. v4: Branding.sidebar. v5: DomainInfo's
+# login, offer and grace. v6: DomainInfo's paid_membership. v7: the digest.
+MEMO_SHAPE = 'v7'
+
+
+@functools.cache
+def memo_shape() -> str:
+    """MEMO_SHAPE and a digest of the fields of everything shaped memos pickle. Worked out on first use: the classes'
+    modules import this package."""
+    import sqlalchemy
+    from app import branding, storefront   # models: imported at the foot of this module
+    shapes = [('DomainInfo', storefront.DomainInfo._fields), ('Branding', branding.Branding._fields),
+              ('domain config', tuple(models.TENANT_COLUMNS))]
+    shapes += [(model.__name__, tuple(column.key for column in sqlalchemy.inspect(model).column_attrs))
+               for model in (models.Post, models.PostReply, models.User, models.Community, models.CommunityMember)]
+    return f'{MEMO_SHAPE}.{hashlib.sha256(repr(shapes).encode()).hexdigest()[:12]}'
 
 
 def shaped_memo_name(fname: str) -> str:
-    return f'{fname}:{MEMO_SHAPE}'
+    return f'{fname}:{memo_shape()}'
 
 
 compress = Compress()

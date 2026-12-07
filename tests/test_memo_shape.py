@@ -9,13 +9,15 @@ import io
 import logging
 import pickle
 import time
+from collections import namedtuple
 
 import pytest
 from cachelib import SimpleCache
 
-from app import cache
+from app import MEMO_SHAPE, branding, cache, domain_config, memo_shape, models, shaped_memo_name, storefront
+from app.branding import branding_for
 from app.main.util import sidebar_active_communities, sidebar_new_communities
-from app.storefront import DomainInfo, domain_rows
+from app.storefront import DomainInfo, domain_rows, primary_domain
 from app.models import Community
 from app.utils import community_moderators, instance_sticky_posts, joined_communities, moderating_communities
 from tests.factories import make_community, make_instance, make_user
@@ -95,3 +97,52 @@ def test_a_communitys_moderators_entry_under_the_old_name_is_ignored(db_session,
     community = make_community('memoed')
     real_cache.set(_old_key(Community.moderators, community), 'OLD SHAPE', timeout=300)
     assert community.moderators() != 'OLD SHAPE'
+
+
+@pytest.fixture
+def fresh_shape():
+    memo_shape.cache_clear()
+    yield
+    memo_shape.cache_clear()
+
+
+def _v6_key(fn, *args):
+    """The key memo shape v6's code memoized `fn(*args)` under, the version the domain configuration gained `taglines`
+    in without a bump."""
+    return cache._memoize_make_cache_key(make_name=lambda name: f'{name}:v6')(fn.uncached, *args)
+
+
+def test_a_domain_configuration_the_code_before_taglines_left_is_never_read(site, real_cache, caplog):
+    """The burst of KeyError 'taglines' after a deploy: the configuration dict a domain's branding reads, memoised by
+    code whose columns had no `taglines`, read by code whose Branding has it."""
+    domain = primary_domain()
+    old = {name: value for name, value in domain_config._effective.uncached(domain.id, domain.is_default).items()
+           if name != 'taglines'}
+    real_cache.set(_v6_key(domain_config._effective, domain.id, domain.is_default), old, timeout=300)
+    assert branding_for(domain).taglines == domain_config.resolve(None, models.default_config())['taglines']
+
+
+def _named_tuple(cls, extra):
+    return namedtuple(cls.__name__, (*cls._fields, extra))
+
+
+@pytest.mark.parametrize('change', [
+    lambda mp: mp.setattr(models, 'TENANT_COLUMNS', (*models.TENANT_COLUMNS, 'a_new_setting')),
+    lambda mp: mp.setattr(models, 'TENANT_COLUMNS', models.TENANT_COLUMNS[:-1]),
+    lambda mp: mp.setattr(storefront, 'DomainInfo', _named_tuple(storefront.DomainInfo, 'a_new_field')),
+    lambda mp: mp.setattr(branding, 'Branding', _named_tuple(branding.Branding, 'a_new_field')),
+    lambda mp: mp.setattr(models, 'Post', models.PostReply),   # a shaped row with other columns
+], ids=['setting added', 'setting dropped', 'DomainInfo field', 'Branding field', 'row columns'])
+def test_a_change_to_what_memos_pickle_moves_them_to_a_new_name(fresh_shape, monkeypatch, change):
+    """No hand-bumped version to forget: the name follows the fields."""
+    before = shaped_memo_name('fn')
+    memo_shape.cache_clear()
+    change(monkeypatch)
+    assert shaped_memo_name('fn') != before
+
+
+def test_the_name_is_the_same_while_nothing_changes(fresh_shape):
+    """A digest of stable fields: every process (web, Celery) agrees on the name, run after run."""
+    first = shaped_memo_name('fn')
+    memo_shape.cache_clear()
+    assert shaped_memo_name('fn') == first == f'fn:{MEMO_SHAPE}.{first.rsplit(".", 1)[1]}'
