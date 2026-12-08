@@ -110,6 +110,27 @@
             </table>
         </div>
         {% endif -%}
+        {% if anonymous.pages -%}
+        <div class="table-responsive">
+            <table class="table table-sm table-striped" id="usage-pages">
+                <caption>{{ _('Pages served to anonymous visitors, by kind of page (the %(count)d with the most)', count=anonymous.pages | length) }}</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">{{ _('Kind of page') }}</th>
+                        <th scope="col" class="text-end">{{ _('Pages') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for page, count in anonymous.pages -%}
+                    <tr>
+                        <td><code>{{ page }}</code></td>
+                        <td class="text-end">{{ count }}</td>
+                    </tr>
+                    {% endfor -%}
+                </tbody>
+            </table>
+        </div>
+        {% endif -%}
         {% if anonymous.hours < 24 -%}
         <p id="usage-hours" class="text-muted">{{ _('Recorded for %(hours)d of the last 24 hours.', hours=anonymous.hours) }}</p>
         {% endif -%}

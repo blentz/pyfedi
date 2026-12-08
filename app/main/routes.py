@@ -928,9 +928,10 @@ def login():
 
 @bp.route('/robots.txt')
 def robots():
-    resp = make_response(render_template('robots.txt', use_rsl=not current_app.config['ALLOW_AI_CRAWLERS'],
-                                          tarpit=anoobis_challenge.tarpit_url()))
+    resp = make_response(anoobis_challenge.robots_text())
     resp.mimetype = 'text/plain'
+    if current_user.is_anonymous:
+        anoobis_challenge.note_robots()   # a classifier lists clients that read it and then ignore it
     return resp
 
 

@@ -195,7 +195,7 @@ def test_no_address_is_kept(app, redis):
     raw = redis_lib.Redis(connection_pool=redis_lib.ConnectionPool(
         **{**redis.connection_pool.connection_kwargs, 'decode_responses': False}))
     keys = raw.keys(b'usage:*')
-    assert len(keys) == 3
+    assert len(keys) == 4   # the anonymous and family HyperLogLogs, and the hashes of families and kinds of page
     for key in keys:
         value = raw.dump(key)
         assert b'203.0.113.7' not in value and digest.encode() not in value
@@ -328,7 +328,7 @@ def test_the_windows_keys_are_touched_at_most_every_few_minutes(monkeypatch):
 
     keep_window_warm(redis, NOW)
     keys = redis.touch.call_args.args
-    assert len(keys) == 24 * (5 + 1 + len(usage_stats.VERDICT_ROWS)) + 2   # + the classifier's verdicts and passes
+    assert len(keys) == 24 * (5 + 2 + len(usage_stats.VERDICT_ROWS)) + 2   # + verdicts, passes, pages
     assert {ANON_KEY.format(hour=HOUR), SIGNED_IN_KEY.format(hour=HOUR), VIEWS_KEY.format(hour=HOUR),
             SCRIPT_KEY.format(hour=HOUR), CHALLENGED_KEY.format(hour=HOUR),
             usage_stats.VERDICTS_KEY.format(hour=HOUR),
@@ -665,3 +665,40 @@ def test_others_on_the_dashboard_get_no_counts_and_none_are_made(app, admin_home
     assert 'Usage in the last 24 hours' not in html and 'usage-anonymous' not in html
     anonymous.assert_not_called()
     seen.assert_not_called()
+
+
+# --- pages by kind ------------------------------------------------------------------------------------------------------
+
+def test_page_views_are_counted_by_kind_of_page(app, redis):
+    visit(app, path='/')
+    visit(app, path='/', address='203.0.113.8')
+    visit(app, path='/communities')
+    visit(app, path='/no/such/route')          # no endpoint
+    usage = anonymous_usage_24h(NOW)
+    assert usage.pages[0] == ('main.index', 2)
+    assert dict(usage.pages) == {'main.index': 2, 'main.list_communities': 1, '(none)': 1}
+
+
+def test_kinds_of_page_are_capped_an_hour(app, redis, monkeypatch):
+    monkeypatch.setattr(usage_stats, 'PAGES_PER_HOUR', 1)
+    visit(app, path='/')
+    visit(app, path='/communities')
+    visit(app, path='/')
+    assert dict(anonymous_usage_24h(NOW).pages) == {'main.index': 2, 'Other': 1}
+
+
+def test_at_most_pages_shown(app, redis, monkeypatch):
+    monkeypatch.setattr(usage_stats, 'PAGES_SHOWN', 1)
+    visit(app, path='/')
+    visit(app, path='/communities')
+    visit(app, path='/communities')
+    assert anonymous_usage_24h(NOW).pages == [('main.list_communities', 2)]
+
+
+def test_the_admin_home_lists_the_kinds_of_page(admin_home):
+    usage = AnonymousUsage(5, 1, 0, 5, 24, [], pages=[('main.index', 4), ('main.list_communities', 1)])
+    html = home(admin_home, usage)
+    table = re.search(r'<table [^>]*id="usage-pages">.*?</table>', html, re.S).group(0)
+    assert re.findall(r'<code>([^<]*)</code></td>\s*<td class="text-end">(\d+)', table) == [
+        ('main.index', '4'), ('main.list_communities', '1')]
+    assert 'usage-pages' not in home(admin_home, AnonymousUsage(5, 1, 0, 5, 24, []))

@@ -30,6 +30,7 @@ GOOGLEBOT = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.
 def fresh_client(monkeypatch):
     monkeypatch.setattr(anoobis, '_client', None)
     monkeypatch.setattr(anoobis, '_last_logged', None)
+    monkeypatch.setattr(anoobis, '_robots', None)
 
 
 @pytest.fixture
@@ -96,7 +97,8 @@ def test_what_it_is_sent(classifier, on):  # noqa: F811
     assert json.loads(sent.content) == {'address': '203.0.113.7', 'user_agent': DESKTOP, 'sec_fetch_mode': 'navigate',
                                         'sec_ch_ua': '"Chromium";v="153"', 'accept_language': 'en', 'secure': True,
                                         'sec_fetch_site': '', 'sec_fetch_dest': '', 'sec_ch_ua_platform': '',
-                                        'sec_ch_ua_mobile': '', 'accept': '', 'accept_encoding': ''}
+                                        'sec_ch_ua_mobile': '', 'accept': '', 'accept_encoding': '',
+                                        'disallowed': True}   # robots.txt disallows /modlog
 
 
 def test_the_consistency_headers_are_sent(classifier, on):  # noqa: F811
@@ -402,3 +404,105 @@ def test_the_admin_home_lists_the_verdicts(admin_home):  # noqa: F811
 
 def test_the_admin_home_has_no_verdict_table_without_verdicts(admin_home):  # noqa: F811
     assert 'usage-verdicts' not in home(admin_home, AnonymousUsage(5, 1, 0, 5, 24, []))
+
+
+# --- robots.txt ----------------------------------------------------------------------------------------------------------
+
+ROBOTS = """Sitemap: https://example.com/sitemap.xml
+User-Agent: *
+  Disallow: /u/
+  Disallow: /post/*/options
+  Disallow: /exact$
+  Allow: /u/public
+  Disallow:
+  Content-Signal: ai-train=no
+
+User-agent: GPTBot
+Disallow: /
+
+User-Agent: ImagesiftBot
+Crawl-delay: 5
+
+User-Agent: VelenPublicWebCrawler
+Disallow: /
+
+User-agent: Baiduspider
+User-agent: PetalBot
+Disallow: / # everything
+Allow: /about
+
+no field here
+License: https://example.com/rsl.xml
+"""
+
+
+def test_parse_robots_groups():
+    groups = anoobis.parse_robots(ROBOTS)
+    assert [tokens for tokens, _ in groups] == [('*',), ('gptbot',), ('imagesiftbot',), ('velenpublicwebcrawler',),
+                                                ('baiduspider', 'petalbot')]
+    assert groups[2][1] == []        # Crawl-delay only: Velen's Disallow is not ImagesiftBot's
+    assert groups[4][1] == [(False, '/'), (True, '/about')]
+
+
+@pytest.mark.parametrize('user_agent, path, expected', [
+    (DESKTOP, '/u/someone', True), (DESKTOP, '/u/public', False),      # the longer Allow wins
+    (DESKTOP, '/post/5/options', True), (DESKTOP, '/post/5', False),
+    (DESKTOP, '/exact', True), (DESKTOP, '/exact/more', False), (DESKTOP, '/c/news', False),
+    ('Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)', '/c/news', True),
+    ('Mozilla/5.0 (compatible; ImagesiftBot)', '/c/news', False),     # its own group has no rules
+    ('Mozilla/5.0 (compatible; PetalBot)', '/c/news', True), ('PetalBot', '/about', False),
+])
+def test_disallowed_by(user_agent, path, expected):
+    assert anoobis.disallowed_by(anoobis.parse_robots(ROBOTS), user_agent, path) is expected
+
+
+def test_groups_naming_the_same_agent_are_combined():
+    groups = anoobis.parse_robots('User-agent: GPTBot\nDisallow: /a\n\nUser-agent: GPTBot\nDisallow: /b\n')
+    assert anoobis.disallowed_by(groups, 'GPTBot/1.2', '/a') and anoobis.disallowed_by(groups, 'GPTBot/1.2', '/b')
+
+
+def test_an_allow_wins_a_tie():
+    groups = anoobis.parse_robots('User-agent: *\nDisallow: /a\nAllow: /a\n')
+    assert not anoobis.disallowed_by(groups, DESKTOP, '/a')
+
+
+def test_no_groups_disallow_nothing():
+    assert anoobis.parse_robots('') == anoobis.parse_robots('Sitemap: https://example.com/s.xml') == []
+    assert not anoobis.disallowed_by([], DESKTOP, '/u/x')
+
+
+def test_the_sites_robots_is_parsed_once_a_while(on):  # noqa: F811
+    with on.test_request_context('/'), patch('app.anoobis.robots_text', wraps=anoobis.robots_text) as text, \
+            patch('app.anoobis._now', return_value=1000.0) as now:
+        assert anoobis.robots_disallowed(DESKTOP, '/u/someone')
+        assert not anoobis.robots_disallowed(DESKTOP, '/c/news')
+        assert text.call_count == 1
+        now.return_value = 1000.0 + anoobis.ROBOTS_CACHE_SECONDS
+        anoobis.robots_disallowed(DESKTOP, '/c/news')
+        assert text.call_count == 2
+
+
+def test_robots_is_noted_for_signed_out_clients(classifier, on):  # noqa: F811
+    noted = classifier.post('/v1/robots').respond(json={'noted': True})
+    response = on.test_client().get('/robots.txt', headers={'User-Agent': 'scraper/1.0'})
+    assert response.status_code == 200 and 'Disallow: /u/' in response.get_data(as_text=True)
+    assert noted.call_count == 1
+
+
+def test_robots_is_not_noted_without_a_classifier(on):  # noqa: F811
+    with respx.mock(assert_all_called=False) as router:
+        assert on.test_client().get('/robots.txt').status_code == 200
+        assert not router.calls
+
+
+def test_robots_is_not_noted_for_members(classifier, on):  # noqa: F811
+    noted = classifier.post('/v1/robots').respond(json={'noted': True})
+    user = make_user(make_instance('test.piefed.local'), 'reader', local=True)
+    db.session.commit()
+    forget_login()
+    client = on.test_client()
+    with client.session_transaction() as session:
+        session['_user_id'] = str(user.id)
+        session['_fresh'] = True
+    assert client.get('/robots.txt').status_code == 200
+    assert not noted.called

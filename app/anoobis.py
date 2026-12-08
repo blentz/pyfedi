@@ -28,8 +28,10 @@ page, as without the challenge.
 verdict per request: `likely-legitimate-bot` gets the page (a search engine from its published address ranges, say),
 `likely-human` the challenge, and `likely-malicious` is redirected to `ANOOBIS_TARPIT_URL` when one is set (an
 endless maze served by other software), else challenged. The classifier is told when the challenge is served, when
-it is solved, and when the challenge page's hidden link (`/anoobis/more`, disallowed in robots.txt) is followed, so
-it can keep a list of clients that never solve it. When it cannot be reached in CLASSIFIER_TIMEOUT, ALLOWED_AGENTS
+it is solved, when the challenge page's hidden link (`/anoobis/more`, disallowed in robots.txt) is followed, and when
+robots.txt is served to a signed-out client, so it can keep a list of clients that never solve it or that read
+robots.txt and then ask for what it disallows (each verdict says whether robots.txt disallows the requested path for
+the client's user agent, `robots_disallowed`). When it cannot be reached in CLASSIFIER_TIMEOUT, ALLOWED_AGENTS
 decides, as without it.
 """
 from __future__ import annotations
@@ -42,7 +44,7 @@ from secrets import token_hex
 from typing import NamedTuple
 
 import httpx
-from flask import current_app, request
+from flask import current_app, render_template, request
 from flask_login import current_user
 from itsdangerous import BadData, TimestampSigner, URLSafeTimedSerializer
 
@@ -226,6 +228,7 @@ def _payload() -> dict:
     payload = {'address': get_ip_address(), 'user_agent': (request.user_agent.string or '')[:MAX_USER_AGENT]}
     payload.update({field: headers.get(header, '')[:MAX_HEADER] for field, header in CLASSIFIER_HEADERS.items()})
     payload['secure'] = cookie_secure(current_app.config.get('SESSION_COOKIE_SECURE'))
+    payload['disallowed'] = robots_disallowed(request.user_agent.string or '', request.path)
     return payload
 
 
@@ -290,6 +293,81 @@ def trap_token() -> str:
 
 def trap_token_valid(token) -> bool:
     return _load(TRAP_SALT, token, CHALLENGE_MAX_AGE) == _client_tag()
+
+
+def note_robots():
+    """robots.txt was served to a signed-out client."""
+    if classifier_configured():
+        ask_classifier('robots')
+
+
+# --- robots.txt --------------------------------------------------------------------------------------------------------
+
+ROBOTS_CACHE_SECONDS = 300
+_robots: tuple[float, list] | None = None   # (expires, parsed groups) for this process
+
+
+def robots_text() -> str:
+    return render_template('robots.txt', use_rsl=not current_app.config['ALLOW_AI_CRAWLERS'], tarpit=tarpit_url())
+
+
+def parse_robots(text: str) -> list[tuple[tuple[str, ...], list[tuple[bool, str]]]]:
+    """robots.txt's groups: (user agent tokens, lower case; [(allowed, path pattern)]). Consecutive User-agent lines
+    share a group; any other line ends the list of agents, so the next User-agent starts a new group (RFC 9309)."""
+    groups: list[tuple[tuple[str, ...], list[tuple[bool, str]]]] = []
+    agents: list[str] = []
+    rules: list[tuple[bool, str]] | None = None
+    for raw in text.splitlines():
+        line = raw.split('#', 1)[0].strip()
+        field, sep, value = line.partition(':')
+        if not sep:
+            continue
+        field, value = field.strip().lower(), value.strip()
+        if field == 'user-agent':
+            if rules is not None:
+                groups.append((tuple(agents), rules))
+                agents, rules = [], None
+            agents.append(value.lower())
+        elif agents:
+            if rules is None:
+                rules = []
+            if field in ('allow', 'disallow') and value:
+                rules.append((field == 'allow', value))
+    if agents:
+        groups.append((tuple(agents), rules or []))
+    return groups
+
+
+def _pattern_matches(pattern: str, path: str) -> bool:
+    anchored = pattern.endswith('$')
+    regex = '.*'.join(re.escape(part) for part in pattern.rstrip('$').split('*'))
+    return re.match(regex + ('$' if anchored else ''), path) is not None
+
+
+def disallowed_by(groups, user_agent: str, path: str) -> bool:
+    """Whether `groups` disallow `path` for `user_agent`: the groups whose token is the longest found in the user
+    agent, else the `*` groups; then the longest matching rule wins, Allow on a tie (RFC 9309)."""
+    agent = user_agent.lower()
+    best, chosen = 0, []
+    for tokens, rules in groups:
+        length = max((len(token) for token in tokens if token != '*' and token in agent), default=0)
+        if length > best:
+            best, chosen = length, list(rules)
+        elif length and length == best:
+            chosen += rules
+    if not best:
+        chosen = [rule for tokens, rules in groups if '*' in tokens for rule in rules]
+    matches = [(len(pattern), allowed) for allowed, pattern in chosen if _pattern_matches(pattern, path)]
+    return bool(matches) and not max(matches)[1]
+
+
+def robots_disallowed(user_agent: str, path: str) -> bool:
+    """Whether this site's robots.txt disallows `path` for `user_agent`; parsed at most every ROBOTS_CACHE_SECONDS."""
+    global _robots
+    now = _now()
+    if _robots is None or now >= _robots[0]:
+        _robots = (now + ROBOTS_CACHE_SECONDS, parse_robots(robots_text()))
+    return disallowed_by(_robots[1], user_agent, path)
 
 
 def note_trap() -> bool:

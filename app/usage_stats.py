@@ -65,6 +65,7 @@ ANON_KEY = 'usage:hll:anon:{hour}'
 SIGNED_IN_KEY = 'usage:hll:signed-in:{hour}'
 AGENT_KEY = 'usage:hll:agent:{hour}:{agent}'
 VIEWS_KEY = 'usage:views:{hour}'   # a hash: family -> page views that hour
+PAGES_KEY = 'usage:pages:{hour}'   # a hash: Flask endpoint (the kind of page, never its URL) -> page views that hour
 SCRIPT_KEY = 'usage:hll:script:{hour}'
 SCRIPT_AGENT_KEY = 'usage:hll:script-agent:{hour}:{agent}'
 CHALLENGED_KEY = 'usage:hll:challenged:{hour}'
@@ -81,6 +82,8 @@ AGENTS_PER_HOUR = 50
 OTHER = 'Other'
 NO_AGENT = '(none)'
 AGENTS_SHOWN = 20
+PAGES_PER_HOUR = 50
+PAGES_SHOWN = 15
 WARM_EVERY_SECONDS = 300
 
 # Fediverse software fetching a page (a link preview, mostly) names itself, often inside another client's product
@@ -111,6 +114,8 @@ class AnonymousUsage(NamedTuple):
     # addresses per class (approximate)
     verdicts: dict[str, int] = {}
     verdict_addresses: dict[str, int] = {}
+    # the kinds of page served (Flask endpoints), the most page views first, at most PAGES_SHOWN
+    pages: list[tuple[str, int]] = []
 
 
 def hour_bucket(now: datetime) -> str:
@@ -201,26 +206,33 @@ def record_visit(response):
             pipe.expire(CHALLENGED_KEY.format(hour=hour), TTL_SECONDS)
             pipe.execute()
         else:
-            record_page_view(redis, hour, digest, agent_family(request.user_agent.string))
+            record_page_view(redis, hour, digest, agent_family(request.user_agent.string), request.endpoint)
         keep_window_warm(redis, now)
     except RedisError as e:
         current_app.logger.warning(f'usage stats: could not record a visit: {e}')
     return response
 
 
-def record_page_view(redis, hour: str, digest: str, agent: str) -> None:
+def record_page_view(redis, hour: str, digest: str, agent: str, endpoint: str | None = None) -> None:
     views = VIEWS_KEY.format(hour=hour)
+    pages = PAGES_KEY.format(hour=hour)
+    page = endpoint or NO_AGENT
     pipe = redis.pipeline(transaction=False)
     pipe.hexists(views, agent)
     pipe.hlen(views)
-    known, families = pipe.execute()
+    pipe.hexists(pages, page)
+    pipe.hlen(pages)
+    known, families, page_known, kinds = pipe.execute()
     if not known and families >= AGENTS_PER_HOUR:
         agent = OTHER   # two requests may both take the last place: the cap is approximate, and that is enough
-    keys = (ANON_KEY.format(hour=hour), AGENT_KEY.format(hour=hour, agent=agent), views)
+    if not page_known and kinds >= PAGES_PER_HOUR:
+        page = OTHER
+    keys = (ANON_KEY.format(hour=hour), AGENT_KEY.format(hour=hour, agent=agent), views, pages)
     pipe = redis.pipeline(transaction=False)
     pipe.pfadd(keys[0], digest)
     pipe.pfadd(keys[1], digest)
     pipe.hincrby(views, agent, 1)
+    pipe.hincrby(pages, page, 1)
     for key in keys:
         pipe.expire(key, TTL_SECONDS)
     pipe.execute()
@@ -307,7 +319,7 @@ def keep_window_warm(redis, now: datetime) -> None:
     for bucket, agents in zip(buckets, pipe.execute()):
         keys += [ANON_KEY.format(hour=bucket), SIGNED_IN_KEY.format(hour=bucket), VIEWS_KEY.format(hour=bucket),
                  SCRIPT_KEY.format(hour=bucket), CHALLENGED_KEY.format(hour=bucket)]
-        keys += [VERDICTS_KEY.format(hour=bucket)]
+        keys += [VERDICTS_KEY.format(hour=bucket), PAGES_KEY.format(hour=bucket)]
         keys += [VERDICT_CLASS_KEY.format(hour=bucket, cls=cls) for cls in VERDICT_ROWS]
         keys += [AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
         keys += [SCRIPT_AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
@@ -348,12 +360,26 @@ def anonymous_usage_24h(now: datetime | None = None) -> AnonymousUsage | None:
         counts = pipe.execute()
         agents = [AgentUsage(agent, counts[2 * i], counts[2 * i + 1], views[agent]) for i, agent in enumerate(shown)]
         verdicts, verdict_addresses = _verdicts(redis, buckets)
+        pages = _pages(redis, buckets)
     except RedisError as e:
         current_app.logger.warning(f'usage stats: could not count anonymous visitors: {e}')
         return None
     return AnonymousUsage(max(0, either - signed), max(0, script_or_signed - signed),
                           max(0, challenged_or_anon - anonymous), sum(views.values()), hours, agents,
-                          verdicts, verdict_addresses)
+                          verdicts, verdict_addresses, pages)
+
+
+def _pages(redis, buckets: list[str]) -> list[tuple[str, int]]:
+    """The window's page views per kind of page (Flask endpoint), the most first, at most PAGES_SHOWN."""
+    pipe = redis.pipeline(transaction=False)
+    for bucket in buckets:
+        pipe.hgetall(PAGES_KEY.format(hour=bucket))
+    counts: dict[str, int] = {}
+    for hour in pipe.execute():
+        for page, count in hour.items():
+            page = page.decode() if isinstance(page, bytes) else page
+            counts[page] = counts.get(page, 0) + int(count)
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:PAGES_SHOWN]
 
 
 def _verdicts(redis, buckets: list[str]) -> tuple[dict[str, int], dict[str, int]]:

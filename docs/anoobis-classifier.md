@@ -18,13 +18,16 @@ Every call is a `POST` with a JSON body describing the current request:
 {"address": "203.0.113.5", "user_agent": "...", "sec_fetch_mode": "navigate", "sec_ch_ua": "...",
  "accept_language": "en", "secure": true, "sec_fetch_site": "none", "sec_fetch_dest": "document",
  "sec_ch_ua_platform": "\"Windows\"", "sec_ch_ua_mobile": "?0", "accept": "text/html,...",
- "accept_encoding": "gzip, deflate, br"}
+ "accept_encoding": "gzip, deflate, br", "disallowed": false}
 ```
 
 `secure` is whether the site is served over HTTPS (`SESSION_COOKIE_SECURE` and the request's storefront). Each other
 field is the request header of that name, or an empty string when it was not sent; the user agent is cut to 1024
 characters and each header to 512. The last six (`sec_fetch_site` to `accept_encoding`) let a classifier check that
 a request's headers agree with each other and with the browser its user agent names; a classifier may ignore them.
+`disallowed` is whether this site's robots.txt disallows the requested path for the client's user agent (RFC 9309
+matching: the group with the longest user-agent token found in the user agent, else `*`; the longest matching rule,
+Allow on a tie), from the same template `/robots.txt` serves, parsed at most every five minutes.
 
 | Call | When | Answer used |
 |---|---|---|
@@ -32,6 +35,7 @@ a request's headers agree with each other and with the browser its user agent na
 | `/v1/challenged` | the challenge page is served to a signed-out visitor | ignored |
 | `/v1/passed` | a signed-out visitor solves the challenge | ignored (counted on the admin home, see Counts) |
 | `/v1/trap` | `/anoobis/more`, the challenge page's hidden link, is followed | `{"listed": bool}`: false means do not trap (a 404) |
+| `/v1/robots` | `/robots.txt` is served to a signed-out client | ignored (a classifier may list a program that reads it and then asks for a page it disallows) |
 
 ## What PieFed does with the verdict
 
@@ -55,5 +59,8 @@ Each verdict is counted in the admin home's usage statistics: requests per class
 class (`app/usage_stats.py`, `record_verdict`). Beside them, solved challenges and their addresses
 (`record_challenge_passed`). The admin home names each class by what PieFed does with it: `likely-human` means only
 that the classifier did not identify the client, so crawlers that rotate through residential addresses are counted
-there too; the people are those who solve the challenge. Signal names must match `[a-z][a-z-]{0,39}`; at most eight are kept
+there too; the people are those who solve the challenge.
+
+The admin home also counts the pages served to anonymous visitors by kind of page (the Flask endpoint, never the URL;
+at most 50 kinds an hour, the rest as "Other"), so it shows which pages the challenge does not guard are being read. Signal names must match `[a-z][a-z-]{0,39}`; at most eight are kept
 per verdict and forty names an hour.
