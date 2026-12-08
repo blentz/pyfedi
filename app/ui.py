@@ -436,6 +436,7 @@ def register_template_globals(app) -> None:
 # A test fails when this list and the code disagree, so a new direct caller is a decision, not an accident.
 DIRECT_RENDERERS = {
     'app/admin/util.py': 'emails',
+    'app/anoobis.py': 'robots.txt, plain text with no UI (served by main.robots, read for the bot challenge)',
     'app/cli.py': 'emails',
     'app/community/routes.py': 'emails and htmx fragments',
     'app/email.py': 'emails',
