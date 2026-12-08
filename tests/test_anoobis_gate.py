@@ -41,9 +41,18 @@ def test_a_page_no_route_matches_is_challenged(on):  # noqa: F811
 
 
 @pytest.mark.parametrize('path, headers', [
+    ('/a-cms-page', {'Accept': AP}),   # the 404 handler serves the CMS page whatever is asked for
+    ('/nodeinfox', {}),                # not under /nodeinfo/
+])
+def test_an_unrouted_path_is_not_opened_by_a_header_or_a_lookalike(on, path, headers):  # noqa: F811
+    with on.test_request_context(path, headers=headers):
+        assert not anoobis_gate._exempt()
+
+
+@pytest.mark.parametrize('path, headers', [
     ('/auth/login', {}), ('/auth/register', {}), ('/privacy', {}), ('/about', {}), ('/robots.txt', {}),
     ('/anoobis?next=/', {}), ('/.well-known/nodeinfo', {}), ('/nodeinfo/2.0', {}), ('/api/alpha/site', {}),
-    ('/api/v1/instance', {}), ('/static/nothing.css', {}), ('/no/such/thing', {'Accept': AP}),
+    ('/api/v1/instance', {}), ('/static/nothing.css', {}), ('/nodeinfo/9.9', {}),
     ('/', {'Accept': AP}),   # the site actor's document for another server
     ('/index/feed', {}), ('/community/news/feed', {}), ('/u/someone', {'Accept': AP}),
 ])

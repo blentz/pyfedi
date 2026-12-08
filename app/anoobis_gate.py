@@ -13,8 +13,9 @@ Denying by default, as app/login_gate.py does: every GET or HEAD from a signed-o
   a document when asked for one), the APIs (`/api/`, and the app blueprints in MACHINE_BLUEPRINTS), RSS feeds and
   other views that check their own token (`has_own_login_gate`), `/.well-known/`.
 
-A request no route matches is guarded too, since the 404 handler serves CMS pages; one for a path in UNROUTED_OPEN or
-asking for ActivityPub is not. `decision()` lets a client with a pass, a member and an onion visitor through, and with
+A request no route matches is guarded too, since the 404 handler serves CMS pages whatever the request asks for: only
+a path under UNROUTED_OPEN is not. An ActivityPub Accept header does not open one (anybody can send it, and the CMS
+page would still be served). `decision()` lets a client with a pass, a member and an onion visitor through, and with
 a classifier, a verified search engine. It is asked once per request: the answer is kept in `g.anoobis_decision`,
 which `check_anoobis` on a view uses rather than asking (and counting a verdict) again.
 """
@@ -30,7 +31,7 @@ from app.utils import is_activitypub_request
 OPEN_HERE = OPEN | {'main.anoobis_more'}
 MACHINE_BLUEPRINTS = frozenset({'oauth_server', 'mastodon', 'peertube', 'lemmy', 'lemmy_v4', 'gpodder', 'tokens',
                                 'onion_media'})
-UNROUTED_OPEN = ('/api/', '/static/', '/.well-known/', '/nodeinfo')
+UNROUTED_OPEN = ('/api/', '/static/', '/.well-known/', '/nodeinfo/')
 
 
 def _exempt() -> bool:
@@ -38,7 +39,7 @@ def _exempt() -> bool:
         return True
     endpoint = request.endpoint
     if endpoint is None:
-        return request.path.startswith(UNROUTED_OPEN) or is_activitypub_request()
+        return request.path.startswith(UNROUTED_OPEN)
     if endpoint in OPEN_HERE or endpoint.split('.')[0] in MACHINE_BLUEPRINTS or endpoint in FEDERATION:
         return True
     if endpoint.split('.')[0] == FEDERATION_BLUEPRINT:
