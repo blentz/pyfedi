@@ -14,7 +14,7 @@ import app as app_pkg
 import app.anoobis as anoobis
 from app import db
 from app.usage_stats import VERDICT_CLASSES, VERDICTS_KEY, AnonymousUsage, anonymous_usage_24h, hour_bucket, \
-    record_verdict
+    record_challenge_passed, record_verdict
 from tests.conftest import forget_login
 from tests.factories import make_instance, make_user
 from tests.test_anoobis import DESKTOP, on  # noqa: F401 - the fixture
@@ -94,7 +94,30 @@ def test_what_it_is_sent(classifier, on):  # noqa: F811
     sent = route.calls.last.request
     assert sent.headers['Authorization'] == 'Bearer secret-token'
     assert json.loads(sent.content) == {'address': '203.0.113.7', 'user_agent': DESKTOP, 'sec_fetch_mode': 'navigate',
-                                        'sec_ch_ua': '"Chromium";v="153"', 'accept_language': 'en', 'secure': True}
+                                        'sec_ch_ua': '"Chromium";v="153"', 'accept_language': 'en', 'secure': True,
+                                        'sec_fetch_site': '', 'sec_fetch_dest': '', 'sec_ch_ua_platform': '',
+                                        'sec_ch_ua_mobile': '', 'accept': '', 'accept_encoding': ''}
+
+
+def test_the_consistency_headers_are_sent(classifier, on):  # noqa: F811
+    route = answer(classifier, anoobis.HUMAN)
+    headers = {'Sec-Fetch-Site': 'none', 'Sec-Fetch-Dest': 'document', 'Sec-CH-UA-Platform': '"Windows"',
+               'Sec-CH-UA-Mobile': '?0', 'Accept': 'text/html', 'Accept-Encoding': 'gzip, br'}
+    with context(on, headers=headers):
+        anoobis.decision()
+    sent = json.loads(route.calls.last.request.content)
+    assert {field: sent[field] for field in ('sec_fetch_site', 'sec_fetch_dest', 'sec_ch_ua_platform',
+                                             'sec_ch_ua_mobile', 'accept', 'accept_encoding')} == {
+        'sec_fetch_site': 'none', 'sec_fetch_dest': 'document', 'sec_ch_ua_platform': '"Windows"',
+        'sec_ch_ua_mobile': '?0', 'accept': 'text/html', 'accept_encoding': 'gzip, br'}
+
+
+def test_long_values_are_cut(classifier, on):  # noqa: F811
+    route = answer(classifier, anoobis.HUMAN)
+    with context(on, 'x' * 5000, headers={'Accept': 'a' * 5000}):
+        anoobis.decision()
+    sent = json.loads(route.calls.last.request.content)
+    assert (len(sent['user_agent']), len(sent['accept'])) == (anoobis.MAX_USER_AGENT, anoobis.MAX_HEADER)
 
 
 @pytest.mark.parametrize('respond', [
@@ -152,8 +175,9 @@ def test_without_a_classifier_nothing_is_asked(on):  # noqa: F811
     with respx.mock(assert_all_called=False) as router, context(on):
         assert anoobis.ask_classifier('verdict') is None
         anoobis.note_challenged()
-        anoobis.note_passed()
-        assert not router.calls
+        with patch('app.usage_stats.record_challenge_passed') as recorded:
+            anoobis.note_passed()
+        assert not router.calls and not recorded.called
 
 
 def test_the_http_client_is_made_once(classifier, on):  # noqa: F811
@@ -213,8 +237,9 @@ def test_a_solved_challenge_is_noted(classifier, on, monkeypatch):  # noqa: F811
     monkeypatch.setitem(on.config, 'ANOOBIS_DIFFICULTY_DESKTOP', 0)
     with on.test_request_context('/'):
         token = anoobis._serializer(anoobis.CHALLENGE_SALT).dumps({'salt': 'x', 'bits': 0})
-    response = on.test_client().get('/anoobis/pass', query_string={'token': token, 'nonce': '0', 'next': '/'})
-    assert response.status_code == 302 and passed.call_count == 1
+    with patch('app.usage_stats.record_challenge_passed') as recorded:
+        response = on.test_client().get('/anoobis/pass', query_string={'token': token, 'nonce': '0', 'next': '/'})
+    assert response.status_code == 302 and passed.call_count == 1 and recorded.call_count == 1
 
 
 def trap_link(app, user_agent=DESKTOP, address='127.0.0.1'):
@@ -311,6 +336,29 @@ def test_verdicts_are_counted_per_class_and_signal(app, redis):
     assert usage.verdict_addresses == {'likely-human': 1, 'likely-malicious': 2}
 
 
+def passed(app, address='203.0.113.7'):
+    with app.test_request_context('/', environ_base={'REMOTE_ADDR': address}), \
+            patch('app.usage_stats.utcnow', return_value=NOW):
+        record_challenge_passed()
+
+
+def test_solved_challenges_are_counted_beside_the_classes(app, redis):
+    verdict(app, anoobis.HUMAN)
+    verdict(app, anoobis.HUMAN, address='203.0.113.8')
+    passed(app)
+    passed(app)
+    usage = anonymous_usage_24h(NOW)
+    assert usage.verdicts == {'class:likely-human': 2, 'event:passed': 2}
+    assert usage.verdict_addresses == {'likely-human': 2, 'passed': 1}
+
+
+def test_a_redis_failure_on_a_solved_challenge_is_logged(app, redis):
+    with patch.object(app_pkg.redis_client, 'hlen', side_effect=redis_lib.RedisError('gone')), \
+            patch.object(app.logger, 'warning') as warning:
+        passed(app)
+    assert 'could not record a solved challenge' in warning.call_args.args[0]
+
+
 def test_the_names_an_hour_are_capped(app, redis, monkeypatch):
     monkeypatch.setattr('app.usage_stats.VERDICT_FIELDS_PER_HOUR', 3)
     verdict(app, anoobis.HUMAN, ['a', 'b', 'c'])   # takes three names
@@ -329,6 +377,7 @@ def test_a_redis_failure_is_logged(app, redis):
 def test_without_redis_nothing_is_counted(app, monkeypatch):
     monkeypatch.setattr(app_pkg, 'redis_client', None)
     verdict(app, anoobis.HUMAN)
+    passed(app)
 
 
 def test_the_classes_match():
@@ -336,13 +385,19 @@ def test_the_classes_match():
 
 
 def test_the_admin_home_lists_the_verdicts(admin_home):  # noqa: F811
-    usage = AnonymousUsage(5, 1, 0, 5, 24, [], {'class:likely-malicious': 9, 'signal:listed': 7},
-                           {'likely-malicious': 4})
+    usage = AnonymousUsage(5, 1, 0, 5, 24, [], {'class:likely-human': 20, 'class:likely-malicious': 9,
+                                                'signal:listed': 7, 'event:passed': 3, 'class:likely-legitimate-bot': 2,
+                                                'class:likely-alien': 1},
+                           {'likely-human': 18, 'likely-malicious': 4, 'passed': 2})
     html = home(admin_home, usage)
     table = re.search(r'<table [^>]*id="usage-verdicts">.*?</table>', html, re.S).group(0)
     rows = [tuple(re.sub(r'<[^>]+>', '', cell).strip() for cell in re.findall(r'<td[^>]*>(.*?)</td>', row, re.S))
             for row in re.findall(r'<tr>\s*<td.*?</tr>', table, re.S)]
-    assert rows == [('likely-malicious', '9', '4'), ('listed', '7', '')]
+    assert rows == [('Not identified: sent to the challenge likely-human', '20', '18'),
+                    ('Likely malicious: sent to the tarpit likely-malicious', '9', '4'), ('listed', '7', ''),
+                    ('Solved the challenge (browsers, most likely people) passed', '3', '2'),
+                    ('Identified bot: served the page likely-legitimate-bot', '2', '0'), ('likely-alien', '1', '0')]
+    assert '<code>likely-human</code>' in table
 
 
 def test_the_admin_home_has_no_verdict_table_without_verdicts(admin_home):  # noqa: F811

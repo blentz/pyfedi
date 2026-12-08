@@ -211,12 +211,22 @@ def _http() -> httpx.Client:
         return _client
 
 
+# The request headers sent to the classifier (docs/anoobis-classifier.md): field -> header. The last six are for its
+# header consistency checks, which only count for now.
+CLASSIFIER_HEADERS = {'sec_fetch_mode': 'Sec-Fetch-Mode', 'sec_ch_ua': 'Sec-CH-UA', 'accept_language': 'Accept-Language',
+                      'sec_fetch_site': 'Sec-Fetch-Site', 'sec_fetch_dest': 'Sec-Fetch-Dest',
+                      'sec_ch_ua_platform': 'Sec-CH-UA-Platform', 'sec_ch_ua_mobile': 'Sec-CH-UA-Mobile',
+                      'accept': 'Accept', 'accept_encoding': 'Accept-Encoding'}
+MAX_USER_AGENT = 1024   # longer values are cut, so the body stays well under the classifier's limit
+MAX_HEADER = 512
+
+
 def _payload() -> dict:
     headers = request.headers
-    return {'address': get_ip_address(), 'user_agent': request.user_agent.string or '',
-            'sec_fetch_mode': headers.get('Sec-Fetch-Mode', ''), 'sec_ch_ua': headers.get('Sec-CH-UA', ''),
-            'accept_language': headers.get('Accept-Language', ''),
-            'secure': cookie_secure(current_app.config.get('SESSION_COOKIE_SECURE'))}
+    payload = {'address': get_ip_address(), 'user_agent': (request.user_agent.string or '')[:MAX_USER_AGENT]}
+    payload.update({field: headers.get(header, '')[:MAX_HEADER] for field, header in CLASSIFIER_HEADERS.items()})
+    payload['secure'] = cookie_secure(current_app.config.get('SESSION_COOKIE_SECURE'))
+    return payload
 
 
 def ask_classifier(action: str) -> dict | None:
@@ -259,9 +269,10 @@ def note_challenged():
 
 
 def note_passed():
-    """A signed-out visitor solved the challenge."""
+    """A signed-out visitor solved the challenge: the classifier is told, and the admin home counts it."""
     if classifier_configured():
         ask_classifier('passed')
+        usage_stats.record_challenge_passed()
 
 
 def _client_tag() -> str:

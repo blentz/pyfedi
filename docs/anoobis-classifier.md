@@ -16,16 +16,21 @@ Every call is a `POST` with a JSON body describing the current request:
 
 ```json
 {"address": "203.0.113.5", "user_agent": "...", "sec_fetch_mode": "navigate", "sec_ch_ua": "...",
- "accept_language": "en", "secure": true}
+ "accept_language": "en", "secure": true, "sec_fetch_site": "none", "sec_fetch_dest": "document",
+ "sec_ch_ua_platform": "\"Windows\"", "sec_ch_ua_mobile": "?0", "accept": "text/html,...",
+ "accept_encoding": "gzip, deflate, br"}
 ```
 
-`secure` is whether the site is served over HTTPS (`SESSION_COOKIE_SECURE` and the request's storefront).
+`secure` is whether the site is served over HTTPS (`SESSION_COOKIE_SECURE` and the request's storefront). Each other
+field is the request header of that name, or an empty string when it was not sent; the user agent is cut to 1024
+characters and each header to 512. The last six (`sec_fetch_site` to `accept_encoding`) let a classifier check that
+a request's headers agree with each other and with the browser its user agent names; a classifier may ignore them.
 
 | Call | When | Answer used |
 |---|---|---|
 | `/v1/verdict` | a signed-out visitor without a pass asks for a guarded page | `{"class": "likely-human" \| "likely-legitimate-bot" \| "likely-malicious", "signals": ["..."]}` |
 | `/v1/challenged` | the challenge page is served to a signed-out visitor | ignored |
-| `/v1/passed` | a signed-out visitor solves the challenge | ignored |
+| `/v1/passed` | a signed-out visitor solves the challenge | ignored (counted on the admin home, see Counts) |
 | `/v1/trap` | `/anoobis/more`, the challenge page's hidden link, is followed | `{"listed": bool}`: false means do not trap (a 404) |
 
 ## What PieFed does with the verdict
@@ -47,5 +52,8 @@ The hidden link appears only when both `ANOOBIS_CLASSIFIER_URL` and `ANOOBIS_TAR
 ## Counts
 
 Each verdict is counted in the admin home's usage statistics: requests per class and per signal, and addresses per
-class (`app/usage_stats.py`, `record_verdict`). Signal names must match `[a-z][a-z-]{0,39}`; at most eight are kept
+class (`app/usage_stats.py`, `record_verdict`). Beside them, solved challenges and their addresses
+(`record_challenge_passed`). The admin home names each class by what PieFed does with it: `likely-human` means only
+that the classifier did not identify the client, so crawlers that rotate through residential addresses are counted
+there too; the people are those who solve the challenge. Signal names must match `[a-z][a-z-]{0,39}`; at most eight are kept
 per verdict and forty names an hour.

@@ -90,12 +90,20 @@
                     </tr>
                 </thead>
                 <tbody>
+                    {#- the classifier's class names say what the challenge does with a request, not what is known:
+                        likely-human is everyone not identified, so the people are those who solved the challenge -#}
+                    {% set verdict_labels = {
+                        'likely-human': _('Not identified: sent to the challenge'),
+                        'likely-legitimate-bot': _('Identified bot: served the page'),
+                        'likely-malicious': _('Likely malicious: sent to the tarpit'),
+                        'passed': _('Solved the challenge (browsers, most likely people)'),
+                    } -%}
                     {% for field, count in anonymous.verdicts.items() -%}
                     {% set kind, _sep, name = field.partition(':') -%}
                     <tr>
-                        <td>{% if kind == 'class' %}<strong>{{ name }}</strong>{% else %}{{ name }}{% endif %}</td>
+                        <td>{% if kind in ('class', 'event') %}<strong>{{ verdict_labels.get(name, name) }}</strong>{% if name in verdict_labels %} <code>{{ name }}</code>{% endif %}{% else %}{{ name }}{% endif %}</td>
                         <td class="text-end">{{ count }}</td>
-                        <td class="text-end">{% if kind == 'class' %}{{ anonymous.verdict_addresses.get(name, 0) }}{% endif %}</td>
+                        <td class="text-end">{% if kind in ('class', 'event') %}{{ anonymous.verdict_addresses.get(name, 0) }}{% endif %}</td>
                     </tr>
                     {% endfor -%}
                 </tbody>

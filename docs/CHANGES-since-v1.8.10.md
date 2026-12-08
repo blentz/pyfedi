@@ -1967,7 +1967,10 @@ commit each:
   or challenged when that is unset), in place of the user-agent allowlist. The service is told when the challenge is
   served and solved, and when the challenge page's hidden link `/anoobis/more` (disallowed in robots.txt) is followed,
   so it can list clients that never solve it. Any failure falls back to the allowlist. The admin home counts
-  requests per class and signal. Protocol: `docs/anoobis-classifier.md`.
+  requests per class and signal, and solved challenges, and names each class by what is done with it
+  (likely-human is "not identified: sent to the challenge"). PieFed also sends the headers a classifier needs to
+  check a browser's headers against each other (Sec-Fetch-Site/Dest, Sec-CH-UA-Platform/Mobile, Accept,
+  Accept-Encoding). Protocol: `docs/anoobis-classifier.md`.
 - **Mastodon streaming.** Apps signed in through the Mastodon API get live updates: the ten
   `/api/v1/streaming/*` operations and the WebSocket, from a separate uvicorn process fed by Redis, each event
   checked against the REST read it stands for. Off until `STREAMING_URL` is set. The Mastodon API now reports

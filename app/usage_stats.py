@@ -69,9 +69,11 @@ SCRIPT_KEY = 'usage:hll:script:{hour}'
 SCRIPT_AGENT_KEY = 'usage:hll:script-agent:{hour}:{agent}'
 CHALLENGED_KEY = 'usage:hll:challenged:{hour}'
 CHALLENGE_ENDPOINT = 'main.anoobis'
-VERDICTS_KEY = 'usage:verdicts:{hour}'   # a hash: "class:<name>" or "signal:<name>" -> requests that hour
-VERDICT_CLASS_KEY = 'usage:hll:verdict:{hour}:{cls}'   # addresses given that class
+VERDICTS_KEY = 'usage:verdicts:{hour}'   # a hash: "class:<name>", "signal:<name>" or "event:passed" -> requests
+VERDICT_CLASS_KEY = 'usage:hll:verdict:{hour}:{cls}'   # addresses given that class, or that solved the challenge
 VERDICT_CLASSES = ('likely-human', 'likely-legitimate-bot', 'likely-malicious')   # app.anoobis.CLASSES
+PASSED = 'passed'   # beside the classes: signed-out visitors who solved the challenge while a classifier was asked
+VERDICT_ROWS = VERDICT_CLASSES + (PASSED,)
 VERDICT_FIELDS_PER_HOUR = 40
 TTL_SECONDS = (WINDOW_HOURS + 1) * 3600   # a bucket outlives the window by an hour, so the window is always whole
 DIGEST_BYTES = 16
@@ -253,12 +255,24 @@ def record_verdict(verdict) -> None:
     """A guarded page asked the classifier about a signed-out request (app/anoobis.py): count the request under its
     class and each signal, and its address under its class. At most VERDICT_FIELDS_PER_HOUR names an hour, so a
     classifier answering with ever new signals cannot grow the keyspace. A Redis failure is logged."""
+    if verdict.cls not in VERDICT_CLASSES:
+        return
+    _record_verdict_fields([f'class:{verdict.cls}'] + [f'signal:{signal}' for signal in verdict.signals], verdict.cls,
+                           'a verdict')
+
+
+def record_challenge_passed() -> None:
+    """A signed-out visitor solved the challenge while a classifier is configured: count it, and its address, beside
+    the classes. The classifier's likely-human means only "not identified"; the people are the ones who solve it."""
+    _record_verdict_fields([f'event:{PASSED}'], PASSED, 'a solved challenge')
+
+
+def _record_verdict_fields(fields: list[str], row: str, what: str) -> None:
     redis = app_pkg.redis_client
-    if redis is None or verdict.cls not in VERDICT_CLASSES:
+    if redis is None:
         return
     hour = hour_bucket(utcnow())
     views = VERDICTS_KEY.format(hour=hour)
-    fields = [f'class:{verdict.cls}'] + [f'signal:{signal}' for signal in verdict.signals]
     try:
         known = redis.hlen(views)
         pipe = redis.pipeline(transaction=False)
@@ -267,12 +281,12 @@ def record_verdict(verdict) -> None:
         pipe.expire(views, TTL_SECONDS)
         digest = address_digest(app_pkg.get_ip_address())
         if digest is not None:
-            key = VERDICT_CLASS_KEY.format(hour=hour, cls=verdict.cls)
+            key = VERDICT_CLASS_KEY.format(hour=hour, cls=row)
             pipe.pfadd(key, digest)
             pipe.expire(key, TTL_SECONDS)
         pipe.execute()
     except RedisError as e:
-        current_app.logger.warning(f'usage stats: could not record a verdict: {e}')
+        current_app.logger.warning(f'usage stats: could not record {what}: {e}')
 
 
 def keep_window_warm(redis, now: datetime) -> None:
@@ -294,7 +308,7 @@ def keep_window_warm(redis, now: datetime) -> None:
         keys += [ANON_KEY.format(hour=bucket), SIGNED_IN_KEY.format(hour=bucket), VIEWS_KEY.format(hour=bucket),
                  SCRIPT_KEY.format(hour=bucket), CHALLENGED_KEY.format(hour=bucket)]
         keys += [VERDICTS_KEY.format(hour=bucket)]
-        keys += [VERDICT_CLASS_KEY.format(hour=bucket, cls=cls) for cls in VERDICT_CLASSES]
+        keys += [VERDICT_CLASS_KEY.format(hour=bucket, cls=cls) for cls in VERDICT_ROWS]
         keys += [AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
         keys += [SCRIPT_AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
     redis.touch(*keys)
@@ -343,11 +357,12 @@ def anonymous_usage_24h(now: datetime | None = None) -> AnonymousUsage | None:
 
 
 def _verdicts(redis, buckets: list[str]) -> tuple[dict[str, int], dict[str, int]]:
-    """The window's verdict counts (field -> requests, most first) and addresses per class."""
+    """The window's verdict counts (field -> requests, most first) and addresses per class and for solved
+    challenges."""
     pipe = redis.pipeline(transaction=False)
     for bucket in buckets:
         pipe.hgetall(VERDICTS_KEY.format(hour=bucket))
-    for cls in VERDICT_CLASSES:
+    for cls in VERDICT_ROWS:
         pipe.pfcount(*[VERDICT_CLASS_KEY.format(hour=bucket, cls=cls) for bucket in buckets])
     *hourly, = pipe.execute()
     counts: dict[str, int] = {}
@@ -356,7 +371,7 @@ def _verdicts(redis, buckets: list[str]) -> tuple[dict[str, int], dict[str, int]
             field = field.decode() if isinstance(field, bytes) else field
             counts[field] = counts.get(field, 0) + int(count)
     ordered = dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
-    addresses = {cls: count for cls, count in zip(VERDICT_CLASSES, hourly[len(buckets):]) if count}
+    addresses = {cls: count for cls, count in zip(VERDICT_ROWS, hourly[len(buckets):]) if count}
     return ordered, addresses
 
 
