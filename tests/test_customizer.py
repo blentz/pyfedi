@@ -326,6 +326,20 @@ class TestSecurityReviewP6:
         assert framed_policy(onion, 'n1', 'https://c.example') == onion.rstrip('; ') + '; frame-ancestors https://c.example'
         assert framed_policy(None, 'n2', 'https://c.example').startswith("script-src 'self' 'nonce-n2'")
 
+    @pytest.mark.parametrize('kind', ['community', 'user'])
+    def test_the_bot_challenge_does_not_take_the_previews_own_page(self, app, world, monkeypatch, kind):
+        """The preview renders its owner's page in a nested request with nobody signed in. Once the bot challenge
+        guarded every signed-out page, that request was sent to the challenge, and the preview answered 404 with
+        X-Frame-Options: DENY, which a browser shows in the customizer's frame as a page that will not be framed."""
+        monkeypatch.setitem(app.config, 'ANOOBIS', True)
+        owner = world['mod'].id if kind == 'user' else None
+        path = previewed(app, world, kind=kind, owner=owner)
+        response = app.test_client().get(path)
+        assert response.status_code == 200 and 'X-Frame-Options' not in response.headers
+        assert response.headers['Content-Security-Policy'].endswith('; frame-ancestors https://customizer.example')
+        challenged = app.test_client().get('/')   # the gate is on: the same page, asked for outside a preview
+        assert challenged.status_code == 302 and '/anoobis' in challenged.headers['Location']
+
     def test_only_a_shown_preview_may_be_framed(self, app, world):
         path = previewed(app, world)
         client = app.test_client()

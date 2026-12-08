@@ -9,6 +9,8 @@ Denying by default, as app/login_gate.py does: every GET or HEAD from a signed-o
   itself, robots.txt, health checks, webhooks, static files; so a visitor without JavaScript can still sign in, as
   the challenge page tells them to;
 - the challenge's hidden link (`main.anoobis_more`), which decides for itself;
+- a customizer preview's nested request for its owner's page (login_gate `_previewing`), made with nobody signed in
+  once `app.tokens.preview.render` has checked the preview's signature;
 - what other software reads with no browser: ActivityPub (the federation blueprint, and the pages that answer it with
   a document when asked for one), the APIs (`/api/`, and the app blueprints in MACHINE_BLUEPRINTS), RSS feeds and
   other views that check their own token (`has_own_login_gate`), `/.well-known/`.
@@ -25,7 +27,7 @@ from flask import current_app, g, make_response, redirect, request, url_for
 from flask_login import current_user
 
 from app import anoobis
-from app.login_gate import AP_DOCUMENTS, FEDERATION, FEDERATION_BLUEPRINT, FEDERATION_PAGES, OPEN
+from app.login_gate import AP_DOCUMENTS, FEDERATION, FEDERATION_BLUEPRINT, FEDERATION_PAGES, OPEN, _previewing
 from app.utils import is_activitypub_request
 
 OPEN_HERE = OPEN | {'main.anoobis_more'}
@@ -57,6 +59,9 @@ def next_target() -> str:
 def challenge_signed_out():
     """before_request: None lets the request through; otherwise a redirect to the challenge or the tarpit. An htmx
     request gets its redirect as HX-Redirect, so the whole page goes, not a menu."""
+    if _previewing():   # a customizer preview's own page: its signature was the check, and a decorated view asks no more
+        g.anoobis_decision = anoobis.PAGE
+        return None
     if not current_app.config['ANOOBIS'] or request.method not in ('GET', 'HEAD') \
             or not current_user.is_anonymous or _exempt():
         return None
