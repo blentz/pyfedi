@@ -147,3 +147,46 @@ def test_a_decorated_view_still_decides_what_the_gate_leaves(on, monkeypatch, ou
     with on.test_request_context('/somewhere', method='POST'), \
             patch('app.utils.anoobis_decision', return_value=anoobis.PAGE):
         assert view() == 'the page'
+
+
+# --- relays and other servers --------------------------------------------------------------------------------------------
+
+RELAY_AGENTS = ['ActivityRelay/2.0.3 (+https://relay.example)', 'Aode Relay v0.3.115', 'BuzzRelay',
+                'pub-relay', 'http.rb/5.1.1 (Mastodon/4.3.0; +https://mastodon.example/)']
+AP_ACCEPTS = ['application/activity+json', 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"']
+
+
+def federation_urls(app):
+    """A URL for every GET route a relay or another server reads: the federation blueprint, the site actor and its
+    outbox, and the pages that answer ActivityPub with a document."""
+    from app.login_gate import AP_DOCUMENTS, FEDERATION, FEDERATION_BLUEPRINT
+    urls = []
+    for rule in app.url_map.iter_rules():
+        if 'GET' not in rule.methods or not (rule.endpoint.split('.')[0] == FEDERATION_BLUEPRINT
+                                             or rule.endpoint in FEDERATION or rule.endpoint in AP_DOCUMENTS):
+            continue
+        values = {}
+        for name, converter in rule._converters.items():
+            kind = type(converter).__name__
+            values[name] = 1 if kind == 'IntegerConverter' else \
+                converter.regex.removeprefix('(?:').removesuffix(')').split('|')[0] if kind == 'AnyConverter' \
+                else 'x'
+        urls.append(rule.build(values, append_unknown=False)[1])
+    return urls
+
+
+@pytest.mark.parametrize('accept', AP_ACCEPTS)
+@pytest.mark.parametrize('agent', RELAY_AGENTS)
+def test_a_relay_never_meets_the_challenge_or_the_tarpit(on, agent, accept):  # noqa: F811
+    urls = federation_urls(on)
+    assert '/actor' in urls and '/.well-known/webfinger' in urls and any(url.startswith('/nodeinfo') for url in urls)
+    for url in urls:
+        with on.test_request_context(url, headers={'User-Agent': agent, 'Accept': accept}):
+            assert anoobis_gate._exempt(), url
+
+
+def test_a_relays_inbox_post_is_never_decided(on):  # noqa: F811
+    with patch('app.anoobis.decision', side_effect=AssertionError('asked')):
+        response = on.test_client().post('/inbox', data='{}', headers={
+            'User-Agent': RELAY_AGENTS[0], 'Content-Type': 'application/activity+json'})
+    assert response.status_code != 302
