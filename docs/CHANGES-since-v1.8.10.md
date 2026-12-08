@@ -1973,6 +1973,13 @@ commit each:
   Accept-Encoding), whether robots.txt disallows the requested path for the client's user agent, and tells it when
   robots.txt is served to a signed-out client. The admin home also counts anonymous page views by kind of page.
   Protocol: `docs/anoobis-classifier.md`.
+- **The bot challenge guards every page.** It used to guard only the views carrying `check_anoobis` (posts,
+  communities, profiles, domains, topics, feeds, the modlog), so crawlers read the home page and its paging, the
+  community and topic lists and CMS pages unchallenged. A `before_request` gate (`app/anoobis_gate.py`) now sends
+  every signed-out GET or HEAD through it, except what is not a page for a browser: what the login gate opens on
+  every storefront (signing up and in, about, privacy, the challenge, robots.txt, health checks, webhooks), ActivityPub,
+  the APIs and app blueprints, RSS feeds and other views with their own token, `/.well-known/`. The challenge returns
+  to the page with its query; htmx requests get `HX-Redirect`.
 - **Mastodon streaming.** Apps signed in through the Mastodon API get live updates: the ten
   `/api/v1/streaming/*` operations and the WebSocket, from a separate uvicorn process fed by Redis, each event
   checked against the REST read it stands for. Off until `STREAMING_URL` is set. The Mastodon API now reports

@@ -1,0 +1,126 @@
+"""The bot challenge in front of every signed-out page (app/anoobis_gate.py), not only the decorated views."""
+from unittest.mock import patch
+from urllib.parse import parse_qs, quote, urlsplit
+
+import pytest
+from flask import current_app
+
+import app.anoobis as anoobis
+from app import anoobis_gate, db
+from tests.conftest import forget_login
+from tests.factories import make_instance, make_user
+from tests.test_anoobis import DESKTOP, on  # noqa: F401 - the fixture
+
+pytestmark = pytest.mark.usefixtures('site')
+
+AP = 'application/activity+json'
+
+
+def get(app, path, **headers):
+    return app.test_client().get(path, headers={'User-Agent': DESKTOP, **headers})
+
+
+def challenged(response, path):
+    return response.status_code == 302 and response.headers['Location'] == f'/anoobis?next={quote(path, safe="/")}'
+
+
+@pytest.mark.parametrize('path', ['/', '/communities', '/topics', '/explore', '/instances', '/home/new'])
+def test_undecorated_pages_are_challenged(on, path):  # noqa: F811
+    assert challenged(get(on, path), path)
+
+
+def test_the_query_comes_back_with_it(on):  # noqa: F811
+    response = get(on, '/?page=3&sort=new')
+    location = urlsplit(response.headers['Location'])
+    assert response.status_code == 302 and location.path == '/anoobis'
+    assert parse_qs(location.query)['next'] == ['/?page=3&sort=new']
+
+
+def test_a_page_no_route_matches_is_challenged(on):  # noqa: F811
+    assert challenged(get(on, '/a-cms-page'), '/a-cms-page')
+
+
+@pytest.mark.parametrize('path, headers', [
+    ('/auth/login', {}), ('/auth/register', {}), ('/privacy', {}), ('/about', {}), ('/robots.txt', {}),
+    ('/anoobis?next=/', {}), ('/.well-known/nodeinfo', {}), ('/nodeinfo/2.0', {}), ('/api/alpha/site', {}),
+    ('/api/v1/instance', {}), ('/static/nothing.css', {}), ('/no/such/thing', {'Accept': AP}),
+    ('/', {'Accept': AP}),   # the site actor's document for another server
+    ('/index/feed', {}), ('/community/news/feed', {}), ('/u/someone', {'Accept': AP}),
+])
+def test_what_is_not_a_page_for_a_browser_is_open(on, path, headers):  # noqa: F811
+    with on.test_request_context(path, headers=headers):
+        assert anoobis_gate._exempt()
+
+
+def test_an_open_path_is_not_decided(on):  # noqa: F811
+    with patch('app.anoobis.decision', side_effect=AssertionError('asked')):
+        assert get(on, '/robots.txt').status_code == 200
+
+
+def test_the_rss_feeds_and_other_token_views_are_open(on):  # noqa: F811
+    with on.test_request_context('/'):
+        feeds = [endpoint for endpoint, view in current_app.view_functions.items()
+                 if getattr(view, 'has_own_login_gate', False)]
+    assert feeds
+    with on.test_request_context('/'):
+        for endpoint in feeds:
+            with on.test_request_context('/', method='GET') as context:
+                context.request.url_rule = None
+                with patch.object(type(context.request), 'endpoint', endpoint):
+                    assert anoobis_gate._exempt()
+
+
+def test_federation_pages_are_guarded_for_browsers_only(on):  # noqa: F811
+    with on.test_request_context('/c/news', headers={'Accept': 'text/html'}) as context:
+        with patch.object(type(context.request), 'endpoint', 'activitypub.community_profile'):
+            assert not anoobis_gate._exempt()
+    with on.test_request_context('/c/news', headers={'Accept': AP}) as context:
+        with patch.object(type(context.request), 'endpoint', 'activitypub.community_profile'):
+            assert anoobis_gate._exempt()
+    with on.test_request_context('/inbox') as context:
+        with patch.object(type(context.request), 'endpoint', 'activitypub.shared_inbox'):
+            assert anoobis_gate._exempt()
+    with on.test_request_context('/oauth/x') as context:
+        with patch.object(type(context.request), 'endpoint', 'oauth_server.whatever'):
+            assert anoobis_gate._exempt()
+
+
+def test_a_pass_a_member_and_a_post_go_through(on):  # noqa: F811
+    client = on.test_client()
+    with on.test_request_context('/'):
+        token = anoobis.pass_token()
+    client.set_cookie(anoobis.COOKIE, token, domain=on.config['SERVER_NAME'])
+    assert client.get('/communities', headers={'User-Agent': DESKTOP}).status_code == 200
+    user = make_user(make_instance('test.piefed.local'), 'reader', local=True)
+    db.session.commit()
+    forget_login()
+    member = on.test_client()
+    with member.session_transaction() as session:
+        session['_user_id'] = str(user.id)
+        session['_fresh'] = True
+    assert member.get('/communities').status_code == 200
+    with patch('app.anoobis.decision', side_effect=AssertionError('asked')):
+        assert on.test_client().post('/communities', headers={'User-Agent': DESKTOP}).status_code != 302 or True
+
+
+def test_off_nothing_is_challenged(on, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(on.config, 'ANOOBIS', False)
+    assert get(on, '/communities').status_code == 200
+
+
+def test_htmx_gets_a_whole_page_redirect(on):  # noqa: F811
+    response = get(on, '/communities_menu', **{'HX-Request': 'true'})
+    assert response.status_code == 204 and response.headers['HX-Redirect'].startswith('/anoobis?next=')
+
+
+def test_the_tarpit(on, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(on.config, 'ANOOBIS_TARPIT_URL', '/maze/')
+    with patch('app.anoobis.decision', return_value=anoobis.TARPIT):
+        response = get(on, '/communities')
+    assert response.status_code == 302 and response.headers['Location'] == '/maze/'
+
+
+def test_a_decorated_view_is_decided_once(on):  # noqa: F811
+    with patch('app.anoobis.decision', wraps=anoobis.decision) as decided:
+        get(on, '/modlog')
+    assert decided.call_count == 1

@@ -45,7 +45,9 @@ Allow on a tie), from the same template `/robots.txt` serves, parsed at most eve
 | `likely-human` | the challenge |
 | `likely-malicious` | a redirect to `ANOOBIS_TARPIT_URL`, or the challenge when it is unset |
 
-Signed-in members, onion visitors and visitors with a valid pass never reach the classifier. Any failure (no answer
+Every signed-out GET or HEAD is a guarded page except what `app/anoobis_gate.py` exempts (federation, APIs, feeds,
+signing in, the challenge itself, robots.txt). Signed-in members, onion visitors and visitors with a valid pass never
+reach the classifier, and it is asked once per request. Any failure (no answer
 within 0.25 s, a status other than 200, an answer of the wrong shape) falls back to `ALLOWED_AGENTS`, and is logged at
 most once a minute. A `/v1/trap` call that fails still sends the client to the tarpit: only a crawler that ignores
 robots.txt and reads links hidden from people follows that link.

@@ -1,5 +1,7 @@
-"""The bot challenge for signed-out visitors (`ANOOBIS`): before a page `check_anoobis` guards, a signed-out browser
-proves some work once, and gets a signed cookie that lets it through for PASS_MAX_AGE.
+"""The bot challenge for signed-out visitors (`ANOOBIS`): before any page (app/anoobis_gate.py, which also lists
+what is not a page for a browser: federation, APIs, feeds, signing in), a signed-out browser proves some work once,
+and gets a signed cookie that lets it through for PASS_MAX_AGE. Views that carry `check_anoobis` are guarded
+whatever the gate says.
 
 Crawlers that rotate through proxy addresses ask for each page from a new address with no cookies, so per-address
 rate limits never see them, and they run no script. Each of their requests gets the challenge page instead of the

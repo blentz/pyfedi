@@ -3791,7 +3791,8 @@ def auth_required_if_private(func):
 def check_anoobis(func):
     @wraps(func)
     def decorated_view(*args, **kwargs):
-        outcome = anoobis_decision()   # app/anoobis.py: who is asked, and the signed pass that lets them through
+        # app/anoobis.py: who is asked, and the signed pass that lets them through; app/anoobis_gate.py asked already
+        outcome = g.get('anoobis_decision') or anoobis_decision()
         if outcome == ANOOBIS_TARPIT:
             return redirect(anoobis_tarpit_url())
         if outcome == ANOOBIS_CHALLENGE:

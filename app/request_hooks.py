@@ -9,6 +9,7 @@ from flask_wtf.csrf import generate_csrf
 from app import db
 from app import plain_names
 from app.cms import cms_nav_links, plans_page_url
+from app.anoobis_gate import challenge_signed_out
 from app.login_gate import refuse_lapsed, refuse_logged_out
 from app.payments.offers import donations_menu_shown, money, money_major, subscription_settings_shown
 from app.payments.shortcodes import checkout_shortcodes
@@ -315,6 +316,7 @@ def register_request_hooks(app):
 
     app.before_request(refuse_logged_out)   # after the hook above, which sets g.site (spec M11)
     app.before_request(refuse_lapsed)   # spec M12
+    app.before_request(challenge_signed_out)   # the bot challenge before every page a signed-out client asks for
 
     @app.after_request
     def after_request(response):
