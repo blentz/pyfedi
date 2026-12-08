@@ -360,6 +360,17 @@ class TestTheRoute:
         response = css_get(app, '/tokens/schema/v1.json')
         assert response.status_code == 200 and response.get_json()['title'] == 'Modern UI token set'
 
+    def test_the_schema_is_open_on_a_domain_that_requires_login(self, app, world):
+        """A customizer fetches the schema with no session; a members-only domain sent it to the login page, so its
+        editor could not open (a 302 for the schema)."""
+        from app.models import Site
+        db.session.get(Site, 1).private_instance = True
+        db.session.commit()
+        clear_domain_cache()
+        assert css_get(app, '/tokens/domain/1.css?v=1').status_code == 302   # the gate is on
+        response = css_get(app, '/tokens/schema/v1.json')
+        assert response.status_code == 200 and response.get_json()['title'] == 'Modern UI token set'
+
 
 class TestPrecedence:
     def links(self, app, context=None, user=None):

@@ -23,6 +23,9 @@ OPEN = frozenset({
     # as nobody only in its nested request (modern UI P8)
     'tokens.preview', 'tokens.preview_css', 'tokens.preview_compile', 'tokens.preview_domain_css',
     'tokens.preview_asset',
+    # the token set format, which a customizer fetches with no session before it can build its editor: a description of
+    # the format alone, the same on every domain, naming nothing of the site or its members
+    'tokens.schema',
     'auth.login', 'auth.logout', 'auth.register', 'auth.resend_email', 'auth.reset_password_request', 'auth.reset_password',
     'auth.verify_email', 'auth.check_email', 'auth.please_wait', 'auth.not_trustworthy', 'auth.onion_wait', 'auth.new_captcha',
     'auth.validation_required', 'auth.permission_denied', 'auth.passkey_options', 'auth.passkey_verification',
