@@ -133,3 +133,17 @@ def test_a_decorated_view_is_decided_once(on):  # noqa: F811
     with patch('app.anoobis.decision', wraps=anoobis.decision) as decided:
         get(on, '/modlog')
     assert decided.call_count == 1
+
+
+@pytest.mark.parametrize('outcome, location', [(anoobis.CHALLENGE, '/anoobis?next=/somewhere'), (anoobis.TARPIT, '/maze/')])
+def test_a_decorated_view_still_decides_what_the_gate_leaves(on, monkeypatch, outcome, location):  # noqa: F811
+    """A signed-out POST does not pass the gate (GET and HEAD only), so a view's check_anoobis decides it."""
+    from app.utils import check_anoobis
+    monkeypatch.setitem(on.config, 'ANOOBIS_TARPIT_URL', '/maze/')
+    view = check_anoobis(lambda: 'the page')
+    with on.test_request_context('/somewhere', method='POST'), patch('app.utils.anoobis_decision', return_value=outcome):
+        response = view()
+    assert response.status_code == 302 and response.headers['Location'] == location
+    with on.test_request_context('/somewhere', method='POST'), \
+            patch('app.utils.anoobis_decision', return_value=anoobis.PAGE):
+        assert view() == 'the page'
