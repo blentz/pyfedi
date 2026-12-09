@@ -29,7 +29,7 @@ from furl import furl
 from sqlalchemy import or_, desc, text, create_engine
 from pwinput import pwinput
 
-from app import db, plugins
+from app import db, outage_resend, plugins
 from app.activitypub.signature import RsaKeys, send_post_request, default_context
 from app.activitypub.util import extract_domain_and_actor, notify_about_post, host_of
 from app.auth.util import random_token
@@ -367,6 +367,34 @@ def register(app):
         user.set_password(new_password)
         db.session.commit()
         click.echo(f'Password has been set for {user.user_name}.')
+
+    @app.cli.command("resend-outage")
+    @click.option('--since', required=True, type=click.DateTime(formats=['%Y-%m-%d', '%Y-%m-%dT%H:%M', '%Y-%m-%dT%H:%M:%S']),
+                  help='Start of the outage, UTC.')
+    @click.option('--until', type=click.DateTime(formats=['%Y-%m-%d', '%Y-%m-%dT%H:%M', '%Y-%m-%dT%H:%M:%S']),
+                  default=None, help='End of the outage, UTC (exclusive). Without it, up to now.')
+    @click.option('--software', default=None,
+                  help='Only what was meant for peers running this software (e.g. lemmy). Without it, every peer.')
+    @click.option('--kind', 'kinds', multiple=True, type=click.Choice(outage_resend.KINDS),
+                  help='What to resend; repeat for more. Without it, posts, comments, votes and follows.')
+    @click.option('--apply', 'do_apply', is_flag=True,
+                  help='Queue the resends. Without it, only list what would be resent.')
+    def resend_outage(since, until, software, kinds, do_apply):
+        """Outage recovery: send again what local members posted, commented, voted and followed while peers were
+        refusing our deliveries. Lists by default; --apply queues each item through the task that first sent it."""
+        try:
+            resends = outage_resend.plan(since, until, software, kinds or outage_resend.KINDS)
+        except ValueError as error:
+            click.echo(str(error), err=True)
+            sys.exit(2)
+        for resend in resends:
+            click.echo(f'{resend.kind}: {resend.label}')
+        counts = ', '.join(f'{sum(1 for r in resends if r.kind == kind)} {kind}'
+                           for kind in outage_resend.KINDS if not kinds or kind in kinds)
+        if do_apply:
+            click.echo(f'Queued {outage_resend.apply(resends)}: {counts}.')
+        else:
+            click.echo(f'Would resend {len(resends)}: {counts}. Nothing was queued; run again with --apply.')
 
     @app.cli.command("lemmy-import")
     def lemmy_import():
