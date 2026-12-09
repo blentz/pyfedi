@@ -78,6 +78,9 @@
         {% if anonymous.turned_away -%}
         <p id="usage-turned-away">{{ _('Sent to the bot challenge and never got a page: %(count)d', count=anonymous.turned_away) }}</p>
         {% endif -%}
+        {% if anonymous.trap_hits -%}
+        <p id="usage-trap">{{ _('Followed the hidden honeypot link (crawlers, not counted above): %(hits)d requests from %(addresses)d addresses', hits=anonymous.trap_hits, addresses=anonymous.trap_addresses) }}</p>
+        {% endif -%}
         {% if anonymous.verdicts -%}
         <div class="table-responsive">
             <table class="table table-sm table-striped" id="usage-verdicts">

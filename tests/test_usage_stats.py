@@ -328,10 +328,11 @@ def test_the_windows_keys_are_touched_at_most_every_few_minutes(monkeypatch):
 
     keep_window_warm(redis, NOW)
     keys = redis.touch.call_args.args
-    assert len(keys) == 24 * (5 + 2 + len(usage_stats.VERDICT_ROWS)) + 2   # + verdicts, passes, pages
+    assert len(keys) == 24 * (5 + 4 + len(usage_stats.VERDICT_ROWS)) + 2   # + verdicts, pages, trap, trap hits
     assert {ANON_KEY.format(hour=HOUR), SIGNED_IN_KEY.format(hour=HOUR), VIEWS_KEY.format(hour=HOUR),
             SCRIPT_KEY.format(hour=HOUR), CHALLENGED_KEY.format(hour=HOUR),
-            usage_stats.VERDICTS_KEY.format(hour=HOUR),
+            usage_stats.VERDICTS_KEY.format(hour=HOUR), usage_stats.TRAP_KEY.format(hour=HOUR),
+            usage_stats.TRAP_HITS_KEY.format(hour=HOUR),
             usage_stats.VERDICT_CLASS_KEY.format(hour=HOUR, cls='likely-malicious'),
             AGENT_KEY.format(hour=HOUR, agent='Chrome 131 / Windows'),
             SCRIPT_AGENT_KEY.format(hour=HOUR, agent='Chrome 131 / Windows'),
@@ -702,3 +703,70 @@ def test_the_admin_home_lists_the_kinds_of_page(admin_home):
     assert re.findall(r'<code>([^<]*)</code></td>\s*<td class="text-end">(\d+)', table) == [
         ('main.index', '4'), ('main.list_communities', '1')]
     assert 'usage-pages' not in home(admin_home, AnonymousUsage(5, 1, 0, 5, 24, []))
+
+
+# --- the honeypot -------------------------------------------------------------------------------------------------------
+
+def trap_hit(app, address='203.0.113.7', when=NOW):
+    """record_trap_hit for one honeypot request from `address`."""
+    with app.test_request_context('/honey/1', environ_base={'REMOTE_ADDR': address},
+                                  headers={'User-Agent': CHROME}), patch('app.usage_stats.utcnow', return_value=when):
+        usage_stats.record_trap_hit()
+
+
+def test_a_signed_out_honeypot_page_is_not_a_visit(app, redis):
+    """A crawler fleet fetching one /honey URL per address once made nearly all the visitors and their pages."""
+    visit(app, path='/honey/42')
+    visit(app, path='/honey')
+    usage = anonymous_usage_24h(NOW)
+    assert (usage.visitors, usage.page_views, usage.agents, usage.pages) == (0, 0, [], [])
+
+
+def test_a_signed_in_honeypot_request_still_counts_as_signed_in(app, redis, local):
+    user = make_user(local, 'curious', local=True)
+    db.session.commit()
+    visit(app, user=user, path='/honey')
+    assert redis.pfcount(SIGNED_IN_KEY.format(hour=HOUR)) == 1
+
+
+def test_honeypot_hits_are_counted_with_their_addresses(app, redis):
+    trap_hit(app)
+    trap_hit(app)
+    trap_hit(app, address='203.0.113.8', when=NOW - timedelta(hours=5))
+    trap_hit(app, address='203.0.113.9', when=NOW - timedelta(hours=25))   # outside the window
+    trap_hit(app, address='')                                               # no address: nothing
+    usage = anonymous_usage_24h(NOW)
+    assert (usage.trap_hits, usage.trap_addresses, usage.visitors) == (3, 2, 0)
+    for key in (usage_stats.TRAP_KEY.format(hour=HOUR), usage_stats.TRAP_HITS_KEY.format(hour=HOUR)):
+        assert 0 < redis.ttl(key) <= TTL_SECONDS
+
+
+def test_a_challenged_address_that_only_got_the_honeypot_was_turned_away(app, redis):
+    visit(app, path='/anoobis?next=/c/news')
+    visit(app, path='/honey/1')
+    trap_hit(app)
+    assert anonymous_usage_24h(NOW).turned_away == 1
+
+
+def test_no_honeypot_hits_count_none(app, redis):
+    usage = anonymous_usage_24h(NOW)
+    assert (usage.trap_hits, usage.trap_addresses) == (0, 0)
+
+
+def test_without_redis_a_honeypot_hit_records_nothing(app, monkeypatch):
+    monkeypatch.setattr(app_pkg, 'redis_client', None)
+    trap_hit(app)   # no error
+
+
+def test_a_redis_failure_on_a_honeypot_hit_is_logged(app, monkeypatch, caplog):
+    monkeypatch.setattr(app_pkg, 'redis_client', broken_redis())
+    with caplog.at_level(logging.WARNING):
+        trap_hit(app)
+    assert 'usage stats: could not record a honeypot hit: down' in caplog.text
+
+
+def test_the_admin_home_shows_honeypot_hits_on_their_own_line(admin_home):
+    html = home(admin_home, AnonymousUsage(5, 1, 0, 5, 24, [], trap_hits=900, trap_addresses=850))
+    assert _text(html, 'usage-trap') == \
+        'Followed the hidden honeypot link (crawlers, not counted above): 900 requests from 850 addresses'
+    assert _text(home(admin_home, AnonymousUsage(5, 1, 0, 5, 24, [])), 'usage-trap') is None

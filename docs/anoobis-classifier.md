@@ -34,7 +34,7 @@ Allow on a tie), from the same template `/robots.txt` serves, parsed at most eve
 | `/v1/verdict` | a signed-out visitor without a pass asks for a guarded page | `{"class": "likely-human" \| "likely-legitimate-bot" \| "likely-malicious", "signals": ["..."]}` |
 | `/v1/challenged` | the challenge page is served to a signed-out visitor | ignored |
 | `/v1/passed` | a signed-out visitor solves the challenge | ignored (counted on the admin home, see Counts) |
-| `/v1/trap` | `/anoobis/more`, the challenge page's hidden link, is followed | `{"listed": bool}`: false means do not trap (a 404) |
+| `/v1/trap` | `/anoobis/more`, the challenge page's hidden link, is followed; or `/honey`, the honeypot link hidden in pages, unless the browser says a person clicked it on another site (`Sec-Fetch-Site: cross-site` with `Sec-Fetch-User: ?1`) | `{"listed": bool}`: false means do not trap (a 404 for `/anoobis/more`, the honeypot's gibberish for `/honey`) |
 | `/v1/robots` | `/robots.txt` is served to a signed-out client | ignored (a classifier may list a program that reads it and then asks for a page it disallows) |
 
 ## What PieFed does with the verdict
@@ -64,5 +64,7 @@ that the classifier did not identify the client, so crawlers that rotate through
 there too; the people are those who solve the challenge.
 
 The admin home also counts the pages served to anonymous visitors by kind of page (the Flask endpoint, never the URL;
-at most 50 kinds an hour, the rest as "Other"), so it shows which pages the challenge does not guard are being read. Signal names must match `[a-z][a-z-]{0,39}`; at most eight are kept
+at most 50 kinds an hour, the rest as "Other"), so it shows which pages the challenge does not guard are being read. Requests to the honeypot
+link `/honey` are not counted as pages or visitors but on a line of their own, with their addresses; a honeypot visit
+the classifier listed is counted as a `likely-malicious` verdict with the signal `honeypot`. Signal names must match `[a-z][a-z-]{0,39}`; at most eight are kept
 per verdict and forty names an hour.

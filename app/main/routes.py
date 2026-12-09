@@ -14,7 +14,7 @@ from ua_parser import parse as uaparse
 from app import db, cache, limiter, plugins
 from app import anoobis as anoobis_challenge
 from app.cookies import cookie_secure
-from app.usage_stats import record_script_run, record_verdict
+from app.usage_stats import record_script_run, record_trap_hit, record_verdict
 from app.cms import members_only_refusal
 from app.branding import current_branding, onion_url, own_value
 from app.activitypub.util import users_total, active_month, local_posts, local_communities, \
@@ -1055,6 +1055,11 @@ def honey_pot(whatever=None):
     if count >= 3:
         app_pkg.state_redis_client.set(f"ban:{ip}", 1, ex=86400 * 7 * 4)  # ban scraper for 4 weeks
 
+    record_trap_hit()
+    if anoobis_challenge.note_honeypot():
+        record_verdict(anoobis_challenge.Verdict(anoobis_challenge.MALICIOUS, ('honeypot',)))
+        if anoobis_challenge.tarpit_url():
+            return redirect(anoobis_challenge.tarpit_url())
     return gibberish(100)
 
 

@@ -506,3 +506,105 @@ def test_robots_is_not_noted_for_members(classifier, on):  # noqa: F811
         session['_fresh'] = True
     assert client.get('/robots.txt').status_code == 200
     assert not noted.called
+
+
+# --- the honeypot link -------------------------------------------------------------------------------------------------
+
+CROSS_SITE_CLICK = {'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-User': '?1', 'Sec-Fetch-Mode': 'navigate'}
+
+
+@pytest.fixture
+def honeypot_store(app):
+    """The honeypot's own hits and bans, cleared on both sides: three visits from the test client's address would
+    ban it from every other test's pages for four weeks."""
+    store = app_pkg.state_redis_client
+
+    def clear():
+        for pattern in ('honeypot:*', 'ban:*'):
+            keys = store.keys(pattern)
+            if keys:
+                store.delete(*keys)
+    clear()
+    yield store
+    clear()
+
+
+@pytest.mark.parametrize('respond, trapped', [
+    (lambda route: route.respond(json={'listed': True}), True),
+    (lambda route: route.respond(json={'listed': False}), False),
+    (lambda route: route.mock(side_effect=httpx.ConnectError('down')), True),
+])
+def test_note_honeypot_asks_as_for_the_hidden_link(classifier, on, respond, trapped):  # noqa: F811
+    route = classifier.post('/v1/trap')
+    respond(route)
+    with context(on):
+        assert anoobis.note_honeypot() is trapped
+    assert route.call_count == 1
+
+
+@pytest.mark.parametrize('headers', [
+    CROSS_SITE_CLICK,
+    {'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-User': '?1'},
+])
+def test_note_honeypot_spares_a_person_who_clicked_a_link_elsewhere(classifier, on, headers):  # noqa: F811
+    route = classifier.post('/v1/trap').respond(json={'listed': True})
+    with context(on, headers=headers):
+        assert anoobis.note_honeypot() is False
+    assert not route.called
+
+
+@pytest.mark.parametrize('headers', [
+    {'Sec-Fetch-Site': 'cross-site'},                         # not started by the user: a prefetch or a script
+    {'Sec-Fetch-Site': 'none', 'Sec-Fetch-User': '?1'},       # typed in or from a list of URLs
+    {'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-User': '?1'},   # the hidden link on this site's own page
+    {},
+])
+def test_note_honeypot_tells_on_anything_else(classifier, on, headers):  # noqa: F811
+    route = classifier.post('/v1/trap').respond(json={'listed': True})
+    with context(on, headers=headers):
+        assert anoobis.note_honeypot() is True
+    assert route.call_count == 1
+
+
+def test_note_honeypot_without_a_classifier_tells_no_one(on):  # noqa: F811
+    with context(on):
+        assert anoobis.note_honeypot() is False
+
+
+def test_the_honeypot_sends_a_crawler_to_the_tarpit_on_its_first_visit_and_counts_it(classifier, on, redis, honeypot_store):  # noqa: F811
+    trap = classifier.post('/v1/trap').respond(json={'listed': True})
+    response = on.test_client().get('/honey/42', headers={'User-Agent': DESKTOP})
+    assert response.status_code == 302 and response.headers['Location'] == '/maze/'
+    assert trap.call_count == 1
+    usage = anonymous_usage_24h(anoobis_now())
+    assert usage.verdicts == {'class:likely-malicious': 1, 'signal:honeypot': 1}
+    assert (usage.trap_hits, usage.trap_addresses, usage.visitors, usage.page_views) == (1, 1, 0, 0)
+
+
+def test_the_honeypot_without_a_tarpit_lists_and_answers_gibberish(classifier, on, monkeypatch, redis, honeypot_store):  # noqa: F811
+    monkeypatch.setitem(on.config, 'ANOOBIS_TARPIT_URL', '')
+    classifier.post('/v1/trap').respond(json={'listed': True})
+    response = on.test_client().get('/honey', headers={'User-Agent': DESKTOP})
+    assert response.status_code == 200 and response.get_data(as_text=True)
+    assert anonymous_usage_24h(anoobis_now()).verdicts == {'class:likely-malicious': 1, 'signal:honeypot': 1}
+
+
+def test_the_honeypot_spares_a_verified_crawler(classifier, on, redis, honeypot_store):  # noqa: F811
+    classifier.post('/v1/trap').respond(json={'listed': False})
+    response = on.test_client().get('/honey/42', headers={'User-Agent': GOOGLEBOT})
+    assert response.status_code == 200
+    usage = anonymous_usage_24h(anoobis_now())
+    assert usage.verdicts == {} and usage.trap_hits == 1
+
+
+def test_the_honeypot_spares_a_person_who_clicked_a_posted_link(classifier, on, redis, honeypot_store):  # noqa: F811
+    trap = classifier.post('/v1/trap').respond(json={'listed': True})
+    response = on.test_client().get('/honey/42', headers={'User-Agent': DESKTOP, **CROSS_SITE_CLICK})
+    assert response.status_code == 200 and not trap.called
+
+
+def test_the_honeypot_without_a_classifier_only_counts(on, redis, honeypot_store):  # noqa: F811
+    response = on.test_client().get('/honey', headers={'User-Agent': DESKTOP})
+    assert response.status_code == 200
+    usage = anonymous_usage_24h(anoobis_now())
+    assert usage.verdicts == {} and usage.trap_hits == 1

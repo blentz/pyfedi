@@ -377,3 +377,17 @@ def note_trap() -> bool:
     classifier answers listed: false); with no answer, the client is a crawler that ignored robots.txt anyway."""
     answer = ask_classifier('trap')
     return answer is None or answer.get('listed') is True
+
+
+def note_honeypot() -> bool:
+    """A signed-out client followed the site's honeypot link (`/honey`, hidden in pages and disallowed in
+    robots.txt); whether to send it to the tarpit. The classifier is told as for the challenge page's hidden link, on
+    the first visit: crawler fleets fetch it once per address, so the honeypot's own ban, after three visits, never
+    comes. Not told, and not trapped: no classifier configured, or a person who clicked a `/honey` link posted on
+    another site, whose browser says so (a cross-site navigation the user started)."""
+    if not classifier_configured():
+        return False
+    headers = request.headers
+    if headers.get('Sec-Fetch-Site') == 'cross-site' and headers.get('Sec-Fetch-User') == '?1':
+        return False
+    return note_trap()

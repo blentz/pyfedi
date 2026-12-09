@@ -1972,6 +1972,9 @@ commit each:
   check a browser's headers against each other (Sec-Fetch-Site/Dest, Sec-CH-UA-Platform/Mobile, Accept,
   Accept-Encoding), whether robots.txt disallows the requested path for the client's user agent, and tells it when
   robots.txt is served to a signed-out client. The admin home also counts anonymous page views by kind of page.
+  The honeypot link `/honey` tells the classifier too, on the first visit rather than the honeypot's third (crawler
+  fleets fetch it once per address), and sends the client to the tarpit; its requests are counted on a line of their
+  own, not as anonymous visitors and pages, which they had come to dominate.
   Protocol: `docs/anoobis-classifier.md`.
 - **The bot challenge guards every page.** It used to guard only the views carrying `check_anoobis` (posts,
   communities, profiles, domains, topics, feeds, the modlog), so crawlers read the home page and its paging, the

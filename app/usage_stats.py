@@ -18,6 +18,10 @@ addresses, one page per address, so the count alone says little. Two more HyperL
 - **Turned away by the bot challenge.** When `ANOOBIS` is on (app/anoobis.py), an address served the challenge
   page is noted (`CHALLENGED_KEY`). Those that never got a page in the window, |challenged ∪ anonymous| -
   |anonymous|, are what the challenge stopped.
+- **Followed the honeypot link.** `/honey` (app/main/routes.py `honey_pot`), hidden in pages and disallowed in
+  robots.txt, answers gibberish: no person reads it. A crawler fleet fetching one honeypot URL per address once made
+  nearly all the "anonymous visitors" and their pages, so its requests are not page views here. `record_trap_hit`
+  counts them (`TRAP_KEY`, `TRAP_HITS_KEY`) on a line of their own.
 
 HyperLogLogs, not sets: a HyperLogLog takes at most 12 KB however many addresses it counts, at a standard error of
 0.81%. Sets of every address took several MB an hour once crawlers rotating through proxy addresses came by, in the
@@ -70,6 +74,9 @@ SCRIPT_KEY = 'usage:hll:script:{hour}'
 SCRIPT_AGENT_KEY = 'usage:hll:script-agent:{hour}:{agent}'
 CHALLENGED_KEY = 'usage:hll:challenged:{hour}'
 CHALLENGE_ENDPOINT = 'main.anoobis'
+HONEYPOT_ENDPOINT = 'main.honey_pot'
+TRAP_KEY = 'usage:hll:trap:{hour}'   # addresses that followed the honeypot link
+TRAP_HITS_KEY = 'usage:trap-hits:{hour}'   # a counter: honeypot requests that hour
 VERDICTS_KEY = 'usage:verdicts:{hour}'   # a hash: "class:<name>", "signal:<name>" or "event:passed" -> requests
 VERDICT_CLASS_KEY = 'usage:hll:verdict:{hour}:{cls}'   # addresses given that class, or that solved the challenge
 VERDICT_CLASSES = ('likely-human', 'likely-legitimate-bot', 'likely-malicious')   # app.anoobis.CLASSES
@@ -116,6 +123,9 @@ class AnonymousUsage(NamedTuple):
     verdict_addresses: dict[str, int] = {}
     # the kinds of page served (Flask endpoints), the most page views first, at most PAGES_SHOWN
     pages: list[tuple[str, int]] = []
+    # requests to the honeypot link and their addresses (approximate): crawlers, counted apart from the visitors
+    trap_hits: int = 0
+    trap_addresses: int = 0
 
 
 def hour_bucket(now: datetime) -> str:
@@ -186,6 +196,8 @@ def record_visit(response):
     if redis is None:
         return response
     signed_in = current_user.is_authenticated
+    if not signed_in and request.endpoint == HONEYPOT_ENDPOINT:
+        return response   # honey_pot counts its own hits (record_trap_hit): a crawler's, not a visitor's page
     challenged = not signed_in and challenge_served(response)
     if not signed_in and not challenged and not counts_as_page_view(response):
         return response
@@ -263,6 +275,27 @@ def record_script_run() -> None:
         current_app.logger.warning(f'usage stats: could not record a script run: {e}')
 
 
+def record_trap_hit() -> None:
+    """`/honey`: a signed-out client followed the honeypot link. Counted apart from the anonymous visitors, with its
+    address. A Redis failure is logged."""
+    redis = app_pkg.redis_client
+    if redis is None:
+        return
+    digest = address_digest(app_pkg.get_ip_address())
+    if digest is None:
+        return
+    hour = hour_bucket(utcnow())
+    try:
+        pipe = redis.pipeline(transaction=False)
+        pipe.pfadd(TRAP_KEY.format(hour=hour), digest)
+        pipe.incr(TRAP_HITS_KEY.format(hour=hour))
+        for key in (TRAP_KEY.format(hour=hour), TRAP_HITS_KEY.format(hour=hour)):
+            pipe.expire(key, TTL_SECONDS)
+        pipe.execute()
+    except RedisError as e:
+        current_app.logger.warning(f'usage stats: could not record a honeypot hit: {e}')
+
+
 def record_verdict(verdict) -> None:
     """A guarded page asked the classifier about a signed-out request (app/anoobis.py): count the request under its
     class and each signal, and its address under its class. At most VERDICT_FIELDS_PER_HOUR names an hour, so a
@@ -320,6 +353,7 @@ def keep_window_warm(redis, now: datetime) -> None:
         keys += [ANON_KEY.format(hour=bucket), SIGNED_IN_KEY.format(hour=bucket), VIEWS_KEY.format(hour=bucket),
                  SCRIPT_KEY.format(hour=bucket), CHALLENGED_KEY.format(hour=bucket)]
         keys += [VERDICTS_KEY.format(hour=bucket), PAGES_KEY.format(hour=bucket)]
+        keys += [TRAP_KEY.format(hour=bucket), TRAP_HITS_KEY.format(hour=bucket)]
         keys += [VERDICT_CLASS_KEY.format(hour=bucket, cls=cls) for cls in VERDICT_ROWS]
         keys += [AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
         keys += [SCRIPT_AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
@@ -336,6 +370,8 @@ def anonymous_usage_24h(now: datetime | None = None) -> AnonymousUsage | None:
     signed_in = [SIGNED_IN_KEY.format(hour=bucket) for bucket in buckets]
     script = [SCRIPT_KEY.format(hour=bucket) for bucket in buckets]
     challenged = [CHALLENGED_KEY.format(hour=bucket) for bucket in buckets]
+    trap = [TRAP_KEY.format(hour=bucket) for bucket in buckets]
+    trap_hits = [TRAP_HITS_KEY.format(hour=bucket) for bucket in buckets]
     try:
         pipe = redis.pipeline(transaction=False)
         pipe.pfcount(*anon, *signed_in)
@@ -344,9 +380,12 @@ def anonymous_usage_24h(now: datetime | None = None) -> AnonymousUsage | None:
         pipe.pfcount(*challenged, *anon)
         pipe.pfcount(*anon)
         pipe.exists(*anon)
+        pipe.pfcount(*trap)
+        pipe.mget(trap_hits)
         for bucket in buckets:
             pipe.hgetall(VIEWS_KEY.format(hour=bucket))
-        either, signed, script_or_signed, challenged_or_anon, anonymous, hours, *hourly_views = pipe.execute()
+        either, signed, script_or_signed, challenged_or_anon, anonymous, hours, trap_addresses, hourly_trap_hits, \
+            *hourly_views = pipe.execute()
         views: dict[str, int] = {}
         for hour_views in hourly_views:
             for agent, count in hour_views.items():
@@ -366,7 +405,8 @@ def anonymous_usage_24h(now: datetime | None = None) -> AnonymousUsage | None:
         return None
     return AnonymousUsage(max(0, either - signed), max(0, script_or_signed - signed),
                           max(0, challenged_or_anon - anonymous), sum(views.values()), hours, agents,
-                          verdicts, verdict_addresses, pages)
+                          verdicts, verdict_addresses, pages,
+                          sum(int(hits) for hits in hourly_trap_hits if hits is not None), trap_addresses)
 
 
 def _pages(redis, buckets: list[str]) -> list[tuple[str, int]]:
