@@ -1778,6 +1778,10 @@ now used, and a handler returning `None` no longer nulls the data (D811,
 
 Residues of earlier fixes, found after the register was closed:
 
+- **The onion media cache's directory in the Caddyfile.** It was fixed at
+  `/srv/media_proxy`. `MEDIA_PROXY_ROOT` now names another, with that as the
+  default, so a deployment can mount the cache's parent and let Caddy start
+  while the cache is absent. No migration.
 - **A profile pin in the Mastodon API.** A status's `pinned` said only whether
   its community's moderators had pinned it, so a post the viewer pinned to their
   own profile (modern UI P4) read as unpinned, in the pin's own answer as well.

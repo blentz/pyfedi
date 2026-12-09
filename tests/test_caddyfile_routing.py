@@ -222,3 +222,9 @@ def test_every_site_imports_a_deployments_maintenance_page_if_it_has_one():
     body = [line for line in lines[start + 1:] if line]
     assert body[0] == 'import /etc/caddy/maintenance/*.caddy'
     assert sum(line.startswith('import /etc/caddy/maintenance/') for line in lines) == 1
+
+
+def test_the_onion_media_cache_is_where_the_environment_says_or_the_default():
+    """Caddy reads MEDIA_PROXY_ROOT for the cache dir, and without it /srv/media_proxy, where the cache was always
+    mounted: a deployment that sets nothing serves from the same place as before."""
+    assert 'root * {$MEDIA_PROXY_ROOT:/srv/media_proxy}' in accel_block()
