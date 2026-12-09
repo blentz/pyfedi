@@ -284,7 +284,7 @@ class FederationForm(FlaskForm):
                        'Peers must sign their fetches with an actor key this instance already knows; a fetch signed '
                        'by an unknown actor is refused like an unsigned one. Unsigned fetchers, including some '
                        'crawlers and tools, will be refused. User, community and feed actor documents stay readable '
-                       'in a minimal form (inbox and public key only), so peers can still learn keys. This does not '
+                       'in a minimal form (inbox, outbox and public key only), so peers can still learn keys. This does not '
                        'make content private: public posts stay readable on web pages, through the API and in RSS '
                        'feeds. The instance actor, WebFinger and NodeInfo stay open.'))
     submit = SubmitField(_l('Save'))

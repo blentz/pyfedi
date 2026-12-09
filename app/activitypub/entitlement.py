@@ -191,7 +191,9 @@ MINIMAL_ACTOR_ENDPOINTS = ('activitypub.user_profile', 'activitypub.community_pr
 # What the minimal actor document keeps: enough to verify a signature and to deliver, nothing about the actor -- but
 # its account aliases, which a user publishes so that another server will move an account to it: Mastodon resolves a
 # Move's target with an unsigned fetch first, and would read a minimal document without them as "no back-reference".
-MINIMAL_ACTOR_FIELDS = ('@context', 'id', 'type', 'preferredUsername', 'inbox', 'publicKey', 'alsoKnownAs')
+# outbox is kept as Mastodon's own minimal document keeps it: Lemmy cannot parse a Person or Group without one, and
+# drops every activity whose signer it fetched that way. The outbox itself stays refused to an unsigned fetch.
+MINIMAL_ACTOR_FIELDS = ('@context', 'id', 'type', 'preferredUsername', 'inbox', 'outbox', 'publicKey', 'alsoKnownAs')
 
 # Set in the WSGI environ, which is per request (g is not, while a test keeps an app context pushed).
 _MINIMAL_ACTOR_FLAG = 'pyfedi.minimal_actor_document'

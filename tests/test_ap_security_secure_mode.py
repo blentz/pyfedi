@@ -48,8 +48,9 @@ def test_the_exempt_and_ap_only_lists_are_pinned():
     assert MINIMAL_ACTOR_ENDPOINTS == ('activitypub.user_profile', 'activitypub.community_profile',
                                        'activitypub.feed_profile')
     # alsoKnownAs: account aliases, published so another server will move an account here (Mastodon's Move check
-    # fetches the target unsigned first)
-    assert MINIMAL_ACTOR_FIELDS == ('@context', 'id', 'type', 'preferredUsername', 'inbox', 'publicKey', 'alsoKnownAs')
+    # fetches the target unsigned first). outbox: Lemmy cannot parse a Person or Group without one
+    assert MINIMAL_ACTOR_FIELDS == ('@context', 'id', 'type', 'preferredUsername', 'inbox', 'outbox', 'publicKey',
+                                    'alsoKnownAs')
 
 
 def _refusal(app, path='/post/1', method='GET', accept=AP_ACCEPT, secure=True):
@@ -281,7 +282,7 @@ def test_secure_mode_serves_a_signed_activity_privately(app, secure_activity):
 
 # --- R-SECUREACTORS: an unsigned fetch of a user, community or feed actor gets its keys, not a 401 ---
 
-MINIMAL_ACTOR_KEYS = {'@context', 'id', 'type', 'preferredUsername', 'inbox', 'endpoints', 'publicKey'}
+MINIMAL_ACTOR_KEYS = {'@context', 'id', 'type', 'preferredUsername', 'inbox', 'outbox', 'endpoints', 'publicKey'}
 
 
 @pytest.fixture
@@ -361,7 +362,28 @@ def test_with_secure_mode_off_an_unsigned_actor_fetch_gets_the_full_document(app
 def test_a_minimal_document_omits_endpoints_the_actor_does_not_have(app):
     with app.test_request_context('/u/alice') as context:
         context.request.environ['pyfedi.minimal_actor_document'] = True
-        assert actor_document({'id': 'x', 'type': 'Person', 'outbox': 'o'}) == {'id': 'x', 'type': 'Person'}
+        assert actor_document({'id': 'x', 'type': 'Person', 'name': 'n'}) == {'id': 'x', 'type': 'Person'}
+
+
+# Lemmy (0.19 and 1.0) refuses to parse a Person or Group missing any of these, and so drops every activity whose
+# signer's key it fetched in minimal form: a minimal document that lacked outbox stopped all delivery to Lemmy peers.
+LEMMY_REQUIRED_ACTOR_FIELDS = {'type', 'id', 'preferredUsername', 'inbox', 'outbox', 'publicKey'}
+
+
+@pytest.mark.parametrize('kind', ['user', 'community', 'feed'])
+def test_a_minimal_document_has_every_field_lemmy_requires(app, secure_actors, kind):
+    document = ap_get(app, secure_actors[kind]).json
+
+    assert LEMMY_REQUIRED_ACTOR_FIELDS <= set(document)
+    assert document['outbox'].startswith(document['id'])
+
+
+@pytest.mark.parametrize('kind', ['user', 'community', 'feed'])
+def test_the_minimal_documents_outbox_itself_stays_refused_unsigned(app, secure_actors, kind):
+    """Naming the outbox tells an unsigned fetcher where it is, not what is in it."""
+    outbox = ap_get(app, secure_actors[kind]).json['outbox']
+
+    assert ap_get(app, outbox.removeprefix(app.config['SERVER_URL'])).status_code == 401
 
 
 # --- R-SECUREACTORS (b): a cavage (request-target) covers the query string ---
@@ -416,4 +438,5 @@ def test_the_admin_help_text_describes_secure_mode(app):
 
     assert 'sign their fetches with an actor key this instance already knows' in description
     assert 'actor documents stay readable in a minimal form' in description
+    assert '(inbox, outbox and public key only)' in description
     assert 'web pages, through the API and in RSS feeds' in description
