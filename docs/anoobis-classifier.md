@@ -34,7 +34,7 @@ Allow on a tie), from the same template `/robots.txt` serves, parsed at most eve
 | `/v1/verdict` | a signed-out visitor without a pass asks for a guarded page | `{"class": "likely-human" \| "likely-legitimate-bot" \| "likely-malicious", "signals": ["..."]}` |
 | `/v1/challenged` | the challenge page is served to a signed-out visitor | ignored |
 | `/v1/passed` | a signed-out visitor solves the challenge | ignored (counted on the admin home, see Counts) |
-| `/v1/trap` | `/anoobis/more`, the challenge page's hidden link, is followed; or `/honey`, the honeypot link hidden in pages, unless the browser says a person clicked it on another site (`Sec-Fetch-Site: cross-site` with `Sec-Fetch-User: ?1`) | `{"listed": bool}`: false means do not trap (a 404 for `/anoobis/more`, the honeypot's gibberish for `/honey`) |
+| `/v1/trap` | `/anoobis/more`, the challenge page's hidden link, is followed; or `/honey`, the honeypot link hidden in pages, unless a person's browser may have been made to ask: a visitor with a pass, a request another site caused (`Sec-Fetch-Site: cross-site` or `same-site`), or a link on this site the user clicked (`same-origin` with `Sec-Fetch-User: ?1`) | `{"listed": bool}`: false means do not trap (a 404 for `/anoobis/more`, the honeypot's gibberish for `/honey`) |
 | `/v1/robots` | `/robots.txt` is served to a signed-out client | ignored (a classifier may list a program that reads it and then asks for a page it disallows) |
 
 ## What PieFed does with the verdict

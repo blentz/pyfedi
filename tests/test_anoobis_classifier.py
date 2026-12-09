@@ -545,6 +545,10 @@ def test_note_honeypot_asks_as_for_the_hidden_link(classifier, on, respond, trap
 @pytest.mark.parametrize('headers', [
     CROSS_SITE_CLICK,
     {'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-User': '?1'},
+    {'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Dest': 'iframe'},        # another site's iframe: forced, not followed
+    {'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Dest': 'document'},      # another site's redirect, no click
+    {'Sec-Fetch-Site': 'same-site', 'Sec-Fetch-Dest': 'script'},         # a sibling host's page
+    {'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-User': '?1'},           # a /honey link in a post, clicked
 ])
 def test_note_honeypot_spares_a_person_who_clicked_a_link_elsewhere(classifier, on, headers):  # noqa: F811
     route = classifier.post('/v1/trap').respond(json={'listed': True})
@@ -554,10 +558,9 @@ def test_note_honeypot_spares_a_person_who_clicked_a_link_elsewhere(classifier, 
 
 
 @pytest.mark.parametrize('headers', [
-    {'Sec-Fetch-Site': 'cross-site'},                         # not started by the user: a prefetch or a script
-    {'Sec-Fetch-Site': 'none', 'Sec-Fetch-User': '?1'},       # typed in or from a list of URLs
-    {'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-User': '?1'},   # the hidden link on this site's own page
-    {},
+    {'Sec-Fetch-Site': 'none', 'Sec-Fetch-User': '?1'},       # from no page: a list of URLs
+    {'Sec-Fetch-Site': 'same-origin'},                        # the hidden link, read and fetched by a program
+    {},                                                       # no fetch headers: not a browser
 ])
 def test_note_honeypot_tells_on_anything_else(classifier, on, headers):  # noqa: F811
     route = classifier.post('/v1/trap').respond(json={'listed': True})
@@ -569,6 +572,13 @@ def test_note_honeypot_tells_on_anything_else(classifier, on, headers):  # noqa:
 def test_note_honeypot_without_a_classifier_tells_no_one(on):  # noqa: F811
     with context(on):
         assert anoobis.note_honeypot() is False
+
+
+def test_note_honeypot_spares_a_pass_holder(classifier, on):  # noqa: F811
+    route = classifier.post('/v1/trap').respond(json={'listed': True})
+    with context(on), patch('app.anoobis.passed', return_value=True):
+        assert anoobis.note_honeypot() is False
+    assert not route.called
 
 
 def test_the_honeypot_sends_a_crawler_to_the_tarpit_on_its_first_visit_and_counts_it(classifier, on, redis, honeypot_store):  # noqa: F811

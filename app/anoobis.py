@@ -383,11 +383,19 @@ def note_honeypot() -> bool:
     """A signed-out client followed the site's honeypot link (`/honey`, hidden in pages and disallowed in
     robots.txt); whether to send it to the tarpit. The classifier is told as for the challenge page's hidden link, on
     the first visit: crawler fleets fetch it once per address, so the honeypot's own ban, after three visits, never
-    comes. Not told, and not trapped: no classifier configured, or a person who clicked a `/honey` link posted on
-    another site, whose browser says so (a cross-site navigation the user started)."""
-    if not classifier_configured():
+    comes. Not told, and not trapped, whenever a person's browser may have been made to ask: no classifier
+    configured; a visitor with a pass (never asked about anyway, as `/anoobis/more` sends them home); a request
+    another site's page caused (Sec-Fetch-Site cross-site or same-site: a link, an iframe, a script or a redirect
+    there, which would otherwise get the visitor listed); or a link on this site that the user clicked (same-origin
+    with Sec-Fetch-User ?1: a `/honey` link in a post; the hidden one cannot be clicked). What is left is what
+    crawlers send: no fetch headers, or a navigation from no page at all (a list of URLs).
+    """
+    if not classifier_configured() or passed():
         return False
     headers = request.headers
-    if headers.get('Sec-Fetch-Site') == 'cross-site' and headers.get('Sec-Fetch-User') == '?1':
+    site = headers.get('Sec-Fetch-Site')
+    if site in ('cross-site', 'same-site'):
+        return False
+    if site == 'same-origin' and headers.get('Sec-Fetch-User') == '?1':
         return False
     return note_trap()
