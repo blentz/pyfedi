@@ -77,8 +77,8 @@ class TestTheOption:
 class TestTheLivePage:
     @pytest.mark.parametrize('tab, posts_url, key', [
         ('following', '/home/live_posts/subscribed?timeline=following', 'microblog'),
-        ('local', '/community/microblogs/live/posts?timeline=local', 'community:{id}'),
-        ('federated', '/community/microblogs/live/posts?timeline=federated', 'community:{id}')])
+        ('local', '/community/microblogs/live/posts?timeline=local', 'microblog'),
+        ('federated', '/community/microblogs/live/posts?timeline=federated', 'microblog')])
     def test_the_list_is_live(self, app, world, monkeypatch, tab, posts_url, key):
         monkeypatch.setitem(app.config, 'NOTIF_SERVER', 'https://notifs.example')
         older = world['note'](world['member'], 3)

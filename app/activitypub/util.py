@@ -7634,6 +7634,12 @@ def find_microblogging_community(domain: DomainInfo | None = None):
     community = _local_microblogs(home)
     if community is not None:
         return community
+    if home.is_primary:
+        # the primary's row from before its kind was marked (migration d4a7c1e9b3f6), found as it always was
+        legacy = db.session.query(Community).filter(local_named(Community, MICROBLOGS_COMMUNITY_NAME, home),
+                                                    Community.user_id == 1).first()
+        if legacy is not None:
+            return legacy
     if not home.is_primary and db.session.query(Community.id).filter(
             local_named(Community, MICROBLOGS_COMMUNITY_NAME, home),
             Community.kind != COMMUNITY_KIND_MICROBLOGS).first() is not None:

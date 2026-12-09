@@ -486,7 +486,8 @@ class TestLivePage:
 
         html = microblog_live_client.get('/c/microblogs?sort=live').get_data(as_text=True)
 
-        assert f'data-sse-url="https://notifs.example/live/stream?feed=community:{live.microblogs.id}"' in html
+        # every domain's microblogs community wakes it (spec 2026-12-09-per-domain-microblogs-design.md PM5)
+        assert 'data-sse-url="https://notifs.example/live/stream?feed=microblog"' in html
 
     @pytest.mark.parametrize('path, as_viewer', [
         ('/c/microblogs?sort=live', False),

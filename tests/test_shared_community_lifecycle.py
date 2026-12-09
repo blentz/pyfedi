@@ -2158,8 +2158,10 @@ def test_make_community_existing_community_with_same_name_raises_lowercase_c_mes
     check (`:250`'s pre-emptive lookup), not the DB-level fallback.
     """
     s = _seed()
+    s.community.name = 'collider'   # `microblogs` itself is reserved (spec 2026-12-09-per-domain-microblogs-design.md)
+    db.session.commit()
     user = _keyed_user(s.instance, 'communitycollider')
-    api_input = _api_input(name='microblogs')
+    api_input = _api_input(name='collider')
 
     with pytest.raises(Exception) as exc_info:
         make_community(api_input, SRC_API, bearer(user))

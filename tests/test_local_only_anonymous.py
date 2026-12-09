@@ -22,7 +22,7 @@ import app.local_only as local_only
 from app import cache, db
 from app.nntp.nntpserver import NNTPArticleNotFound
 from app.nntp.server import CommunityArticleIndex, IndexArticleDict, PieFedNNTPServer, _make_message_id, _tl
-from app.constants import POST_TYPE_EVENT
+from app.constants import COMMUNITY_KIND_MICROBLOGS, POST_TYPE_EVENT
 from app.models import Community, CommunityMember, Event, Feed, ModLog, Post, PostBoost, PostReply, ServerViewMember, \
     Site, Tag, Topic, UserBlock, UserFollower, utcnow
 import app.post.util as post_util
@@ -479,7 +479,7 @@ def follow_sources(app, scene):
     remote = make_instance('remote.example')
     author, booster, stranger = (make_user(remote, name) for name in ('authorx', 'boosterx', 'strangerx'))
     elsewhere = make_community('elsewhere', host=app.config['SERVER_NAME'])
-    microblogs = make_community('microblogs', host=app.config['SERVER_NAME'])
+    microblogs = make_community('microblogs', host=app.config['SERVER_NAME'], kind=COMMUNITY_KIND_MICROBLOGS)
     for followed in (author, booster):
         db.session.add(UserFollower(local_user_id=world.alice.id, remote_user_id=followed.id, is_inward=False,
                                     is_accepted=True))

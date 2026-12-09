@@ -346,6 +346,19 @@ def _make_community_results_datalist_html(community_name):
 POST_CONTENT_TYPES = ('posts', 'events', 'galleries')
 
 
+def microblogs_pool(community: Community, rss: bool = False) -> tuple[int, ...]:
+    """The local microblogs communities a microblogs page (or its RSS feed: `rss`) lists as one pool (spec
+    2026-12-09-per-domain-microblogs-design.md PM5): `community`, whose own gates its page already applied, and each
+    other one this reader may see here: not banned, not private unless they are a member (never, in a feed), and not
+    hidden on this storefront (a domain that stopped federating)."""
+    signed_in = local_only_visible_rss() if rss else None
+    members_of = () if rss else community_membership_private(current_user.get_id())
+    others = db.session.query(Community).filter(Community.id.in_(local_microblogs_ids()), Community.id != community.id,
+                                                Community.banned.isnot(True)).order_by(Community.id).all()
+    return (community.id,) + tuple(other.id for other in others if (not other.private or other.id in members_of)
+                                   and not hidden_here(other, signed_in))
+
+
 def community_post_query(community: Community, content_type: str, flair: str = '', tag: str = '',
                          from_instance=None, member_ids=None):
     """The posts `community` shows the current viewer: listable, and filtered by that viewer's
@@ -363,7 +376,7 @@ def community_post_query(community: Community, content_type: str, flair: str = '
     # refused at ingest by create_post(). Filtering it here hid every microblog
     # from the community that carries them, e.g. another PieFed's /c/microblogs@<host>.
     if not member_ids and is_local_microblogs(community):
-        member_ids = local_microblogs_ids()   # every domain's microblogs: one shared pool (spec 2026-12-09, PM5)
+        member_ids = microblogs_pool(community)   # every domain's microblogs it may see: one pool (PM5)
     if member_ids:
         posts = without_local_only(Post.query.filter(Post.community_id.in_(member_ids), listable_clause(Post)), Post)
         copy = aliased(Post)
@@ -972,8 +985,8 @@ def show_community_rss(actor):
 
 
         # No Post.private filter, for the same reason as show_community above.
-        posts = Post.query.filter(Post.community_id.in_(local_microblogs_ids() if is_local_microblogs(community)
-                                                        else (community.id,))). \
+        posts = Post.query.filter(Post.community_id.in_(microblogs_pool(community, rss=True)
+                                                        if is_local_microblogs(community) else (community.id,))). \
             filter(Post.from_bot == False, Post.deleted == False,
                                   Post.status > POST_STATUS_REVIEWING, listable_clause(Post))
         posts = without_local_only(posts, Post, visible=local_only_visible_rss())   # the token is in the cache key

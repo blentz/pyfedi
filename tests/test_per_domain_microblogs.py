@@ -9,10 +9,13 @@ import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from flask_login import login_user
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 import app.activitypub.util as util
-from app import db
+import app.community.routes as community_routes
+from app import cache, db
+from app.storefront import clear_domain_cache
 from app.activitypub.util import find_microblogging_community, microblogs_home
 import app.shared.community as shared_community
 from app.community.forms import AddCommunityForm
@@ -395,3 +398,51 @@ def test_the_local_tab_leaves_out_every_domains_microblogs(app, pool, domains, m
     page = get(app, '/home/new/local', SHOP).get_data(as_text=True)
     assert 'A book club post' in page
     assert 'From the sister about cake' not in page
+
+
+# --------------------------------------------------------------------------
+# the pool holds only what the reader may see (security review 2026-12-09)
+# --------------------------------------------------------------------------
+
+def _shop_page(app, path='/c/microblogs', host=FIRST, user=None):
+    if user is None:
+        return get(app, path, host).get_data(as_text=True)
+    from tests.test_per_domain_html_routes import signed_in
+    return signed_in(app, user, host).get(path).get_data(as_text=True)
+
+
+def test_a_private_sisters_microblogs_are_not_in_anothers_page_or_feed(app, pool, domains):
+    pool.shop.private = True
+    db.session.commit()
+    outsider, member = domains.account('outsider', domains.first), domains.account('insider', domains.first)
+    db.session.add(CommunityMember(user_id=member.id, community_id=pool.shop.id))
+    db.session.commit()
+    cache.clear()
+    for page in (_shop_page(app), _shop_page(app, user=outsider),
+                 _shop_page(app, f'/community/{MICROBLOGS_COMMUNITY_NAME}/feed')):
+        assert 'From afar about tea' in page and 'From the sister about cake' not in page
+    assert 'From the sister about cake' in _shop_page(app, user=member)
+
+
+@pytest.mark.parametrize('change', ['banned', 'stopped federating'])
+def test_a_sister_whose_microblogs_are_hidden_here_is_left_out(app, pool, domains, change):
+    if change == 'banned':
+        pool.shop.banned = True
+    else:
+        # as a domain that never had members would (the model refuses one that has: domain_has_owners)
+        db.session.execute(text('UPDATE site_domain SET federates = false WHERE id = :id'), {'id': domains.shop.id})
+    db.session.commit()
+    clear_domain_cache()
+    cache.clear()
+    with app.test_request_context(base_url=f'https://{FIRST}'):
+        app.preprocess_request()
+        assert community_routes.microblogs_pool(pool.primary) == (pool.primary.id,)
+    page = _shop_page(app)
+    assert 'From afar about tea' in page and 'From the sister about cake' not in page
+
+
+def test_the_pool_starts_with_the_page_own_community(app, pool):
+    with app.test_request_context(base_url=f'https://{SHOP}'):
+        app.preprocess_request()
+        assert community_routes.microblogs_pool(pool.shop) == (pool.shop.id, pool.primary.id)
+        assert community_routes.microblogs_pool(pool.shop, rss=True) == (pool.shop.id, pool.primary.id)
