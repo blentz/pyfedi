@@ -151,11 +151,47 @@ class TestCheckout:
         params = create.call_args.kwargs
         assert 'client_reference_id' not in params and params['customer'] is None and params['customer_email'] is None
 
-    def test_a_refusal_carries_no_stripe_text(self, adapter, member, offer):
+    def test_a_refusal_masks_a_key_in_stripe_text(self, adapter, member, offer):
         refusal = stripe.AuthenticationError('Invalid API Key provided: sk_test_env')
         with patch('stripe.checkout.Session.create', side_effect=refusal), pytest.raises(ProviderError) as caught:
             adapter.checkout(offer, member, 'o', 'c')
-        assert 'sk_test' not in str(caught.value)
+        assert str(caught.value) == 'Stripe refused: AuthenticationError: Invalid API Key provided: [key]'
+
+    def test_a_refusal_says_what_stripe_refused(self, adapter, member, offer):
+        refusal = stripe.InvalidRequestError('Invalid line_items[0]: the product tax code is missing.',
+                                             'line_items[0]', code='parameter_invalid',
+                                             headers={'request-id': 'req_1'})
+        with patch('stripe.checkout.Session.create', side_effect=refusal), pytest.raises(ProviderError) as caught:
+            adapter.checkout(offer, member, 'o', 'c')
+        assert str(caught.value) == ('Stripe refused: InvalidRequestError (code=parameter_invalid, param=line_items[0], '
+                                     'request=req_1): Invalid line_items[0]: the product tax code is missing.')
+
+    @pytest.mark.parametrize('secret', ['sk_live_abc123', 'rk_live_abc', 'pk_test_x', 'whsec_abc', 'sk_live_****1234'])
+    def test_every_key_shape_is_masked(self, adapter, member, offer, secret):
+        refusal = stripe.InvalidRequestError(f'Bad {secret} here', None)
+        with patch('stripe.checkout.Session.create', side_effect=refusal), pytest.raises(ProviderError) as caught:
+            adapter.checkout(offer, member, 'o', 'c')
+        assert str(caught.value) == 'Stripe refused: InvalidRequestError: Bad [key] here'
+
+    def test_an_email_address_is_masked(self, adapter, member, offer):
+        refusal = stripe.InvalidRequestError('Invalid email address: someone@example.com', 'customer_email')
+        with patch('stripe.checkout.Session.create', side_effect=refusal), pytest.raises(ProviderError) as caught:
+            adapter.checkout(offer, member, 'o', 'c')
+        assert str(caught.value) == ('Stripe refused: InvalidRequestError (param=customer_email): '
+                                     'Invalid email address: [email]')
+
+    def test_a_long_message_is_cut_after_masking(self, adapter, member, offer):
+        refusal = stripe.InvalidRequestError('x' * 295 + ' sk_live_secretvalue', None)
+        with patch('stripe.checkout.Session.create', side_effect=refusal), pytest.raises(ProviderError) as caught:
+            adapter.checkout(offer, member, 'o', 'c')
+        message = str(caught.value).split(': ', 2)[2]
+        assert len(message) == 300 and message.endswith('…') and 'sk_' not in message
+
+    def test_a_refusal_without_a_message_names_only_its_kind(self, adapter, member, offer):
+        with patch('stripe.checkout.Session.create', side_effect=stripe.APIConnectionError('')), \
+                pytest.raises(ProviderError) as caught:
+            adapter.checkout(offer, member, 'o', 'c')
+        assert str(caught.value) == 'Stripe refused: APIConnectionError'
 
     def test_the_global_key_is_never_set(self, adapter, member, offer):
         before = stripe.api_key
@@ -499,13 +535,15 @@ class TestCancelling:
 
     def test_another_refusal_is_a_failure(self, adapter):
         refused = stripe.InvalidRequestError('Nope', 'id', code='other')
-        with patch('stripe.Subscription.cancel', side_effect=refused), pytest.raises(ProviderError):
+        with patch('stripe.Subscription.cancel', side_effect=refused), pytest.raises(ProviderError) as caught:
             adapter.cancel('sub_1')
+        assert str(caught.value) == 'Stripe refused: InvalidRequestError (code=other, param=id): Nope'
 
     def test_an_outage_is_a_failure(self, adapter):
         with patch('stripe.Subscription.cancel', side_effect=stripe.APIConnectionError('down')), \
-                pytest.raises(ProviderError):
+                pytest.raises(ProviderError) as caught:
             adapter.cancel('sub_1')
+        assert str(caught.value) == 'Stripe refused: APIConnectionError: down'
 
 
 class TestTheRest:

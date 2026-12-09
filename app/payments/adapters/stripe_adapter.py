@@ -2,10 +2,13 @@
 
 Credentials come from the sealed provider row, and until an admin imports them from the environment (C5). Every call
 passes `api_key=` and never sets `stripe.api_key`, which is shared by every thread in the process. A ProviderError names
-the kind of failure and never carries Stripe's message, which can echo part of a key.
+the kind of failure and, for the operator's log, Stripe's code, the parameter it refused, its request id and its
+message, with anything shaped like a key, a webhook secret or an email address masked: the message can echo part of a
+key or a value we sent.
 """
 import dataclasses
 import hashlib
+import re
 from datetime import datetime, timedelta, timezone
 
 from flask import current_app
@@ -19,11 +22,30 @@ from app.payments.events import CustomerKnown, Paid, Refunded, Renewed, Subscrip
 
 CHECKOUT_HOURS_FOR_PENDING_ACCOUNT = 23   # Stripe allows 24 at most, counted by its own clock
 PAID = ('paid', 'no_payment_required')
+REFUSAL_TEXT_LIMIT = 300   # Stripe's messages run to a few sentences; a log line stays one line
+_SECRET_SHAPED = re.compile(r'\b(?:(?:sk|rk|pk)_(?:live|test)|whsec)_\S*')
+_EMAIL_SHAPED = re.compile(r'[^\s@:]+@[^\s@]+')
 
 
 def _stripe():
     import stripe  # lazy: stripe is slow to import (0.7s) and only billing uses it
     return stripe
+
+
+def _refusal(error) -> ProviderError:
+    """Why Stripe refused, for the log: never a key, a webhook secret or an email address, whole or in part."""
+    details = ', '.join(f'{name}={value}' for name, value in (('code', getattr(error, 'code', None)),
+                                                              ('param', getattr(error, 'param', None)),
+                                                              ('request', getattr(error, 'request_id', None))) if value)
+    message = _masked(' '.join((getattr(error, 'user_message', None) or '').split()))
+    if len(message) > REFUSAL_TEXT_LIMIT:   # masked first, so the cut cannot leave half a key unmasked
+        message = message[:REFUSAL_TEXT_LIMIT - 1] + '…'
+    return ProviderError(f'Stripe refused: {type(error).__name__}' + (f' ({_masked(details)})' if details else '')
+                         + (f': {message}' if message else ''))
+
+
+def _masked(text: str) -> str:
+    return _EMAIL_SHAPED.sub('[email]', _SECRET_SHAPED.sub('[key]', text))
 
 
 def _text(mapping, key: str) -> str | None:
@@ -167,7 +189,7 @@ class StripeAdapter:
         try:
             return function(stripe)(*args, **kwargs)
         except stripe.StripeError as error:
-            raise ProviderError(f'Stripe refused: {type(error).__name__}') from None
+            raise _refusal(error) from None
 
     def checkout(self, offer, user, success_url: str, cancel_url: str, discount=None) -> str:
         key = self._key()
@@ -259,9 +281,9 @@ class StripeAdapter:
             stripe.Subscription.cancel(reference, api_key=key)
         except stripe.InvalidRequestError as error:
             if error.code != 'resource_missing':   # already gone is what was asked for
-                raise ProviderError(f'Stripe refused: {type(error).__name__}') from None
+                raise _refusal(error) from None
         except stripe.StripeError as error:
-            raise ProviderError(f'Stripe refused: {type(error).__name__}') from None
+            raise _refusal(error) from None
 
     def billing_portal_url(self, customer: str, return_url: str) -> str:
         key = self._key()
