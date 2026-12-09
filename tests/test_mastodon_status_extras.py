@@ -207,3 +207,18 @@ def test_an_account_that_may_not_post_cannot_pin(world):
     world['me'].ban_posts, world['me'].verified = False, False
     db.session.commit()
     assert _call(world, 'post', _path(mine, '/pin')).status_code == 401
+
+
+def test_a_status_says_it_is_pinned_to_the_viewers_profile(world):
+    """`pinned` is the viewer's own pin as well as a community's: the pin's answer, a later read and the unpin's
+    answer say so. Another person's profile pin is not the viewer's."""
+    from app.models import ProfilePin
+    mine = make_post(world['community'], world['me'], ap_id=f'https://test.piefed.local/post/pin{next(_SERIAL)}')
+    with patch('app.mastodon.status_extras.federate_profile'):
+        assert _ok(_call(world, 'post', _path(mine, '/pin')))['pinned'] is True
+        assert _ok(_call(world, 'get', _path(mine)))['pinned'] is True
+        assert _ok(_call(world, 'post', _path(mine, '/unpin')))['pinned'] is False
+    assert _ok(_call(world, 'get', _path(mine)))['pinned'] is False
+    db.session.add(ProfilePin(user_id=world['author'].id, post_id=world['post'].id, position=0))
+    db.session.commit()
+    assert _ok(_call(world, 'get', _path(world['post'])))['pinned'] is False

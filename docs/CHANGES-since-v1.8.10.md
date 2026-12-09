@@ -1778,6 +1778,10 @@ now used, and a handler returning `None` no longer nulls the data (D811,
 
 Residues of earlier fixes, found after the register was closed:
 
+- **A profile pin in the Mastodon API.** A status's `pinned` said only whether
+  its community's moderators had pinned it, so a post the viewer pinned to their
+  own profile (modern UI P4) read as unpinned, in the pin's own answer as well.
+  It now says either. No migration.
 - **Custom theme entries in the moderation log.** Their links were stored as
   `/admin/domains/<id>/themes`, and the log writes `/` before every link, so
   they pointed at a host named `admin`. They are relative now, as every other

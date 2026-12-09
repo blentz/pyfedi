@@ -24,7 +24,8 @@ from app.mastodon.filters import active_filters, filter_results
 from app.mastodon.ids import status_id
 from app.mastodon.polls import poll_entity
 from app.mastodon.readable import readable
-from app.models import Post, PostBoost, PostBookmark, PostReply, PostReplyBookmark, PostReplyVote, PostVote, ThreadMute, User
+from app.models import Post, PostBoost, PostBookmark, PostReply, PostReplyBookmark, PostReplyVote, PostVote, ProfilePin, \
+    ThreadMute, User
 from app.quotes import quote_state
 from app.reads.users import listable_counts
 from app.storefront import current_storefront, domain_base_url
@@ -70,6 +71,12 @@ class Page:
     def muted_threads(self) -> set[int]:
         """The posts whose threads the viewer muted (R4): a status's `muted`."""
         return self._mine(ThreadMute.post_id, ThreadMute.user_id, self.thread_ids)
+
+    @cached_property
+    def pinned_posts(self) -> set[int]:
+        """The posts the viewer pinned to their own profile (modern UI P4): a status's `pinned`, beside a community
+        moderators' pin (sticky)."""
+        return self._mine(ProfilePin.post_id, ProfilePin.user_id, self.post_ids)
 
     @cached_property
     def boosted_posts(self) -> set[int]:
@@ -212,7 +219,7 @@ def status(row: Post | PostReply, page: Page, nested: bool = False) -> dict:
     if page.viewer_id is not None:
         muted = (row.post_id if is_reply else row.id) in page.muted_threads
         entity.update(favourited=favourited, reblogged=reblogged, muted=muted, bookmarked=bookmarked,
-                      pinned=False if is_reply else bool(row.sticky),
+                      pinned=False if is_reply else bool(row.sticky) or row.id in page.pinned_posts,
                       filtered=filter_results(page.filters, _filter_text(row, is_reply)))
     if has_request_context() and request.args.get('_pe') == '1':
         entity.update(pixelfed_fields(row, entity))
