@@ -48,7 +48,7 @@ def _note_form() -> NoteForm:
     A5), as the quick post box sends it."""
     form = _with_connections(NoteForm(formdata=None,
                                       private_microblog='private' if current_user.microblogs_private else 'public'))
-    microblogs = find_microblogging_community()
+    microblogs = find_microblogging_community(current_user.home_domain())
     form.crosspost_to.data = [connection.id for connection, service in form.connections
                               if service.ticked(connection, microblogs)]
     return form
@@ -59,10 +59,10 @@ def _modern() -> bool:
 
 
 def _microblogs():
-    """The local microblogs community when the viewer may post in it, else None."""
+    """The viewer's home domain's microblogs community when the viewer may post in it, else None."""
     if not current_user.is_authenticated:
         return None
-    microblogs = find_microblogging_community()
+    microblogs = find_microblogging_community(current_user.home_domain())
     return microblogs if can_create_post(current_user, microblogs) else None
 
 

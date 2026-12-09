@@ -16,7 +16,7 @@ from flask_smorest import abort as abort_with_message
 from slugify import slugify
 from sqlalchemy import text, desc, or_, and_, delete, update, select, func, true
 from sqlalchemy.orm import aliased
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from PIL import Image
 from urllib.parse import urlparse
 from furl import furl
@@ -33,7 +33,7 @@ from app.theme_code import ThemeCodeError, archive_name, check_template_name, ch
     app_template_names, read_archive, write_archive
 from app.discovery import sync as discovery_sync
 from app.visibility import visible_to_clause
-from app.local_only import accounts_shown_here_sql, domain_has_owners, user_local_only, without_local_only, without_local_only_actors
+from app.local_only import accounts_shown_here_sql, domain_has_owners, empty_microblogs, user_local_only, without_local_only, without_local_only_actors
 from app.activitypub.routes import process_inbox_request, process_delete_request, replay_inbox_request, \
     SIGNATURE_FAILURE_MESSAGES, UNVERIFIED_LOG_MESSAGES
 from app.activitypub.signature import post_request, default_context, RsaKeys
@@ -651,6 +651,19 @@ def setting_labels() -> dict[str, str]:
     return {name: labels.get(name, name.replace('_', ' ').capitalize()) for name in TENANT_COLUMNS}
 
 
+def _drop_empty_microblogs(site_domain_id: int) -> bool:
+    """Delete the domain's own microblogs community while nothing was posted in it (spec
+    2026-12-09-per-domain-microblogs-design.md): the site made it, so it does not keep the domain. True when a row
+    still refers to it (a member, a block), and it is kept."""
+    try:
+        with db.session.begin_nested():
+            for community in empty_microblogs(site_domain_id):
+                db.session.delete(community)
+    except IntegrityError:
+        return True
+    return False
+
+
 @bp.route('/domains/<int:domain_id>/delete', methods=['POST'])
 @login_required
 @permission_required('manage domains')
@@ -662,8 +675,9 @@ def admin_domains_delete(domain_id):
         flash(_('The default domain cannot be deleted: make another domain the default first.'), 'error')
     elif domain_has_owners(row.id):
         flash(_('A domain with accounts or communities cannot be deleted.'), 'error')
-    elif instance_row_referenced(db.session.connection(), row.instance_id):
+    elif _drop_empty_microblogs(row.id) or instance_row_referenced(db.session.connection(), row.instance_id):
         # Its instance row would stay behind, no longer a hosted domain's: a peer, listed and polled by its name.
+        db.session.rollback()   # and its microblogs community stays
         flash(_('This domain still has content, blocks or other records on its instance row, so it cannot be '
                 'deleted.'), 'error')
     else:

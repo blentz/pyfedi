@@ -12,7 +12,8 @@ from app.community.util import search_for_community
 from app.constants import *
 from app.local_only import found_here, hidden_here, without_local_only_actors
 from app.api.alpha.utils.found import a_community, a_post, a_user
-from app.storefront import acting_domain, current_storefront, domain_authority, domain_boost_expr, on_domain
+from app.activitypub.util import find_microblogging_community
+from app.storefront import acting_domain, current_storefront, domain_authority, domain_boost_expr, domain_by_id, on_domain
 from app.models import Community, CommunityMember, User, CommunityBan, Notification, CommunityJoinRequest, \
     NotificationSubscription, Post, CommunityFlair, Feed, utcnow
 # The module, not the names: app.shared.community reaches this file through a blueprint
@@ -196,7 +197,12 @@ def get_community(auth, data):
         # request carrying neither, so the elif had a false arm nothing could
         # reach.
         community = data['name']
-        if '@' not in community:
+        if community.lower() == MICROBLOGS_COMMUNITY_NAME:
+            # The caller's domain's microblogs community, made on first use; the onion's is the primary's (spec
+            # 2026-12-09-per-domain-microblogs-design.md)
+            microblogs = find_microblogging_community(acting_domain())
+            community = f"{microblogs.name}@{domain_authority(domain_by_id(microblogs.site_domain_id))}"
+        elif '@' not in community:
             community = f"{community}@{domain_authority(acting_domain())}"
 
     user_id = authorise_api_user(auth) if auth else None

@@ -42,6 +42,7 @@ class Listing:
     type: str = 'All'
     sort: str = 'Hot'
     community_id: int | None = None
+    community_ids: tuple[int, ...] | None = None   # several communities as one (every domain's microblogs)
     community_name: str | None = None
     feed_id: int | None = None
     topic_id: int | None = None
@@ -238,12 +239,14 @@ def _scope(b: _Builder, user_id, restrictions: Restrictions, listing: Listing, n
     content_filters, profile_listing = {}, False
     # a community named is the listing whatever the scope, as in Lemmy: its apps ask a community's page with their
     # current scope (Jerboa: type_=Subscribed&community_id=...), and were answered with the reader's subscriptions
-    if listing.community_name or listing.community_id:
+    if listing.community_name or listing.community_id or listing.community_ids:
         b.narrowed()
         # the order the scope gave before a named community narrowed it: a scope's listing (Local, Subscribed, ...)
         # still puts the instance stickies after the community's own
         b.instance_stickies = listing.type in SCOPES_WITH_INSTANCE_STICKIES
-        b.posts = in_communities(named_community if listing.community_name else Community.id == listing.community_id)
+        b.posts = in_communities(named_community if listing.community_name else
+                                 Community.id.in_(listing.community_ids) if listing.community_ids else
+                                 Community.id == listing.community_id)
         content_filters = user_filters_posts(user_id) if user_id else {}
     elif listing.type == 'Local':
         # the local feed domains' own communities: this domain's, or every domain's when it says so

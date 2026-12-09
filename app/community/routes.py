@@ -21,6 +21,7 @@ from app import db, cache, celery, limiter, plugins, ui
 from app.branding import current_branding
 from app.activitypub.signature import RsaKeys, send_post_request
 from app.activitypub.util import extract_domain_and_actor, find_actor_or_create, find_microblogging_community
+from app.microblog_feed import local_microblogs_ids
 from app.activitypub.actor import schedule_actor_refresh
 # The module, not the names: app.api.alpha.views reaches this file through
 # app.activitypub before they are defined (import cycle: app.api.alpha)
@@ -34,7 +35,7 @@ from app.community.forms import SearchRemoteCommunity, CreateDiscussionForm, Cre
     CreateEventForm, InviteAcceptForm, EditCommunityMembership, CommunityRssFeedEdit, DeleteCommunityRssFeedForm, \
     CreateGalleryForm
 from app import timeline_live
-from app.community.live import is_live_community, live_posts, live_available, LIVE_COMMUNITY, microblog_server_view, busiest_microblog_servers, join_server_view, leave_server_view
+from app.community.live import is_live_community, live_feed_key, live_posts, live_available, LIVE_COMMUNITY, microblog_server_view, busiest_microblog_servers, join_server_view, leave_server_view
 from app.community.util import search_for_community, actor_to_community, \
     save_icon_file, save_banner_file, \
     delete_post_from_community, delete_post_reply_from_community, \
@@ -361,6 +362,8 @@ def community_post_query(community: Community, content_type: str, flair: str = '
     # for any titleless object), not a privacy flag -- non-public objects are
     # refused at ingest by create_post(). Filtering it here hid every microblog
     # from the community that carries them, e.g. another PieFed's /c/microblogs@<host>.
+    if not member_ids and is_local_microblogs(community):
+        member_ids = local_microblogs_ids()   # every domain's microblogs: one shared pool (spec 2026-12-09, PM5)
     if member_ids:
         posts = without_local_only(Post.query.filter(Post.community_id.in_(member_ids), listable_clause(Post)), Post)
         copy = aliased(Post)
@@ -906,9 +909,10 @@ def show_community(community: Community, from_instance=None, merged=None):
                                          view_joined=from_instance is not None and current_user.is_authenticated
                                          and from_instance.id in joined_server_views(current_user.id),
                                          show_galleries=is_local_microblogs(community),
-                                         microblog_servers=busiest_microblog_servers(community.id)
+                                         # remote microblogs are filed in the primary domain's community (PM4)
+                                         microblog_servers=busiest_microblog_servers(find_microblogging_community().id)
                                          if is_local_microblogs(community) and not view_actor else None,
-                                         live_sse_feed=f'instance:{from_instance.id}' if from_instance is not None else f'community:{community.id}',
+                                         live_sse_feed=live_feed_key(community, from_instance),
                                          reported_posts=reported_posts(current_user.get_id()),
                                          user_notes=user_notes(current_user.get_id()), banned_from_community=banned_from_community,
                                          moderated_community_ids=moderating_communities_ids(current_user.get_id()),
@@ -968,7 +972,9 @@ def show_community_rss(actor):
 
 
         # No Post.private filter, for the same reason as show_community above.
-        posts = Post.query.filter(Post.community_id == community.id).filter(Post.from_bot == False, Post.deleted == False,
+        posts = Post.query.filter(Post.community_id.in_(local_microblogs_ids() if is_local_microblogs(community)
+                                                        else (community.id,))). \
+            filter(Post.from_bot == False, Post.deleted == False,
                                   Post.status > POST_STATUS_REVIEWING, listable_clause(Post))
         posts = without_local_only(posts, Post, visible=local_only_visible_rss())   # the token is in the cache key
         if score:
@@ -1096,7 +1102,7 @@ def live_posts_fragment(actor):
     if community is None:   # perhaps a server view: microblogs@<host> (spec 2026-10-08)
         from_instance = microblog_server_view(actor)
         if from_instance is not None:
-            community = find_microblogging_community()
+            community = find_microblogging_community(current_storefront())
     if community is None or not is_live_community(community):
         abort(404)
     if community.private and community.id not in community_membership_private(current_user.get_id()):

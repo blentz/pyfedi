@@ -273,9 +273,19 @@ def test_a_post_make_post_refuses_is_not_brought_in(world, monkeypatch):
     assert imports.imported(world.me, '3kx', note()) is None
 
 
-def test_no_microblogs_community_brings_nothing(world, monkeypatch):
-    monkeypatch.setattr(imports, 'find_microblogging_community', lambda: None)
-    assert imports.imported(world.me, '3kx', note()) is None
+def test_a_members_post_is_filed_in_their_home_domains_microblogs(world, monkeypatch):
+    """Spec 2026-12-09-per-domain-microblogs-design.md PM3: the member's home domain's community, not the primary's."""
+    asked = []
+    real = imports.find_microblogging_community
+
+    def recording(domain=None):
+        asked.append(domain)
+        return real(domain)
+
+    monkeypatch.setattr(imports, 'find_microblogging_community', recording)
+    made = imports.imported(world.me, '3kx', note())
+    assert made is not None and asked == [world.author.home_domain()]
+    assert made.community_id == real(world.author.home_domain()).id
 
 
 def test_the_shape_of_what_is_brought_in(world):

@@ -16,6 +16,7 @@ from sqlalchemy.sql.elements import False_
 
 import app as app_pkg
 from app import db
+from app.constants import COMMUNITY_KIND_MICROBLOGS
 # The modules, not the names: app.models imports this module, and app.storefront imports app.models, so whichever is
 # imported first finds the other mid-import (import cycle: models)
 import app.models as models
@@ -24,8 +25,9 @@ import app.storefront as storefront
 logger = logging.getLogger(__name__)
 
 # A domain owns the local rows stamped with its id. The primary domain also owns the local rows no domain was
-# stamped on (legacy rows); remote rows carry an ap_id and never count.
-_OWNERS = text("""
+# stamped on (legacy rows); remote rows carry an ap_id and never count. Nor does the domain's own microblogs community
+# while nothing was posted in it: the site makes it, not a member (spec 2026-12-09-per-domain-microblogs-design.md).
+_OWNERS = text(f"""
     SELECT EXISTS (
         SELECT 1 FROM "user" u
         WHERE u.site_domain_id = :id
@@ -33,11 +35,21 @@ _OWNERS = text("""
                AND EXISTS (SELECT 1 FROM site_domain d WHERE d.id = :id AND d.is_primary))
     ) OR EXISTS (
         SELECT 1 FROM community c
-        WHERE c.site_domain_id = :id
-           OR (c.site_domain_id IS NULL AND c.ap_id IS NULL
-               AND EXISTS (SELECT 1 FROM site_domain d WHERE d.id = :id AND d.is_primary))
+        WHERE (c.site_domain_id = :id
+               OR (c.site_domain_id IS NULL AND c.ap_id IS NULL
+                   AND EXISTS (SELECT 1 FROM site_domain d WHERE d.id = :id AND d.is_primary)))
+          AND NOT (c.kind = '{COMMUNITY_KIND_MICROBLOGS}' AND c.ap_id IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM post p WHERE p.community_id = c.id))
     )
 """)
+
+
+def empty_microblogs(site_domain_id: int) -> list:
+    """The domain's own microblogs communities nothing was posted in: the ones `domain_has_owners` does not count."""
+    community, post = models.Community, models.Post
+    return db.session.query(community).filter(
+        community.site_domain_id == site_domain_id, community.ap_id.is_(None),
+        community.kind == COMMUNITY_KIND_MICROBLOGS, ~exists().where(post.community_id == community.id)).all()
 
 
 def domain_has_owners(site_domain_id: int) -> bool:

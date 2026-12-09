@@ -21,7 +21,7 @@ from app.constants import APPLE_PODCAST_CATEGORIES, COMMUNITY_KIND_DISCUSSION, C
 from app.local_names import local_named
 from app.models import Blocklist, Community, utcnow, User, Feed, storable_alt_text
 from app.storefront import current_storefront
-from app.utils import domain_from_url, MultiCheckboxField, get_timezones, get_request, url_is_parseable, is_hex_color, max_album_images
+from app.utils import domain_from_url, is_reserved_local_name, MultiCheckboxField, get_timezones, get_request, url_is_parseable, is_hex_color, max_album_images
 from app.form_choices import select_choices
 
 MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
@@ -123,6 +123,9 @@ class AddCommunityForm(PodcastCategoryMixin, FlaskForm):
             self.url.data = slugify(self.url.data.strip(), separator='_').lower()
             if self.url.data == '':
                 self.url.errors.append(_l('Url is required.'))
+                return False
+            if is_reserved_local_name(self.url.data):
+                self.url.errors.append(_l('This name is reserved.'))
                 return False
 
             # a name is unique on the domain this request is on, where the community will be made

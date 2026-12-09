@@ -27,7 +27,7 @@ from app.activitypub.signature import default_context, LDSignature, HttpSignatur
 from app.admin.util import topics_for_form
 from app.api.alpha.utils.misc import get_resolve_object
 from app.community.util import hashtags_recent
-from app.constants import MICROBLOGS_COMMUNITY_NAME, SUBSCRIPTION_PENDING, SUBSCRIPTION_MEMBER, SUBSCRIPTION_OWNER, SUBSCRIPTION_MODERATOR, \
+from app.constants import COMMUNITY_KIND_MICROBLOGS, MICROBLOGS_COMMUNITY_NAME, SUBSCRIPTION_PENDING, SUBSCRIPTION_MEMBER, SUBSCRIPTION_OWNER, SUBSCRIPTION_MODERATOR, \
     POST_STATUS_REVIEWING, VERSION, POST_FORM_TYPES, POST_TYPE_ARTICLE, SRC_WEB
 from app.email import send_email, send_registration_approved_email, mail_name
 from app.inoculation import inoculation
@@ -217,15 +217,16 @@ def home_feed_source(view_filter: str):
             'SELECT id FROM community as c INNER JOIN community_member as cm ON cm.community_id = c.id WHERE cm.is_banned is false AND cm.user_id = :user_id'),
                                            {'user_id': current_user.id}).scalars()
     elif view_filter == 'local':
-        microblog_community = find_microblogging_community()
         # Local is the local feed domains' own communities (this domain's, or every domain's when it says so): the
         # local test (their instance rows) and the domain test both hold, because a legacy community on the primary row
         # may be stamped with another domain's site_domain_id
         on_these_domains = f'{local_feed_instances_sql()} AND {local_feed_sql()}'
+        # every domain's microblogs community, not only the primary's (spec 2026-12-09-per-domain-microblogs-design.md)
+        not_microblogs = f"c.kind != '{COMMUNITY_KIND_MICROBLOGS}'"
         if current_user.is_anonymous:
-            community_sql = f'c.private is false and {on_these_domains} and c.id != {microblog_community.id} {low_quality_filter}'
+            community_sql = f'c.private is false and {on_these_domains} and {not_microblogs} {low_quality_filter}'
         else:
-            community_sql = f'(c.private is false OR c.id IN {private_communities}) and c.id != {microblog_community.id} AND {on_these_domains} {low_quality_filter}'
+            community_sql = f'(c.private is false OR c.id IN {private_communities}) and {not_microblogs} AND {on_these_domains} {low_quality_filter}'
         community_ids = [0]
     elif view_filter == 'popular':
         if current_user.is_anonymous:
@@ -417,8 +418,9 @@ def add_post():
 
 
 def quick_post_community():
-    """The local microblogs community when the user may post in it, else None: the chooser's quick post box."""
-    microblogs = find_microblogging_community()
+    """The user's home domain's microblogs community when the user may post in it, else None: the chooser's quick
+    post box."""
+    microblogs = find_microblogging_community(current_user.home_domain())
     return microblogs if can_create_post(current_user, microblogs) else None
 
 

@@ -769,6 +769,10 @@ def community_profile(actor):
         # domain's URL, and a name another domain holds too is not this one
         community: Community = Community.query.filter(local_clause(Community, actor),
                                                       Community.banned.is_(False)).first()
+        if community is None and actor.lower() == MICROBLOGS_COMMUNITY_NAME:
+            # every domain has a microblogs community, made on first use; the onion's is the primary's (spec
+            # 2026-12-09-per-domain-microblogs-design.md)
+            community = find_microblogging_community(current_storefront())
         actor = community.name if community is not None else actor.lower()   # the stored name, whatever the casing
     if community is not None:
         if is_activitypub_request():
@@ -790,7 +794,8 @@ def community_profile(actor):
         # @ path was already refused with 400 above, so this only ever renders HTML.
         server_view = community_live.microblog_server_view(actor) if '@' in actor else None
         if server_view is not None:
-            return community_routes.show_community(find_microblogging_community(), from_instance=server_view)
+            return community_routes.show_community(find_microblogging_community(current_storefront()),
+                                                   from_instance=server_view)
         # A bare name, for a reader without instance details: one they joined, else any (spec 2026-11-19)
         resolved = None if '@' in actor or is_activitypub_request() or plain_names.instance_details_shown() \
             else plain_names.resolve_community_name(actor)

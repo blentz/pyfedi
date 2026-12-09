@@ -15,7 +15,7 @@ from sqlalchemy.orm import aliased
 
 from app import db
 from app.constants import COMMUNITY_KIND_MICROBLOGS
-from app.microblog_feed import feed_posts_clause, feed_replies_clause
+from app.microblog_feed import feed_posts_clause, feed_replies_clause, local_microblogs_ids
 from app.models import Community, Post, PostBoost, PostReply, User, UserFollower, utcnow
 from app.reads.posts import KEYSET_PAGES, Listing, post_listing
 from app.reads.replies import CommentListing, comment_listing
@@ -151,9 +151,9 @@ def _following_replies(user, restrictions, authors, muted):
     # A conversation entry shows its root as well, so a root must be one the viewer may list: the microblogs
     # community's own listing for them (visibility, blocks, published, not deleted), not merely in the lens
     # (security review, 2026-11-30: a reply to a followers-only or blocked author's post named that post)
-    community_id = _microblogs_id()
-    roots = _posts(user, restrictions, Listing(sort='', community_id=community_id, ignore_sticky=True)) \
-        .with_entities(Post.id).order_by(None) if community_id is not None else select(Post.id).where(Post.id.is_(None))
+    community_ids = _microblogs_ids()
+    roots = _posts(user, restrictions, Listing(sort='', community_ids=community_ids, ignore_sticky=True)) \
+        .with_entities(Post.id).order_by(None) if community_ids else select(Post.id).where(Post.id.is_(None))
     # and a reply to a reply answers someone: one the viewer may not see (its audience, or whom they blocked) is not
     # theirs to learn of through the answer (Microblog Live, 2026-12-01)
     parent = aliased(PostReply)
@@ -203,16 +203,16 @@ def following(user, before: tuple | None = None, limit: int = PAGE) -> Timeline:
     ], limit)
 
 
-def _microblogs_id() -> int | None:
-    """The local microblogs community's id, without creating it (a read never writes)."""
-    return db.session.query(Community.id).filter(Community.kind == COMMUNITY_KIND_MICROBLOGS,
-                                                 Community.ap_id.is_(None)).order_by(Community.id).limit(1).scalar()
+def _microblogs_ids() -> tuple[int, ...]:
+    """Every domain's local microblogs community's id, the primary's first, without creating one (a read never
+    writes): one shared pool (spec 2026-12-09-per-domain-microblogs-design.md PM5)."""
+    return local_microblogs_ids()
 
 
 def _public_microblogs(user, local: bool, before: tuple | None, limit: int) -> Timeline:
-    """The microblogs community's posts as its page would list them for this viewer (private communities, visibility,
-    blocks and content filters through the shared listing); `local`: only this site's people's. Every inbound
-    microblog post lands in that community (app.activitypub.util.find_microblogging_community)."""
+    """Every domain's microblogs community's posts as its page would list them for this viewer (private communities,
+    visibility, blocks and content filters through the shared listing); `local`: only this site's people's. Every
+    microblog post lands in one of them (app.activitypub.util.find_microblogging_community)."""
     posts = _public_posts(user, local)
     if posts is None:
         return Timeline([], None)
@@ -223,11 +223,11 @@ def _public_microblogs(user, local: bool, before: tuple | None, limit: int) -> T
 def _public_posts(user, local: bool):
     """This server's (`local`: the local feed domains' people's) or every server's public microblog posts the viewer may list; None without a microblogs
     community."""
-    community_id = _microblogs_id()
-    if community_id is None:
+    community_ids = _microblogs_ids()
+    if not community_ids:
         return None
     restrictions = Restrictions(user.id if user else None)
-    posts = _posts(user, restrictions, Listing(sort='', community_id=community_id, ignore_sticky=True))
+    posts = _posts(user, restrictions, Listing(sort='', community_ids=community_ids, ignore_sticky=True))
     if local:
         posts = posts.filter(Post.instance_id.in_(local_feed_instance_ids()))
     if muted := _muted(user):

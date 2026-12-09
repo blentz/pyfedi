@@ -556,7 +556,7 @@ def get_request_instance(uri, instance: Instance, params=None, headers=None, ret
 
 
 def is_local_microblogs(community) -> bool:
-    """The local `microblogs` community (find_microblogging_community), marked by kind (spec §10 A15.3): the only
+    """A local `microblogs` community (find_microblogging_community; one per domain), marked by kind (spec §10 A15.3): the only
     place a local user may publish a followers-only post (Amendment B, S7.1). A remote community does not count."""
     return community.kind == COMMUNITY_KIND_MICROBLOGS and community.is_local()
 
@@ -6664,11 +6664,12 @@ MICROBLOG_GATE = 'p.private is false'
 # A joined server view (spec 2026-10-13-server-view-join-design.md): that server's microblogs in
 # the microblogs community, public only, as its /public/local timeline would list them. Like the
 # two follow sources it is exempt from MICROBLOG_GATE: joining a server is following its authors.
-# `c` is the post's community; its test is find_microblogging_community()'s. Binds :local_user_id.
+# `c` is the post's community: any domain's local microblogs community (spec 2026-12-09-per-domain-microblogs-design.md
+# PM5), is_local_microblogs()'s test. Binds :local_user_id.
 JOINED_SERVER_SQL = """(EXISTS (SELECT 1 FROM server_view_member svm
                                 WHERE svm.user_id = :local_user_id
                                 AND svm.instance_id = p.instance_id)
-                                AND c.instance_id = 1 AND c.user_id = 1 AND c.name = '""" + MICROBLOGS_COMMUNITY_NAME + """' AND """ + listable_sql('p') + ')'
+                                AND c.kind = '""" + COMMUNITY_KIND_MICROBLOGS + """' AND c.ap_id IS NULL AND """ + listable_sql('p') + ')'
 
 
 # The home Media tab's galleries (spec 2026-10-30 G2): image and gallery posts (spec 2026-11-01 G-7) in a community
@@ -7685,6 +7686,12 @@ def validate_user_name_charset(user_name):
 RESERVED_USER_NAMES = ('admin',)
 
 
+def is_reserved_local_name(name: str) -> bool:
+    """A name the site keeps on every domain for itself, for no user, community or feed: `microblogs`, each domain's
+    microblogs community's (spec 2026-12-09-per-domain-microblogs-design.md PM7)."""
+    return (name or '').strip().lower() == MICROBLOGS_COMMUNITY_NAME
+
+
 def user_name_is_taken(user_name: str, site_domain_id: int | None) -> bool:
     """True when a LOCAL user, community or feed already answers to this name on the domain `site_domain_id` (None is
     the primary domain): all three names are unique per domain, and a name another domain holds takes nothing here.
@@ -7696,6 +7703,8 @@ def user_name_is_taken(user_name: str, site_domain_id: int | None) -> bool:
     (D1140). One function, so the two ends cannot drift apart again.
     """
     name = user_name.strip()
+    if is_reserved_local_name(name):
+        return True
     domain = domain_by_id(site_domain_id)
     if User.query.filter(local_named(User, name, domain)).first() is not None:
         return True
@@ -7742,9 +7751,15 @@ def apply_feed_url_rules(self):
     try:
         self.feed_id
     except AttributeError:
+        renamed = True
         feed = Feed.query.filter(local_named(Feed, self.url.data, domain)).first()
     else:
+        own = db.session.get(Feed, self.feed_id)
+        renamed = own is None or own.name.lower() != self.url.data.lower()   # a feed named so before it was kept
         feed = Feed.query.filter(local_named(Feed, self.url.data, domain)).filter(Feed.id != self.feed_id).first()
+    if renamed and is_reserved_local_name(self.url.data):
+        self.url.errors.append(_l('This name is reserved.'))
+        return False
     if feed is not None:
         self.url.errors.append(_l('A Feed with this url already exists.'))
         return False

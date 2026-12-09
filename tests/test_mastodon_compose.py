@@ -229,3 +229,16 @@ def test_an_edit_changes_its_pictures_alt_text(world):
     db.session.expire_all()
     assert db.session.get(type(mine), mine.id).alt_text == 'A cat'
     assert _send(world, method='put', path=path, json={'status': 'x', 'media_attributes': 'bad'}).status_code == 200
+
+
+def test_a_plain_status_is_filed_in_the_authors_home_domains_microblogs(world, monkeypatch):
+    """Spec 2026-12-09-per-domain-microblogs-design.md PM3: the author's home domain's community, not the primary's."""
+    asked, real = [], compose.find_microblogging_community
+
+    def recording(domain=None):
+        asked.append(domain)
+        return real(domain)
+
+    monkeypatch.setattr(compose, 'find_microblogging_community', recording)
+    assert _made(_send(world, json={'status': 'filed at home'})).community_id == world['microblogs'].id
+    assert asked == [world['me'].home_domain()]

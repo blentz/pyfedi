@@ -84,15 +84,15 @@ def page_context(tab: str, first_page: bool, entries) -> dict:
         posts_url = url_for('main.home_live_posts', view_filter='subscribed', timeline=tab)
         key = FOLLOWING_KEY
     else:                    # the microblogs community, which refuses a private one's outsiders (visible_community_or_abort)
-        community_id = timeline._microblogs_id()
-        community = db.session.get(Community, community_id) if community_id is not None else None
+        community_ids = timeline._microblogs_ids()
+        community = db.session.get(Community, community_ids[0]) if community_ids else None
 
         def available(first):
             return community is not None and live_available(community, current_user, 'posts', 1 if first else 2) and \
                 not (community.private and community.id not in community_membership_private(current_user.get_id()))
         posts_url = url_for('community.live_posts_fragment', actor=community.link(), timeline=tab) \
             if community is not None else ''
-        key = f'community:{community_id}'
+        key = 'microblog'   # every domain's microblogs community wakes it (community.live.live_feed_key)
     live = request.args.get('live') == '1' and available(first_page)
     if not live:
         cursor = 0

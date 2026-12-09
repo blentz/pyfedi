@@ -82,9 +82,9 @@ def imported(did: str, rkey: str, record: dict) -> Post | None:
     if connection is None or record.get('reply') or made_here(did, rkey):
         return None
     member = connection.user
-    community = find_microblogging_community()
-    if member is None or member.banned or member.deleted or community is None:
+    if member is None or member.banned or member.deleted:
         return None
+    community = find_microblogging_community(member.home_domain())
     if g.get('site') is None:   # a worker has no request: make_post reads the site as a request does
         g.site = db.session.get(Site, 1)
     kind, fields, album = shape(did, record)

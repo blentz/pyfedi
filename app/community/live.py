@@ -33,6 +33,17 @@ def _software(community) -> str:
     return (instance.software or '').lower() if instance is not None else ''
 
 
+def live_feed_key(community, from_instance=None) -> str:
+    """The Live feed a community page listens on: its server view's, every local microblogs community's for one of
+    them (each domain's page lists them all: spec 2026-12-09-per-domain-microblogs-design.md PM5, and live_feed_keys
+    gives each of their posts `microblog`), else its own."""
+    if from_instance is not None:
+        return f'instance:{from_instance.id}'
+    if utils.is_local_microblogs(community):
+        return 'microblog'
+    return f'community:{community.id}'
+
+
 def is_live_community(community) -> bool:
     """A `microblogs` community that is local, or hosted on another PieFed instance."""
     if community.name != LIVE_COMMUNITY:
@@ -41,8 +52,8 @@ def is_live_community(community) -> bool:
 
 
 def is_local_microblogs(community) -> bool:
-    """The row find_microblogging_community() returns, marked by kind (spec §10 A15.3): the community server views
-    filter."""
+    """A row find_microblogging_community() returns (one per domain), marked by kind (spec §10 A15.3): the community
+    server views filter."""
     return community.kind == COMMUNITY_KIND_MICROBLOGS and community.ap_id is None
 
 

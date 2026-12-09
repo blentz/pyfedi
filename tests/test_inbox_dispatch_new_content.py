@@ -194,7 +194,7 @@ def test_a_missing_community_falls_back_to_the_microblogging_community(app, db_s
     monkeypatch.setattr(activitypub_routes, 'find_community', lambda request_json, author=None: None)
     monkeypatch.setattr(activitypub_routes, 'ensure_domains_match', lambda activity: True)
     monkeypatch.setattr(activitypub_routes, 'process_chat', lambda *a, **k: False)
-    monkeypatch.setattr(activitypub_routes, 'find_microblogging_community', lambda: microblog)
+    monkeypatch.setattr(activitypub_routes, 'find_microblogging_community', lambda domain=None: microblog)
 
     seen = {}
 

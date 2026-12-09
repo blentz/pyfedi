@@ -10,6 +10,7 @@ A remote author has no such setting: whatever reached us of theirs is shown. Fol
 followers by its author and is not governed by this setting."""
 from sqlalchemy import exists, not_, or_, select
 
+from app import db
 from app.constants import COMMUNITY_KIND_MICROBLOGS
 from app.models import Community, Post, PostReply, User
 from app.visibility import OPEN_VISIBILITIES
@@ -46,6 +47,12 @@ def post_in_feed(user, post) -> bool:
 def microblog_community_ids():
     """The ids of the local microblogs communities, as a subquery."""
     return select(Community.id).where(Community.kind == COMMUNITY_KIND_MICROBLOGS, Community.ap_id.is_(None))
+
+
+def local_microblogs_ids() -> tuple[int, ...]:
+    """The ids of every domain's local microblogs community, oldest first (the primary domain's): the shared pool
+    each domain's microblogs page lists (spec 2026-12-09-per-domain-microblogs-design.md PM5). Read only: none is made."""
+    return tuple(db.session.scalars(microblog_community_ids().order_by(Community.id)))
 
 
 def _local_author_with(model, feeds: tuple[str, ...]):

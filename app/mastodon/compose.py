@@ -202,7 +202,7 @@ def write_status(fields: dict):
              'content_warning': warning},
             post, parent.id if isinstance(parent, PostReply) else None, SRC_API, auth)
         return reply
-    community = _mentioned_community(text) or find_microblogging_community()
+    community = _mentioned_community(text) or find_microblogging_community(g.oauth_user.home_domain())
     fields_in = {'title': _title(text), 'body': text, 'url': None, 'nsfw': _truthy(fields.get('sensitive')),
                  'language_id': language_id, 'notify_author': True, 'ai_generated': False, 'visibility': visibility,
                  'content_warning': warning}

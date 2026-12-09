@@ -32,7 +32,7 @@ from app.shared.upload import process_upload
 from app.user.utils import search_for_user
 from app.storefront import canonicalise_text, current_storefront, primary_storefront, delete_memoized_everywhere, domain_authority, \
     domain_base_url, federating_base, instance_id_of, link_on, storefront_url
-from app.utils import authorise_api_user, blocked_communities, shorten_string, markdown_to_html, \
+from app.utils import authorise_api_user, blocked_communities, is_reserved_local_name, shorten_string, markdown_to_html, \
     instance_banned, community_membership, joined_communities, moderating_communities, is_image_url, \
     communities_banned_from, piefed_markdown_to_lemmy_markdown, community_moderators, add_to_modlog, \
     get_recipient_language, moderating_communities_ids, moderating_communities_ids_all_users, gibberish, \
@@ -339,6 +339,8 @@ def make_community(input, src, auth=None, uploaded_icon_file=None, uploaded_bann
     if not name:
         raise Exception('A community needs a name')
 
+    if is_reserved_local_name(name):
+        raise Exception('That name is reserved')
     # the community belongs to the domain the request is on, not the creator's (owner 2026-11-19)
     home = current_storefront()
     # test user with this name doesn't already exist

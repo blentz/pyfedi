@@ -44,7 +44,7 @@ from app.local_names import local_named
 from app.federation_urls import MissingInstanceKey, activity_id, domain_site_name, instance_actor_public_key, \
     instance_actor_signing, is_federating_url, local_object_for_url, object_base, owner_base, owner_domain
 from app.storefront import DomainInfo, acting_domain, primary_domain, domain_authority, domain_by_id, domain_base_url, \
-    hosted_instance_ids, instance_id_of, is_hosted_uri, link_on, registration_mode_on
+    hosted_instance_ids, instance_id_of, is_hosted_uri, link_on, on_domain, registration_mode_on
 from app.profiles import received_fields   # modern UI P8
 from app.shared.tasks.people import queue_link_check   # modern UI P8
 from app.models import User, Post, Community, File, PostReply, Instance, ThreadMute, utcnow, vote_lock, \
@@ -7613,28 +7613,56 @@ def find_community(request_json, author=None):
     return None
 
 
-def find_microblogging_community():
-    """ Make a special community to put posts without a community into, e.g. microblog posts """
-    community = db.session.query(Community).filter(Community.instance_id == 1, Community.user_id == 1,
-                                                   local_named(Community, MICROBLOGS_COMMUNITY_NAME, primary_domain())).first()
-    if community is None:
-        private_key, public_key = RsaKeys.generate_keypair()
-        home = primary_domain()
-        base_url = domain_base_url(home)
-        community = Community(title=_('Microblogs'), name=MICROBLOGS_COMMUNITY_NAME,
-                              description=_('Microblog posts from around the fediverse.'),
-                              nsfw=False, private_key=private_key,
-                              public_key=public_key, description_html=markdown_to_html(_('Microblog posts from around the fediverse.')),
-                              local_only=False, show_popular=False, show_all=False,
-                              ap_profile_id=f'{base_url}/c/{MICROBLOGS_COMMUNITY_NAME}',
-                              ap_public_url=f'{base_url}/c/{MICROBLOGS_COMMUNITY_NAME}',
-                              ap_followers_url=f'{base_url}/c/{MICROBLOGS_COMMUNITY_NAME}/followers',
-                              ap_moderators_url=f'{base_url}/c/{MICROBLOGS_COMMUNITY_NAME}/moderators',
-                              ap_domain=domain_authority(home), site_domain_id=home.id,
-                              subscriptions_count=0, instance_id=instance_id_of(home), user_id=1, ai_generated=False,
-                              first_federated_at=utcnow(), kind=COMMUNITY_KIND_MICROBLOGS)
-        db.session.add(community)
+def microblogs_home(domain: DomainInfo | None = None) -> DomainInfo:
+    """The domain whose microblogs community `domain`'s is (spec 2026-12-09-per-domain-microblogs-design.md PM1, PM2):
+    its own for a federating domain, the primary's for None and for a domain that does not federate (the onion)."""
+    if domain is None or not (domain.is_primary or domain.federates):
+        return primary_domain()
+    return domain
+
+
+def _local_microblogs(home: DomainInfo):
+    return db.session.query(Community).filter(Community.kind == COMMUNITY_KIND_MICROBLOGS, Community.ap_id.is_(None),
+                                              on_domain(home, Community)).order_by(Community.id).first()
+
+
+def find_microblogging_community(domain: DomainInfo | None = None):
+    """The local community microblogs without a community of their own are filed in: `domain`'s (PM1), or the primary
+    domain's for None and for a domain that does not federate (PM2). Made on first use. A sister domain that already
+    has a local community of another kind named `microblogs` gets the primary's, with a warning (PM7)."""
+    home = microblogs_home(domain)
+    community = _local_microblogs(home)
+    if community is not None:
+        return community
+    if not home.is_primary and db.session.query(Community.id).filter(
+            local_named(Community, MICROBLOGS_COMMUNITY_NAME, home),
+            Community.kind != COMMUNITY_KIND_MICROBLOGS).first() is not None:
+        current_app.logger.warning(f'{home.domain} has a local community named {MICROBLOGS_COMMUNITY_NAME} that is not '
+                                   f'its microblogs community: rename it so the domain can have one; its microblogs '
+                                   f'go to the primary domain\'s')
+        return find_microblogging_community()
+    private_key, public_key = RsaKeys.generate_keypair()
+    base_url = domain_base_url(home)
+    community = Community(title=_('Microblogs'), name=MICROBLOGS_COMMUNITY_NAME,
+                          description=_('Microblog posts from around the fediverse.'),
+                          nsfw=False, private_key=private_key,
+                          public_key=public_key, description_html=markdown_to_html(_('Microblog posts from around the fediverse.')),
+                          local_only=False, show_popular=False, show_all=False,
+                          ap_profile_id=f'{base_url}/c/{MICROBLOGS_COMMUNITY_NAME}',
+                          ap_public_url=f'{base_url}/c/{MICROBLOGS_COMMUNITY_NAME}',
+                          ap_followers_url=f'{base_url}/c/{MICROBLOGS_COMMUNITY_NAME}/followers',
+                          ap_moderators_url=f'{base_url}/c/{MICROBLOGS_COMMUNITY_NAME}/moderators',
+                          ap_domain=domain_authority(home), site_domain_id=home.id,
+                          subscriptions_count=0, instance_id=instance_id_of(home), user_id=1, ai_generated=False,
+                          first_federated_at=utcnow(), kind=COMMUNITY_KIND_MICROBLOGS)
+    try:
+        with db.session.begin_nested():   # another request may make it first (ix_community_domain_lower_name)
+            db.session.add(community)
         db.session.commit()
+    except IntegrityError:
+        community = _local_microblogs(home)
+        if community is None:
+            raise
     return community
 
 

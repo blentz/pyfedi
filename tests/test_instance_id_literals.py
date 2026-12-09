@@ -39,10 +39,6 @@ ALLOWED = {
     ('app/lemmy/v4/admin.py', 'list_custom_emoji'): (1, "row 1 is the primary domain's: emoji are site-wide, and "
                                                         "the site's own are stored on row 1, as the site document "
                                                         "lists them"),
-    ('app/utils.py', '<module>'): (1, "row 1 is the primary domain's: JOINED_SERVER_SQL reads the microblogs "
-                                      "community, which is the primary domain's"),
-    ('app/activitypub/util.py', 'find_microblogging_community'): (1, "row 1 is the primary domain's: the "
-                                                                     "microblogs community is the primary domain's"),
     ('app/post/util.py', 'convert_archived_replies_to_tree.create_real_reply'): (
         1, "row 1 is the primary domain's: the transient author of an archived reply, never saved; "
            'author_site_domain_id beside it names its domain'),

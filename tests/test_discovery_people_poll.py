@@ -181,7 +181,7 @@ def filed(monkeypatch):
 def test_a_top_level_note_is_created_in_microblogs(db_session, monkeypatch, filed):
     microblogs = object()
     monkeypatch.setattr(people, 'remote_object_to_json', lambda url, retry_delay: dict(NOTE))
-    monkeypatch.setattr(people, 'find_microblogging_community', lambda: microblogs)
+    monkeypatch.setattr(people, 'find_microblogging_community', lambda domain=None: microblogs)
 
     people.fetch_post(NOTE['id'], HOST)
 
