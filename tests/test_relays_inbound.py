@@ -43,7 +43,7 @@ def verifier(monkeypatch):
     """HttpSignature.verify_request that accepts only the expected PEM; records the keys tried."""
     tried = []
 
-    def fake(request_, public_key, required=frozenset()):
+    def fake(request_, public_key, required=frozenset(), *, enforce=False):   # verify_request's signature
         tried.append(public_key)
         if public_key != PEM:
             raise KeyMismatchError('wrong key')   # a mismatch, which a refetched key could cure
