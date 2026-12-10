@@ -146,6 +146,9 @@ def test_the_window_is_this_hour_and_the_23_before_it():
      'Version/18.1 Mobile/15E148 Safari/604.1', 'Mobile Safari 18 / iOS'),
     (MASTODON, 'Mastodon (fediverse)'),
     ('Misskey/2024.11.0 (https://misskey.example)', 'Misskey (fediverse)'),
+    # Friendica names itself without a slash: before, this grouped as plain "Friendica", beside its fediverse row
+    ("Friendica 'Yellow Archangel' 2024.12-1576; https://friendica.example/", 'Friendica (fediverse)'),
+    ('FriendicaFan/1.0', 'FriendicaFan'),   # a name that only begins with one is not that software
     ('python-requests/2.32.3', 'Python Requests 2'),
     ('Mozilla/5.0', 'Mozilla'),
     ('', NO_AGENT),
@@ -247,6 +250,14 @@ def test_a_signed_in_member_on_the_challenge_counts_as_signed_in(app, redis, loc
     db.session.commit()
     visit(app, user=user, path='/anoobis?next=/c/news')
     assert redis.keys('usage:*') == [SIGNED_IN_KEY.format(hour=HOUR)]
+
+
+@pytest.mark.parametrize('path', ['/health', '/health2'])
+def test_an_uptime_check_is_not_a_page_view(app, redis, path):
+    """The health endpoints answer 200 with a text/html body ('Ok', or nothing) for monitors: they counted as
+    visitors' pages."""
+    visit(app, path=path)
+    assert redis.keys('usage:*') == []
 
 
 @pytest.mark.parametrize('user_agent', ['Googlebot/2.1', 'meta-externalagent/1.1', 'Mozilla/5.0 (compatible; bingbot)'])
@@ -593,7 +604,7 @@ def test_the_admin_home_shows_the_counts_beside_resource_usage(admin_home):
     assert _text(html, 'usage-ran-script') == \
         "Of these, ran the page's script (real browsers: people, or crawlers that drive one): 7"
     assert _text(html, 'usage-page-views') == 'Pages served to them: 40'
-    assert _text(html, 'usage-turned-away') == 'Sent to the bot challenge and never got a page: 500'
+    assert _text(html, 'usage-turned-away') == 'Addresses sent to the bot challenge that never got a page (approximate): 500'
     assert _text(html, 'usage-hours') is None   # the whole window was recorded
     assert 'Anonymous visitors by browser or app (the 2 with the most pages)' in html
     assert 'Ran the script' in html
@@ -768,5 +779,6 @@ def test_a_redis_failure_on_a_honeypot_hit_is_logged(app, monkeypatch, caplog):
 def test_the_admin_home_shows_honeypot_hits_on_their_own_line(admin_home):
     html = home(admin_home, AnonymousUsage(5, 1, 0, 5, 24, [], trap_hits=900, trap_addresses=850))
     assert _text(html, 'usage-trap') == \
-        'Followed the hidden honeypot link (crawlers, not counted above): 900 requests from 850 addresses'
+        'Followed the hidden honeypot link (crawlers, not counted above): 900 requests from 850 addresses. Those also ' \
+        'sent to the tarpit are the honeypot signal in the table below.'
     assert _text(home(admin_home, AnonymousUsage(5, 1, 0, 5, 24, [])), 'usage-trap') is None

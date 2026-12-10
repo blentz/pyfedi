@@ -76,15 +76,15 @@
         <p id="usage-ran-script">{{ _("Of these, ran the page's script (real browsers: people, or crawlers that drive one): %(count)d", count=anonymous.ran_script) }}</p>
         <p id="usage-page-views">{{ _('Pages served to them: %(count)d', count=anonymous.page_views) }}</p>
         {% if anonymous.turned_away -%}
-        <p id="usage-turned-away">{{ _('Sent to the bot challenge and never got a page: %(count)d', count=anonymous.turned_away) }}</p>
+        <p id="usage-turned-away">{{ _('Addresses sent to the bot challenge that never got a page (approximate): %(count)d', count=anonymous.turned_away) }}</p>
         {% endif -%}
         {% if anonymous.trap_hits -%}
-        <p id="usage-trap">{{ _('Followed the hidden honeypot link (crawlers, not counted above): %(hits)d requests from %(addresses)d addresses', hits=anonymous.trap_hits, addresses=anonymous.trap_addresses) }}</p>
+        <p id="usage-trap">{{ _('Followed the hidden honeypot link (crawlers, not counted above): %(hits)d requests from %(addresses)d addresses. Those also sent to the tarpit are the honeypot signal in the table below.', hits=anonymous.trap_hits, addresses=anonymous.trap_addresses) }}</p>
         {% endif -%}
         {% if anonymous.verdicts -%}
         <div class="table-responsive">
             <table class="table table-sm table-striped" id="usage-verdicts">
-                <caption>{{ _('Bot challenge classifier: requests by class and signal') }}</caption>
+                <caption>{{ _('Bot challenge classifier: requests by class, each followed by the signals behind it. One request can carry several signals, so they can add up to more than their class.') }}</caption>
                 <thead>
                     <tr>
                         <th scope="col">{{ _('Class or signal') }}</th>
@@ -102,10 +102,16 @@
                         'likely-malicious': _('Likely malicious: sent to the tarpit'),
                         'passed': _('Solved the challenge (real browsers: people, or crawlers that drive one)'),
                     } -%}
+                    {#- signals pyfedi adds itself, for a crawler it sent to the tarpit on its own -#}
+                    {% set signal_labels = {
+                        'honeypot': _('followed the honeypot link'),
+                        'trap': _("followed the challenge page's hidden link"),
+                    } -%}
                     {% for field, count in anonymous.verdicts.items() -%}
                     {% set kind, _sep, name = field.partition(':') -%}
+                    {% if kind == 'signal' and ':' in name %}{% set name = name.partition(':')[2] %}{% endif -%}
                     <tr>
-                        <td>{% if kind in ('class', 'event') %}<strong>{{ verdict_labels.get(name, name) }}</strong>{% if name in verdict_labels %} <code>{{ name }}</code>{% endif %}{% else %}{{ name }}{% endif %}</td>
+                        <td>{% if kind in ('class', 'event') %}<strong>{{ verdict_labels.get(name, name) }}</strong>{% if name in verdict_labels %} <code>{{ name }}</code>{% endif %}{% else %}<span class="ps-3">{% if name in signal_labels %}{{ signal_labels[name] }} <code>{{ name }}</code>{% else %}{{ name }}{% endif %}</span>{% endif %}</td>
                         <td class="text-end">{{ count }}</td>
                         <td class="text-end">{% if kind in ('class', 'event') %}{{ anonymous.verdict_addresses.get(name, 0) }}{% endif %}</td>
                     </tr>

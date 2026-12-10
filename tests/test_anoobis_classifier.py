@@ -254,7 +254,7 @@ def test_the_hidden_link_sends_a_crawler_to_the_tarpit_and_counts_it(classifier,
     response = on.test_client().get(trap_link(on), headers={'User-Agent': DESKTOP})
     assert response.status_code == 302 and response.headers['Location'] == '/maze/'
     counts = redis.hgetall(VERDICTS_KEY.format(hour=hour_bucket(anoobis_now())))
-    assert {(k.decode() if isinstance(k, bytes) else k): int(v) for k, v in counts.items()} == {'class:likely-malicious': 1, 'signal:trap': 1}
+    assert {(k.decode() if isinstance(k, bytes) else k): int(v) for k, v in counts.items()} == {'class:likely-malicious': 1, 'signal:likely-malicious:trap': 1}
 
 
 def anoobis_now():
@@ -333,9 +333,36 @@ def test_verdicts_are_counted_per_class_and_signal(app, redis):
     verdict(app, anoobis.HUMAN, address='')   # no address (an onion): counted, no address
     verdict(app, 'likely-alien')               # not a class: ignored
     usage = anonymous_usage_24h(NOW)
-    assert usage.verdicts == {'class:likely-human': 2, 'class:likely-malicious': 2, 'signal:listed': 2,
-                              'signal:stale-browser': 1}
+    assert usage.verdicts == {'class:likely-human': 2, 'class:likely-malicious': 2,
+                              'signal:likely-malicious:listed': 2, 'signal:likely-human:stale-browser': 1}
+    assert list(usage.verdicts) == ['class:likely-human', 'signal:likely-human:stale-browser',
+                                    'class:likely-malicious', 'signal:likely-malicious:listed']   # signals under class
     assert usage.verdict_addresses == {'likely-human': 1, 'likely-malicious': 2}
+
+
+def test_a_signal_is_counted_under_each_class_it_came_with(app, redis):
+    """The same signal behind two classes is two rows, each under its own class: one list of signals sorted by
+    count across every class read as if it belonged to whichever class came above it."""
+    verdict(app, anoobis.MALICIOUS, ['ancient-browser', 'stale-browser'])
+    verdict(app, anoobis.MALICIOUS, ['ancient-browser'])
+    verdict(app, anoobis.HUMAN, ['stale-browser'])
+    verdict(app, anoobis.HUMAN, ['stale-browser'])
+    verdict(app, anoobis.HUMAN, ['no-accept-language'])
+    usage = anonymous_usage_24h(NOW)
+    assert list(usage.verdicts.items()) == [
+        ('class:likely-human', 3), ('signal:likely-human:stale-browser', 2),
+        ('signal:likely-human:no-accept-language', 1),
+        ('class:likely-malicious', 2), ('signal:likely-malicious:ancient-browser', 2),
+        ('signal:likely-malicious:stale-browser', 1)]
+
+
+def test_signals_recorded_without_their_class_come_last(app, redis):
+    """Hours recorded before signals carried their class ("signal:<name>") stay in the window for a day."""
+    verdict(app, anoobis.HUMAN, ['listed'])
+    app_pkg.redis_client.hincrby(VERDICTS_KEY.format(hour=hour_bucket(NOW)), 'signal:stale-browser', 50)
+    usage = anonymous_usage_24h(NOW)
+    assert list(usage.verdicts.items()) == [('class:likely-human', 1), ('signal:likely-human:listed', 1),
+                                            ('signal:stale-browser', 50)]
 
 
 def passed(app, address='203.0.113.7'):
@@ -366,7 +393,7 @@ def test_the_names_an_hour_are_capped(app, redis, monkeypatch):
     verdict(app, anoobis.HUMAN, ['a', 'b', 'c'])   # takes three names
     verdict(app, anoobis.HUMAN, ['d'])             # one more is allowed: the class
     counts = anonymous_usage_24h(NOW).verdicts
-    assert counts == {'class:likely-human': 2, 'signal:a': 1, 'signal:b': 1}
+    assert counts == {'class:likely-human': 2, 'signal:likely-human:a': 1, 'signal:likely-human:b': 1}
 
 
 def test_a_redis_failure_is_logged(app, redis):
@@ -388,7 +415,9 @@ def test_the_classes_match():
 
 def test_the_admin_home_lists_the_verdicts(admin_home):  # noqa: F811
     usage = AnonymousUsage(5, 1, 0, 5, 24, [], {'class:likely-human': 20, 'class:likely-malicious': 9,
-                                                'signal:listed': 7, 'event:passed': 3, 'class:likely-legitimate-bot': 2,
+                                                'signal:likely-malicious:listed': 7,
+                                                'signal:likely-malicious:honeypot': 2, 'signal:trap': 1,
+                                                'event:passed': 3, 'class:likely-legitimate-bot': 2,
                                                 'class:likely-alien': 1},
                            {'likely-human': 18, 'likely-malicious': 4, 'passed': 2})
     html = home(admin_home, usage)
@@ -397,9 +426,13 @@ def test_the_admin_home_lists_the_verdicts(admin_home):  # noqa: F811
             for row in re.findall(r'<tr>\s*<td.*?</tr>', table, re.S)]
     assert rows == [('Not identified: sent to the challenge likely-human', '20', '18'),
                     ('Likely malicious: sent to the tarpit likely-malicious', '9', '4'), ('listed', '7', ''),
+                    ('followed the honeypot link honeypot', '2', ''),
+                    ("followed the challenge page's hidden link trap", '1', ''),
                     ('Solved the challenge (real browsers: people, or crawlers that drive one) passed', '3', '2'),
                     ('Identified bot: served the page likely-legitimate-bot', '2', '0'), ('likely-alien', '1', '0')]
     assert '<code>likely-human</code>' in table
+    assert 'One request can carry several signals' in table
+    assert '<span class="ps-3">listed</span>' in table   # a signal is set in under its class
 
 
 def test_the_admin_home_has_no_verdict_table_without_verdicts(admin_home):  # noqa: F811
@@ -587,7 +620,7 @@ def test_the_honeypot_sends_a_crawler_to_the_tarpit_on_its_first_visit_and_count
     assert response.status_code == 302 and response.headers['Location'] == '/maze/'
     assert trap.call_count == 1
     usage = anonymous_usage_24h(anoobis_now())
-    assert usage.verdicts == {'class:likely-malicious': 1, 'signal:honeypot': 1}
+    assert usage.verdicts == {'class:likely-malicious': 1, 'signal:likely-malicious:honeypot': 1}
     assert (usage.trap_hits, usage.trap_addresses, usage.visitors, usage.page_views) == (1, 1, 0, 0)
 
 
@@ -596,7 +629,7 @@ def test_the_honeypot_without_a_tarpit_lists_and_answers_gibberish(classifier, o
     classifier.post('/v1/trap').respond(json={'listed': True})
     response = on.test_client().get('/honey', headers={'User-Agent': DESKTOP})
     assert response.status_code == 200 and response.get_data(as_text=True)
-    assert anonymous_usage_24h(anoobis_now()).verdicts == {'class:likely-malicious': 1, 'signal:honeypot': 1}
+    assert anonymous_usage_24h(anoobis_now()).verdicts == {'class:likely-malicious': 1, 'signal:likely-malicious:honeypot': 1}
 
 
 def test_the_honeypot_spares_a_verified_crawler(classifier, on, redis, honeypot_store):  # noqa: F811

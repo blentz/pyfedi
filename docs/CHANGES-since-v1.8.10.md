@@ -1985,7 +1985,7 @@ commit each:
   or challenged when that is unset), in place of the user-agent allowlist. The service is told when the challenge is
   served and solved, and when the challenge page's hidden link `/anoobis/more` (disallowed in robots.txt) is followed,
   so it can list clients that never solve it. Any failure falls back to the allowlist. The admin home counts
-  requests per class and signal, and solved challenges, and names each class by what is done with it
+  requests per class, and under each class per signal (a request can carry several), and solved challenges, and names each class by what is done with it
   (likely-human is "not identified: sent to the challenge"). PieFed also sends the headers a classifier needs to
   check a browser's headers against each other (Sec-Fetch-Site/Dest, Sec-CH-UA-Platform/Mobile, Accept,
   Accept-Encoding), whether robots.txt disallows the requested path for the client's user agent, and tells it when
@@ -1993,6 +1993,8 @@ commit each:
   The honeypot link `/honey` tells the classifier too, on the first visit rather than the honeypot's third (crawler
   fleets fetch it once per address), and sends the client to the tarpit; its requests are counted on a line of their
   own, not as anonymous visitors and pages, which they had come to dominate.
+  The uptime endpoints `/health` and `/health2` are not counted as pages either, and Friendica's user agent
+  (`Friendica 'Codename' version; url`, without a slash) groups as fediverse software like the others.
   Protocol: `docs/anoobis-classifier.md`.
 - **The bot challenge guards every page.** It used to guard only the views carrying `check_anoobis` (posts,
   communities, profiles, domains, topics, feeds, the modlog), so crawlers read the home page and its paging, the

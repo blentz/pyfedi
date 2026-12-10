@@ -40,7 +40,8 @@ request has no address of its own (`app.get_ip_address` answers '') and is not c
 Not counted as visitors: crawlers that say so in their user agent (`app.utils.is_bot`), and anything but a GET
 answered 200 with an HTML page. That leaves out redirects, errors, the bot challenge page, static files, ActivityPub
 and API JSON, feeds and media, and the POSTs other servers make to the inbox (pyfedi answers those 200 with an
-empty `text/html` body, so before this rule each delivery counted as a page).
+empty `text/html` body, so before this rule each delivery counted as a page). The uptime endpoints (`NOT_PAGES`)
+are not pages either, though they answer 200 with `text/html`.
 """
 from __future__ import annotations
 
@@ -75,14 +76,15 @@ SCRIPT_AGENT_KEY = 'usage:hll:script-agent:{hour}:{agent}'
 CHALLENGED_KEY = 'usage:hll:challenged:{hour}'
 CHALLENGE_ENDPOINT = 'main.anoobis'
 HONEYPOT_ENDPOINT = 'main.honey_pot'
+NOT_PAGES = ('main.health', 'main.health2')   # answered with an empty or one-word text/html body for uptime monitors
 TRAP_KEY = 'usage:hll:trap:{hour}'   # addresses that followed the honeypot link
 TRAP_HITS_KEY = 'usage:trap-hits:{hour}'   # a counter: honeypot requests that hour
-VERDICTS_KEY = 'usage:verdicts:{hour}'   # a hash: "class:<name>", "signal:<name>" or "event:passed" -> requests
+VERDICTS_KEY = 'usage:verdicts:{hour}'   # a hash: "class:<name>", "signal:<class>:<name>" or "event:passed" -> requests
 VERDICT_CLASS_KEY = 'usage:hll:verdict:{hour}:{cls}'   # addresses given that class, or that solved the challenge
 VERDICT_CLASSES = ('likely-human', 'likely-legitimate-bot', 'likely-malicious')   # app.anoobis.CLASSES
 PASSED = 'passed'   # beside the classes: signed-out visitors who solved the challenge while a classifier was asked
 VERDICT_ROWS = VERDICT_CLASSES + (PASSED,)
-VERDICT_FIELDS_PER_HOUR = 40
+VERDICT_FIELDS_PER_HOUR = 60
 TTL_SECONDS = (WINDOW_HOURS + 1) * 3600   # a bucket outlives the window by an hour, so the window is always whole
 DIGEST_BYTES = 16
 AGENTS_PER_HOUR = 50
@@ -163,7 +165,9 @@ def agent_family(user_agent: str) -> str:
         return NO_AGENT
     lowered = user_agent.lower()
     for software in FEDIVERSE:
-        if software.lower() + '/' in lowered:
+        name = software.lower()
+        # "Mastodon/4.3.0" anywhere, or first and followed by a space: "Friendica 'Yellow Archangel' 2024.12-1576; ..."
+        if name + '/' in lowered or lowered.startswith(name + ' '):
             return f'{software} (fediverse)'
     parsed = parse_user_agent(user_agent)
     browser, system = parsed.user_agent, parsed.os
@@ -180,6 +184,8 @@ def counts_as_page_view(response) -> bool:
     """A GET answered 200 with an HTML page, to a client that does not say it is a crawler. (`record_visit` notes the
     bot challenge page first, as `challenge_served`, so it never counts here.)"""
     if request.method != 'GET' or response.status_code != 200 or response.mimetype != 'text/html':
+        return False
+    if request.endpoint in NOT_PAGES:
         return False
     return not utils.is_bot(request.user_agent.string or '')
 
@@ -298,11 +304,11 @@ def record_trap_hit() -> None:
 
 def record_verdict(verdict) -> None:
     """A guarded page asked the classifier about a signed-out request (app/anoobis.py): count the request under its
-    class and each signal, and its address under its class. At most VERDICT_FIELDS_PER_HOUR names an hour, so a
+    class and under each signal within that class, and its address under its class. At most VERDICT_FIELDS_PER_HOUR names an hour, so a
     classifier answering with ever new signals cannot grow the keyspace. A Redis failure is logged."""
     if verdict.cls not in VERDICT_CLASSES:
         return
-    _record_verdict_fields([f'class:{verdict.cls}'] + [f'signal:{signal}' for signal in verdict.signals], verdict.cls,
+    _record_verdict_fields([f'class:{verdict.cls}'] + [f'signal:{verdict.cls}:{signal}' for signal in verdict.signals], verdict.cls,
                            'a verdict')
 
 
@@ -423,8 +429,9 @@ def _pages(redis, buckets: list[str]) -> list[tuple[str, int]]:
 
 
 def _verdicts(redis, buckets: list[str]) -> tuple[dict[str, int], dict[str, int]]:
-    """The window's verdict counts (field -> requests, most first) and addresses per class and for solved
-    challenges."""
+    """The window's verdict counts (field -> requests) and addresses per class and for solved challenges. The
+    classes and solved challenges come most first, each class followed by its own signals, most first; signals
+    recorded before they carried their class ("signal:<name>") come last."""
     pipe = redis.pipeline(transaction=False)
     for bucket in buckets:
         pipe.hgetall(VERDICTS_KEY.format(hour=bucket))
@@ -436,7 +443,15 @@ def _verdicts(redis, buckets: list[str]) -> tuple[dict[str, int], dict[str, int]
         for field, count in hour.items():
             field = field.decode() if isinstance(field, bytes) else field
             counts[field] = counts.get(field, 0) + int(count)
-    ordered = dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
+    by_count = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    ordered: dict[str, int] = {}
+    for field, count in by_count:
+        kind, _sep, name = field.partition(':')
+        if kind == 'signal':
+            continue
+        ordered[field] = count
+        ordered.update((signal, n) for signal, n in by_count if signal.startswith(f'signal:{name}:'))
+    ordered.update((field, n) for field, n in by_count if field not in ordered)
     addresses = {cls: count for cls, count in zip(VERDICT_ROWS, hourly[len(buckets):]) if count}
     return ordered, addresses
 
