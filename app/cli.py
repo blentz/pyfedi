@@ -105,6 +105,14 @@ import app as app_pkg
 logger = logging.getLogger(__name__)
 
 
+def maintenance_step_name(step) -> str:
+    """The name daily-maintenance reports for a failed step: the task's name, also for a task's bound `.delay`."""
+    owner = getattr(step, '__self__', None)
+    if owner is not None and getattr(step, '__name__', None) == 'delay':
+        step = owner
+    return str(getattr(step, 'name', None) or getattr(step, '__name__', None) or step)
+
+
 def rebuild_schema(connection) -> None:
     """What `flask init-db` does to the schema, on `connection`: every table dropped and created again from the
     models. Nothing a migration leaves in the database may depend on a table, or the drop is refused (follow-up F6,
@@ -1035,65 +1043,83 @@ def register(app):
             db.session.remove()
             print(f'{label} {datetime.now()}')
 
+        failed = []
+
+        def run(step):
+            # Each step is on its own: one that raises (a deadlock with live traffic, a remote server's bad reply) is
+            # logged with its traceback and the rest still run. The command then exits non-zero, so the scheduler still
+            # sees the failure.
+            try:
+                step()
+            except Exception:
+                name = maintenance_step_name(step)
+                current_app.logger.exception(f'daily-maintenance: {name} failed')
+                failed.append(name)
+                db.session.remove()   # whatever the failed step left in db.session goes with it
+
         if not current_app.debug:
             sleep(uniform(0, 10))  # Cron jobs are not very granular so there is a danger all instances will send in the same instant. A random delay avoids this.
         checkpoint('1')
         if get_setting('enable_instance_chooser', False):
-            refresh_instance_chooser()
+            run(refresh_instance_chooser)
         checkpoint('2')
-        cleanup_old_notifications()
+        run(cleanup_old_notifications)
         checkpoint('3')
-        cleanup_old_read_posts()
+        run(cleanup_old_read_posts)
         checkpoint('4')
-        cleanup_send_queue()
+        run(cleanup_send_queue)
         checkpoint('5')
-        process_expired_bans()
+        run(process_expired_bans)
         checkpoint('6')
-        remove_old_community_content()
-        remove_old_bot_content()
-        expire_relayed_posts()
+        run(remove_old_community_content)
+        run(remove_old_bot_content)
+        run(expire_relayed_posts)
         checkpoint('7')
-        update_hashtag_counts()
+        run(update_hashtag_counts)
         checkpoint('8')
-        update_community_stats()
+        run(update_community_stats)
         checkpoint('9')
-        cleanup_old_voting_data()
-        pseudonymise_settled()
-        recheck_profile_links()   # modern UI P4: field links checked again weekly
-        clear_old_ip_addresses()
-        remove_unpaid_registrations()
-        delete_due_communities()
-        end_expired_subscriptions()
+        run(cleanup_old_voting_data)
+        run(pseudonymise_settled)
+        run(recheck_profile_links)   # modern UI P4: field links checked again weekly
+        run(clear_old_ip_addresses)
+        run(remove_unpaid_registrations)
+        run(delete_due_communities)
+        run(end_expired_subscriptions)
         checkpoint('10')
-        unban_expired_users()
+        run(unban_expired_users)
         checkpoint('11')
-        sync_defederation_subscriptions()
+        run(sync_defederation_subscriptions)
         checkpoint('12')
-        check_instance_health.delay()
+        run(check_instance_health.delay)
         checkpoint('13')
-        monitor_healthy_instances.delay()
+        run(monitor_healthy_instances.delay)
         checkpoint('14')
-        recalculate_user_attitudes()
+        run(recalculate_user_attitudes)
         checkpoint('15')
-        calculate_community_activity_stats()
+        run(calculate_community_activity_stats)
         checkpoint('16')
-        cleanup_old_activitypub_logs()
+        run(cleanup_old_activitypub_logs)
         checkpoint('17')
         if get_setting('auto_add_remote_communities', False):
-            add_remote_communities()
+            run(add_remote_communities)
             checkpoint('18')
-        clean_up_tmp()
+        run(clean_up_tmp)
         checkpoint('19')
-        delete_old_soft_deleted_content()   # 35 mins
+        run(delete_old_soft_deleted_content)   # 35 mins
         checkpoint('20')
-        archive_old_posts()                 # 2 hours
+        run(archive_old_posts)   # 2 hours
         checkpoint('21')
-        archive_old_users()
+        run(archive_old_users)
         checkpoint('22')
-        pwn_bots()
-        bluesky_slots()   # Bluesky accounts made here: free and fill their slots (ATProto spec §9)
+        run(pwn_bots)
+        run(bluesky_slots)   # Bluesky accounts made here: free and fill their slots (ATProto spec §9)
         checkpoint('Finished')
 
+        if failed:
+            # Logged as run only when every step succeeded, so a partial run still shows as overdue in the admin.
+            print(f'daily-maintenance: {len(failed)} step(s) failed: {", ".join(failed)}', file=sys.stderr)
+            sys.exit(1)
         log_cron_task_to_db("daily_maintenance")
 
     @app.cli.command('archive-old-posts')

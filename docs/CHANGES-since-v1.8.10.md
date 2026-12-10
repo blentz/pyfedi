@@ -1824,6 +1824,14 @@ Residues of earlier fixes, found after the register was closed:
   `app.activitypub.routes` took `move_account_followers` by name while the
   module was still loading, and now looks it up when an account Move arrives
   (`8ce9a39c`).
+- `flask daily-maintenance` runs each step on its own: a step that raises is
+  logged with its traceback and the remaining steps still run; the command
+  then exits 1 naming the failed steps and is not logged as a completed run.
+  Before, one exception ended the command, skipping every later step for
+  the day (subscription expiry and unbans among them).
+- The content-retention sweep (`remove_old_community_content`) tries a post
+  deletion again, up to three times, when Postgres stops it to break a
+  deadlock with incoming activity on the same community (SQLSTATE 40P01).
 
 ### Fixes in the feature tracks
 

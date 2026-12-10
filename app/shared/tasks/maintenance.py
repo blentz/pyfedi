@@ -11,7 +11,7 @@ import orjson
 from botocore.exceptions import ClientError
 from flask import current_app
 from sqlalchemy import text, select, func, or_
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 from app import celery, cache
 from app.activitypub.util import find_actor_or_create, find_language_or_create, find_instance_id
@@ -170,6 +170,30 @@ def process_expired_bans():
         session.close()
 
 
+DEADLOCK_ATTEMPTS = 3
+
+
+def is_deadlock(exc: OperationalError) -> bool:
+    """Postgres stopped this transaction to break a deadlock (SQLSTATE 40P01); trying it again is safe."""
+    orig = getattr(exc, 'orig', None)
+    return (getattr(orig, 'pgcode', None) or getattr(orig, 'sqlstate', None)) == '40P01'   # psycopg2, psycopg 3
+
+
+def retry_on_deadlock(session, work, *args):
+    """Run `work(*args)`, which commits on its own, again after a rollback when Postgres picks it to break a
+    deadlock with live traffic (an incoming activity updating the same community's counts), up to
+    DEADLOCK_ATTEMPTS times in all. Any other error, or a deadlock on the last attempt, is raised."""
+    for attempt in range(1, DEADLOCK_ATTEMPTS + 1):
+        try:
+            return work(*args)
+        except OperationalError as exc:
+            if not is_deadlock(exc) or attempt == DEADLOCK_ATTEMPTS:
+                raise
+            session.rollback()
+            current_app.logger.warning(f'{getattr(work, "__name__", work)}{args[:1]}: deadlock, trying again ({attempt}/{DEADLOCK_ATTEMPTS})')
+            time.sleep(attempt)
+
+
 @celery.task
 def remove_old_community_content():
     """Remove old content from communities with content retention policies"""
@@ -191,10 +215,11 @@ def remove_old_community_content():
 
                 for post_id, post_author_id in posts:
                     if feed_bot and post_author_id == feed_bot.id:
-                        delete_rss_feed_post(post_id, post_author_id)     # rss feed posts are deleted by their author, to avoid polluting the modlog with irrellivent entries
+                        # rss feed posts are deleted by their author, to avoid polluting the modlog with irrellivent entries
+                        retry_on_deadlock(session, delete_rss_feed_post, post_id, post_author_id)
                         reduce_post_count[community.id] += 1
                     else:
-                        delete_post(post_id, community.is_local(), SRC_WEB, None)
+                        retry_on_deadlock(session, delete_post, post_id, community.is_local(), SRC_WEB, None)
 
         for community_id, reduce_post_count_by in reduce_post_count.items():
             session.execute(text('UPDATE "community" SET post_count = post_count - :reduce_post_count_by WHERE id = :community_id'),
