@@ -14,6 +14,7 @@ from app.utils import emoji_url_filtered, forget_emoji, instance_emoji, get_sett
     instance_banned
 
 EMOJI_TAGS_MAX = 64                                  # the most Emoji tags read from one object
+EMOJI_PER_INSTANCE_MAX = 2000                        # the most emoji learned from one instance
 _SHORTCODE_RE = re.compile(r':?([A-Za-z0-9_+-]{1,48}):?')   # fits Emoji.token, String(50), with its colons
 _URL_MAX = 1024                                      # Emoji.url
 _URL_BAD_RE = re.compile(r'[\s"\'<>`\\]')
@@ -72,6 +73,7 @@ def learn_emoji(obj, instance_id, session=None) -> dict:
     if not tags or not _learns_for(instance_id, session):
         return {}
     learned, changed = {}, False
+    room = EMOJI_PER_INSTANCE_MAX - session.query(func.count(Emoji.id)).filter(Emoji.instance_id == instance_id).scalar()
     existing = {e.token.lower(): e for e in
                 session.query(Emoji).filter(Emoji.instance_id == instance_id,
                                             func.lower(Emoji.token).in_(list(tags))).order_by(Emoji.id).all()}
@@ -80,7 +82,10 @@ def learn_emoji(obj, instance_id, session=None) -> dict:
             continue
         row = existing.get(key)
         if row is None:
+            if room <= 0:   # full: what it already has still draws, nothing new is stored or drawn
+                continue
             session.add(Emoji(instance_id=instance_id, token=token, url=url))
+            room -= 1
             changed = True
         elif row.url != url:
             row.url = url

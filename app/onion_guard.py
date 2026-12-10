@@ -274,7 +274,7 @@ def reserve_onion_login_attempt(typed: str, account_id: int | None = None) -> On
     typed_key = _login_key(typed)
     keys = [typed_key] if account_id is None else [typed_key, _account_key(account_id)]
     with app_pkg.onion_redis_client.pipeline() as pipe:
-        for _ in range(RESERVE_RETRIES):
+        for _attempt in range(RESERVE_RETRIES):   # not `_`: that is gettext, imported above
             try:
                 pipe.watch(*keys)
                 now = _now()

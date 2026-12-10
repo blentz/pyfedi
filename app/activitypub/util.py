@@ -78,7 +78,7 @@ import app.activitypub.serializers.podcast as podcast_serializer   # likewise
 import app.activitypub.featured_collections as featured_collections   # likewise
 import urllib.parse
 from app.permissions import shown_as_admin_ids
-from app.utils import recipients_for
+from app.utils import recipients_for, emoji_url_filtered
 from app.activitypub.custom_emoji import emoji_tags, remote_emoji
 from app.utils import captcha_enabled, feed_open_to, random_chars, site_language_id, is_hex_color, save_image_without_metadata, \
     refuse_over_remote_thumbnail_cap
@@ -308,10 +308,10 @@ def _language_map(obj: dict, key: str) -> dict:
     value = obj.get(key)
     result = {}
     if isinstance(value, dict):
-        for tag, text in value.items():
+        for tag, entry in value.items():   # not `text`: that is sqlalchemy's, imported above
             code = primary_subtag(tag)
-            if code is not None and isinstance(text, str):
-                result.setdefault(code, text)
+            if code is not None and isinstance(entry, str):
+                result.setdefault(code, entry)
     return result
 
 
@@ -330,7 +330,8 @@ def language_variants_from(obj: dict, quote_ap_id: str | None = None, titles: bo
                or next(iter(contents)))
     names, summaries = _language_map(obj, 'nameMap'), _language_map(obj, 'summaryMap')
     variants = {}
-    own_emoji = {key: url for key, (_, url) in emoji_tags(obj).items()}   # never another server's (custom_emoji)
+    # never another server's, and never one the admin's filter excludes (custom_emoji)
+    own_emoji = {key: url for key, (_, url) in emoji_tags(obj).items() if not emoji_url_filtered(url)}
     for code, source in contents.items():
         if code == default or len(source) > MAX_VARIANT_SOURCE:
             continue

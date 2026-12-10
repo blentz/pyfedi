@@ -153,6 +153,17 @@ def test_a_filtered_url_is_not_learned(world):
     assert _rows(peer) == {(':ok:', 'https://cdn.example/ok.png')}
 
 
+def test_a_full_instance_learns_nothing_new_but_still_updates(world, monkeypatch):
+    *_, peer, _ = world
+    monkeypatch.setattr(custom_emoji, 'EMOJI_PER_INSTANCE_MAX', 2)
+    db.session.add(Emoji(instance_id=peer.id, token=':old:', url='https://toot.example/old.png'))
+    db.session.commit()
+    learned = learn_emoji({'tag': [tag(':old:', 'https://toot.example/old2.png'), tag(':a:'), tag(':b:')]}, peer.id)
+    db.session.commit()
+    assert learned == {':old:': 'https://toot.example/old2.png', ':a:': BLOB}
+    assert _rows(peer) == {(':old:', 'https://toot.example/old2.png'), (':a:', BLOB)}
+
+
 def test_nothing_is_learned_without_tags(world):
     *_, peer, _ = world
     assert learn_emoji({'tag': []}, peer.id) == {}
@@ -384,3 +395,10 @@ def test_a_language_variant_draws_only_the_objects_own_tags(world):
     obj = _note(5, contentMap={'en': '<p>hello :blobcat: and :elsewhere:</p>', 'fr': '<p>salut :blobcat: :elsewhere:</p>'})
     _, variants = language_variants_from(obj)
     assert 'blobcat.png' in variants['fr']['body_html'] and 'other.example' not in variants['fr']['body_html']
+
+
+def test_a_language_variant_honours_the_emoji_filter(world):
+    set_setting('emoji_filter', 'toot.example/emoji')
+    obj = _note(6, contentMap={'en': '<p>hello :blobcat:</p>', 'fr': '<p>salut :blobcat:</p>'})
+    _, variants = language_variants_from(obj)
+    assert 'blobcat.png' not in variants['fr']['body_html'] and ':blobcat:' in variants['fr']['body_html']

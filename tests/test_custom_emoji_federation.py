@@ -101,14 +101,26 @@ def test_a_refreshed_bio_is_drawn_with_its_emoji(scene, http_mock, fields):
 
 # --- reactions ----------------------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize('announced', [False, True])
-def test_an_emoji_react_learns_its_image_and_the_reaction_shows_it(app, scene, monkeypatch, announced):
+def test_an_emoji_react_learns_its_image_and_the_reaction_shows_it(app, scene, monkeypatch):
     monkeypatch.setattr(activitypub_routes, 'announce_activity_to_followers', lambda *a, **k: None)
     voter = make_user(scene['peer'], 'voter')
-    react = {'type': 'EmojiReact', 'object': scene['post'].ap_id, 'content': ':blobcat:', 'tag': [tag()]}
-    request_json = {'id': f'https://{PEER}/r/1', **react} if not announced else \
-        {'id': f'https://{PEER}/a/1', 'object': react}
-    process_upvote(voter, False, request_json, announced)
+    process_upvote(voter, False, {'id': f'https://{PEER}/r/1', 'type': 'EmojiReact', 'object': scene['post'].ap_id,
+                                  'content': ':blobcat:', 'tag': [tag()]}, False)
+    assert _learned(scene['peer']) == {(':blobcat:', BLOB)}
+    db.session.refresh(scene['post'])
+    assert scene['post'].emoji_reactions[0]['url'] == BLOB
+
+
+def test_a_relayed_emoji_react_teaches_nothing(app, scene, monkeypatch):
+    """A relay (an Announce) could put its own image under the reactor's server, so only the reactor's own server's
+    word is learned. The reaction is still recorded, drawn with what is already known."""
+    monkeypatch.setattr(activitypub_routes, 'announce_activity_to_followers', lambda *a, **k: None)
+    db.session.add(Emoji(instance_id=scene['peer'].id, token=':blobcat:', url=BLOB))
+    db.session.commit()
+    voter = make_user(scene['peer'], 'voter')
+    react = {'type': 'EmojiReact', 'object': scene['post'].ap_id, 'content': ':blobcat:',
+             'tag': [tag(url='https://relay.example/evil.png'), tag(':new:', 'https://relay.example/new.png')]}
+    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'object': react}, True)
     assert _learned(scene['peer']) == {(':blobcat:', BLOB)}
     db.session.refresh(scene['post'])
     assert scene['post'].emoji_reactions[0]['url'] == BLOB

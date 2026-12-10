@@ -3519,8 +3519,10 @@ def process_upvote(user, store_ap_json, request_json, announced):
         emoji = request_json['content'] if 'content' in request_json else None
     else:
         emoji = request_json['object']['content'] if 'content' in request_json['object'] else None
-    if isinstance(emoji, str) and emoji.startswith(':'):   # a custom emoji: learn its image (custom_emoji)
-        learn_emoji(request_json if not announced else request_json['object'], user.instance_id)
+    # a custom emoji: learn its image (custom_emoji), but only from the reactor's own server: a relay (an Announce)
+    # could otherwise put its own image under the reactor's instance
+    if not announced and isinstance(emoji, str) and emoji.startswith(':'):
+        learn_emoji(request_json, user.instance_id)
 
     if isinstance(ap_id, dict) and 'id' in ap_id:
         ap_id = ap_id['id']
