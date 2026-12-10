@@ -183,7 +183,8 @@ def retry_on_deadlock(session, work, *args):
     """Run `work(*args)`, which commits on its own, again after a rollback when Postgres picks it to break a
     deadlock with live traffic (an incoming activity updating the same community's counts), up to
     DEADLOCK_ATTEMPTS times in all. Any other error, or a deadlock on the last attempt, is raised."""
-    for attempt in range(1, DEADLOCK_ATTEMPTS + 1):
+    attempt = 1
+    while True:   # every pass returns or raises, or tries again
         try:
             return work(*args)
         except OperationalError as exc:
@@ -192,6 +193,7 @@ def retry_on_deadlock(session, work, *args):
             session.rollback()
             current_app.logger.warning(f'{getattr(work, "__name__", work)}{args[:1]}: deadlock, trying again ({attempt}/{DEADLOCK_ATTEMPTS})')
             time.sleep(attempt)
+            attempt += 1
 
 
 @celery.task
