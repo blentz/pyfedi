@@ -498,19 +498,20 @@ def _fetch_actor_key(actor_url: str) -> str | None:
 
 
 def verify_refreshing_key(request, stored_key, required: frozenset[str] = frozenset(), *, owner_url,
-                          rate_key: str, fetch_key, store_key) -> None:
+                          rate_key: str, fetch_key, store_key, enforce: bool = False) -> None:
     """Verify `request` against `stored_key`; on failure, refetch the signer's key once and verify again.
 
     The refetch happens only when the keyId names a key on `owner_url`'s host (an unauthenticated request must not
     make this instance fetch from a host of its choosing), `owner_url` is set (None for a local actor), and
     `rate_key` was not used in the last KEY_REFETCH_SECONDS, and the failure is one a new key could cure (no stored
     key, an unusable one, or a signature that does not verify under it: KeyRefetchable). `fetch_key()` returns the
-    published PEM or None; `store_key(pem)` persists a new one. Raises VerificationError when the request does not
-    verify."""
+    published PEM or None; `store_key(pem)` persists a new one. `enforce` refuses a signature that leaves a `required`
+    header unsigned whatever SIG_REQUIRED_HEADERS_ENFORCE says (a GET's entitlement, as signed_requester_actor).
+    Raises VerificationError when the request does not verify."""
     try:
         if not stored_key:
             raise KeyMismatchError('No public key is stored for the signer')
-        HttpSignature.verify_request(request, stored_key, required)
+        HttpSignature.verify_request(request, stored_key, required, enforce=enforce)
         return
     except (ValueError, TypeError, UnsupportedAlgorithm):
         first_error = UnusableKeyError('The stored public key is not a usable PEM')
@@ -528,7 +529,7 @@ def verify_refreshing_key(request, stored_key, required: frozenset[str] = frozen
         raise first_error
     store_key(fetched)
     try:
-        HttpSignature.verify_request(request, fetched, required)
+        HttpSignature.verify_request(request, fetched, required, enforce=enforce)
     except (ValueError, TypeError, UnsupportedAlgorithm):
         raise VerificationError('The refetched public key is not a usable PEM')
 

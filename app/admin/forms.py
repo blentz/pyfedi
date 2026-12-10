@@ -281,8 +281,9 @@ class FederationForm(FlaskForm):
     require_signed_fetch = BooleanField(
         _l('Require signed fetches (secure mode)'),
         description=_l('Refuse ActivityPub fetches that are not signed by a server this instance already knows. '
-                       'Peers must sign their fetches with an actor key this instance already knows; a fetch signed '
-                       'by an unknown actor is refused like an unsigned one. Unsigned fetchers, including some '
+                       'Peers must sign their fetches with an actor key this instance already knows, or with their '
+                       'server\'s own actor on a server this instance federates with (its key is then fetched once); '
+                       'a fetch signed by an unknown actor is refused like an unsigned one. Unsigned fetchers, including some '
                        'crawlers and tools, will be refused. User, community and feed actor documents stay readable '
                        'in a minimal form (inbox, outbox and public key only), so peers can still learn keys. This does not '
                        'make content private: public posts stay readable on web pages, through the API and in RSS '

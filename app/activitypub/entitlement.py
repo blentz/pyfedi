@@ -4,20 +4,31 @@ Security track (docs/superpowers/specs/2026-10-10-ap-security-track-design.md, "
 used by /activities, /private_message, the post and comment routes and secure mode, so a fix to who is entitled
 lands everywhere at once.
 
-Identifying a signer never fetches: only actors already stored here are considered, so an unauthenticated
-request cannot make this instance issue a GET.
+Identifying an account signer never fetches: only Users and Communities already stored here are considered. A peer
+server's own actor (Lemmy's site actor, Mastodon's /actor) is never stored as an account, so under secure mode its key
+is learned with one bounded, rate-limited fetch from a server this instance already federates with, and kept on its
+Instance row (spec 2026-12-10-secure-mode-instance-signers-design.md). Without secure mode nothing is fetched.
 """
+import json
+import time
+from dataclasses import dataclass
 from urllib.parse import urlparse
 
+import httpx
 from flask import g, make_response, request
 from sqlalchemy import or_
 
+import app as app_pkg
 from app import db
 from app.activitypub.actor import find_actor_by_url
-from app.activitypub.signature import GET_REQUIRED, HttpSignature, VerificationError, is_rfc9421, request_key_id
-from app.activitypub.util import AS_PUBLIC, host_of
+from app.activitypub.signature import GET_REQUIRED, HttpSignature, VerificationError, is_rfc9421, request_key_id, \
+    signed_get_capped, verify_refreshing_key
+from app.activitypub.util import AS_PUBLIC, _federates_with, host_of, is_instance_or_relay_actor
+from app.clock import utcnow
 from app.constants import AP_MEDIA_TYPES
-from app.models import Community, CommunityMember, User, UserFollower
+from app.federation_urls import MissingInstanceKey, instance_actor_signing
+from app.models import Community, CommunityMember, Instance, User, UserFollower
+from app.storefront import acting_domain
 from app.utils import is_activitypub_request
 
 ADDRESS_FIELDS = ('to', 'cc', 'audience', 'bto', 'bcc')
@@ -74,7 +85,8 @@ def _owner_candidates(key_id: str) -> list[str]:
 
 
 def signed_requester_actor():
-    """The stored User or Community whose key validly signed the current GET, else None.
+    """The stored User or Community whose key validly signed the current GET; failing that, the InstanceSigner of a
+    peer server whose own actor signed it (instance_signer); else None.
 
     GET_REQUIRED is enforced whatever SIG_REQUIRED_HEADERS_ENFORCE says: authorized fetch is a new privilege, and
     with `date` unsigned the Date check below would mean nothing. An RFC 9421 GET needs no Date: verify_request
@@ -96,7 +108,109 @@ def signed_requester_actor():
         except (VerificationError, ValueError):
             return None
         return actor
+    return instance_signer(key_id)
+
+
+# --- R-SECURESIGNERS: a peer server's own actor as a signer (spec 2026-12-10-secure-mode-instance-signers-design.md) ---
+
+# At most this many server-actor key fetches per minute across every server: one request naming many known hosts
+# must not turn this instance into a fetcher. Each host also waits KEY_REFETCH_SECONDS between its own fetches.
+INSTANCE_SIGNER_FETCHES_PER_MINUTE = 20
+INSTANCE_SIGNER_MAX_BYTES = 64 * 1024
+INSTANCE_SIGNER_MAX_SECONDS = 5
+
+
+@dataclass(frozen=True)
+class InstanceSigner:
+    """A peer server's own actor that signed the current GET. Not a User: a server actor is never kept as an
+    account. audience_entitles reads only its id, so it gets the host rules any signer from its server gets."""
+    ap_profile_id: str
+    instance_id: int
+
+    def public_url(self) -> str:
+        return self.ap_profile_id
+
+
+def server_actor_key(document, owner: str, key_id: str) -> str | None:
+    """The PEM `document` publishes for `key_id`, when it is `owner`'s server actor: its id is `owner` exactly, it
+    stands for a whole server (is_instance_or_relay_actor), and a publicKey entry (one object or a list of them) has
+    `key_id` as its id and `owner` as its owner. Else None."""
+    if not isinstance(document, dict) or document.get('id') != owner or not is_instance_or_relay_actor(document):
+        return None
+    keys = document.get('publicKey')
+    for key in keys if isinstance(keys, list) else [keys]:
+        if not isinstance(key, dict):
+            continue
+        pem = key.get('publicKeyPem')
+        if key.get('id') == key_id and key.get('owner') == owner and isinstance(pem, str) and pem:
+            return pem
     return None
+
+
+def _within_fetch_budget() -> bool:
+    budget_key = f'instance-signer-budget:{int(time.time() // 60)}'
+    count = app_pkg.redis_client.incr(budget_key)
+    if count == 1:
+        app_pkg.redis_client.expire(budget_key, 120)
+    return count <= INSTANCE_SIGNER_FETCHES_PER_MINUTE
+
+
+def _fetch_server_actor_key(owner: str, key_id: str) -> str | None:
+    """The key `owner` publishes for `key_id` now, by a signed, capped GET as our instance actor; None when the
+    budget is spent, on any failure, or when the document is not that server's actor (server_actor_key)."""
+    if not _within_fetch_budget():
+        return None
+    try:
+        private_key, our_key_id = instance_actor_signing(acting_domain())
+        status, body = signed_get_capped(owner, private_key, our_key_id, INSTANCE_SIGNER_MAX_BYTES,
+                                         INSTANCE_SIGNER_MAX_SECONDS)
+    except (MissingInstanceKey, httpx.HTTPError, ValueError):
+        return None
+    if status != 200 or body is None:
+        return None
+    try:
+        document = json.loads(body)
+    except ValueError:
+        return None
+    return server_actor_key(document, owner, key_id)
+
+
+def _secure_mode_on() -> bool:
+    site = getattr(g, 'site', None)
+    return site is not None and bool(site.require_signed_fetch)
+
+
+def instance_signer(key_id: str) -> InstanceSigner | None:
+    """The InstanceSigner whose server actor validly signed the current GET as `key_id`, else None.
+
+    Only a server this instance already has an Instance row for, not gone for good, and federated with (the allowlist
+    when it is on, else the ban list); no row is made here. Its stored key is used when the keyId names the same
+    actor; under secure mode a missing or rotated key is fetched once (verify_refreshing_key's gates, rate key
+    'instance-signer:<host>', and the per-minute budget). Without secure mode nothing is fetched."""
+    candidates = _owner_candidates(key_id)
+    if not candidates:
+        return None
+    owner = candidates[0]
+    host = host_of(owner)
+    instance = db.session.query(Instance).filter(Instance.domain == host).first()
+    if instance is None or instance.gone_forever or not _federates_with(host):
+        return None
+    stored = instance.server_actor_public_key if instance.server_actor_id == owner else None
+
+    def store(pem: str) -> None:
+        instance.server_actor_id = owner
+        instance.server_actor_public_key = pem
+        instance.server_actor_key_at = utcnow()
+        db.session.commit()
+
+    try:
+        verify_refreshing_key(request, stored, GET_REQUIRED, enforce=True,
+                              owner_url=owner if _secure_mode_on() else None,
+                              rate_key=f'instance-signer:{host}',
+                              fetch_key=lambda: _fetch_server_actor_key(owner, key_id), store_key=store)
+    except (VerificationError, ValueError):
+        return None
+    return InstanceSigner(ap_profile_id=owner, instance_id=instance.id)
 
 
 def addressees_of(doc) -> list[str]:
@@ -227,9 +341,10 @@ def _secure_mode_covers(ap_response: bool = False) -> bool:
 
 
 def signed_fetch_refusal():
-    """The 401 secure mode answers an ActivityPub GET or HEAD that no actor stored here validly signed, else None.
+    """The 401 secure mode answers an ActivityPub GET or HEAD that no stored actor, and no peer server's own actor
+    (instance_signer), validly signed, else None.
 
-    Never fetches: a signer this instance has not seen is refused until it is learned of some other way. A user,
+    An unknown account signer is refused; a server actor is learned once from a server we federate with. A user,
     community or feed actor document (MINIMAL_ACTOR_ENDPOINTS) is not refused but flagged, and its route serves the
     minimal form (actor_document)."""
     if not _secure_mode_covers() or signed_requester_actor() is not None:

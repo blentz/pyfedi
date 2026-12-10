@@ -63,7 +63,9 @@ whose key validly signed the current GET, or None.
   as an exact actor URL (`keyId` without its fragment). If that fails, it uses the actor whose stored
   `ap_profile_id` is a prefix of the keyId on the same host. That second rule handles GoToSocial-style
   `/main-key` paths.
-- **It never fetches.** An unknown signer returns None.
+- **It never fetches an account.** An unknown account signer returns None. Since 2026-12-10 a peer server's own
+  actor (Lemmy's site actor, Mastodon's `/actor`) is learned once, under secure mode only, from a server we already
+  federate with: spec 2026-12-10-secure-mode-instance-signers-design.md.
 - A signature that fails verification returns None.
 - `signed_requestor_domain` is rewritten to use it. Its fallback stays as it is: when there is no valid
   signature, it returns the User-Agent domain.
@@ -354,8 +356,10 @@ stays refused (S3.4).
   blueprint. The exempt list is one module-level constant.
 - When `signed_requester_actor()` returns None because the signer is unknown, secure mode refuses the request.
   The instance does not fetch unknown signers on the request path. A peer whose instance actor we have never
-  seen gets 401 until we learn of it some other way. This trade-off is accepted, and it matches the no-fetch
-  rule of `signed_requestor_domain`.
+  seen gets 401 until we learn of it some other way. This trade-off was accepted, but nothing ever learned of an
+  instance actor, so Lemmy (which signs every fetch with its site actor) was always refused. Superseded on
+  2026-12-10: spec 2026-12-10-secure-mode-instance-signers-design.md learns a known server's own actor key with one
+  bounded, rate-limited fetch.
 
 ## Error handling summary
 

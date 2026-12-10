@@ -1065,6 +1065,11 @@ class Instance(db.Model):
     active_6mo = db.Column(db.Integer, default=0)
     active_1mo = db.Column(db.Integer, default=0)
     signature_format = db.Column(db.String(16), nullable=False, server_default='cavage')  # S5: 'cavage' or 'rfc9421', learned by double-knocking
+    # The server's own actor (Lemmy's site actor, Mastodon's /actor) and its key, learned when it signed a fetch under
+    # secure mode (spec 2026-12-10-secure-mode-instance-signers-design.md). Never a User: it stands for the server.
+    server_actor_id = db.Column(db.String(512))
+    server_actor_public_key = db.Column(db.Text)
+    server_actor_key_at = db.Column(db.DateTime)
 
     __table_args__ = (
         Index('ix_instance_created_at_active', created_at.desc(),

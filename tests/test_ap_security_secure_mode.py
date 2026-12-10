@@ -123,7 +123,8 @@ def test_secure_mode_serves_a_signer_stored_here(app, secure_post):
 
 
 def test_secure_mode_refuses_a_signer_never_seen_here(app, secure_post):
-    """No fetch on the request path: an unknown signer is as good as no signature."""
+    """An account on a server this instance has never met: nothing is fetched (only a known server's own actor is
+    ever learned, tests/test_ap_security_instance_signers.py), so the signature is as good as none."""
     private_key, _public = a_keypair()
     ghost = SimpleNamespace(private_key=private_key, ap_profile_id='https://unknown.example/users/ghost')
 
@@ -440,3 +441,4 @@ def test_the_admin_help_text_describes_secure_mode(app):
     assert 'actor documents stay readable in a minimal form' in description
     assert '(inbox, outbox and public key only)' in description
     assert 'web pages, through the API and in RSS feeds' in description
+    assert "or with their server's own actor on a server this instance federates with" in description
