@@ -63,6 +63,7 @@ from app.federation_urls import MissingInstanceKey, federating_domain_of_url, in
 from app.local_only import refused_outbound
 from app.relays.refusals import record_relay_refusal
 from app.rsa_keys import RsaKeys  # noqa: F401  (re-exported: RsaKeys has always been imported from here)
+from app.delivery_health import record_delivery
 from app.storefront import acting_domain, primary_domain, domain_base_url, domain_for_host, domain_rows, is_hosted_uri
 from app.models import utcnow, ActivityPubLog, Community, Instance, CommunityMember, User, SendQueue, public_key_pem
 from app.utils import HOSTED_FETCH_STATUS, RequestNotSendable, ResponseTooLarge, _capped_get, _capped_request, \
@@ -171,6 +172,7 @@ def post_request(uri: str, body: dict | None, private_key: str, key_id: str,
                 result = double_knock(uri, lambda signature_format: HttpSignature.signed_request(
                     uri, body, private_key, key_id, content_type, method, timeout, signature_format=signature_format))
                 http_status_code = result.status_code
+                record_delivery(uri, str(result.status_code), result.text)   # the outbound delivery alert's count
                 if result.status_code != 200 and result.status_code != 202 and result.status_code != 204:
                     log.result = 'failure'
                     log.exception_message = f'{result.status_code}: {result.text:.100}' + ' - '
@@ -217,6 +219,8 @@ def post_request(uri: str, body: dict | None, private_key: str, key_id: str,
                 # couldn't connect, DNS, timeout etc - signed_request re-raises all of these as httpx.HTTPError. Not a
                 # request httpx refused to send (RequestNotSendable): a retry would be refused the same way.
                 transport_failure = isinstance(e, httpx.HTTPError) and not isinstance(e, RequestNotSendable)
+                if not isinstance(e, RequestNotSendable):   # one we refused to send asked no peer anything
+                    record_delivery(uri, 'timeout' if isinstance(e, httpx.TimeoutException) else 'error', str(e))
         if log.result == 'processing':
             log.result = 'success'
         session.commit()

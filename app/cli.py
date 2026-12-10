@@ -29,7 +29,7 @@ from furl import furl
 from sqlalchemy import or_, desc, text, create_engine
 from pwinput import pwinput
 
-from app import db, outage_resend, plugins
+from app import db, delivery_health, outage_resend, plugins
 from app.activitypub.signature import RsaKeys, send_post_request, default_context
 from app.activitypub.util import extract_domain_and_actor, notify_about_post, host_of
 from app.auth.util import random_token
@@ -1776,6 +1776,22 @@ def register(app):
             for row in ErrorCount.query.filter(ErrorCount.day >= since).order_by(
                     ErrorCount.day, ErrorCount.unit, ErrorCount.level, ErrorCount.kind):
                 click.echo(f'{row.day} {row.unit} {row.level} {row.count} {row.kind}')
+
+    @app.cli.command("check-deliveries")
+    @click.option('--report', 'show_report', is_flag=True, help='Also print the window\'s counts per software and '
+                                                                 'the most-refused hosts.')
+    def check_deliveries(show_report):
+        """ Count outbound deliveries and tell the admins when peers refuse them (spec
+        2026-12-10-outbound-delivery-alert-design.md) """
+        with app.app_context():
+            opened, closed = delivery_health.check()
+            for scope in opened:
+                click.echo(f'Alert raised: {scope}')
+            for scope in closed:
+                click.echo(f'Alert ended: {scope}')
+            if show_report:
+                click.echo(delivery_health.report())
+            log_cron_task_to_db("check_deliveries")
 
     @app.cli.command("prune-error-counts")
     def prune_error_counts():

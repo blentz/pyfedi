@@ -7835,6 +7835,8 @@ class CronJobLog(db.Model):
             return timedelta(hours=2)  # runs hourly
         elif self.name == 'prune_error_counts':
             return timedelta(hours=25)  # runs daily
+        elif self.name == 'check_deliveries':
+            return timedelta(hours=1)  # runs every 15 minutes
         elif self.name == 'fix_btc_price':
             return timedelta(hours=2)  # runs hourly
         # D1334. This used to fall off the end and answer None for any name not
@@ -8269,6 +8271,29 @@ class ErrorCount(db.Model):
     kind = db.Column(db.String(256), primary_key=True)
     level = db.Column(db.String(8), primary_key=True)
     count = db.Column(db.Integer, nullable=False, default=0)
+
+
+class DeliveryCount(db.Model):
+    """How many outbound deliveries to one host got one status in one hour (app/delivery_health.py). The status is the
+    peer's HTTP status code, or 'timeout' or 'error'; last_error is the last non-success answer, cut short. Pruned
+    after 21 days."""
+    __tablename__ = 'delivery_count'
+    hour = db.Column(db.DateTime, primary_key=True)
+    host = db.Column(db.String(256), primary_key=True)
+    status = db.Column(db.String(16), primary_key=True)
+    count = db.Column(db.Integer, nullable=False, default=0)
+    last_error = db.Column(db.String(256))
+
+
+class DeliveryAlert(db.Model):
+    """One episode of peers refusing our deliveries (app/delivery_health.py): its scope ('software:lemmy' or
+    'host:example.social'), when it was raised and when it ended (NULL while open), and what was seen."""
+    __tablename__ = 'delivery_alert'
+    id = db.Column(db.Integer, primary_key=True)
+    scope = db.Column(db.String(300), nullable=False, index=True)
+    opened_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    closed_at = db.Column(db.DateTime)
+    detail = db.Column(db.Text)
 
 
 class SocialConnection(db.Model):

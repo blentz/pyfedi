@@ -585,6 +585,13 @@ Every minute PieFed will retry federation sending attempts that failed previousl
 The send_queue cron job is also needed to make scheduled posts publish themselves and a few other things. 
 Do not skip this one!
 
+Every 15 minutes PieFed counts how other servers answered what it sent, and tells the admins (a notification, and a
+mail to `ERRORS_TO` when that is set) when one kind of server, or one server that used to accept, refuses it:
+
+```
+*/15 * * * * rimu cd /home/rimu/pyfedi && /home/rimu/pyfedi/check_deliveries.sh
+```
+
 Every hour PieFed expires relayed posts past their retention, deletes local copies of remote posts' images older
 than the "Keep local copies of remote posts' images" setting (Admin > Misc), and removes video uploads from apps that
 never became posts:

@@ -11,6 +11,8 @@ import os
 import logging
 import json
 import httpx
+from datetime import datetime, timezone
+from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 # Load .env file
@@ -163,6 +165,35 @@ async def fan_out_live(channel: str, data: str):
             pass        # a wake-up is already pending for this client
 
 
+# The outbound delivery alert's hourly counters, in app/delivery_health.py's format (COUNTS_PREFIX and the rest; this
+# service does not import the Flask app, so they are written out here and tests/test_delivery_health.py holds them equal)
+DELIVERY_COUNTS_PREFIX = 'delivery-counts:'
+DELIVERY_ERRORS_PREFIX = 'delivery-errors:'
+DELIVERY_HOUR_FORMAT = '%Y%m%d%H'
+DELIVERY_KEY_TTL_SECONDS = 3 * 24 * 3600
+DELIVERY_ANSWER_LENGTH = 200
+
+
+async def record_delivery(url: str, status: str, answer: str | None = None) -> None:
+    """Count one POST to `url` that got `status` (an HTTP code, 'timeout' or 'error'), keeping `answer` when it was
+    not a 2xx. Best effort: never raises."""
+    try:
+        host = urlparse(url).hostname
+        if not host:
+            return
+        hour = datetime.now(timezone.utc).strftime(DELIVERY_HOUR_FORMAT)
+        entry = f'{host} {status}'
+        pipe = r.pipeline(transaction=False)
+        pipe.hincrby(DELIVERY_COUNTS_PREFIX + hour, entry, 1)
+        pipe.expire(DELIVERY_COUNTS_PREFIX + hour, DELIVERY_KEY_TTL_SECONDS)
+        if answer and not (status.isdigit() and 200 <= int(status) < 300):
+            pipe.hset(DELIVERY_ERRORS_PREFIX + hour, entry, answer[:DELIVERY_ANSWER_LENGTH])
+            pipe.expire(DELIVERY_ERRORS_PREFIX + hour, DELIVERY_KEY_TTL_SECONDS)
+        await pipe.execute()
+    except Exception:
+        pass
+
+
 async def send_http_posts(all_urls: List, all_headers: List, data_json: str):
     """Send HTTP POST requests to multiple URLs concurrently with connection limits"""
     if not http_client:
@@ -173,16 +204,19 @@ async def send_http_posts(all_urls: List, all_headers: List, data_json: str):
         try:
             logger.debug(f"Sending POST to {url}")
             response = await http_client.post(url, headers=headers, data=data_json.encode("utf8"), timeout=10.0)
+            await record_delivery(url, str(response.status_code), response.text)
             if response.status_code >= 400:
                 logger.warning(f"HTTP POST to {url} failed with status {response.status_code} - {response.content!r}")
             else:
                 logger.debug(f"HTTP POST to {url} succeeded")
             return url, response.status_code
-        except httpx.TimeoutError:
+        except httpx.TimeoutException:   # httpx has no TimeoutError: naming it raised AttributeError on every failure
             logger.warning(f"HTTP POST to {url} timed out")
+            await record_delivery(url, 'timeout', 'timed out')
             return url, "timeout"
         except Exception as e:
             logger.error(f"HTTP POST to {url} failed: {e}")
+            await record_delivery(url, 'error', str(e))
             return url, f"error: {e}"
 
     # Process URLs in batches to respect connection limits
