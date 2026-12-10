@@ -73,7 +73,7 @@
         <p id="usage-anonymous">{{ _('Anonymous visitors (unique IP addresses): unavailable') }}</p>
         {% else -%}
         <p id="usage-anonymous">{{ _('Anonymous visitors (unique IP addresses, approximate): %(count)d', count=anonymous.visitors) }}</p>
-        <p id="usage-ran-script">{{ _("Of these, ran the page's script (browsers, most likely people): %(count)d", count=anonymous.ran_script) }}</p>
+        <p id="usage-ran-script">{{ _("Of these, ran the page's script (real browsers: people, or crawlers that drive one): %(count)d", count=anonymous.ran_script) }}</p>
         <p id="usage-page-views">{{ _('Pages served to them: %(count)d', count=anonymous.page_views) }}</p>
         {% if anonymous.turned_away -%}
         <p id="usage-turned-away">{{ _('Sent to the bot challenge and never got a page: %(count)d', count=anonymous.turned_away) }}</p>
@@ -94,12 +94,13 @@
                 </thead>
                 <tbody>
                     {#- the classifier's class names say what the challenge does with a request, not what is known:
-                        likely-human is everyone not identified, so the people are those who solved the challenge -#}
+                        likely-human is everyone not identified; solving the challenge proves a real browser, not a person (a
+                        headless crawler fleet solves it too) -#}
                     {% set verdict_labels = {
                         'likely-human': _('Not identified: sent to the challenge'),
                         'likely-legitimate-bot': _('Identified bot: served the page'),
                         'likely-malicious': _('Likely malicious: sent to the tarpit'),
-                        'passed': _('Solved the challenge (browsers, most likely people)'),
+                        'passed': _('Solved the challenge (real browsers: people, or crawlers that drive one)'),
                     } -%}
                     {% for field, count in anonymous.verdicts.items() -%}
                     {% set kind, _sep, name = field.partition(':') -%}

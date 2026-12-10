@@ -591,7 +591,7 @@ def test_the_admin_home_shows_the_counts_beside_resource_usage(admin_home):
     assert _text(html, 'usage-users-seen') == 'Signed-in users seen: 3'
     assert _text(html, 'usage-anonymous') == 'Anonymous visitors (unique IP addresses, approximate): 12'
     assert _text(html, 'usage-ran-script') == \
-        "Of these, ran the page's script (browsers, most likely people): 7"
+        "Of these, ran the page's script (real browsers: people, or crawlers that drive one): 7"
     assert _text(html, 'usage-page-views') == 'Pages served to them: 40'
     assert _text(html, 'usage-turned-away') == 'Sent to the bot challenge and never got a page: 500'
     assert _text(html, 'usage-hours') is None   # the whole window was recorded

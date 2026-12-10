@@ -397,7 +397,7 @@ def test_the_admin_home_lists_the_verdicts(admin_home):  # noqa: F811
             for row in re.findall(r'<tr>\s*<td.*?</tr>', table, re.S)]
     assert rows == [('Not identified: sent to the challenge likely-human', '20', '18'),
                     ('Likely malicious: sent to the tarpit likely-malicious', '9', '4'), ('listed', '7', ''),
-                    ('Solved the challenge (browsers, most likely people) passed', '3', '2'),
+                    ('Solved the challenge (real browsers: people, or crawlers that drive one) passed', '3', '2'),
                     ('Identified bot: served the page likely-legitimate-bot', '2', '0'), ('likely-alien', '1', '0')]
     assert '<code>likely-human</code>' in table
 
