@@ -758,7 +758,9 @@ class TestDeletingACommunity:
     def test_the_daily_jobs_run_it(self):
         from pathlib import Path
         cli = (Path(__file__).resolve().parent.parent / 'app' / 'cli.py').read_text()
-        assert cli.count('delete_due_communities()') == 2 and cli.count('delete_due_communities_task.delay()') == 1
+        # daily-maintenance runs it as a step (run(...)); daily-maintenance-celery calls it in debug and queues it otherwise
+        assert cli.count('run(delete_due_communities)') == 1
+        assert cli.count('delete_due_communities()') == 1 and cli.count('delete_due_communities_task.delay()') == 1
 
     def test_the_list_links_to_the_confirm_page(self, env):
         community = make_community('listedland')
