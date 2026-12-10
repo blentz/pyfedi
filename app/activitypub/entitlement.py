@@ -147,6 +147,25 @@ def server_actor_key(document, owner: str, key_id: str) -> str | None:
     return None
 
 
+def server_actor_url(key_id: str) -> str | None:
+    """The server actor `key_id` names, when it has a server actor's shape: https, no userinfo, explicit port, query
+    or parameters, and a path of '/' (Lemmy), '/actor' (Mastodon, PieFed), '/i/actor' (Mbin) or '/users/<its host>'
+    (GoToSocial). Else None: a keyId cannot steer the fetch to another port or path of a server we federate with."""
+    owner = key_id.split('#', 1)[0].strip()
+    try:
+        parsed = urlparse(owner)
+        port = parsed.port
+    except ValueError:
+        return None
+    host = host_of(owner)
+    if parsed.scheme != 'https' or not host or parsed.username is not None or parsed.password is not None \
+            or port is not None or parsed.query or parsed.params or parsed.netloc.lower() != host:
+        return None
+    if parsed.path not in ('/', '/actor', '/i/actor', f'/users/{host}'):
+        return None
+    return f'https://{host}{parsed.path}'
+
+
 def _within_fetch_budget() -> bool:
     budget_key = f'instance-signer-budget:{int(time.time() // 60)}'
     count = app_pkg.redis_client.incr(budget_key)
@@ -183,14 +202,14 @@ def _secure_mode_on() -> bool:
 def instance_signer(key_id: str) -> InstanceSigner | None:
     """The InstanceSigner whose server actor validly signed the current GET as `key_id`, else None.
 
-    Only a server this instance already has an Instance row for, not gone for good, and federated with (the allowlist
-    when it is on, else the ban list); no row is made here. Its stored key is used when the keyId names the same
-    actor; under secure mode a missing or rotated key is fetched once (verify_refreshing_key's gates, rate key
-    'instance-signer:<host>', and the per-minute budget). Without secure mode nothing is fetched."""
-    candidates = _owner_candidates(key_id)
-    if not candidates:
+    Only a keyId of a server actor's shape (server_actor_url), on a server this instance already has an Instance row
+    for, not gone for good, and federated with (the allowlist when it is on, else the ban list); no row is made here.
+    Its stored key is used when the keyId names the same actor; under secure mode a missing or rotated key is fetched
+    once (verify_refreshing_key's gates, rate key 'instance-signer:<actor url>', and the per-minute budget). Without
+    secure mode nothing is fetched."""
+    owner = server_actor_url(key_id)
+    if owner is None:
         return None
-    owner = candidates[0]
     host = host_of(owner)
     instance = db.session.query(Instance).filter(Instance.domain == host).first()
     if instance is None or instance.gone_forever or not _federates_with(host):
@@ -206,7 +225,7 @@ def instance_signer(key_id: str) -> InstanceSigner | None:
     try:
         verify_refreshing_key(request, stored, GET_REQUIRED, enforce=True,
                               owner_url=owner if _secure_mode_on() else None,
-                              rate_key=f'instance-signer:{host}',
+                              rate_key=f'instance-signer:{owner}',
                               fetch_key=lambda: _fetch_server_actor_key(owner, key_id), store_key=store)
     except (VerificationError, ValueError):
         return None

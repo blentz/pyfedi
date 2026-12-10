@@ -18,7 +18,10 @@ some other way", but nothing ever learns of one: the way never existed.
 `signed_requester_actor()` keeps its first step (a stored User or Community whose key verifies). When no stored actor
 owns the keyId, it tries the keyId's server instead:
 
-1. **Which server.** The keyId's owner (the keyId without its fragment, `_owner_candidates()[0]`) on a host that has an
+1. **Which server.** The keyId's owner (the keyId without its fragment) only when it has a server actor's shape
+   (`server_actor_url`): https, no userinfo, explicit port, query or parameters, and a path of `/` (Lemmy), `/actor`
+   (Mastodon, PieFed), `/i/actor` (Mbin) or `/users/<its host>` (GoToSocial). So a keyId cannot aim the fetch at
+   another port or path of a server we federate with. The owner must be on a host that has an
    `Instance` row (we already federate with it), that is not gone for good, and that we federate with
    (`_federates_with`: the allowlist when it is on, else the ban list). A host we have never met gets nothing new: no
    row is created on this path.
@@ -26,7 +29,7 @@ owns the keyId, it tries the keyId's server instead:
    (new columns, with `server_actor_key_at`). A stored key is used only when `server_actor_id` is the keyId's owner.
 3. **Learning or rotating it** goes through the inbox's own `verify_refreshing_key`: verify with the stored key; on no
    key or a failed signature, fetch once and verify again. Its gates apply: the keyId's host is the owner's host, one
-   fetch per server per `KEY_REFETCH_SECONDS` (rate key `instance-signer:<host>`), and only a failure a new key could
+   fetch per server actor URL per `KEY_REFETCH_SECONDS` (rate key `instance-signer:<actor url>`, so a refused fetch of one shape does not hold up another), and only a failure a new key could
    cure. The fetch is a signed, capped GET as our instance actor (`signed_get_capped`: SSRF guards, no redirects,
    64 KiB, 5 s). On top of that, at most `INSTANCE_SIGNER_FETCHES_PER_MINUTE` (20) such fetches run per minute across
    all servers, so a request naming many known hosts cannot turn this instance into a fetcher.
@@ -44,6 +47,13 @@ owns the keyId, it tries the keyId's server instead:
 
 Verification is as strict as for a stored actor: the Date check, `GET_REQUIRED` enforced whatever
 `SIG_REQUIRED_HEADERS_ENFORCE` says (`verify_refreshing_key` gains an `enforce` flag for this).
+
+## Residual risk
+
+The per-minute budget is shared, so anyone can spend it by sending signed GETs that name the server actors of up to
+`INSTANCE_SIGNER_FETCHES_PER_MINUTE` known servers, delaying the first learning (or a rotation) of a real server
+actor's key. That fails closed (the peer stays unsigned, as before this change) and is preferred to letting a request
+make this instance fetch from every server it knows. A key once learned needs no fetch.
 
 ## Not changed
 

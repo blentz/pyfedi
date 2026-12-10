@@ -14,7 +14,8 @@ from flask import g
 
 from app import db
 from app.activitypub import entitlement
-from app.activitypub.entitlement import InstanceSigner, audience_entitles, instance_signer, server_actor_key
+from app.activitypub.entitlement import InstanceSigner, audience_entitles, instance_signer, server_actor_key, \
+    server_actor_url
 from app.activitypub.signature import HttpSignature
 from app.federation_urls import MissingInstanceKey
 from app.models import Instance, Site
@@ -286,3 +287,45 @@ def test_an_instance_signer_gets_the_host_rules_of_its_server(app, db_session):
     assert audience_entitles(['https://lemmy.example/u/alice'], signer)
     assert not audience_entitles(['https://other.example/u/bob'], signer)
     assert audience_entitles([LEMMY], signer)
+
+
+# --- which keyIds may be fetched at all ---
+
+@pytest.mark.parametrize('key_id, expected', [
+    ('https://lemmy.example/#main-key', 'https://lemmy.example/'),
+    ('https://Masto.Example/actor#main-key', 'https://masto.example/actor'),
+    ('https://mbin.example/i/actor#main-key', 'https://mbin.example/i/actor'),
+    ('https://gts.example/users/gts.example/main-key', None),       # GoToSocial's keyId path is not the actor's
+    ('https://gts.example/users/gts.example#main-key', 'https://gts.example/users/gts.example'),
+    ('https://lemmy.example:8443/#main-key', None),                  # another port
+    ('https://lemmy.example:443/#main-key', None),                   # an explicit port at all
+    ('http://lemmy.example/#main-key', None),                        # not https
+    ('https://user@lemmy.example/#main-key', None),                  # userinfo
+    ('https://lemmy.example/?q=1#main-key', None),                   # a query
+    ('https://lemmy.example/;p#main-key', None),                     # parameters
+    ('https://lemmy.example/u/alice#main-key', None),                # an account
+    ('https://lemmy.example/users/other.example#main-key', None),    # another server's name
+    ('https://lemmy.example/admin/../#main-key', None),
+    ('https://[::1#main-key', None),                                 # urlparse refuses it
+    ('https:///#main-key', None),                                    # no host
+    ('not-a-url', None),
+])
+def test_server_actor_url_takes_only_a_server_actors_shape(app, key_id, expected):
+    assert server_actor_url(key_id) == expected
+
+
+def test_a_keyid_of_another_shape_on_a_known_server_is_not_fetched(app, peers):
+    private_key, _public = a_keypair()
+    prober = SimpleNamespace(private_key=private_key, ap_profile_id='https://lemmy.example:8080/admin')
+
+    assert get_post(app, peers, prober).status_code == 401
+    peers.fetch.assert_not_called()
+
+
+def test_a_failed_fetch_of_one_server_actor_does_not_hold_up_another(app, peers):
+    """The rate key is the actor's URL, so a refused fetch of /actor on a server leaves its root actor learnable."""
+    private_key, _public = a_keypair()
+    get_post(app, peers, SimpleNamespace(private_key=private_key, ap_profile_id='https://lemmy.example/actor'))
+
+    assert get_post(app, peers, peers.lemmy_signer).status_code == 200
+    assert peers.fetch.call_count == 2
