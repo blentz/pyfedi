@@ -18,6 +18,7 @@ gets a second chance.
     instance_redirect_allowed  an unreadable host, refused.
     get_deduped_post_ids       the tag filter on a listing.
 """
+import re
 import os
 from unittest.mock import patch
 
@@ -401,8 +402,8 @@ class TestTheEmojiReplacement:
             html = allowlist_html('<p>hello :PartyParrot: there</p>', test_env=False)
 
         assert 'https://cdn.example/parrot.gif' in html
-        assert ':PartyParrot:' not in html
-        assert 'width="30"' in html
+        assert ':PartyParrot:' not in re.sub(r'<img[^>]*>', '', html)   # only the image's alt text names it
+        assert 'class="custom-emoji"' in html and 'alt=":PartyParrot:"' in html
 
     def test_a_mixed_case_stored_token_is_replaced(self, app, db_session):
         """Remote emoji are stored as their instance spells them (':Blobhaj_Knife:'). The pattern matched them
@@ -414,7 +415,7 @@ class TestTheEmojiReplacement:
         html = allowlist_html('<p>stab :Blobhaj_Knife: and :blobhaj_knife:</p>', test_env=False)
 
         assert html.count('https://cdn.example/knife.png') == 2
-        assert 'blobhaj_knife' not in html.lower()
+        assert 'blobhaj_knife' not in re.sub(r'<img[^>]*>', '', html).lower()   # only in the alt text
 
     def test_an_emoji_row_without_a_token_is_skipped(self, app, db_session):
         """emoji.token is nullable, and re.escape(None) would raise TypeError on every rendered body."""

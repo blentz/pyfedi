@@ -29,9 +29,9 @@
   {%- else -%}
     <a href="/u/{{ user.link() }}" rel="author" class="m-name-link">
       {%- if user.ap_domain == 'bsky.app' -%}
-        {{ user.display_name() if user.title else '@' ~ user.user_name }}
+        {% if user.title %}{{ user|name_emoji }}{% else %}@{{ user.user_name }}{% endif %}
       {%- else -%}
-        {{ user.display_name() }}{% if not user.is_local() %}<span class="m-name-domain">@{{ user.ap_domain }}</span>{% endif %}
+        {{ user|name_emoji }}{% if not user.is_local() %}<span class="m-name-domain">@{{ user.ap_domain }}</span>{% endif %}
       {%- endif -%}
     </a>
     {%- if not low_bandwidth %}<span class="m-hovercard" hx-get="{{ url_for('user.user_preview', user_id=user.id) }}" hx-trigger="mouseenter from:closest .m-name delay:500ms once" hx-swap="innerHTML"></span>{% endif -%}

@@ -5,7 +5,7 @@ from flask_login import current_user
 from app import cache, db
 from app.constants import *
 from app.models import Emoji, InstanceBlock
-from app.utils import authorise_api_user, blocked_or_banned_instances, blocked_instances, get_emoji_replacements
+from app.utils import authorise_api_user, blocked_or_banned_instances, blocked_instances, forget_emoji
 
 
 def block_remote_instance(instance_id, src, auth=None):
@@ -60,11 +60,11 @@ def save_emoji(emoji, token: str, url: str | None, category: str, aliases: str |
         db.session.add(emoji)
     emoji.token, emoji.url, emoji.category, emoji.aliases = token, url, category, aliases
     db.session.commit()
-    cache.delete_memoized(get_emoji_replacements)
+    forget_emoji()
     return emoji
 
 
 def delete_emoji(emoji) -> None:
     db.session.delete(emoji)
     db.session.commit()
-    cache.delete_memoized(get_emoji_replacements)
+    forget_emoji()

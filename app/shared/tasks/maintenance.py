@@ -24,7 +24,7 @@ from app.local_names import local_named
 from app.storefront import acting_as_primary, primary_domain, hosted_instance_ids, is_local_host
 from app.utils import _capped_request, get_task_session, download_defeds, instance_banned, get_request_instance, get_request, \
     shorten_string, patch_db_session, archive_post, get_setting, set_setting, communities_banned_from_all_users, \
-    banned_instances, blocked_or_banned_instances, get_emoji_replacements, store_files_in_s3, ensure_directory_exists
+    banned_instances, blocked_or_banned_instances, forget_emoji, store_files_in_s3, ensure_directory_exists
 from app.utils import communities_banned_from, joined_communities, moderating_communities
 from app.models import flush_cdn_cache
 from app.onion import ONION_ACCOUNT_IP
@@ -822,7 +822,7 @@ def monitor_healthy_instances():
                                              and local_site.get('captcha_enabled') is False \
                                              and local_site.get('require_email_verification') is False
 
-                        cache.delete_memoized(get_emoji_replacements)
+                        forget_emoji()
                 except Exception:
                     # An identity-endpoint failure is counted but deliberately not escalated to dormant (D391)
                     session.rollback()

@@ -34,7 +34,7 @@
       <div class="m-front-id">
         <span class="m-profile-avatar m-shape-{{ custom.style.avatar_shape }}" style="--m-focus: {{ custom.style.avatar_focus[0] }}% {{ custom.style.avatar_focus[1] }}%">{{ avatar(user) }}</span>
         <div class="m-front-name">
-          <h1>{{ user.display_name() }}</h1>
+          <h1>{{ user|name_emoji }}</h1>
           <p class="m-hint">{{ '@' ~ user.user_name ~ ('' if user.is_local() else '@' ~ user.ap_domain) }}</p>
           <p class="m-post-marks">
             {%- if user.is_instance_admin() or (user.is_local() and admin_ids and user.get_id() in admin_ids) %}<span class="m-chip">{{ _('Admin') }}</span>{% endif -%}

@@ -40,7 +40,7 @@
                 </nav>
             </div>
             <a href="{{ user.avatar_image() }}"><img class="community_icon_big bump_up rounded-circle" src="{{ user.avatar_image() }}" alt="{{ _('Profile pic') }}" /></a>
-            <h1 class="mt-2">{{ user.display_name() if user.is_local()  else user.display_name() + ', ' + user.ap_id }}
+            <h1 class="mt-2">{{ user|name_emoji }}{% if not user.is_local() %}, {{ user.ap_id }}{% endif %}
                 {% if current_user.is_authenticated %}
                     {% include 'user/_notification_toggle.html' %}
                 {% endif %}
@@ -68,7 +68,7 @@
                     {% endif %}
                 </div>
                 <div class="col-9 col-md-10">
-                    <h1 class="mt-3">{{ user.display_name() if user.is_local() else user.display_name() + ', ' + user.ap_id }}
+                    <h1 class="mt-3">{{ user|name_emoji }}{% if not user.is_local() %}, {{ user.ap_id }}{% endif %}
                         {% if current_user.is_authenticated %}
                             {% include 'user/_notification_toggle.html' %}
                         {% endif %}
@@ -83,7 +83,7 @@
                 <li class="breadcrumb-item active" aria-current="page">{{ user.link()|shorten }}</li>
               </ol>
             </nav>
-            <h1 class="mt-2">{{ user.display_name() if user.is_local() else user.display_name() + ', ' + user.ap_id }}
+            <h1 class="mt-2">{{ user|name_emoji }}{% if not user.is_local() %}, {{ user.ap_id }}{% endif %}
                 {% if current_user.is_authenticated %}
                     {% include 'user/_notification_toggle.html' %}
                 {% endif %}

@@ -19,7 +19,7 @@ from app import db
 from app.activitypub.serializers.microblog import link_hashtags, starts_with_title, web_url
 from app.constants import POST_TYPE_GALLERY, POST_TYPE_IMAGE, POST_TYPE_LINK, POST_TYPE_VIDEO, \
     VISIBILITY_DIRECT, VISIBILITY_FOLLOWERS, VISIBILITY_UNLISTED
-from app.mastodon.entities import absolute, account, timestamp
+from app.mastodon.entities import absolute, account, custom_emojis, timestamp
 from app.mastodon.filters import active_filters, filter_results
 from app.mastodon.ids import status_id
 from app.mastodon.polls import poll_entity
@@ -29,7 +29,7 @@ from app.models import Post, PostBoost, PostBookmark, PostReply, PostReplyBookma
 from app.quotes import quote_state
 from app.reads.users import listable_counts
 from app.storefront import current_storefront, domain_base_url
-from app.utils import html_to_text, is_local_microblogs
+from app.utils import emoji_as_text, html_to_text, is_local_microblogs
 
 VISIBILITY = {VISIBILITY_UNLISTED: 'unlisted', VISIBILITY_FOLLOWERS: 'private', VISIBILITY_DIRECT: 'direct'}
 
@@ -198,6 +198,7 @@ def status(row: Post | PostReply, page: Page, nested: bool = False) -> dict:
         favourited = row.id in page.upvoted_posts
         bookmarked = row.id in page.bookmarked_posts
         reblogged, reblogs = row.id in page.boosted_posts, len(row.post_boosts or [])
+    content = emoji_as_text(content)   # an app draws the emoji itself, from `emojis`
     entity = {
         'id': status_id(row), 'uri': row.profile_id(), 'url': row.public_url(),
         'created_at': timestamp(row.posted_at or row.created_at),
@@ -207,7 +208,8 @@ def status(row: Post | PostReply, page: Page, nested: bool = False) -> dict:
         'sensitive': bool(row.nsfw or getattr(row, 'nsfl', False) or row.content_warning),
         'spoiler_text': row.content_warning or '',
         'media_attachments': [] if is_reply else _attachments(row),
-        'application': None, 'mentions': [], 'tags': _tags(row), 'emojis': [],
+        'application': None, 'mentions': [], 'tags': _tags(row),
+        'emojis': custom_emojis([content, row.content_warning], row.author),
         'reblogs_count': reblogs, 'favourites_count': row.up_votes or 0, 'replies_count': replies,
         'in_reply_to_id': status_id(parent) if parent is not None else None,
         'in_reply_to_account_id': str(parent.user_id) if parent is not None else None,

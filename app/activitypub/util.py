@@ -79,6 +79,7 @@ import app.activitypub.featured_collections as featured_collections   # likewise
 import urllib.parse
 from app.permissions import shown_as_admin_ids
 from app.utils import recipients_for
+from app.activitypub.custom_emoji import emoji_tags, remote_emoji
 from app.utils import captcha_enabled, feed_open_to, random_chars, site_language_id, is_hex_color, save_image_without_metadata, \
     refuse_over_remote_thumbnail_cap
 from app.visibility import OPEN_VISIBILITIES, can_view, is_open, post_served_to_any_peer, post_title_for, \
@@ -329,6 +330,7 @@ def language_variants_from(obj: dict, quote_ap_id: str | None = None, titles: bo
                or next(iter(contents)))
     names, summaries = _language_map(obj, 'nameMap'), _language_map(obj, 'summaryMap')
     variants = {}
+    own_emoji = {key: url for key, (_, url) in emoji_tags(obj).items()}   # never another server's (custom_emoji)
     for code, source in contents.items():
         if code == default or len(source) > MAX_VARIANT_SOURCE:
             continue
@@ -336,7 +338,7 @@ def language_variants_from(obj: dict, quote_ap_id: str | None = None, titles: bo
             break
         if not (source.startswith('<p>') or source.startswith('<blockquote>')):
             source = '<p>' + source + '</p>'
-        body_html = strip_quote_fallback(allowlist_html(source), quote_ap_id)
+        body_html = strip_quote_fallback(allowlist_html(source, emoji=own_emoji), quote_ap_id)
         if not html_to_text(body_html).strip():
             continue
         title = html.unescape(names[code].strip()) if titles and names.get(code, '').strip() else None
@@ -1583,6 +1585,8 @@ def refresh_user_profile_task(user_id, activity_json=None):
                     if 'name' in activity_json:
                         user.title = actor_name_from_ap(activity_json, 'name',
                                                         limit=256) or ''
+                    # the emoji of the name and bio (custom_emoji): learned whether or not there is a bio
+                    emoji = remote_emoji(activity_json, user.instance_id)
                     if 'summary' in activity_json:
                         # D1355. `summary` is whatever the peer sent: a number, a
                         # list or an object was `AttributeError: ... has no
@@ -1591,13 +1595,13 @@ def refresh_user_profile_task(user_id, activity_json=None):
                         about_html = _as_text(activity_json['summary'])
                         if about_html is not None and not about_html.startswith('<'):  # PeerTube
                             about_html = '<p>' + about_html + '</p>'
-                        user.about_html = allowlist_html(about_html)
+                        user.about_html = allowlist_html(about_html, emoji=emoji)
                     else:
                         user.about_html = ''
                     source_markdown = markdown_source(activity_json)  # D1346
                     if source_markdown is not None:
                         user.about = source_markdown
-                        user.about_html = markdown_to_html(user.about)  # prefer Markdown if provided, overwrite version obtained from HTML
+                        user.about_html = markdown_to_html(user.about, emoji=emoji)  # prefer Markdown if provided, overwrite version obtained from HTML
                     else:
                         user.about = html_to_text(user.about_html)
                     if 'attachment' in activity_json:
@@ -2465,17 +2469,18 @@ def actor_json_to_model(activity_json, address, server):
                     # language=community_json['language'][0]['identifier'] # todo: language
                     )
 
+        emoji = remote_emoji(activity_json, user.instance_id)   # the name's and bio's (custom_emoji)
         if 'summary' in activity_json:
             about_html = _as_text(activity_json['summary'])  # D1355
             if about_html is not None and not about_html.startswith('<'):  # PeerTube
                 about_html = '<p>' + about_html + '</p>'
-            user.about_html = allowlist_html(about_html)
+            user.about_html = allowlist_html(about_html, emoji=emoji)
         else:
             user.about_html = ''
         source_markdown = markdown_source(activity_json)  # D1346
         if source_markdown is not None:
             user.about = source_markdown
-            user.about_html = markdown_to_html(user.about)          # prefer Markdown if provided, overwrite version obtained from HTML
+            user.about_html = markdown_to_html(user.about, emoji=emoji)          # prefer Markdown if provided, overwrite version obtained from HTML
         else:
             user.about = html_to_text(user.about_html)
 
@@ -4313,15 +4318,16 @@ def create_post_reply(store_ap_json, community: Community, in_reply_to, request_
             content = request_json['object']['content']
             if not (content.startswith('<p>') or content.startswith('<blockquote>')):
                 content = '<p>' + content + '</p>'
-            body_html = strip_quote_fallback(allowlist_html(content), quote_id_from(request_json['object']))
+            emoji = remote_emoji(request_json['object'], user.instance_id)   # spec 2026-12-10-mastodon-custom-emoji
+            body_html = strip_quote_fallback(allowlist_html(content, emoji=emoji), quote_id_from(request_json['object']))
             source_markdown = markdown_source(request_json['object'])  # D1346
             if source_markdown is not None:
                 body = source_markdown
-                body_html = markdown_to_html(body)  # prefer Markdown if provided, overwrite version obtained from HTML
+                body_html = markdown_to_html(body, emoji=emoji)  # prefer Markdown if provided, overwrite version obtained from HTML
             elif request_json['object'].get('mediaType') == 'text/markdown':
                 # G2. PeerTube sends a comment as markdown `content` with no `source`
                 body = request_json['object']['content']
-                body_html = markdown_to_html(body)
+                body_html = markdown_to_html(body, emoji=emoji)
             else:
                 body = html_to_text(body_html)
 
@@ -4915,22 +4921,24 @@ def update_post_reply_from_activity(reply: PostReply, request_json: dict):
         reply.quote_ap_id = quote_id_from(request_json['object'])  # C2: an Update sets, changes or clears the quote
         if 'content' in request_json['object'] and request_json['object']['content'] is not None:   # Kbin, Mastodon, etc provide their posts as html
             # prefer Markdown in 'source' in provided
+            emoji = remote_emoji(request_json['object'], reply.author.instance_id)   # custom_emoji
             source_markdown = markdown_source(request_json['object'])  # D1346
             if source_markdown is not None:
                 reply.body = source_markdown
-                reply.body_html = markdown_to_html(reply.body)
+                reply.body_html = markdown_to_html(reply.body, emoji=emoji)
             elif 'mediaType' in request_json['object'] and request_json['object']['mediaType'] == 'text/html':
-                reply.body_html = strip_quote_fallback(allowlist_html(request_json['object']['content']), reply.quote_ap_id)
+                reply.body_html = strip_quote_fallback(allowlist_html(request_json['object']['content'], emoji=emoji),
+                                                       reply.quote_ap_id)
                 reply.body = html_to_text(reply.body_html)
             elif 'mediaType' in request_json['object'] and request_json['object']['mediaType'] == 'text/markdown':
                 reply.body = request_json['object']['content']
-                reply.body_html = markdown_to_html(reply.body)
+                reply.body_html = markdown_to_html(reply.body, emoji=emoji)
             else:
                 # A local, not request_json['object']['content']: that dict is the caller's (D139)
                 content = request_json['object']['content']
                 if not (content.startswith('<p>') or content.startswith('<blockquote>')):
                     content = '<p>' + content + '</p>'
-                reply.body_html = strip_quote_fallback(allowlist_html(content), reply.quote_ap_id)
+                reply.body_html = strip_quote_fallback(allowlist_html(content, emoji=emoji), reply.quote_ap_id)
                 reply.body = html_to_text(reply.body_html)
         reply.content_warning = content_warning_from(request_json['object'])
         # Language
@@ -5095,22 +5103,24 @@ def update_post_from_activity(post: Post, request_json: dict):
             # redo body without checking if it's changed
             if 'content' in request_json['object'] and request_json['object']['content'] is not None:
                 # prefer Markdown in 'source' in provided
+                emoji = remote_emoji(request_json['object'], post.author.instance_id)   # custom_emoji
                 source_markdown = markdown_source(request_json['object'])  # D1346
                 if source_markdown is not None:
                     post.body = source_markdown
-                    post.body_html = markdown_to_html(post.body)
+                    post.body_html = markdown_to_html(post.body, emoji=emoji)
                 elif 'mediaType' in request_json['object'] and request_json['object']['mediaType'] == 'text/html':
-                    post.body_html = strip_quote_fallback(allowlist_html(request_json['object']['content']), post.quote_ap_id)
+                    post.body_html = strip_quote_fallback(allowlist_html(request_json['object']['content'], emoji=emoji),
+                                                          post.quote_ap_id)
                     post.body = html_to_text(post.body_html)
                 elif 'mediaType' in request_json['object'] and request_json['object']['mediaType'] == 'text/markdown':
                     post.body = request_json['object']['content']
-                    post.body_html = markdown_to_html(post.body)
+                    post.body_html = markdown_to_html(post.body, emoji=emoji)
                 else:
                     # A local, not request_json['object']['content']: that dict is the caller's (D139)
                     content = request_json['object']['content']
                     if not (content.startswith('<p>') or content.startswith('<blockquote>')):
                         content = '<p>' + content + '</p>'
-                    post.body_html = strip_quote_fallback(allowlist_html(content), post.quote_ap_id)
+                    post.body_html = strip_quote_fallback(allowlist_html(content, emoji=emoji), post.quote_ap_id)
                     post.body = html_to_text(post.body_html)
 
             # title

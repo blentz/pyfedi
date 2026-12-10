@@ -105,7 +105,7 @@ from app.utils import canonical_host, ip_address, render_template, permission_re
     community_membership, retrieve_image_hash, posts_with_blocked_images, user_access, reported_posts, user_notes, \
     decrement_unread_counts, \
     safe_order_by, get_task_session, patch_db_session, low_value_reposters, moderating_communities_ids, \
-    instance_allowed, trusted_instance_ids, get_emoji_replacements, get_site_as_dict, roles_with, sql_file, sanitize_svg, sanitise_posting_warning, inbox_domain
+    instance_allowed, trusted_instance_ids, forget_emoji, get_site_as_dict, roles_with, sql_file, sanitize_svg, sanitise_posting_warning, inbox_domain
 from app.admin import bp
 import app as app_pkg
 import time
@@ -4113,7 +4113,7 @@ def admin_emoji_filter():
     form = EmojiFilterForm()
     if form.validate_on_submit():
         set_setting('emoji_filter', form.filter.data)
-        cache.delete_memoized(get_emoji_replacements)
+        forget_emoji()
         flash(_('Saved'))
         return redirect(url_for('admin.admin_emoji'))
 

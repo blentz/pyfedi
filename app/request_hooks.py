@@ -44,7 +44,7 @@ from app.local_only import user_local_only
 from app.storefront import adopt_host_storefront, check_primary_domain, current_storefront, hosted_instance_ids, \
     is_local_link, resolve_storefront, rewrite_response_for_storefront, storefront_host, storefront_link, storefront_url
 from app.shared.media import can_upload_media, media_kind_for, media_of, upload_byte_limit
-from app.utils import can_moderate, getmtime, gibberish, shorten_string, shorten_url, digits, user_access, community_membership, joined_server_views, \
+from app.utils import name_emoji, can_moderate, getmtime, gibberish, shorten_string, shorten_url, digits, user_access, community_membership, joined_server_views, \
     can_upvote, can_downvote, shorten_number, ap_datetime, current_theme, \
     custom_stylesheet_url, template_theme, theme_label, theme_preview_name, theme_script_url, theme_stylesheet_url, \
     in_sorted_list, role_access, first_paragraph, person_link_to_href, feed_membership, html_to_text, remove_images, \
@@ -243,6 +243,7 @@ def register_request_hooks(app):
     app.jinja_env.filters['feed_links'] = feed_link_to_href
     app.jinja_env.filters['person_links'] = person_link_to_href
     app.jinja_env.filters['shorten'] = shorten_string
+    app.jinja_env.filters['name_emoji'] = name_emoji   # a remote person's own custom emoji (custom_emoji)
     app.jinja_env.filters['shown_community_count'] = shown_community_count
     app.jinja_env.filters['shorten_url'] = shorten_url
     app.jinja_env.filters['storefront_link'] = storefront_link   # a stored URL of ours, shown on this storefront

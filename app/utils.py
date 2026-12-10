@@ -56,7 +56,7 @@ from sqlalchemy.orm import Session, object_session
 from wtforms.fields import SelectMultipleField, StringField
 from wtforms.widgets import ListWidget, CheckboxInput, TextInput
 from wtforms.validators import ValidationError
-from markupsafe import Markup
+from markupsafe import Markup, escape as markup_escape
 import boto3
 from app import db, cache, httpx_client, celery, get_ip_address, plugins, shaped_memo_name
 from app.anoobis import CHALLENGE as ANOOBIS_CHALLENGE, TARPIT as ANOOBIS_TARPIT, decision as anoobis_decision, \
@@ -1209,7 +1209,7 @@ _SPOILER_RE = re.compile(r':{3}\s*?spoiler\s+?(?>(\S.+?)(?:\n|</p>))(.+?)(?:\n|<
                          r'|:{3}\s*?spoiler\s+?\S[\s\S]*', re.S)
 
 # sanitise HTML using an allow list
-def allowlist_html(html: str, a_target='_blank', test_env=False, link_base=None) -> str:
+def allowlist_html(html: str, a_target='_blank', test_env=False, link_base=None, emoji: dict | None = None) -> str:
     # RUN THE TESTS in tests/test_allowlist_html.py whenever you alter this function, it's fragile and bugs are hard to spot.
     if html is None or html == '':
         return ''
@@ -1271,20 +1271,11 @@ def allowlist_html(html: str, a_target='_blank', test_env=False, link_base=None)
     # replace ruby markdown like {漢字|かんじ}
     clean_html = sub_skipping(_RUBY_RE, r'<ruby>\1<rp>(</rp><rt>\2</rt><rp>)</rp></ruby>', clean_html)
 
-    # replace :emoji: with images
-    emoji_replacements = get_emoji_replacements() if test_env is False else None
-    if emoji_replacements:
-        pattern = re.compile(
-            "|".join(re.escape(k) for k in emoji_replacements),
-            re.IGNORECASE
-        )
-        try:
-            clean_html = pattern.sub(
-                lambda m: "<img referrerpolicy='no-referrer' width=30 height=30 src='" + emoji_replacements[m.group(0).lower()] + "'>",
-                clean_html
-            )
-        except KeyError:
-            pass
+    # replace :emoji: with images: `emoji` when the caller gives one (remote content: its author's instance's,
+    # spec 2026-12-10-mastodon-custom-emoji), else every one we know (local content)
+    if emoji is None:
+        emoji = get_emoji_replacements() if test_env is False else None
+    clean_html = replace_emoji(clean_html, emoji)
 
     # bring back the <code> snippets
     clean_html = pop_code(code_snippets, clean_html, code_placeholder)
@@ -1354,6 +1345,8 @@ def allowlist_html(html: str, a_target='_blank', test_env=False, link_base=None)
             # Add image-specific attributes for enhanced-images markdown extra
             if tag.name == 'img':
                 allowed_attrs.extend(['width', 'height', 'align', 'title', 'data-enhanced-img'])
+                if tag.attrs.get('referrerpolicy') == 'no-referrer':   # replace_emoji's; no other value
+                    allowed_attrs.append('referrerpolicy')
 
             if tag.name == 'video':
                 allowed_attrs.extend(['controls', 'loop', 'preload', 'autoplay', 'muted', 'playsinline',
@@ -2285,7 +2278,7 @@ class _MarkdownAutolinks:
 # use this for Markdown irrespective of origin, as it can deal with both soft break newlines ('\n' used by PieFed) and hard break newlines ('  \n' or ' \\n')
 # ' \\n' will create <br /><br /> instead of just <br />, but hopefully that's acceptable.
 def markdown_to_html(markdown_text, anchors_new_tab=True, allow_img=True, a_target="_blank", test_env=False,
-                     link_base=None) -> str:
+                     link_base=None, emoji: dict | None = None) -> str:
     if markdown_text:
         # Cut before anything else, so no stash placeholder exists yet for the cut to split.
         if len(markdown_text) > MARKDOWN_RENDER_CAP:
@@ -2369,7 +2362,8 @@ def markdown_to_html(markdown_text, anchors_new_tab=True, allow_img=True, a_targ
         raw_html = links_with_parens(raw_html)
         raw_html = fix_www_links(raw_html)
 
-        return allowlist_html(raw_html, a_target=a_target if anchors_new_tab else '', test_env=test_env, link_base=link_base)
+        return allowlist_html(raw_html, a_target=a_target if anchors_new_tab else '', test_env=test_env, link_base=link_base,
+                              emoji=emoji)
     else:
         return ''
 
@@ -2403,17 +2397,83 @@ def html_to_text(html) -> str:
     return soup.get_text()
 
 
+def _emoji_filter_patterns() -> list[str]:
+    """The admin's emoji filter: URL fragments (SQL LIKE syntax) whose emoji are never shown."""
+    return [pattern.strip() for pattern in (get_setting('emoji_filter', '') or '').split('\n') if pattern.strip()]
+
+
+def _unfiltered_emoji(query):
+    conditions = [~Emoji.url.like(f'%{pattern}%') for pattern in _emoji_filter_patterns()]
+    return query.filter(and_(*conditions)) if conditions else query
+
+
+def emoji_url_filtered(url: str) -> bool:
+    """Whether the admin's emoji filter excludes `url`, with the LIKE semantics the queries use."""
+    for pattern in _emoji_filter_patterns():
+        regex = ''.join('.*' if c == '%' else '.' if c == '_' else re.escape(c) for c in pattern)
+        if re.search(regex, url, re.DOTALL):
+            return True
+    return False
+
+
 @cache.memoize(timeout=5000)
 def get_emoji_replacements():
     # Keyed lowercase: allowlist_html matches tokens case-insensitively and looks the match up lowercased, and
     # remote emoji keep their instance's spelling (':Blobhaj_Knife:').
-    emojis = db.session.query(Emoji)
-    if filter := get_setting('emoji_filter', ''):
-        patterns = filter.split('\n')
-        conditions = [~Emoji.url.like(f'%{pattern.strip()}%') for pattern in patterns if pattern.strip()]
-        if conditions:
-            emojis = emojis.filter(and_(*conditions))
-    return {e.token.lower(): e.url for e in emojis if e.token}
+    # ours win a token several instances have, then the lowest instance id: the one the Emoji tags we send name
+    query = db.session.query(Emoji).order_by(Emoji.instance_id.desc(), Emoji.id.desc())
+    return {e.token.lower(): e.url for e in _unfiltered_emoji(query) if e.token and e.url}
+
+
+@cache.memoize(timeout=300)
+def instance_emoji(instance_id: int) -> dict:
+    """One instance's emoji, {lowercased token: url}: what its content and its people's names render with."""
+    query = db.session.query(Emoji).filter(Emoji.instance_id == instance_id).order_by(Emoji.id)
+    return {e.token.lower(): e.url for e in _unfiltered_emoji(query) if e.token and e.url}
+
+
+def forget_emoji() -> None:
+    """Drop the memoised emoji maps, after an Emoji row or the emoji filter changed."""
+    cache.delete_memoized(get_emoji_replacements)
+    cache.delete_memoized(instance_emoji)
+
+
+def emoji_img(token: str, url: str) -> str:
+    """The <img> a custom emoji is drawn with; `token` (':blobcat:') is its alt text, for screen readers and copying."""
+    token, url = html_escape(token, quote=True), html_escape(url, quote=True)
+    return (f'<img class="custom-emoji" alt="{token}" title="{token}" src="{url}" '
+            f'referrerpolicy="no-referrer">')
+
+
+def replace_emoji(text: str, emoji: dict | None) -> str:
+    """`text` (HTML) with each `:token:` of `emoji` ({lowercased token: url}) drawn as its image. Tokens inside a
+    tag (an attribute such as title=":x:") are left alone, so the markup stays well formed."""
+    if not emoji or not text:
+        return text
+    tokens = sorted(emoji, key=len, reverse=True)
+    pattern = re.compile('(<[^>]*>)|(' + '|'.join(re.escape(token) for token in tokens) + ')', re.IGNORECASE)
+    return pattern.sub(lambda m: m.group(1) or emoji_img(m.group(2), emoji[m.group(2).lower()]), text)
+
+
+def name_emoji(user) -> Markup:
+    """Jinja filter: `user`'s display name, escaped, with a remote user's own instance's custom emoji drawn (the
+    ones its actor's tags taught us). A local user's name is only escaped."""
+    name = str(markup_escape(user.display_name() or ""))
+    if user.is_local() or not user.instance_id:
+        return Markup(name)
+    return Markup(replace_emoji(name, instance_emoji(user.instance_id)))
+
+
+EMOJI_IMG_RE = re.compile(r'<img\b[^>]*\bclass="custom-emoji"[^>]*>', re.IGNORECASE)
+_EMOJI_ALT_RE = re.compile(r'\balt="(:[A-Za-z0-9_+-]{1,48}:)"')
+
+
+def emoji_as_text(text: str) -> str:
+    """`text` (HTML) with each image replace_emoji drew put back as its `:token:`, for clients that draw it."""
+    def token(m):
+        alt = _EMOJI_ALT_RE.search(m.group(0))
+        return alt.group(1) if alt else m.group(0)
+    return EMOJI_IMG_RE.sub(token, text) if text else text
 
 
 def mastodon_extra_field_link(extra_field: str) -> str:

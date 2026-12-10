@@ -4578,4 +4578,13 @@ body.compact-max .post_teaser .post_utilities_bar .voting_buttons_new .upvote_bu
   cursor: pointer;
 }
 
+
+/* a custom emoji in text, a name or a reaction (spec 2026-12-10-mastodon-custom-emoji) */
+img.custom-emoji {
+  height: 1.5em;
+  width: auto;
+  max-width: 3em;
+  vertical-align: middle;
+  object-fit: contain;
+}
 /*# sourceMappingURL=styles.css.map */

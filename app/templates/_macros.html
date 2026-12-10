@@ -35,9 +35,9 @@
                 <img data-src="{{ user.avatar_thumbnail() }}" alt="" class="lazy-load {{ 'gif' if user.avatar_thumbnail().endswith('.gif') }}" decoding="async" referrerpolicy="no-referrer" />
             {% endif -%}
             {% if user.ap_domain == 'bsky.app' -%}{# an ATProto account (spec 2026-11-23 §7): @handle, and a Bluesky badge #}
-            {% if user.title %}{{ user.display_name() }}{% if add_domain %} <span class="text-muted">@{{ user.user_name }}</span>{% endif %}{% else %}@{{ user.user_name }}{% endif %}
+            {% if user.title %}{{ user|name_emoji }}{% if add_domain %} <span class="text-muted">@{{ user.user_name }}</span>{% endif %}{% else %}@{{ user.user_name }}{% endif %}
             {%- else -%}
-            {{ user.display_name() }}{% if add_domain and not user.is_local() %}<span class="text-muted">@{{ user.ap_domain }}</span>{% endif %}
+            {{ user|name_emoji }}{% if add_domain and not user.is_local() %}<span class="text-muted">@{{ user.ap_domain }}</span>{% endif %}
             {%- endif %}
         </a>
         {% if user.ap_domain == 'bsky.app' %}<span class="badge text-bg-light border bluesky_badge" title="{{ _('A Bluesky account') }}">{{ _('Bluesky') }}</span>{% endif %}

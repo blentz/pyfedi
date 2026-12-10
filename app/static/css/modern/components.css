@@ -616,3 +616,6 @@ details:not([open]) > summary .m-when-open, details[open] > summary .m-when-clos
 }
 :root[data-scheme="dark"] .m-theme-swatch-light { display: none; }
 :root[data-scheme="dark"] .m-theme-swatch-dark { display: block; }
+
+/* a custom emoji in text, a name or a reaction (spec 2026-12-10-mastodon-custom-emoji) */
+img.custom-emoji { height: 1.5em; width: auto; max-width: 3em; vertical-align: middle; object-fit: contain; }

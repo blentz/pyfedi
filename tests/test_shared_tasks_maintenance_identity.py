@@ -716,7 +716,7 @@ class TestLemmyCustomEmoji:
         assert db.session.query(Emoji).filter_by(instance_id=instance.id).count() == 0
 
     def test_a_non_200_does_not_invalidate_the_emoji_cache(self, db_session, monkeypatch):
-        """DC2's fix, on the current tree: `:689`'s `cache.delete_memoized`
+        """DC2's fix, on the current tree: `:689`'s `forget_emoji()` (was `cache.delete_memoized`)
         sits INSIDE `:641`'s response guard, at the same indent as the admin
         loop and the removal loop, so a non-200 response never reaches it.
 
@@ -730,7 +730,7 @@ class TestLemmyCustomEmoji:
         """
         recorder = _Recorder()
         monkeypatch.setattr(
-            'app.shared.tasks.maintenance.cache.delete_memoized', recorder)
+            'app.shared.tasks.maintenance.forget_emoji', recorder)
         _quiet_http_half(monkeypatch)
         monkeypatch.setattr(
             'app.shared.tasks.maintenance.get_request',
@@ -747,7 +747,7 @@ class TestLemmyCustomEmoji:
         """
         recorder = _Recorder()
         monkeypatch.setattr(
-            'app.shared.tasks.maintenance.cache.delete_memoized', recorder)
+            'app.shared.tasks.maintenance.forget_emoji', recorder)
         _seed_instance('peer.example', software='lemmy')
         _lemmy(monkeypatch, _site_payload(emojis=[_emoji('blobcat')]))
 
