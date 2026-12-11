@@ -41,7 +41,9 @@
              hx-get="{{ url_for('user.emoji_search') }}" hx-trigger="input changed delay:250ms, search"
              hx-target="next .m-emoji-search-results" hx-swap="innerHTML">
       <div class="m-emoji-search-results" aria-live="polite"></div>
-      <div hx-get="{{ ('/post/' if kind == 'post' else '/comment/') ~ item.id }}/emoji_list" hx-trigger="toggle from:closest details once" hx-swap="innerHTML"></div>
+      {#- hx-target="this": without it the form's hx-target (the whole block) is inherited, and the favourites would
+          replace the picker, its search box and popular set with them #}
+      <div class="m-emoji-favourites" hx-get="{{ ('/post/' if kind == 'post' else '/comment/') ~ item.id }}/emoji_list" hx-trigger="toggle from:closest details once" hx-target="this" hx-swap="innerHTML"></div>
       <div class="m-emoji-grid" role="group" aria-label="{{ _('Popular emoji') }}">
         {%- for emoji in POPULAR %}<button type="submit" name="emoji" value="{{ emoji }}">{{ emoji }}</button>{% endfor -%}
       </div>

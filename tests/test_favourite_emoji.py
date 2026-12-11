@@ -8,7 +8,7 @@ from flask import g
 from app import db
 from app.emoji_favourites import EMOJI_SEARCH_LIMIT, FAVOURITE_EMOJI_MAX, _token_rank, add_favourite, \
     favourite_emoji, move_favourite, remove_favourite, search_emoji, search_terms
-from app.models import Emoji, PostVote, User, UserFavouriteEmoji
+from app.models import Emoji, PostReply, PostVote, User, UserFavouriteEmoji
 from app.utils import forget_emoji, set_setting
 from tests.conftest import forget_login
 from tests.factories import make_community, make_instance, make_post, make_user
@@ -48,6 +48,12 @@ def world(app, db_session):
     db.session.commit()
     yield {'member': member, 'peer': peer, 'trusted': trusted, 'emoji': rows}
     forget_emoji()
+
+
+def inherited_targets(page):
+    """The hx-get elements on `page` with no hx-target of their own but one on an ancestor, which htmx would use."""
+    return [str(element)[:120] for element in page.find_all(attrs={'hx-get': True})
+            if not element.has_attr('hx-target') and element.find_parent(attrs={'hx-target': True})]
 
 
 def tokens(found):
@@ -330,6 +336,22 @@ class TestPicker:
         box = page.find('input', class_='m-emoji-search')
         assert box['hx-get'] == '/emoji/search' and box['form'] == f'm-emoji-search-post-{post.id}'
         assert page.find(id=box['form']) is None    # owned by no form: Enter sends nothing
+        favourites = page.find('div', class_='m-emoji-favourites')
+        assert favourites['hx-target'] == 'this'   # regression: it inherited the form's target and replaced the picker
+        assert favourites.find_previous_sibling('div', class_='m-emoji-search-results')
+        assert favourites.find_next_sibling('div', attrs={'aria-label': 'Popular emoji'})
+        assert inherited_targets(page) == []
+
+    def test_no_lazy_load_on_a_modern_post_page_inherits_a_target(self, app, world, post):
+        """htmx gives an element without hx-target its nearest ancestor's: a lazy load inside a form that targets its
+        whole block would replace that block. Every hx-get on the page names its own target or has none above it."""
+        configure(default_ui='modern')
+        db.session.add(PostReply(post_id=post.id, user_id=world['member'].id, community_id=post.community_id,
+                                 body='a reply', body_html='<p>a reply</p>', depth=0))
+        db.session.commit()
+        page = soup(client_as(app, world['member']).get(f'/post/{post.id}'))
+        assert page.find_all(attrs={'hx-get': True})
+        assert inherited_targets(page) == []
 
     def test_modern_fragment_without_favourites(self, app, world, post):
         configure(default_ui='modern')
