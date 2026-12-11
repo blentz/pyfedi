@@ -462,7 +462,8 @@ def db_session(app, request):
         # account of the same id found and confirmed against; and a sign-up's code, kept by address (R5)
         for pattern in ('votes_cast_*', 'honeypot:*', 'ban:*', 'gpodder_login_fail:*',   # gpodder's per address
                         'lemmy-totp-pending:*', 'signup-code:*', 'signup-sends:*',
-                        'usage:*'):   # the admin home's usage counts (app/usage_stats.py), recorded by every request
+                        'usage:*',    # the admin home's usage counts (app/usage_stats.py), recorded by every request
+                        'emoji-relay-fetch:*'):   # a relayed reaction's origin backing off, per instance id
             stale.extend(redis_client.keys(pattern))
         if stale:
             redis_client.delete(*stale)

@@ -383,3 +383,77 @@ def test_the_default_https_port_may_be_spelled_out(app, scene, http_mock, no_ann
     process_upvote(voter, False, {'id': 'https://relay.example/a/1',
                                   'object': _relayed_like(scene, voter, id=spelled)}, True)
     assert _learned(scene['peer']) == {(':blobcat:', BLOB)}
+
+
+# --- relayed reactions: an origin that failed is backed off, per instance ------------------------------------------
+
+class _Clock:
+    def __init__(self):
+        self.now = 1_000_000.0
+
+    def time(self):
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    from app.activitypub import custom_emoji
+    fake = _Clock()
+    monkeypatch.setattr(custom_emoji, 'time', fake)
+    return fake
+
+
+def _relay(scene, voter, **changes):
+    process_upvote(voter, False, {'id': 'https://relay.example/a/1',
+                                  'object': _relayed_like(scene, voter, **changes)}, True)
+
+
+def test_after_a_failed_fetch_the_instance_is_not_asked_again_until_its_backoff_ends(app, scene, http_mock,
+                                                                                     no_announce, clock):
+    from app.activitypub.custom_emoji import RELAYED_FETCH_BACKOFF_FIRST, relayed_fetch_waiting
+    voter = _relayed_voter(scene)
+    route = http_mock.get(REACTION_ID).mock(side_effect=[httpx.Response(503),
+                                                         httpx.Response(200, json=_origin_copy(voter))])
+    _relay(scene, voter)                                       # fails: backs off a minute
+    assert route.call_count == 1 and relayed_fetch_waiting(scene['peer'].id)
+    clock.now += RELAYED_FETCH_BACKOFF_FIRST - 1
+    _relay(scene, voter)                                       # still waiting: not fetched
+    assert route.call_count == 1 and Emoji.query.count() == 0
+    clock.now += 1
+    _relay(scene, voter)   # the wait is over: fetched, learned and cleared, though the vote itself is already recorded
+    assert route.call_count == 2
+    assert _learned(scene['peer']) == {(':blobcat:', BLOB)}
+    assert not relayed_fetch_waiting(scene['peer'].id)
+    from app import redis_client
+    assert not redis_client.exists(f"emoji-relay-fetch:{scene['peer'].id}")
+
+
+def test_a_fetched_object_that_is_not_the_reaction_counts_as_a_failure(app, scene, http_mock, no_announce, clock):
+    from app.activitypub.custom_emoji import relayed_fetch_waiting
+    voter = _relayed_voter(scene)
+    http_mock.get(REACTION_ID).mock(return_value=httpx.Response(200, json=_origin_copy(voter, content=':other:')))
+    _relay(scene, voter)
+    assert relayed_fetch_waiting(scene['peer'].id)
+
+
+def test_the_backoff_doubles_with_each_failure_up_to_its_cap(app, scene, clock, monkeypatch):
+    """The schedule of outbound delivery retries: 1 min, 2, 4, ... and never more than 15360 s."""
+    from app import redis_client
+    from app.activitypub import custom_emoji
+    waits = []
+    for _ in range(12):
+        custom_emoji._relayed_fetch_failed(scene['peer'].id)
+        until = float(redis_client.hget(f"emoji-relay-fetch:{scene['peer'].id}", 'until'))
+        waits.append(round(until - clock.now))
+    assert waits == [60, 120, 240, 480, 960, 1920, 3840, 7680, 15360, 15360, 15360, 15360]
+    redis_client.hset(f"emoji-relay-fetch:{scene['peer'].id}", 'failures', 10 ** 6)   # no overflow, still the cap
+    custom_emoji._relayed_fetch_failed(scene['peer'].id)
+    assert float(redis_client.hget(f"emoji-relay-fetch:{scene['peer'].id}", 'until')) - clock.now == 15360
+
+
+def test_the_backoff_is_per_instance(app, scene, http_mock, no_announce, clock):
+    from app.activitypub.custom_emoji import relayed_fetch_waiting
+    voter = _relayed_voter(scene)
+    http_mock.get(REACTION_ID).mock(return_value=httpx.Response(404))
+    _relay(scene, voter)
+    assert relayed_fetch_waiting(scene['peer'].id) and not relayed_fetch_waiting(scene['other'].id)

@@ -4,10 +4,12 @@ Mastodon, Misskey, Akkoma, Pleroma, GoToSocial and PieFed put an `Emoji` entry i
 ChatMessage, EmojiReact, actor) whose text uses a custom emoji. They are learned here under the author's instance, and
 remote content is drawn with its own instance's emoji only."""
 import re
+import time
 from urllib.parse import urlsplit
 
 from sqlalchemy import func
 
+import app as app_pkg
 from app import db
 from app.models import Emoji, Instance
 from app.storefront import hosted_instance_ids
@@ -19,6 +21,11 @@ EMOJI_PER_INSTANCE_MAX = 2000                        # the most emoji learned fr
 _SHORTCODE_RE = re.compile(r':?([A-Za-z0-9_+-]{1,48}):?')   # fits Emoji.token, String(50), with its colons
 _URL_MAX = 1024                                      # Emoji.url
 _URL_BAD_RE = re.compile(r'[\s"\'<>`\\]')
+# A relayed reaction's origin that failed to answer with it is not asked again for a while, per instance: the same
+# schedule as outbound delivery retries (app/activitypub/signature.py), 1 min doubling to 15360 s (about 4 h). A
+# success clears it.
+RELAYED_FETCH_BACKOFF_FIRST = 60
+RELAYED_FETCH_BACKOFF_MAX = 15360
 
 
 def _icon_url(icon) -> str | None:
@@ -119,13 +126,32 @@ def _https_origin(url) -> tuple | None:
     return parts.hostname, port
 
 
+def _relayed_fetch_key(instance_id) -> str:
+    return f'emoji-relay-fetch:{instance_id}'
+
+
+def relayed_fetch_waiting(instance_id) -> bool:
+    """True while `instance_id` is backing off after a failed fetch of a relayed reaction."""
+    until = app_pkg.redis_client.hget(_relayed_fetch_key(instance_id), 'until')
+    return until is not None and float(until) > time.time()
+
+
+def _relayed_fetch_failed(instance_id) -> None:
+    """Count a failed fetch (no answer, or not the reaction relayed) and back off: 1 min, 2, 4, ... up to the cap."""
+    key = _relayed_fetch_key(instance_id)
+    failures = app_pkg.redis_client.hincrby(key, 'failures', 1)
+    wait = min(RELAYED_FETCH_BACKOFF_FIRST * 2 ** min(failures - 1, 32), RELAYED_FETCH_BACKOFF_MAX)
+    app_pkg.redis_client.hset(key, 'until', time.time() + wait)
+
+
 def learn_relayed_reaction_emoji(reaction, user, emoji, session=None) -> dict:
     """A custom-emoji reaction relayed in an Announce (a community passing its members' votes on): the relay's copy
     teaches nothing, so when the reactor's instance has no image for `emoji` yet, the reaction is fetched from the
     reactor's own server and its tags are learned from that copy (learn_emoji). Fetched only when its id is on the
     reactor's origin (https, the same host and port as their actor id), and learned only when the fetched object is that reaction: the same id, a Like or EmojiReact by
     `user` with `emoji` as its content. What learn_emoji returns, or {} when nothing was fetched or it did not match.
-    An emoji the instance already has is never fetched again, so each one costs at most one fetch until it is known."""
+    An emoji the instance already has is never fetched again; an instance whose fetch failed is not asked again
+    until its backoff ends (relayed_fetch_waiting)."""
     from app.activitypub.util import _id_of, fetch_object_capped   # cycle: util imports this module
     session = session or db.session
     if not isinstance(emoji, str) or not _SHORTCODE_RE.fullmatch(emoji) or not emoji.startswith(':') \
@@ -140,8 +166,16 @@ def learn_relayed_reaction_emoji(reaction, user, emoji, session=None) -> dict:
     reactor_origin = _https_origin(actor_id)
     if not reaction_id or reactor_origin is None or _https_origin(reaction_id) != reactor_origin:
         return {}
+    if relayed_fetch_waiting(user.instance_id):
+        return {}
     fetched, _ = fetch_object_capped(reaction_id)   # inbox processing: one attempt, no sleep (D775)
     if fetched is None or fetched.get('id') != reaction_id or fetched.get('type') not in ('Like', 'EmojiReact') \
             or _id_of(fetched.get('actor')).lower() != actor_id or fetched.get('content') != emoji:
+        _relayed_fetch_failed(user.instance_id)
         return {}
-    return learn_emoji(fetched, user.instance_id, session)
+    app_pkg.redis_client.delete(_relayed_fetch_key(user.instance_id))
+    learned = learn_emoji(fetched, user.instance_id, session)
+    # committed here: the vote may already be recorded (an earlier relay of it, whose fetch failed), and then the
+    # caller returns without a commit and the image the origin confirmed would be lost
+    session.commit()
+    return learned
