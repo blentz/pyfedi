@@ -5,6 +5,7 @@ from flask import current_app, g, jsonify, render_template, request
 
 import app.utils as utils
 from app import db, get_locale, limiter
+from app.usage_stats import mark_error_page
 from app.errors import bp
 from app.cms import members_only_refusal
 from app.models import CmsPage
@@ -61,14 +62,17 @@ def not_found_error(error):
             request.path.startswith('/auth/') or
             request.path.endswith(('.jpg', '.jpeg', '.png', '.gif', '.css', '.js', '.ico', '.svg', '.woff', '.woff2',
                                    '.ttf', '.webp', '.txt', '.jxl', '.avif'))):
+        mark_error_page()
         return render_template('errors/404.html'), 404
 
     # Check if there's a page for this URL. A path holding a NUL names none, and Postgres refuses it in a string.
     if '\x00' in request.path:
+        mark_error_page()
         return render_template('errors/404.html'), 404
     cms_page = CmsPage.query.filter(CmsPage.url == request.path).first()
     if cms_page:
-        return members_only_refusal(cms_page) or page('cms_page.html', page=cms_page)
+        return members_only_refusal(cms_page) or page('cms_page.html', page=cms_page)   # 200: a visit
+    mark_error_page()
 
     # Fall back to standard 404 page. This used to return the bare string
     # 'not found', which meant the branch above -- the one that exists to SKIP
@@ -98,12 +102,14 @@ def method_not_allowed_405(error):
 @bp.app_errorhandler(500)
 def internal_error_500(error):
     db.session.rollback()
+    mark_error_page()
     return render_template('errors/500.html'), 500
 
 
 @bp.app_errorhandler(401)
 def internal_error_401(error):
     db.session.rollback()
+    mark_error_page()
     return page('errors/401.html'), 401
 
 
@@ -112,6 +118,7 @@ def request_too_large_413(error):
     # R207: a body over MAX_CONTENT_LENGTH. Flask prefers this code handler to the API blueprints' own, so it answers them in their JSON shape
     if request.path.startswith('/api/'):
         return jsonify({"code": 413, "message": "request too large", "status": error.name}), 413
+    mark_error_page()
     return page('errors/413.html'), 413
 
 

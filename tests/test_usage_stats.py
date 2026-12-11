@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 import fakeredis
 import pytest
 import redis as redis_lib
-from flask import Response, g
+from flask import Response, g, request
 from flask_login import login_user, logout_user
 from redis import RedisError
 
@@ -17,7 +17,7 @@ import app as app_pkg
 import app.usage_stats as usage_stats
 from app import db
 from app.clock import utcnow
-from app.models import Site, SiteDomain
+from app.models import CmsPage, Site, SiteDomain
 from app.usage_stats import AGENT_KEY, ANON_KEY, CHALLENGED_KEY, NO_AGENT, OTHER, SCRIPT_AGENT_KEY, SCRIPT_KEY, \
     SIGNED_IN_KEY, TTL_SECONDS, VIEWS_KEY, AgentUsage, AnonymousUsage, address_digest, agent_family, \
     anonymous_usage_24h, hour_bucket, keep_window_warm, record_script_run, record_visit, users_seen_24h, window_buckets
@@ -524,10 +524,10 @@ def test_the_beacon_route_records_a_script_run(app, redis, local):
 
 
 @pytest.mark.parametrize('template', ['base.html', 'ui/modern/base.html'])
-def test_signed_out_pages_load_the_beacon_and_signed_in_ones_do_not(template):
-    """Both page frames include usage_beacon.js only for a signed-out visitor."""
+def test_the_page_frames_load_the_beacon_only_on_a_visit(template):
+    """Both page frames include usage_beacon.js only where usage_stats.usage_beacon says the page is a visit."""
     source = open(f'app/templates/{template}').read()
-    found = re.search(r'{% if not current_user.is_authenticated -%}\s*{#-[^#]*-#}\s*<script type="module" '
+    found = re.search(r'{% if usage_beacon\(\) -%}\s*{#-[^#]*-#}\s*<script type="module" '
                       r'src="{{ url_for\(\'static\', filename=\'js/usage_beacon.js\'[^>]*id="usage-beacon" '
                       r'data-url="{{ url_for\(\'main.usage_script\'\) }}"></script>\s*{% endif -%}', source)
     assert found
@@ -537,6 +537,103 @@ def test_a_signed_out_page_carries_the_beacon(app, redis, local):
     forget_login()
     html = app.test_client().get('/about').get_data(as_text=True)
     assert 'id="usage-beacon" data-url="/usage/script"' in html
+
+
+def beacon_asked(app, path='/', method='GET', user=None, user_agent=CHROME, address='203.0.113.7', error=False):
+    """usage_beacon for one request, as a page frame asks it, and whether the frame was noted as loading it."""
+    with app.test_request_context(path, method=method, environ_base={'REMOTE_ADDR': address},
+                                  headers={'User-Agent': user_agent}):
+        if user is not None:
+            login_user(user)
+        else:
+            logout_user()
+        if error:
+            usage_stats.mark_error_page()
+        shown = usage_stats.usage_beacon()
+        assert shown is usage_stats.is_visit()
+        assert request.environ.get(usage_stats.BEACON_SHOWN, False) is shown
+        return shown
+
+
+def test_a_signed_out_get_for_a_page_is_a_visit_and_loads_the_beacon(app, redis):
+    assert beacon_asked(app) is True
+
+
+@pytest.mark.parametrize('kwargs', [{'method': 'POST'}, {'method': 'HEAD'}, {'path': '/health'}, {'path': '/health2'},
+                                    {'path': '/anoobis?next=/c/news'}, {'path': '/honey/42'}, {'error': True},
+                                    {'user_agent': 'Googlebot/2.1'}, {'address': ''}])
+def test_what_is_not_a_visit_loads_no_beacon(app, redis, kwargs):
+    """A failed sign-in (a POST sent back with its errors), an error page, a crawler that says so: none is counted
+    as a visit, and none loads the beacon, which ran on all of them and made more addresses "run the page's script"
+    than were counted as visitors at all."""
+    assert beacon_asked(app, **kwargs) is False
+
+
+def test_a_member_loads_no_beacon(app, redis, local):
+    user = make_user(local, 'reader', local=True)
+    db.session.commit()
+    assert beacon_asked(app, user=user) is False
+
+
+def test_without_redis_no_page_loads_the_beacon(app, monkeypatch):
+    monkeypatch.setattr(app_pkg, 'redis_client', None)
+    assert beacon_asked(app) is False
+
+
+def test_an_error_page_answered_200_is_not_counted(app, redis):
+    with app.test_request_context('/', environ_base={'REMOTE_ADDR': '203.0.113.7'}, headers={'User-Agent': CHROME}):
+        logout_user()
+        usage_stats.mark_error_page()
+        record_visit(page())
+    assert redis.keys('usage:*') == []
+
+
+def answered(app, status):
+    """record_visit for a page whose frame loaded the beacon, answered `status`."""
+    with app.test_request_context('/', environ_base={'REMOTE_ADDR': '203.0.113.7'}, headers={'User-Agent': CHROME}):
+        logout_user()
+        assert usage_stats.usage_beacon()
+        record_visit(page(status=status))
+
+
+@pytest.mark.parametrize('status', [404, 451, 500, 304])
+def test_a_page_that_loaded_the_beacon_and_answered_other_than_200_warns(app, redis, status):
+    """A view that sets an error status after rendering its frame must mark its page first: the suite fails on the
+    warning, so no such view goes unnoticed."""
+    with pytest.warns(usage_stats.BeaconOnErrorPage, match=rf'main.index answered {status} with the usage beacon'):
+        answered(app, status)
+
+
+def test_a_page_that_loaded_the_beacon_and_answered_200_is_counted_without_a_warning(app, redis):
+    answered(app, 200)   # a warning would fail the test
+    assert anonymous_usage_24h(utcnow()).visitors == 1
+
+
+def test_real_error_pages_and_a_failed_sign_in_load_no_beacon(app, redis, local, monkeypatch):
+    monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', True)   # the sign-in page renders form.csrf_token
+    forget_login()
+    client = app.test_client()
+    missing = client.get('/no-such-page-here', headers={'User-Agent': FIREFOX})   # the site's own 404 layout
+    assert missing.status_code == 404 and '</html>' in missing.get_data(as_text=True)
+    asset = client.get('/auth/no-such-page', headers={'User-Agent': FIREFOX})   # the bare 404 page
+    assert asset.status_code == 404
+    signin = client.post('/auth/login', data={}, headers={'User-Agent': FIREFOX})   # back with its errors
+    assert signin.status_code == 200 and 'aria-invalid="true"' in signin.get_data(as_text=True)
+    donations = client.get('/donations', headers={'User-Agent': FIREFOX})   # no plans offered: a 404
+    assert donations.status_code == 404 and '</html>' in donations.get_data(as_text=True)
+    for response in (missing, asset, signin, donations):
+        assert 'usage-beacon' not in response.get_data(as_text=True)
+    assert anonymous_usage_24h(utcnow()).visitors == 0
+
+
+def test_a_cms_page_the_404_handler_serves_is_a_visit_and_loads_the_beacon(app, redis, local):
+    db.session.add(CmsPage(url='/our-rules', title='Our rules', body='be kind', body_html='<p>be kind</p>'))
+    db.session.commit()
+    forget_login()
+    response = app.test_client().get('/our-rules', headers={'User-Agent': FIREFOX})
+    assert response.status_code == 200 and 'be kind' in response.get_data(as_text=True)
+    assert 'id="usage-beacon"' in response.get_data(as_text=True)
+    assert anonymous_usage_24h(utcnow()).visitors == 1
 
 
 # --- users_seen_24h ---------------------------------------------------------------------------------------------------

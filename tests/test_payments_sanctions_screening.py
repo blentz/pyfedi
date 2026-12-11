@@ -5,12 +5,13 @@ from unittest.mock import MagicMock, patch
 
 import maxminddb
 import pytest
-from flask import current_app
+from flask import current_app, request
 
 from app import geoip
 from app.geoip import country_of_ip
 from app.payments.screening import DEFAULT_BLOCKED_COUNTRIES, blocked_countries, parse_countries, payer_country, \
     refused_country, sanctions_refusal
+from app.usage_stats import ERROR_PAGE
 
 PUBLIC = '8.8.8.8'
 
@@ -242,7 +243,9 @@ class TestTheRefusal:
         user = SimpleNamespace(id=12)
         with patch('app.payments.screening.refused_country', return_value='IR') as refused, \
                 patch('app.payments.screening.btcpay_config', return_value={'blocked_countries': 'IR'}), \
-                patch('app.payments.screening.render_template', return_value='page') as render:
+                patch('app.payments.screening.render_template', return_value='page') as render, \
+                app.test_request_context('/donations/checkout'):
             assert sanctions_refusal(self.offer(), user) == ('page', 451)
+            assert request.environ.get(ERROR_PAGE) is True   # a 451: its frame loads no usage beacon
         refused.assert_called_once_with('btcpay', {'blocked_countries': 'IR'}, 4, 12)
         assert 'cannot be accepted from your location' in render.call_args.kwargs['message']

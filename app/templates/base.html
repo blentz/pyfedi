@@ -422,8 +422,9 @@
     <script type="text/javascript" src="{{ url_for('static', filename='js/htmx.min.js') }}" nonce="{{ nonce }}"></script>
     <script type="text/javascript" src="{{ url_for('static', filename='js/user-mentions.js', changed=getmtime('js/user-mentions.js')) }}" nonce="{{ nonce }}"></script>
     <script type="text/javascript" src="{{ url_for('static', filename='js/scripts.js', changed=getmtime('js/scripts.js')) }}" nonce="{{ nonce }}"></script>
-    {% if not current_user.is_authenticated -%}
-    {#- the admin home's "ran the page's script" count (app/usage_stats.py): at most one POST an hour per browser -#}
+    {% if usage_beacon() -%}
+    {#- the admin home's "ran the page's script" count (app/usage_stats.py): at most one POST an hour per browser,
+        only on a page that counts as a visit (usage_stats.usage_beacon) -#}
     <script type="module" src="{{ url_for('static', filename='js/usage_beacon.js', changed=getmtime('js/usage_beacon.js')) }}" nonce="{{ nonce }}" id="usage-beacon" data-url="{{ url_for('main.usage_script') }}"></script>
     {% endif -%}
     {# a form back with errors: its first invalid field takes focus (form_errors.js, usability A9) #}

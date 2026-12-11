@@ -107,9 +107,19 @@
                         'honeypot': _('followed the honeypot link'),
                         'trap': _("followed the challenge page's hidden link"),
                     } -%}
+                    {#- signals counted before they carried their class ("signal:<name>") come last: under a heading of
+                        their own, or they read as the last class's -#}
+                    {% set classless = namespace(shown=false) -%}
                     {% for field, count in anonymous.verdicts.items() -%}
                     {% set kind, _sep, name = field.partition(':') -%}
-                    {% if kind == 'signal' and ':' in name %}{% set name = name.partition(':')[2] %}{% endif -%}
+                    {% if kind == 'signal' and ':' in name %}{% set name = name.partition(':')[2] %}
+                    {%- elif kind == 'signal' and not classless.shown %}{% set classless.shown = true -%}
+                    <tr>
+                        <td><strong>{{ _('Signals recorded before they were kept under their class, of any class') }}</strong></td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    {% endif -%}
                     <tr>
                         <td>{% if kind in ('class', 'event') %}<strong>{{ verdict_labels.get(name, name) }}</strong>{% if name in verdict_labels %} <code>{{ name }}</code>{% endif %}{% else %}<span class="ps-3">{% if name in signal_labels %}{{ signal_labels[name] }} <code>{{ name }}</code>{% else %}{{ name }}{% endif %}</span>{% endif %}</td>
                         <td class="text-end">{{ count }}</td>

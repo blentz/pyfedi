@@ -14,7 +14,11 @@ addresses, one page per address, so the count alone says little. Two more HyperL
 
 - **Ran the page's script.** A signed-out page loads app/static/js/usage_beacon.js, which POSTs to
   `/usage/script` at most once an hour per browser (`record_script_run`). An address that did ran the page's
-  JavaScript: a browser, most likely a person. Crawlers that only fetch HTML never do. Kept per family too.
+  JavaScript: a browser, most likely a person. Crawlers that only fetch HTML never do. Kept per family too. One rule,
+  `is_visit`, decides both whether a page carries the script (the page frames ask it as `usage_beacon`) and whether
+  it counts as a visit, so those that ran the script are some of the visitors and never more than all of them. It
+  used to be on every signed-out page, a failed sign-in or a 404 included, and more addresses ran it than were
+  counted at all.
 - **Turned away by the bot challenge.** When `ANOOBIS` is on (app/anoobis.py), an address served the challenge
   page is noted (`CHALLENGED_KEY`). Those that never got a page in the window, |challenged ∪ anonymous| -
   |anonymous|, are what the challenge stopped.
@@ -38,7 +42,8 @@ into a HyperLogLog, which keeps no element at all. Everything expires an hour af
 request has no address of its own (`app.get_ip_address` answers '') and is not counted.
 
 Not counted as visitors: crawlers that say so in their user agent (`app.utils.is_bot`), and anything but a GET
-answered 200 with an HTML page. That leaves out redirects, errors, the bot challenge page, static files, ActivityPub
+answered 200 with an HTML page. An error page says so itself (`mark_error_page`, from app/errors/handlers.py), since
+its frame is rendered before its status is set. That leaves out redirects, errors, the bot challenge page, static files, ActivityPub
 and API JSON, feeds and media, and the POSTs other servers make to the inbox (pyfedi answers those 200 with an
 empty `text/html` body, so before this rule each delivery counted as a page). The uptime endpoints (`NOT_PAGES`)
 are not pages either, though they answer 200 with `text/html`.
@@ -50,6 +55,7 @@ import hmac
 import ipaddress
 import re
 import time
+import warnings
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
@@ -76,6 +82,9 @@ SCRIPT_AGENT_KEY = 'usage:hll:script-agent:{hour}:{agent}'
 CHALLENGED_KEY = 'usage:hll:challenged:{hour}'
 CHALLENGE_ENDPOINT = 'main.anoobis'
 HONEYPOT_ENDPOINT = 'main.honey_pot'
+# Per request, not on `g`: an app context, and so `g`, can outlive one request (a test client's requests share it)
+ERROR_PAGE = 'pyfedi.usage.error_page'   # mark_error_page: this request's page is an error page
+BEACON_SHOWN = 'pyfedi.usage.beacon_shown'   # usage_beacon: this request's page frame loaded the beacon
 NOT_PAGES = ('main.health', 'main.health2')   # answered with an empty or one-word text/html body for uptime monitors
 TRAP_KEY = 'usage:hll:trap:{hour}'   # addresses that followed the honeypot link
 TRAP_HITS_KEY = 'usage:trap-hits:{hour}'   # a counter: honeypot requests that hour
@@ -180,14 +189,46 @@ def agent_family(user_agent: str) -> str:
     return product.group(0) if product else OTHER
 
 
+def mark_error_page() -> None:
+    """An error handler's page is not a visit: it says so before its frame renders, which is before its status is
+    set, so the frame leaves the usage beacon out (`is_visit`)."""
+    request.environ[ERROR_PAGE] = True
+
+
+def is_visit() -> bool:
+    """Whether this request, answered with a page, counts as an anonymous visit: a signed-out GET for a page (not the
+    bot challenge, the honeypot, an uptime check or an error page) from a client with an address that does not say
+    it is a crawler, while Redis can count it. The page frames ask it as `usage_beacon` before loading the beacon,
+    and `record_visit` counts the page when it was answered 200 with HTML, so a page carries the beacon only where
+    its visit counts."""
+    if not current_user.is_anonymous or request.method != 'GET':
+        return False
+    if request.endpoint in NOT_PAGES or request.endpoint in (CHALLENGE_ENDPOINT, HONEYPOT_ENDPOINT):
+        return False
+    if request.environ.get(ERROR_PAGE) or app_pkg.redis_client is None:
+        return False
+    if utils.is_bot(request.user_agent.string or ''):
+        return False
+    return address_digest(app_pkg.get_ip_address()) is not None
+
+
+class BeaconOnErrorPage(UserWarning):
+    """A page carried the usage beacon and answered other than 200: its view sets an error status after rendering
+    its frame, and must call `mark_error_page` first, or the beacon counts a script run its visit did not."""
+
+
+def usage_beacon() -> bool:
+    """The page frames' question: whether to load the usage beacon (`is_visit`). A frame that loads it is noted, so
+    `record_visit` can check the page was answered 200."""
+    shown = is_visit()
+    if shown:
+        request.environ[BEACON_SHOWN] = True
+    return shown
+
+
 def counts_as_page_view(response) -> bool:
-    """A GET answered 200 with an HTML page, to a client that does not say it is a crawler. (`record_visit` notes the
-    bot challenge page first, as `challenge_served`, so it never counts here.)"""
-    if request.method != 'GET' or response.status_code != 200 or response.mimetype != 'text/html':
-        return False
-    if request.endpoint in NOT_PAGES:
-        return False
-    return not utils.is_bot(request.user_agent.string or '')
+    """A visit (`is_visit`) answered 200 with an HTML page."""
+    return response.status_code == 200 and response.mimetype == 'text/html' and is_visit()
 
 
 def challenge_served(response) -> bool:
@@ -198,6 +239,9 @@ def record_visit(response):
     """after_request: note the client's address as signed in; or, signed out, as served the bot challenge, or for an
     HTML page as anonymous with its browser or app family. A Redis failure is logged and the response goes out as
     it was."""
+    if request.environ.get(BEACON_SHOWN) and response.status_code != 200:
+        warnings.warn(f'{request.endpoint} answered {response.status_code} with the usage beacon: call '
+                      f'usage_stats.mark_error_page() before rendering it', BeaconOnErrorPage, stacklevel=2)
     redis = app_pkg.redis_client
     if redis is None:
         return response

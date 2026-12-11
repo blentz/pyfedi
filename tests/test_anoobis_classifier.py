@@ -416,7 +416,8 @@ def test_the_classes_match():
 def test_the_admin_home_lists_the_verdicts(admin_home):  # noqa: F811
     usage = AnonymousUsage(5, 1, 0, 5, 24, [], {'class:likely-human': 20, 'class:likely-malicious': 9,
                                                 'signal:likely-malicious:listed': 7,
-                                                'signal:likely-malicious:honeypot': 2, 'signal:trap': 1,
+                                                'signal:likely-malicious:honeypot': 2,
+                                                'signal:likely-malicious:trap': 1,
                                                 'event:passed': 3, 'class:likely-legitimate-bot': 2,
                                                 'class:likely-alien': 1},
                            {'likely-human': 18, 'likely-malicious': 4, 'passed': 2})
@@ -433,6 +434,29 @@ def test_the_admin_home_lists_the_verdicts(admin_home):  # noqa: F811
     assert '<code>likely-human</code>' in table
     assert 'One request can carry several signals' in table
     assert '<span class="ps-3">listed</span>' in table   # a signal is set in under its class
+
+
+def test_signals_recorded_without_their_class_come_under_a_heading_of_their_own(admin_home):  # noqa: F811
+    """Signals counted before they carried their class ("signal:<name>") come last (_verdicts). Set in under no
+    heading, they read as the last class's: 393 "ancient-browser" under 55 solved challenges."""
+    usage = AnonymousUsage(5, 1, 0, 5, 24, [], {'class:likely-human': 20, 'signal:likely-human:stale-browser': 4,
+                                                'event:passed': 3, 'signal:ancient-browser': 393,
+                                                'signal:stale-browser': 270},
+                           {'likely-human': 18, 'passed': 2})
+    html = home(admin_home, usage)
+    table = re.search(r'<table [^>]*id="usage-verdicts">.*?</table>', html, re.S).group(0)
+    rows = [tuple(re.sub(r'<[^>]+>', '', cell).strip() for cell in re.findall(r'<td[^>]*>(.*?)</td>', row, re.S))
+            for row in re.findall(r'<tr>\s*<td.*?</tr>', table, re.S)]
+    assert rows == [('Not identified: sent to the challenge likely-human', '20', '18'), ('stale-browser', '4', ''),
+                    ('Solved the challenge (real browsers: people, or crawlers that drive one) passed', '3', '2'),
+                    ('Signals recorded before they were kept under their class, of any class', '', ''),
+                    ('ancient-browser', '393', ''), ('stale-browser', '270', '')]
+
+
+def test_without_classless_signals_there_is_no_heading_for_them(admin_home):  # noqa: F811
+    usage = AnonymousUsage(5, 1, 0, 5, 24, [], {'class:likely-human': 20, 'signal:likely-human:stale-browser': 4},
+                           {'likely-human': 18})
+    assert 'before they were kept under their class' not in home(admin_home, usage)
 
 
 def test_the_admin_home_has_no_verdict_table_without_verdicts(admin_home):  # noqa: F811

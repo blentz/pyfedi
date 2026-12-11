@@ -25,6 +25,7 @@ from app.payments.summary import Lapsed, held_code_row, lapse_of, summarise
 from app.payments.offers import LINK, is_tier, membership_groups, offers_here
 from app.payments.registration import joinable_tier_ids
 from app.storefront import current_storefront, paid_registration
+from app.usage_stats import mark_error_page
 from app.utils import get_setting, login_required, login_required_if_private_instance, render_template, \
     safe_redirect_target
 
@@ -71,6 +72,7 @@ def donations():
                      if row.provider_kind not in NOT_CANCELLED and not is_tier(_offer(row.offer_id), groups)
                      and (not onion or row.current_period_end)] if current_user.is_authenticated else []
     if not offers and not subscriptions:
+        mark_error_page()   # a 404: not a visit, so no usage beacon
         return render_template('generic_message.html', title=_('Donation plans'),
                                message=_('Donation plans are not available on this site.')), 404
     prepaid = {offer.id for offer in offers if offer.provider_kind != LINK and adapter_for(offer.provider_kind).prepaid}

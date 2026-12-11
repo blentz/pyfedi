@@ -35,7 +35,7 @@ from app.domain_config import site_view
 from app.models import utcnow
 from app.onion import is_onion_request, stamp_activity
 from app.onion_guard import require_onion_session, resolve_onion_api_rate_key
-from app.usage_stats import record_visit
+from app.usage_stats import record_visit, usage_beacon
 from app.hidden_routes import refuse_hidden_route, unread_shown
 from app.local_names import content_hidden, content_link, hidden_note, instance_link, report_target_hidden, \
     reporter_link, stored_feed_path, target_hidden, target_link
@@ -249,6 +249,7 @@ def register_request_hooks(app):
     app.jinja_env.filters['storefront_link'] = storefront_link   # a stored URL of ours, shown on this storefront
     app.jinja_env.filters['remove_images'] = remove_images
     app.jinja_env.filters["human_filesize"] = human_filesize
+    app.jinja_env.globals['usage_beacon'] = usage_beacon   # the page frames load the usage beacon only on a visit
 
     app.before_request(resolve_storefront)   # first: an unregistered host is refused before anything else runs
     app.before_request(require_onion_session)   # spec 3.7a C: a cookieless onion request is sent round for a cookie

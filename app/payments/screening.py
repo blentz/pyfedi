@@ -15,6 +15,7 @@ from app import get_ip_address
 from app.geoip import country_of_ip
 from app.onion import is_onion_request
 from app.payments.btcpay_client import btcpay_config
+from app.usage_stats import mark_error_page
 from app.utils import render_template
 
 BTCPAY = 'btcpay'
@@ -83,5 +84,6 @@ def sanctions_refusal(offer, user):
         return None
     if refused_country(offer.provider_kind, btcpay_config(), offer.id, user.id if user else None) is None:
         return None
+    mark_error_page()   # a 451: not a visit, so no usage beacon
     return render_template('generic_message.html', title=_('Payment unavailable'),
                            message=_('Bitcoin payments cannot be accepted from your location.')), 451
