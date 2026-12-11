@@ -254,3 +254,118 @@ def test_the_author_line_draws_a_remote_persons_emoji(app, scene, source):
     with app.test_request_context('/'):
         html = render_template_string(source, user=author)
     assert '&lt;b&gt;Cat&lt;/b&gt; <img class="custom-emoji" alt=":blobcat:"' in html
+
+
+# --- relayed reactions: learned from the reactor's own server ------------------------------------------------------
+
+REACTION_ID = f'https://{PEER}/activities/like/1'
+RELAY_BLOB = 'https://relay.example/evil.png'
+
+
+def _relayed_voter(scene):
+    voter = make_user(scene['peer'], 'voter')
+    voter.ap_profile_id = f'https://{PEER}/u/voter'
+    db.session.commit()
+    return voter
+
+
+def _relayed_like(scene, voter, **changes):
+    like = {'id': REACTION_ID, 'type': 'Like', 'actor': voter.ap_profile_id, 'object': scene['post'].ap_id,
+            'content': ':blobcat:', 'tag': [tag(url=RELAY_BLOB)]}
+    like.update(changes)
+    return like
+
+
+def _origin_copy(voter, **changes):
+    origin = {'id': REACTION_ID, 'type': 'Like', 'actor': voter.ap_profile_id, 'object': f'https://{PEER}/objects/1',
+              'content': ':blobcat:', 'tag': [tag()]}
+    origin.update(changes)
+    return origin
+
+
+@pytest.fixture
+def no_announce(monkeypatch):
+    monkeypatch.setattr(activitypub_routes, 'announce_activity_to_followers', lambda *a, **k: None)
+
+
+def test_a_relayed_reaction_with_an_unknown_emoji_is_learned_from_the_reactors_own_server(app, scene, http_mock,
+                                                                                          no_announce):
+    """A community relays its members' votes in Announces, so without this a remote reactor's custom emoji was only
+    ever drawn as text. The relay's copy still teaches nothing: the image comes from the reactor's server's copy."""
+    voter = _relayed_voter(scene)
+    route = http_mock.get(REACTION_ID).mock(return_value=httpx.Response(200, json=_origin_copy(voter)))
+    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'object': _relayed_like(scene, voter)}, True)
+    assert route.call_count == 1
+    assert _learned(scene['peer']) == {(':blobcat:', BLOB)}
+    db.session.refresh(scene['post'])
+    assert scene['post'].emoji_reactions[0]['url'] == BLOB
+
+
+def test_a_relayed_emoji_react_whose_actor_is_an_object_is_learned(app, scene, http_mock, no_announce):
+    voter = _relayed_voter(scene)
+    http_mock.get(REACTION_ID).mock(return_value=httpx.Response(200, json=_origin_copy(
+        voter, type='EmojiReact', actor={'id': voter.ap_profile_id.upper().replace('HTTPS', 'https')})))
+    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'object': _relayed_like(scene, voter)}, True)
+    assert _learned(scene['peer']) == {(':blobcat:', BLOB)}
+
+
+def test_a_relayed_reaction_with_a_known_emoji_fetches_nothing(app, scene, http_mock, no_announce):
+    """http_mock has no route, so any fetch fails the test: an emoji the instance has is never fetched again."""
+    db.session.add(Emoji(instance_id=scene['peer'].id, token=':BlobCat:', url=BLOB))
+    db.session.commit()
+    voter = _relayed_voter(scene)
+    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'object': _relayed_like(scene, voter)}, True)
+    assert _learned(scene['peer']) == {(':BlobCat:', BLOB)}
+
+
+@pytest.mark.parametrize('changes', [
+    {'id': 'https://relay.example/activities/like/1'},           # not on the reactor's server: never fetched
+    {'id': None},                                                  # no id to fetch
+    {'content': '\U0001F44D'},                                     # a Unicode reaction has no image
+    {'content': ':not a token:'},                                  # not a shortcode
+])
+def test_a_relayed_reaction_that_cannot_be_checked_at_its_origin_fetches_nothing(app, scene, http_mock, no_announce,
+                                                                                 changes):
+    voter = _relayed_voter(scene)
+    process_upvote(voter, False, {'id': 'https://relay.example/a/1',
+                                  'object': _relayed_like(scene, voter, **changes)}, True)
+    assert Emoji.query.count() == 0
+
+
+@pytest.mark.parametrize('changes', [
+    {'id': f'https://{PEER}/activities/like/2'},                   # another object
+    {'type': 'Dislike'},
+    {'actor': f'https://{PEER}/u/someone-else'},
+    {'content': ':other:'},
+])
+def test_a_fetched_reaction_that_is_not_the_relayed_one_teaches_nothing(app, scene, http_mock, no_announce, changes):
+    voter = _relayed_voter(scene)
+    http_mock.get(REACTION_ID).mock(return_value=httpx.Response(200, json=_origin_copy(voter, **changes)))
+    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'object': _relayed_like(scene, voter)}, True)
+    assert Emoji.query.count() == 0
+
+
+def test_a_relayed_reaction_whose_origin_refuses_the_fetch_is_still_recorded_as_text(app, scene, http_mock,
+                                                                                    no_announce):
+    voter = _relayed_voter(scene)
+    http_mock.get(REACTION_ID).mock(return_value=httpx.Response(404))
+    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'object': _relayed_like(scene, voter)}, True)
+    assert Emoji.query.count() == 0
+    db.session.refresh(scene['post'])
+    assert scene['post'].emoji_reactions[0] == {'url': '', 'token': ':blobcat:', 'authors': ['voter'], 'count': 1}
+
+
+def test_a_relayed_reaction_from_a_banned_server_fetches_nothing(app, scene, http_mock, no_announce, monkeypatch):
+    from app.activitypub import custom_emoji
+    monkeypatch.setattr(custom_emoji, 'instance_banned', lambda domain: True)
+    voter = _relayed_voter(scene)
+    learned = custom_emoji.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:')
+    assert learned == {} and Emoji.query.count() == 0
+
+
+def test_a_relayed_reaction_by_an_actor_without_an_id_fetches_nothing(app, scene, http_mock):
+    from app.activitypub import custom_emoji
+    voter = _relayed_voter(scene)
+    like = _relayed_like(scene, voter)
+    voter.ap_profile_id = None
+    assert custom_emoji.learn_relayed_reaction_emoji(like, voter, ':blobcat:') == {}

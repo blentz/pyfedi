@@ -69,7 +69,13 @@ name is shown as a heading or author line: `render_username` (classic UI and its
 
 An incoming `EmojiReact` (or a Misskey `Like` with `content`) whose content is a custom emoji: its tags are learned
 under the reacting user's instance before the vote is recorded, but only when the reactor's server sent it; one
-relayed in an `Announce` teaches nothing, since the relay could put its own image under the reactor's instance. `update_reaction_cache` (posts and comments) draws a
+relayed in an `Announce` teaches nothing, since the relay could put its own image under the reactor's instance.
+Instead, when the reactor's instance has no image for that emoji yet, the reaction is fetched by its id from the
+reactor's own server (only an id on the reactor's host) and learned from that copy, provided it is the same
+reaction: the same id, a `Like` or `EmojiReact` by the reactor, with that emoji as its content. A community relays
+its members' votes this way, so without the fetch a remote member's custom reaction in a community on another server
+was only ever drawn as text. A known emoji is never fetched again, and a failed fetch leaves the reaction as text.
+`update_reaction_cache` (posts and comments) draws a
 custom reaction with the reactor's instance's image first, then ours, instead of whichever row the token matched.
 Reactors whose servers draw the same shortcode differently are shown as separate reactions.
 
@@ -95,7 +101,8 @@ can now store; a token is matched in any case and sent once, ours first (several
 
 The tags are the sender's word about their own content, as for Mastodon. At most `EMOJI_PER_INSTANCE_MAX` (2000) emoji are
 learned from one instance; past that its known ones still update and draw, and new ones are left as text. A URL is only ever shown as an `<img>`
-hot-link (`referrerpolicy="no-referrer"`), as before; we never fetch it. The per-object cap, the instance ban list and
+hot-link (`referrerpolicy="no-referrer"`), as before; we never fetch it. The only fetch is of a relayed reaction
+from its origin, as above: once per emoji an instance does not have, capped like any object fetch. The per-object cap, the instance ban list and
 allowlist, and `emoji_filter` bound what a peer can store.
 
 ## Known limits

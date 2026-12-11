@@ -104,3 +104,31 @@ def remote_emoji(obj, instance_id, session=None) -> dict:
     known = dict(instance_emoji(instance_id))
     known.update(learn_emoji(obj, instance_id, session))
     return known
+
+
+def learn_relayed_reaction_emoji(reaction, user, emoji, session=None) -> dict:
+    """A custom-emoji reaction relayed in an Announce (a community passing its members' votes on): the relay's copy
+    teaches nothing, so when the reactor's instance has no image for `emoji` yet, the reaction is fetched from the
+    reactor's own server and its tags are learned from that copy (learn_emoji). Fetched only when its id is on the
+    reactor's host, and learned only when the fetched object is that reaction: the same id, a Like or EmojiReact by
+    `user` with `emoji` as its content. What learn_emoji returns, or {} when nothing was fetched or it did not match.
+    An emoji the instance already has is never fetched again, so each one costs at most one fetch until it is known."""
+    from app.activitypub.util import _id_of, fetch_object_capped, host_of   # cycle: util imports this module
+    session = session or db.session
+    if not isinstance(emoji, str) or not _SHORTCODE_RE.fullmatch(emoji) or not emoji.startswith(':') \
+            or not _learns_for(user.instance_id, session):
+        return {}
+    known = session.query(Emoji.id).filter(Emoji.instance_id == user.instance_id,
+                                           func.lower(Emoji.token) == emoji.lower()).first()
+    if known is not None:
+        return {}
+    reaction_id = _id_of(reaction)
+    actor_id = (user.ap_profile_id or '').lower()
+    reactor_host = host_of(actor_id)
+    if not reaction_id or not reactor_host or host_of(reaction_id) != reactor_host:
+        return {}
+    fetched, _ = fetch_object_capped(reaction_id)   # inbox processing: one attempt, no sleep (D775)
+    if fetched is None or fetched.get('id') != reaction_id or fetched.get('type') not in ('Like', 'EmojiReact') \
+            or _id_of(fetched.get('actor')).lower() != actor_id or fetched.get('content') != emoji:
+        return {}
+    return learn_emoji(fetched, user.instance_id, session)

@@ -32,7 +32,7 @@ from app.activitypub.entitlement import PRIVATE_HEADERS, actor_document, address
     without_blind_addressing
 from app.activitypub.signature import POST_REQUIRED, HttpSignature, publish_async_posts, signed_at, VerificationError, VerificationFormatError, default_context, LDSignature, \
     send_post_request, verify_with_key_refresh, request_key_id
-from app.activitypub.custom_emoji import learn_emoji, remote_emoji
+from app.activitypub.custom_emoji import learn_emoji, learn_relayed_reaction_emoji, remote_emoji
 from app.activitypub.util import MEDIA_OBJECT_TYPES, NEW_CONTENT_TYPES, follow_answer_inbox, MEDIA_URL_KIND, media_url_from, activity_dedupe_key, community_actor_data, refresh_community_profile_task, claim_activity, release_activity, host_of, users_total, active_half_year, active_month, local_posts, local_comments, \
     post_to_activity, post_count_collections, comment_count_collections, find_actor_or_create_cached, find_liked_object, \
     is_activitypub_request, delete_post_or_comment, community_members, \
@@ -3525,9 +3525,12 @@ def process_upvote(user, store_ap_json, request_json, announced):
     else:
         emoji = request_json['object']['content'] if 'content' in request_json['object'] else None
     # a custom emoji: learn its image (custom_emoji), but only from the reactor's own server: a relay (an Announce)
-    # could otherwise put its own image under the reactor's instance
-    if not announced and isinstance(emoji, str) and emoji.startswith(':'):
-        learn_emoji(request_json, user.instance_id)
+    # could otherwise put its own image under the reactor's instance, so a relayed one is fetched from its origin
+    if isinstance(emoji, str) and emoji.startswith(':'):
+        if not announced:
+            learn_emoji(request_json, user.instance_id)
+        else:
+            learn_relayed_reaction_emoji(request_json['object'], user, emoji)
 
     if isinstance(ap_id, dict) and 'id' in ap_id:
         ap_id = ap_id['id']
