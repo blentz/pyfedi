@@ -13,7 +13,7 @@ import app as app_pkg
 from app import db
 from app.models import Emoji, Instance
 from app.storefront import hosted_instance_ids
-from app.utils import emoji_url_filtered, forget_emoji, instance_emoji, get_setting, instance_allowed, \
+from app.utils import emoji_url_filtered, forget_emoji, get_task_session, instance_emoji, get_setting, instance_allowed, \
     instance_banned
 
 EMOJI_TAGS_MAX = 64                                  # the most Emoji tags read from one object
@@ -174,8 +174,13 @@ def learn_relayed_reaction_emoji(reaction, user, emoji, session=None) -> dict:
         _relayed_fetch_failed(user.instance_id)
         return {}
     app_pkg.redis_client.delete(_relayed_fetch_key(user.instance_id))
-    learned = learn_emoji(fetched, user.instance_id, session)
-    # committed here: the vote may already be recorded (an earlier relay of it, whose fetch failed), and then the
-    # caller returns without a commit and the image the origin confirmed would be lost
-    session.commit()
+    # stored in a session of its own and committed there: the vote may already be recorded (an earlier relay of it,
+    # whose fetch failed), and then the caller returns without a commit and the image the origin confirmed would be
+    # lost; committing the caller's session instead would also commit whatever it had pending
+    own = get_task_session()
+    try:
+        learned = learn_emoji(fetched, user.instance_id, own)
+        own.commit()
+    finally:
+        own.close()
     return learned

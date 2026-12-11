@@ -457,3 +457,37 @@ def test_the_backoff_is_per_instance(app, scene, http_mock, no_announce, clock):
     http_mock.get(REACTION_ID).mock(return_value=httpx.Response(404))
     _relay(scene, voter)
     assert relayed_fetch_waiting(scene['peer'].id) and not relayed_fetch_waiting(scene['other'].id)
+
+
+def test_a_confirmed_image_is_stored_without_committing_the_callers_pending_work(app, scene, http_mock):
+    """The image is committed in a session of its own, so whatever the inbox handler has pending is neither
+    committed early nor lost: it is still the handler's to commit or roll back."""
+    from app.activitypub import custom_emoji
+    voter = _relayed_voter(scene)
+    http_mock.get(REACTION_ID).mock(return_value=httpx.Response(200, json=_origin_copy(voter)))
+    voter.title = 'pending, not committed'
+    learned = custom_emoji.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:')
+    assert learned == {':blobcat:': BLOB}
+    db.session.rollback()
+    assert _learned(scene['peer']) == {(':blobcat:', BLOB)}                  # stored all the same
+    assert db.session.get(type(voter), voter.id).title != 'pending, not committed'   # the caller's work was not
+
+
+def test_a_failure_storing_the_image_closes_its_session(app, scene, http_mock, monkeypatch):
+    from app.activitypub import custom_emoji
+    voter = _relayed_voter(scene)
+    http_mock.get(REACTION_ID).mock(return_value=httpx.Response(200, json=_origin_copy(voter)))
+    closed = []
+
+    class Broken:
+        def commit(self):
+            raise RuntimeError('the database went away')
+
+        def close(self):
+            closed.append(True)
+
+    monkeypatch.setattr(custom_emoji, 'learn_emoji', lambda obj, instance_id, session: {})
+    monkeypatch.setattr(custom_emoji, 'get_task_session', Broken)
+    with pytest.raises(RuntimeError):
+        custom_emoji.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:')
+    assert closed == [True]
