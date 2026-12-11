@@ -384,6 +384,58 @@ def test_an_object_on_another_host_than_its_activity_is_dropped(app, db_session)
     assert verify_announced_inner(_announce(inner)) == (None, 'Announced object is on a different host than its activity')
 
 
+# --- a moderator on another server edits the Group that Announces it (federation contracts §6) ---
+
+GROUP_DOCUMENT = {'id': GROUP, 'type': 'Group', 'preferredUsername': 'microblogs', 'name': 'As its server has it'}
+
+
+def _group_update(group_object=None):
+    return _create(obj=group_object if group_object is not None else {**GROUP_DOCUMENT, 'name': 'As the mod sent it'},
+                   activity_type='Update')
+
+
+@pytest.mark.parametrize('by_uri', [False, True], ids=['embedded', 'by URI'])
+def test_an_update_of_the_announcing_group_takes_the_group_from_its_own_server(app, db_session, http_mock, by_uri):
+    """The Update's id is on the moderator's server, its object on the Group's: the object is replaced by the copy
+    the Group's server serves, so nothing the moderator's server says about the Group is taken."""
+    serve_remote_object(http_mock, uri=GROUP, document=GROUP_DOCUMENT)
+    inner = _group_update(GROUP if by_uri else None)
+
+    result, reason = verify_announced_inner(_announce(inner))
+
+    assert reason is None
+    assert result['object'] == GROUP_DOCUMENT
+    assert {key: value for key, value in result.items() if key != 'object'} == {
+        key: value for key, value in inner.items() if key != 'object'}
+
+
+@pytest.mark.parametrize('status, document, reason', [
+    (404, {}, 'the object fetch returned HTTP 404'),
+    (200, {**GROUP_DOCUMENT, 'id': 'https://peer.example/c/another'},
+     'the fetched Group is not the Group that Announced its Update'),
+    (200, {'type': 'Group', 'name': 'no id'}, 'the fetched Group is not the Group that Announced its Update'),
+    (200, {**GROUP_DOCUMENT, 'type': ['Group', 7, 'Note']}, 'the fetched object has no single usable type'),
+])
+def test_an_update_of_the_announcing_group_its_server_disowns_is_dropped(app, db_session, http_mock, status, document,
+                                                                          reason):
+    serve_remote_object(http_mock, uri=GROUP, document=document, status=status)
+
+    assert verify_announced_inner(_announce(_group_update())) == (None, reason)
+
+
+def test_an_update_of_another_group_on_the_announcers_host_is_still_dropped(app, db_session):
+    """Only the Group that Announces it vouches for its own document."""
+    inner = _group_update({**GROUP_DOCUMENT, 'id': 'https://peer.example/c/another'})
+
+    assert verify_announced_inner(_announce(inner)) == (None, 'Announced object is on a different host than its activity')
+
+
+def test_a_create_of_the_announcing_group_is_still_dropped(app, db_session):
+    inner = _create(obj=dict(GROUP_DOCUMENT))
+
+    assert verify_announced_inner(_announce(inner)) == (None, 'Announced object is on a different host than its activity')
+
+
 @pytest.mark.parametrize('obj', [{'type': 'Note', 'content': 'no id'}, 42])
 def test_an_inner_activity_whose_object_has_no_id_is_dropped(app, db_session, obj):
     assert verify_announced_inner(_announce(_create(obj=obj))) == (None, 'Announced object has no id')

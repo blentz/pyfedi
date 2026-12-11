@@ -7451,6 +7451,22 @@ def verify_ld_accepted_activity(activity: dict) -> Tuple[Union[dict, None], Unio
     return activity, None
 
 
+def _announced_group_update(inner: dict, group_id: str) -> Tuple[Union[dict, None], Union[str, None]]:
+    """An Update of the Group that Announces it, from another host: a moderator on another server edited the Group
+    (federation contracts §6; Lemmy sends it so). The Group vouches only for its own document, so the object is
+    replaced by the copy the Group's server serves, whatever the moderator's server sent; the dispatcher still
+    applies it only to that Group."""
+    group, reason = fetch_object_capped(group_id)
+    if group is None:
+        return None, reason
+    if _id_of(group.get('id')) != group_id:
+        return None, 'the fetched Group is not the Group that Announced its Update'
+    fetched = normalise_activity_types({'object': group})
+    if fetched is None:
+        return None, 'the fetched object has no single usable type'
+    return {**inner, 'object': fetched['object']}, None
+
+
 def verify_announced_inner(announce: dict, community=None,
                            ld_signed: bool = False) -> Tuple[Union[dict, None], Union[str, None]]:
     """Decide whether the activity a Group's Announce wraps may be processed (security track, phase S4).
@@ -7492,7 +7508,11 @@ def verify_announced_inner(announce: dict, community=None,
     if host_of(_id_of(inner['actor'])) != inner_host:
         return None, 'Announced activity host does not match its actor'
     if inner.get('type') in ('Create', 'Update'):
-        verified, reason = _verify_announced_content(inner, inner_host)
+        group_id = _id_of(announce['actor'])
+        if inner['type'] == 'Update' and _id_of(inner.get('object')) == group_id:
+            verified, reason = _announced_group_update(inner, group_id)
+        else:
+            verified, reason = _verify_announced_content(inner, inner_host)
         if ld_signed and verified is not None:
             verified = _with_object_addressing(verified)
         return verified, reason

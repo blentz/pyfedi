@@ -218,12 +218,6 @@ OURS_MAIN, ALICE = f'{SERVER}/c/main', f'{SERVER}/u/alice'
 REFUSED = {
     # Lemmy's samples have the author Like their own comment, which they upvoted by writing it: nothing to change
     'activities/voting/like_note.json': [('ignored', 'Vote already cast')],
-    # Found (spec §6), for the Owner: a moderator on another server edits a Lemmy community; the community Announces
-    # the Update, whose id is the moderator's server and whose object, the Group, is the community's. The security
-    # check on Announced content (verify_announced_inner) requires the object on the activity's host, so the edit
-    # reaches us only when the Group is next refetched, a day after it last was (app/activitypub/actor.py).
-    'activities/community/update_community.json': [('failure', 'Announced object is on a different host than its '
-                                                                'activity')],
     'activities/deletion/delete_private_message.json': [
         ('success', f'Delete: PM https://{ENTERPRISE}/private_message/1 deleted')],
     'activities/deletion/undo_delete_private_message.json': [
@@ -243,7 +237,8 @@ EFFECTS = {
     'activities/community/announce_create_page.json': lambda: _post(7, ENTERPRISE) is not None,
     'activities/community/report_page.json': lambda: _post(7, ENTERPRISE).reports == 1,
     'activities/community/add_mod.json': lambda: _member(ALPHA, MAIN, is_moderator=True),
-    'activities/community/update_community.json': lambda: _community(MAIN).title == 'main',   # unchanged: refused
+    # a moderator on another server edited it: taken as the community's own server serves it (verify_announced_inner)
+    'activities/community/update_community.json': lambda: _community(MAIN).title == 'The Updated Community',
     'activities/community/remove_mod.json': lambda: not _member(ALPHA, MAIN, is_moderator=True),
     'activities/community/add_featured_post.json': lambda: _post(2).sticky,
     'activities/community/remove_featured_post.json': lambda: not _post(2).sticky,

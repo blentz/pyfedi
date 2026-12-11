@@ -183,12 +183,13 @@ Found and fixed:
 - An Accept that matches no follow request we hold (answered twice, or of a Follow we never sent) was dropped with no
   row in the incoming-activity log; it logs `Accept of a Follow this server holds no request for` (ignored).
 
-Found, for the Owner (`OWNER DECISION`): a moderator on another server edits a Lemmy community, which Announces the
-Update. Its id is on the moderator's server and its object, the Group, on the community's, and the check on Announced
-content (`verify_announced_inner`, security phase S4) requires the object on the activity's host, so the edit is
-refused and reaches us only when the Group is next refetched, a day after it last was. Accepting an Announced Update
-whose object is the announcing Group itself, replaced by the copy the Group's server serves, would close it without
-trusting the inner activity's host.
+- A moderator on another server edits a Lemmy community, which Announces the Update: its id is on the moderator's
+  server and its object, the Group, on the community's, so the check on Announced content (`verify_announced_inner`,
+  security phase S4) refused it, and the edit reached us only when the Group was next refetched, a day after it last
+  was. The Owner's decision (2026-12-11): an Announced Update whose object is the announcing Group itself is taken,
+  with the object replaced by the copy the Group's own server serves (`_announced_group_update`), so nothing the
+  moderator's server says about the Group is trusted. An Update of any other Group, or a Create of the Group, is
+  still refused.
 
 Next: documents captured from the interop harness for Mbin, Mastodon and PeerTube.
 
