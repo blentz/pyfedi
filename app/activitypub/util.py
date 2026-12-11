@@ -3645,18 +3645,20 @@ def find_liked_object(ap_id) -> Union[Post, PostReply, None]:
     return None
 
 
-def find_reported_object(ap_id) -> Union[User, Post, PostReply, None]:
-    post = Post.get_by_ap_id(ap_id)
-    if post:
-        return post
-    else:
-        post_reply = PostReply.get_by_ap_id(ap_id)
-        if post_reply:
-            return post_reply
-        else:
-            user = find_actor_or_create(ap_id, create_if_not_found=False)
-            if user:
-                return user
+def find_reported_object(named) -> Union[User, Post, PostReply, None]:
+    """What a Flag's object reports: an id, or a list of them (Mastodon names the reported account, then the
+    reported statuses). The first post or comment named, else the first actor; an entry may be an object with an id."""
+    entries = named if isinstance(named, list) else [named]
+    ap_ids = [_id_of(entry) for entry in entries]
+    ap_ids = [ap_id for ap_id in ap_ids if isinstance(ap_id, str) and ap_id]
+    for ap_id in ap_ids:
+        content = Post.get_by_ap_id(ap_id) or PostReply.get_by_ap_id(ap_id)
+        if content:
+            return content
+    for ap_id in ap_ids:
+        actor = find_actor_or_create(ap_id, create_if_not_found=False)
+        if actor:
+            return actor
     return None
 
 
@@ -5743,10 +5745,13 @@ def vote_state(voted_on, user) -> tuple | None:
     return None if vote is None else (vote.effect, vote.emoji)
 
 
-def has_vote_on(target_ap_id, user) -> bool:
-    """Whether `user` has a vote on the post or comment at `target_ap_id`: an Undo of it takes something back."""
+def held_vote_direction(target_ap_id, user) -> int | None:
+    """Which way `user`'s vote on the post or comment at `target_ap_id` points: 1 up, -1 down, None for no vote."""
     voted_on = find_liked_object(target_ap_id)
-    return isinstance(voted_on, (Post, PostReply)) and _users_vote(voted_on, user) is not None
+    vote = _users_vote(voted_on, user) if isinstance(voted_on, (Post, PostReply)) else None
+    if vote is None:
+        return None
+    return -1 if vote.effect < 0 else 1
 
 
 def undo_vote(comment, post, target_ap_id, user):
@@ -6401,6 +6406,7 @@ def process_microblog_announce(request_json, id, store_ap_json) -> Union[Post, N
                             'Boosted post author has blocked the announcer or its instance')
             return None
         record_boost(post, announcer)
+        log_incoming_ap(id, APLOG_ANNOUNCE, APLOG_SUCCESS, saved_json)
         return post
     if hosted:
         log_incoming_ap(id, APLOG_ANNOUNCE, APLOG_IGNORED, saved_json,
@@ -6442,10 +6448,7 @@ def process_announce_of_uri(request_json, community, id, store_ap_json) -> Union
     This function logs its own outcome on every path -- the caller must not log
     anything of its own on top of it. On the microblog path that means deferring
     entirely to process_microblog_announce, which already logs a distinct reason
-    on every exit path itself (except the deliberate, pre-existing silent
-    short-circuit for a boost of a post already held locally -- that one records
-    the boost and returns it without logging anything, and this function must not
-    add a log row there either). On the community path, this function logs
+    on every exit path itself, a boost of a post already held here included. On the community path, this function logs
     success/failure itself, using the same log type, result, and message strings
     routes.py used to log at its call site before this function existed.
     (Note: Undo handlers like undo_boost() follow the opposite contract --

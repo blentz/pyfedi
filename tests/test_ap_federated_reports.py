@@ -346,3 +346,40 @@ def test_a_flag_records_the_first_reason_given_as_text(env, fields, reasons, tar
     db.session.commit()
 
     assert [(report.reasons, report.description) for report in Report.query.all()] == [(reasons, '')]
+
+
+# --------------------------------------------------------------------------
+# Federation contracts §6.2: Mastodon's Flag names the account and the reported statuses in a list
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize('names, reported', [
+    (lambda env: [env.author.ap_profile_id, env.post.ap_id], 'post'),     # Mastodon: the account, then a status
+    (lambda env: [env.author.ap_profile_id, env.reply.ap_id], 'reply'),
+    (lambda env: [env.post.ap_id, env.author.ap_profile_id], 'post'),
+    (lambda env: [env.author.ap_profile_id], 'author'),                   # an account reported with no status
+    (lambda env: [{'id': env.post.ap_id}, env.author.ap_profile_id], 'post'),
+    (lambda env: env.post.ap_id, 'post'),
+])
+def test_a_flag_reports_the_content_it_names_before_the_account(env, monkeypatch, names, reported):
+    """Mastodon's Flag names the reported account and statuses as a list. The list was looked up as one post id,
+    which failed the inbox task in the database, so the report was lost (found in the interop harness). The first
+    post or comment named is reported; with none, the account."""
+    from app.activitypub.util import find_reported_object
+    assert find_reported_object(names(env)) is getattr(env, reported)
+
+    rows, _announced = _dispatch(env, names(env), monkeypatch)
+
+    assert [row.result for row in rows] == ['success']
+    assert Report.query.count() == 1
+
+
+@pytest.mark.parametrize('names', [[], [None, 7], {'no': 'id'}, None, ['https://elsewhere.example/nothing-here']])
+def test_a_flag_that_names_nothing_held_here_reports_nothing(env, monkeypatch, names):
+    from app.activitypub.util import find_reported_object
+    monkeypatch.setattr('app.activitypub.util.find_actor_or_create', lambda *args, **kwargs: None)
+    assert find_reported_object(names) is None
+
+    rows, _announced = _dispatch(env, names, monkeypatch)
+
+    assert Report.query.count() == 0
+    assert [row.result for row in rows] != ['success']

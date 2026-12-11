@@ -157,11 +157,10 @@ def test_microblog_path_does_not_double_log_on_rejection(db_session, followed_bo
     assert log_spy[0][2] == 'Announce from unfollowed actor'
 
 
-def test_microblog_path_does_not_double_log_on_silent_success(db_session, followed_booster, log_spy):
-    """A boost of a post already held locally short-circuits inside
-    process_microblog_announce without logging anything (Task 4 behaviour).
-    process_announce_of_uri must not add a log row of its own on top of that
-    either."""
+def test_microblog_path_logs_a_boost_of_a_held_post_once(db_session, followed_booster, log_spy):
+    """A boost of a post already held here is recorded and logged as a success, once: it was recorded with no row
+    in the incoming-activity log (a Mastodon boost of a member's post, found replaying Mastodon's activities, spec
+    2026-12-11 §6.2), and process_announce_of_uri adds no row of its own on top."""
     from app.activitypub.util import process_announce_of_uri
     author = make_user(None, 'localauthor2', local=True)
     post = make_post(make_community('news2'), author, 'https://test.piefed.local/c/news2/p/2/hello')
@@ -170,7 +169,8 @@ def test_microblog_path_does_not_double_log_on_silent_success(db_session, follow
                                      None, 'd5', False)
 
     assert result is not None
-    assert log_spy == []
+    assert log_spy == [
+        (APLOG_ANNOUNCE, APLOG_SUCCESS, None)]
 
 
 def test_undo_boost_removes_the_row(db_session, followed_booster):

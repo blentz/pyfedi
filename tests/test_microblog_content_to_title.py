@@ -2,7 +2,7 @@ import unittest
 
 import pytest
 
-from app.utils import microblog_content_to_link, microblog_content_to_title
+from app.utils import microblog_content_to_link, microblog_content_to_title, tagged_hrefs
 
 
 class TestMicroblogContentToTitle(unittest.TestCase):
@@ -158,3 +158,36 @@ def test_a_derived_title_has_single_spaces(html, expected):
     split a Mastodon-style `#<span>tag</span>` into `# tag`, and the ' # ' replace then ate the space before it too
     (`Loops probe oneinterop`)."""
     assert microblog_content_to_title(html) == (expected, '')
+
+
+# Federation contracts §6.2: a Mastodon status that mentions someone on another server was made a link post to the
+# mentioned profile (found replaying Mastodon's activities from the interop harness)
+MENTION = ('<span class="h-card" translate="no"><a href="https://piefed.example/u/alice" class="u-url mention">'
+           '@<span>alice</span></a></span>')
+
+
+@pytest.mark.parametrize('html, tagged, link', [
+    (f'<p>{MENTION} a mention</p>', (), None),
+    (f'<p>{MENTION} see <a href="https://example.com/page">here</a></p>', (), 'https://example.com/page'),
+    # what is left of a mention once allowlist_html has dropped its classes: its text still names a person
+    ('<p><a href="https://piefed.example/u/alice">@alice</a> hi</p>', (), None),
+    ('<p><a href="https://other.example/tags/news">#news</a> hi</p>', (), None),
+    # a mention or tag the status names in its `tag` list, whatever its text
+    ('<p><a href="https://piefed.example/u/alice">Alice</a> hi</p>', ('https://piefed.example/u/alice',), None),
+    ('<p><a href="https://example.com/@someone/1">a post</a></p>', (), 'https://example.com/@someone/1'),
+])
+def test_a_mention_or_a_hashtag_is_not_the_posts_link(html, tagged, link):
+    assert microblog_content_to_link(html, 'mastodon.example', tagged=tagged) == link
+
+
+@pytest.mark.parametrize('note, hrefs', [
+    ({'tag': [{'type': 'Mention', 'href': 'https://a.example/u/x'}, {'type': 'Hashtag', 'href': 'https://a.example/t'},
+              {'type': 'Emoji', 'href': 'https://a.example/e'}, {'type': 'Mention'}, {'type': 'Mention', 'href': 7},
+              'not a tag']}, {'https://a.example/u/x', 'https://a.example/t'}),
+    ({'tag': {'type': 'Mention', 'href': 'https://a.example/u/x'}}, {'https://a.example/u/x'}),   # one, not a list
+    ({'tag': 'https://a.example/u/x'}, set()),
+    ({}, set()),
+    ('not a note', set()),
+])
+def test_the_hrefs_a_post_tags_are_its_mentions_and_hashtags(note, hrefs):
+    assert tagged_hrefs(note) == hrefs

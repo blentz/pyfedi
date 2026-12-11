@@ -1,0 +1,1262 @@
+{
+ "recorded_by": "interop/capture_peer_activities.py",
+ "peer": "mastodon 4.5.19",
+ "actors": [
+  {
+   "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://w3id.org/security/v1",
+    {
+     "manuallyApprovesFollowers": "as:manuallyApprovesFollowers",
+     "toot": "http://joinmastodon.org/ns#",
+     "featured": {
+      "@id": "toot:featured",
+      "@type": "@id"
+     },
+     "featuredTags": {
+      "@id": "toot:featuredTags",
+      "@type": "@id"
+     },
+     "alsoKnownAs": {
+      "@id": "as:alsoKnownAs",
+      "@type": "@id"
+     },
+     "movedTo": {
+      "@id": "as:movedTo",
+      "@type": "@id"
+     },
+     "schema": "http://schema.org#",
+     "PropertyValue": "schema:PropertyValue",
+     "value": "schema:value",
+     "discoverable": "toot:discoverable",
+     "suspended": "toot:suspended",
+     "memorial": "toot:memorial",
+     "indexable": "toot:indexable",
+     "attributionDomains": {
+      "@id": "toot:attributionDomains",
+      "@container": "@set"
+     }
+    }
+   ],
+   "id": "https://mastodon.test/actor",
+   "type": "Application",
+   "preferredUsername": "mastodon.internal",
+   "inbox": "https://mastodon.test/actor/inbox",
+   "outbox": "https://mastodon.test/actor/outbox",
+   "publicKey": {
+    "id": "https://mastodon.test/actor#main-key",
+    "owner": "https://mastodon.test/actor",
+    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAr2FEks6WWasHBFmhqMO6\ng+AMYRMLlfN/xLqvgsJ+bxrZWL8hwTw+U88VtVHVPgyDhm5+H2VU/GZnhpNMRjtE\nJvQGMDHwFR4//81T5eBCrEKKYEthyYoPoMKfshJ+YN+BATPgkl+FzJlP+HsyHY8v\nSE6PdEIjU53JpLQ3/Nl/svKZhKOeRxwrbNJDAAMhRb7lqbiDgnLTe+FqYe39V6rs\nKilIigeOH6gDd0EX0/Fau6OSXwqIv+rh8x/I04V8xjXDMPfNX+i4VqKGX7OyLf0+\nrYPCWeaINGlO1tdD3fTfa3oYIG2P7Bh4IoBCdw5Ae2LVrok89qS7QOanPQxOb7XI\nrwIDAQAB\n-----END PUBLIC KEY-----\n"
+   },
+   "endpoints": {
+    "sharedInbox": "https://mastodon.test/inbox"
+   },
+   "url": "https://mastodon.test/about/more?instance_actor=true",
+   "manuallyApprovesFollowers": true
+  },
+  {
+   "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://w3id.org/security/v1",
+    {
+     "manuallyApprovesFollowers": "as:manuallyApprovesFollowers",
+     "toot": "http://joinmastodon.org/ns#",
+     "featured": {
+      "@id": "toot:featured",
+      "@type": "@id"
+     },
+     "featuredTags": {
+      "@id": "toot:featuredTags",
+      "@type": "@id"
+     },
+     "alsoKnownAs": {
+      "@id": "as:alsoKnownAs",
+      "@type": "@id"
+     },
+     "movedTo": {
+      "@id": "as:movedTo",
+      "@type": "@id"
+     },
+     "schema": "http://schema.org#",
+     "PropertyValue": "schema:PropertyValue",
+     "value": "schema:value",
+     "discoverable": "toot:discoverable",
+     "suspended": "toot:suspended",
+     "memorial": "toot:memorial",
+     "indexable": "toot:indexable",
+     "attributionDomains": {
+      "@id": "toot:attributionDomains",
+      "@container": "@set"
+     }
+    }
+   ],
+   "id": "https://mastodon.test/ap/users/117766414854701753",
+   "type": "Person",
+   "following": "https://mastodon.test/ap/users/117766414854701753/following",
+   "followers": "https://mastodon.test/ap/users/117766414854701753/followers",
+   "inbox": "https://mastodon.test/ap/users/117766414854701753/inbox",
+   "outbox": "https://mastodon.test/ap/users/117766414854701753/outbox",
+   "featured": "https://mastodon.test/ap/users/117766414854701753/collections/featured",
+   "featuredTags": "https://mastodon.test/ap/users/117766414854701753/collections/tags",
+   "preferredUsername": "bob",
+   "name": "bob",
+   "summary": "<p>Profile 389fecba</p>",
+   "url": "https://mastodon.test/@bob",
+   "manuallyApprovesFollowers": false,
+   "discoverable": false,
+   "indexable": false,
+   "published": "2026-12-11T00:00:00Z",
+   "memorial": false,
+   "publicKey": {
+    "id": "https://mastodon.test/ap/users/117766414854701753#main-key",
+    "owner": "https://mastodon.test/ap/users/117766414854701753",
+    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4t6jogP9IuGkI8/4rI1/\nbhq0c2ID1vZf8mPBusGsB8eG7ZPSuqhJUPtAv3uNRFXnbcJh3JTNet5UeayzrbDb\nBD847Ky0iF8sepLkhY/kkjg8uDd8f4wiJjdfkNxLYgz0YPmjbSJ70c/CynKtHeSO\nqOorl2enX1+4WzqXHkrC/UrhUSRbKhaf4XeQAnrxU8hBcfxQIwCgUbcjVBti1Sq5\nfchwAGGAHq7ht+H87pKskfQyVeEHo9gTL9cBgpG0PZ1Uw7hPMZnvQ0gbf3ahCwtG\n63d8JJUgFDtpEBo645EmRrZxb68LOpDvsP2wUpCQfovSU/OWETUC2N1UFcka3q4Z\nrQIDAQAB\n-----END PUBLIC KEY-----\n"
+   },
+   "tag": [],
+   "attachment": [],
+   "endpoints": {
+    "sharedInbox": "https://mastodon.test/inbox"
+   }
+  }
+ ],
+ "steps": {
+  "FollowPerson": [
+   {
+    "document": {
+     "@context": "https://www.w3.org/ns/activitystreams",
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/18b3ab71-9878-4e15-888c-b451c55e230e",
+     "object": "https://piefed.test/u/alice",
+     "type": "Follow"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "UndoFollowPerson": [
+   {
+    "document": {
+     "@context": "https://www.w3.org/ns/activitystreams",
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/ap/users/117766414854701753#follows/8/undo",
+     "object": {
+      "actor": "https://mastodon.test/ap/users/117766414854701753",
+      "id": "https://mastodon.test/18b3ab71-9878-4e15-888c-b451c55e230e",
+      "object": "https://piefed.test/u/alice",
+      "type": "Follow"
+     },
+     "type": "Undo"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "FollowGroup": [
+   {
+    "document": {
+     "@context": "https://www.w3.org/ns/activitystreams",
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/767adb66-4ac1-4335-a02a-31d1c7ee1e15",
+     "object": "https://piefed.test/u/alice",
+     "type": "Follow"
+    },
+    "result": "success",
+    "message": null
+   },
+   {
+    "document": {
+     "@context": "https://www.w3.org/ns/activitystreams",
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/852d1c4e-b671-4b96-a562-030972ec3137",
+     "object": "https://piefed.test/c/microblogs",
+     "type": "Follow"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "UndoFollowGroup": [
+   {
+    "document": {
+     "@context": "https://www.w3.org/ns/activitystreams",
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/ap/users/117766414854701753#follows/10/undo",
+     "object": {
+      "actor": "https://mastodon.test/ap/users/117766414854701753",
+      "id": "https://mastodon.test/852d1c4e-b671-4b96-a562-030972ec3137",
+      "object": "https://piefed.test/c/microblogs",
+      "type": "Follow"
+     },
+     "type": "Undo"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "CreateNoteReply": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      {
+       "_misskey_quote": "https://misskey-hub.net/ns#_misskey_quote",
+       "atomUri": "ostatus:atomUri",
+       "automaticApproval": {
+        "@id": "gts:automaticApproval",
+        "@type": "@id"
+       },
+       "canQuote": {
+        "@id": "gts:canQuote",
+        "@type": "@id"
+       },
+       "conversation": "ostatus:conversation",
+       "gts": "https://gotosocial.org/ns#",
+       "inReplyToAtomUri": "ostatus:inReplyToAtomUri",
+       "interactionPolicy": {
+        "@id": "gts:interactionPolicy",
+        "@type": "@id"
+       },
+       "manualApproval": {
+        "@id": "gts:manualApproval",
+        "@type": "@id"
+       },
+       "ostatus": "http://ostatus.org#",
+       "quote": {
+        "@id": "https://w3id.org/fep/044f#quote",
+        "@type": "@id"
+       },
+       "quoteAuthorization": {
+        "@id": "https://w3id.org/fep/044f#quoteAuthorization",
+        "@type": "@id"
+       },
+       "quoteUri": "http://fedibird.com/ns#quoteUri",
+       "sensitive": "as:sensitive",
+       "toot": "http://joinmastodon.org/ns#",
+       "votersCount": "toot:votersCount"
+      },
+      "https://w3id.org/security/v1"
+     ],
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "cc": [
+      "https://mastodon.test/ap/users/117766414854701753/followers",
+      "https://piefed.test/u/alice"
+     ],
+     "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730/activity",
+     "object": {
+      "atomUri": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730",
+      "attachment": [],
+      "attributedTo": "https://mastodon.test/ap/users/117766414854701753",
+      "cc": [
+       "https://mastodon.test/ap/users/117766414854701753/followers",
+       "https://piefed.test/u/alice"
+      ],
+      "content": "<p><span class=\"h-card\" translate=\"no\"><a href=\"https://piefed.test/u/alice\" class=\"u-url mention\">@<span>alice</span></a></span> reply 389fecba</p>",
+      "contentMap": {
+       "en": "<p><span class=\"h-card\" translate=\"no\"><a href=\"https://piefed.test/u/alice\" class=\"u-url mention\">@<span>alice</span></a></span> reply 389fecba</p>"
+      },
+      "context": "https://mastodon.test/contexts/117766418412269956-117766485904888778",
+      "conversation": "https://mastodon.test/contexts/117766418412269956-117766485904888778",
+      "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730",
+      "inReplyTo": "https://piefed.test/c/microblogs@piefed.test/p/9/capture-389fecba",
+      "inReplyToAtomUri": "https://piefed.test/c/microblogs@piefed.test/p/9/capture-389fecba",
+      "interactionPolicy": {
+       "canQuote": {
+        "automaticApproval": [
+         "https://www.w3.org/ns/activitystreams#Public"
+        ]
+       }
+      },
+      "likes": {
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730/likes",
+       "totalItems": 0,
+       "type": "Collection"
+      },
+      "published": "2026-12-11T07:26:08Z",
+      "replies": {
+       "first": {
+        "items": [],
+        "next": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730/replies?only_other_accounts=true&page=true",
+        "partOf": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730/replies",
+        "type": "CollectionPage"
+       },
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730/replies",
+       "type": "Collection"
+      },
+      "sensitive": false,
+      "shares": {
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730/shares",
+       "totalItems": 0,
+       "type": "Collection"
+      },
+      "summary": null,
+      "tag": [
+       {
+        "href": "https://piefed.test/u/alice",
+        "name": "@alice@piefed.test",
+        "type": "Mention"
+       }
+      ],
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public"
+      ],
+      "type": "Note",
+      "url": "https://mastodon.test/@bob/117766486008175730"
+     },
+     "published": "2026-12-11T07:26:08Z",
+     "signature": {
+      "created": "2026-12-11T07:26:08Z",
+      "creator": "https://mastodon.test/ap/users/117766414854701753#main-key",
+      "signatureValue": "fIzZcW6JBnX0V9LgwNQbXReRmR7YSXZiqfLNdqcW4nLUK9xftobZJCGB6vL31PMfPW6AUw4xWrXATHcq9eYhw9LGONRtwhoUvyDf/P1w7I+SPM5LID0oUvNHBcRMENGn9FkV73o0m6d7T57uBswAhYFbHOZ5HByrnsBGIHcai4vGXmNI/D0zqqjiUy0Audg5zoQkYwZG5n0fsytHpcLki+CR0wLJDxlhnYBAGG9aaQ6dCgUzArqRvu9Tv4NjxYhL4d1J7PU/hFIOh5Mcs/RfcnxSqpVknuzf0D+nfUf/T0ZZqyqWrR4PDy+5M0fv5F7N7Eod0pQzlux96Qj8f7ODYw==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Create"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "UpdateNoteReply": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      {
+       "_misskey_quote": "https://misskey-hub.net/ns#_misskey_quote",
+       "atomUri": "ostatus:atomUri",
+       "automaticApproval": {
+        "@id": "gts:automaticApproval",
+        "@type": "@id"
+       },
+       "canQuote": {
+        "@id": "gts:canQuote",
+        "@type": "@id"
+       },
+       "conversation": "ostatus:conversation",
+       "gts": "https://gotosocial.org/ns#",
+       "inReplyToAtomUri": "ostatus:inReplyToAtomUri",
+       "interactionPolicy": {
+        "@id": "gts:interactionPolicy",
+        "@type": "@id"
+       },
+       "manualApproval": {
+        "@id": "gts:manualApproval",
+        "@type": "@id"
+       },
+       "ostatus": "http://ostatus.org#",
+       "quote": {
+        "@id": "https://w3id.org/fep/044f#quote",
+        "@type": "@id"
+       },
+       "quoteAuthorization": {
+        "@id": "https://w3id.org/fep/044f#quoteAuthorization",
+        "@type": "@id"
+       },
+       "quoteUri": "http://fedibird.com/ns#quoteUri",
+       "sensitive": "as:sensitive",
+       "toot": "http://joinmastodon.org/ns#",
+       "votersCount": "toot:votersCount"
+      },
+      "https://w3id.org/security/v1"
+     ],
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "cc": [
+      "https://mastodon.test/ap/users/117766414854701753/followers",
+      "https://piefed.test/u/alice"
+     ],
+     "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730#updates/1796973971",
+     "object": {
+      "atomUri": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730",
+      "attachment": [],
+      "attributedTo": "https://mastodon.test/ap/users/117766414854701753",
+      "cc": [
+       "https://mastodon.test/ap/users/117766414854701753/followers",
+       "https://piefed.test/u/alice"
+      ],
+      "content": "<p><span class=\"h-card\" translate=\"no\"><a href=\"https://piefed.test/u/alice\" class=\"u-url mention\">@<span>alice</span></a></span> edited reply 389fecba</p>",
+      "contentMap": {
+       "en": "<p><span class=\"h-card\" translate=\"no\"><a href=\"https://piefed.test/u/alice\" class=\"u-url mention\">@<span>alice</span></a></span> edited reply 389fecba</p>"
+      },
+      "context": "https://mastodon.test/contexts/117766418412269956-117766485904888778",
+      "conversation": "https://mastodon.test/contexts/117766418412269956-117766485904888778",
+      "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730",
+      "inReplyTo": "https://piefed.test/c/microblogs@piefed.test/p/9/capture-389fecba",
+      "inReplyToAtomUri": "https://piefed.test/c/microblogs@piefed.test/p/9/capture-389fecba",
+      "interactionPolicy": {
+       "canQuote": {
+        "automaticApproval": [
+         "https://www.w3.org/ns/activitystreams#Public"
+        ]
+       }
+      },
+      "likes": {
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730/likes",
+       "totalItems": 0,
+       "type": "Collection"
+      },
+      "published": "2026-12-11T07:26:08Z",
+      "replies": {
+       "first": {
+        "items": [],
+        "next": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730/replies?only_other_accounts=true&page=true",
+        "partOf": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730/replies",
+        "type": "CollectionPage"
+       },
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730/replies",
+       "type": "Collection"
+      },
+      "sensitive": false,
+      "shares": {
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730/shares",
+       "totalItems": 0,
+       "type": "Collection"
+      },
+      "summary": null,
+      "tag": [
+       {
+        "href": "https://piefed.test/u/alice",
+        "name": "@alice@piefed.test",
+        "type": "Mention"
+       }
+      ],
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public"
+      ],
+      "type": "Note",
+      "updated": "2026-12-11T07:26:11Z",
+      "url": "https://mastodon.test/@bob/117766486008175730"
+     },
+     "published": "2026-12-11T07:26:11Z",
+     "signature": {
+      "created": "2026-12-11T07:26:11Z",
+      "creator": "https://mastodon.test/ap/users/117766414854701753#main-key",
+      "signatureValue": "SCOe8vTNnK3gB+fbo5P/7qAuLe1yEcIn3lsgZKMBGTTlk72O85+9a4DMKKk897IbIPCQpmxTIeEhvpKqeW+PVJIiFGAy5tz2wmUP8/cNHSJvmyGvzlI0HetvPukMwKsi910ARiEowJK1RDck5HA0y8ci1tpX/EpaVAVjooWOgARl/dTBPj1H3D6Jp96Nwy/zMkP3DMIBCXrkabIDwsoaE4+0eq2jiF46zdf09xrVQBWnORj0nXG/emL8Ef1qz3vGXpNhX5kc0UuJtC62kAYQmt03GZZd1sUAykh291BTw6+vzsaq8wgMQsZNH8mPS9EFIWQASFweQNlW8QItWWXRgQ==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Update"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "LikePost": [
+   {
+    "document": {
+     "@context": "https://www.w3.org/ns/activitystreams",
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/ap/users/117766414854701753#likes/3",
+     "object": "https://piefed.test/c/microblogs@piefed.test/p/9/capture-389fecba",
+     "type": "Like"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "UndoLikePost": [
+   {
+    "document": {
+     "@context": "https://www.w3.org/ns/activitystreams",
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/ap/users/117766414854701753#likes/3/undo",
+     "object": {
+      "actor": "https://mastodon.test/ap/users/117766414854701753",
+      "id": "https://mastodon.test/ap/users/117766414854701753#likes/3",
+      "object": "https://piefed.test/c/microblogs@piefed.test/p/9/capture-389fecba",
+      "type": "Like"
+     },
+     "type": "Undo"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "AnnouncePost": [
+   {
+    "document": {
+     "@context": "https://www.w3.org/ns/activitystreams",
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "cc": [
+      "https://piefed.test/u/alice",
+      "https://mastodon.test/ap/users/117766414854701753/followers"
+     ],
+     "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486692581115/activity",
+     "object": "https://piefed.test/c/microblogs@piefed.test/p/9/capture-389fecba",
+     "published": "2026-12-11T07:26:19Z",
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Announce"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "UndoAnnouncePost": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1"
+     ],
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/ap/users/117766414854701753#announces/117766486692581115/undo",
+     "object": {
+      "actor": "https://mastodon.test/ap/users/117766414854701753",
+      "cc": [
+       "https://piefed.test/u/alice",
+       "https://mastodon.test/ap/users/117766414854701753/followers"
+      ],
+      "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486692581115/activity",
+      "object": "https://piefed.test/c/microblogs@piefed.test/p/9/capture-389fecba",
+      "published": "2026-12-11T07:26:19Z",
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public"
+      ],
+      "type": "Announce"
+     },
+     "signature": {
+      "created": "2026-12-11T07:26:21Z",
+      "creator": "https://mastodon.test/ap/users/117766414854701753#main-key",
+      "signatureValue": "3dotjHjVNxZ+s2uO8WsZ1PyO05eqdh/92/yewWfVDAWjbonGXCxgWbNJnDVRlyRD9Q4f8wjAOGK/GMLjJY6jovFczPDAGprYxMm0Uvxctb0H5fKP0o+JyopVFd1r0aiqOu8QgVZKAK9qt8RVZydBWUz09mwpAQwmAdCPnw1nqZzr3CQWviW72/JfByiY3D2j/vwYUoIjnWHmTLydPDE6Sro7uF8NO1uTUg4WqCzQHq0HlOT+OyRibYZGFkSYpAZE62LZZs036hEG6iQbJ+vLjuIlqef1Ys5VaVRNNJwxsNlhQNE9RtxpZyJjvtrjH2roOBOheO6BCZafgglAbEzR2w==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Undo"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "DeleteNoteReply": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      {
+       "atomUri": "ostatus:atomUri",
+       "ostatus": "http://ostatus.org#"
+      },
+      "https://w3id.org/security/v1"
+     ],
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730#delete",
+     "object": {
+      "atomUri": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730",
+      "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766486008175730",
+      "type": "Tombstone"
+     },
+     "signature": {
+      "created": "2026-12-11T07:26:24Z",
+      "creator": "https://mastodon.test/ap/users/117766414854701753#main-key",
+      "signatureValue": "FOBOD5aHil5CUe/S+TbtE2/kybjT27q1Q4Jen8mWk7juDfki14BKPUB/4vnYpqcxBJQU1Q31jCtm/cCWCaGe9nfIOHS4IBPPpRT/jJNqNvIblrbonlVlyrz3un4MglUVa+XJceAkxiMJfvvw6Q4lXfunxSeWDzJEU/IDtxi0WlNm1V9iRQUP0COaqehtf/KbPPrX9mlro23fCxq58gT1eXLKOosb++6j37cbSdmn1H+HuE2dPauJVwFQ6PIs/mLz4bu5WLsOWOlMkRsC8TrHdy10QFl1JqLUJtXV8cxDoNv9gfCXZO7slzF++oWdgOw339/gxU3dZ4z5cRG/k87tCA==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Delete"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "CreateNoteMention": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      {
+       "_misskey_quote": "https://misskey-hub.net/ns#_misskey_quote",
+       "atomUri": "ostatus:atomUri",
+       "automaticApproval": {
+        "@id": "gts:automaticApproval",
+        "@type": "@id"
+       },
+       "canQuote": {
+        "@id": "gts:canQuote",
+        "@type": "@id"
+       },
+       "conversation": "ostatus:conversation",
+       "gts": "https://gotosocial.org/ns#",
+       "inReplyToAtomUri": "ostatus:inReplyToAtomUri",
+       "interactionPolicy": {
+        "@id": "gts:interactionPolicy",
+        "@type": "@id"
+       },
+       "manualApproval": {
+        "@id": "gts:manualApproval",
+        "@type": "@id"
+       },
+       "ostatus": "http://ostatus.org#",
+       "quote": {
+        "@id": "https://w3id.org/fep/044f#quote",
+        "@type": "@id"
+       },
+       "quoteAuthorization": {
+        "@id": "https://w3id.org/fep/044f#quoteAuthorization",
+        "@type": "@id"
+       },
+       "quoteUri": "http://fedibird.com/ns#quoteUri",
+       "sensitive": "as:sensitive",
+       "toot": "http://joinmastodon.org/ns#",
+       "votersCount": "toot:votersCount"
+      },
+      "https://w3id.org/security/v1"
+     ],
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "cc": [
+      "https://mastodon.test/ap/users/117766414854701753/followers",
+      "https://piefed.test/u/alice"
+     ],
+     "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487204033215/activity",
+     "object": {
+      "atomUri": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487204033215",
+      "attachment": [],
+      "attributedTo": "https://mastodon.test/ap/users/117766414854701753",
+      "cc": [
+       "https://mastodon.test/ap/users/117766414854701753/followers",
+       "https://piefed.test/u/alice"
+      ],
+      "content": "<p><span class=\"h-card\" translate=\"no\"><a href=\"https://piefed.test/u/alice\" class=\"u-url mention\">@<span>alice</span></a></span> a mention 389fecba</p>",
+      "contentMap": {
+       "en": "<p><span class=\"h-card\" translate=\"no\"><a href=\"https://piefed.test/u/alice\" class=\"u-url mention\">@<span>alice</span></a></span> a mention 389fecba</p>"
+      },
+      "context": "https://mastodon.test/contexts/117766414854701753-117766487204033215",
+      "conversation": "https://mastodon.test/contexts/117766414854701753-117766487204033215",
+      "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487204033215",
+      "inReplyTo": null,
+      "inReplyToAtomUri": null,
+      "interactionPolicy": {
+       "canQuote": {
+        "automaticApproval": [
+         "https://www.w3.org/ns/activitystreams#Public"
+        ]
+       }
+      },
+      "likes": {
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487204033215/likes",
+       "totalItems": 0,
+       "type": "Collection"
+      },
+      "published": "2026-12-11T07:26:26Z",
+      "replies": {
+       "first": {
+        "items": [],
+        "next": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487204033215/replies?only_other_accounts=true&page=true",
+        "partOf": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487204033215/replies",
+        "type": "CollectionPage"
+       },
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487204033215/replies",
+       "type": "Collection"
+      },
+      "sensitive": false,
+      "shares": {
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487204033215/shares",
+       "totalItems": 0,
+       "type": "Collection"
+      },
+      "summary": null,
+      "tag": [
+       {
+        "href": "https://piefed.test/u/alice",
+        "name": "@alice@piefed.test",
+        "type": "Mention"
+       }
+      ],
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public"
+      ],
+      "type": "Note",
+      "url": "https://mastodon.test/@bob/117766487204033215"
+     },
+     "published": "2026-12-11T07:26:26Z",
+     "signature": {
+      "created": "2026-12-11T07:26:26Z",
+      "creator": "https://mastodon.test/ap/users/117766414854701753#main-key",
+      "signatureValue": "d4hItBMmqCHCnQtTyjZOWlOAtH5wi7c/KVBnwP/dDMRz+KvNPsZzkHBsZ1rmUiIXKkEcpuq7qJ7bHFQlNt5KxPoU7d4M8kpLS7lqSWQJYMr3ObQnI3+nHwqRNgQEpzKBGg5930BRzcQhvc+lW+5e30DiEF/qWsVZse5Gqj5KQfQgDNLkiHXEB4zCOUPwlGjcxePeRXLjWiZvCvo9mTNVMZEyEy/QYQRDaYFoWG0EBvqpp85sfnZHnBg0MplENFxpiMMK8PAa0Hmc+9n0i930EL3RNGFMNEzuA0JyCLFoFGa2fPabPwjz+09B3bizv6P1Dx1oIEfvzEBWwMyp+hyNYw==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Create"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "CreateNoteDirect": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      {
+       "_misskey_quote": "https://misskey-hub.net/ns#_misskey_quote",
+       "atomUri": "ostatus:atomUri",
+       "automaticApproval": {
+        "@id": "gts:automaticApproval",
+        "@type": "@id"
+       },
+       "canQuote": {
+        "@id": "gts:canQuote",
+        "@type": "@id"
+       },
+       "conversation": "ostatus:conversation",
+       "gts": "https://gotosocial.org/ns#",
+       "inReplyToAtomUri": "ostatus:inReplyToAtomUri",
+       "interactionPolicy": {
+        "@id": "gts:interactionPolicy",
+        "@type": "@id"
+       },
+       "manualApproval": {
+        "@id": "gts:manualApproval",
+        "@type": "@id"
+       },
+       "ostatus": "http://ostatus.org#",
+       "quote": {
+        "@id": "https://w3id.org/fep/044f#quote",
+        "@type": "@id"
+       },
+       "quoteAuthorization": {
+        "@id": "https://w3id.org/fep/044f#quoteAuthorization",
+        "@type": "@id"
+       },
+       "quoteUri": "http://fedibird.com/ns#quoteUri",
+       "sensitive": "as:sensitive",
+       "toot": "http://joinmastodon.org/ns#",
+       "votersCount": "toot:votersCount"
+      }
+     ],
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "cc": [],
+     "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487373429619/activity",
+     "object": {
+      "atomUri": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487373429619",
+      "attachment": [],
+      "attributedTo": "https://mastodon.test/ap/users/117766414854701753",
+      "cc": [],
+      "content": "<p><span class=\"h-card\" translate=\"no\"><a href=\"https://piefed.test/u/alice\" class=\"u-url mention\">@<span>alice</span></a></span> a direct message 389fecba</p>",
+      "contentMap": {
+       "en": "<p><span class=\"h-card\" translate=\"no\"><a href=\"https://piefed.test/u/alice\" class=\"u-url mention\">@<span>alice</span></a></span> a direct message 389fecba</p>"
+      },
+      "context": "https://mastodon.test/contexts/117766414854701753-117766487373429619",
+      "conversation": "https://mastodon.test/contexts/117766414854701753-117766487373429619",
+      "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487373429619",
+      "inReplyTo": null,
+      "inReplyToAtomUri": null,
+      "interactionPolicy": {
+       "canQuote": {
+        "automaticApproval": [
+         "https://mastodon.test/ap/users/117766414854701753"
+        ]
+       }
+      },
+      "likes": {
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487373429619/likes",
+       "totalItems": 0,
+       "type": "Collection"
+      },
+      "published": "2026-12-11T07:26:29Z",
+      "replies": {
+       "first": {
+        "items": [],
+        "next": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487373429619/replies?only_other_accounts=true&page=true",
+        "partOf": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487373429619/replies",
+        "type": "CollectionPage"
+       },
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487373429619/replies",
+       "type": "Collection"
+      },
+      "sensitive": false,
+      "shares": {
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487373429619/shares",
+       "totalItems": 0,
+       "type": "Collection"
+      },
+      "summary": null,
+      "tag": [
+       {
+        "href": "https://piefed.test/u/alice",
+        "name": "@alice@piefed.test",
+        "type": "Mention"
+       }
+      ],
+      "to": [
+       "https://piefed.test/u/alice"
+      ],
+      "type": "Note",
+      "url": "https://mastodon.test/@bob/117766487373429619"
+     },
+     "published": "2026-12-11T07:26:29Z",
+     "to": [
+      "https://piefed.test/u/alice"
+     ],
+     "type": "Create"
+    },
+    "result": "failure",
+    "message": "Sender is too new"
+   }
+  ],
+  "CreateQuestion": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      {
+       "_misskey_quote": "https://misskey-hub.net/ns#_misskey_quote",
+       "atomUri": "ostatus:atomUri",
+       "automaticApproval": {
+        "@id": "gts:automaticApproval",
+        "@type": "@id"
+       },
+       "canQuote": {
+        "@id": "gts:canQuote",
+        "@type": "@id"
+       },
+       "conversation": "ostatus:conversation",
+       "gts": "https://gotosocial.org/ns#",
+       "inReplyToAtomUri": "ostatus:inReplyToAtomUri",
+       "interactionPolicy": {
+        "@id": "gts:interactionPolicy",
+        "@type": "@id"
+       },
+       "manualApproval": {
+        "@id": "gts:manualApproval",
+        "@type": "@id"
+       },
+       "ostatus": "http://ostatus.org#",
+       "quote": {
+        "@id": "https://w3id.org/fep/044f#quote",
+        "@type": "@id"
+       },
+       "quoteAuthorization": {
+        "@id": "https://w3id.org/fep/044f#quoteAuthorization",
+        "@type": "@id"
+       },
+       "quoteUri": "http://fedibird.com/ns#quoteUri",
+       "sensitive": "as:sensitive",
+       "toot": "http://joinmastodon.org/ns#",
+       "votersCount": "toot:votersCount"
+      },
+      "https://w3id.org/security/v1"
+     ],
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "cc": [
+      "https://mastodon.test/ap/users/117766414854701753/followers"
+     ],
+     "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487580339564/activity",
+     "object": {
+      "atomUri": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487580339564",
+      "attachment": [],
+      "attributedTo": "https://mastodon.test/ap/users/117766414854701753",
+      "cc": [
+       "https://mastodon.test/ap/users/117766414854701753/followers"
+      ],
+      "content": "<p>A poll 389fecba</p>",
+      "contentMap": {
+       "en": "<p>A poll 389fecba</p>"
+      },
+      "context": "https://mastodon.test/contexts/117766414854701753-117766487580339564",
+      "conversation": "https://mastodon.test/contexts/117766414854701753-117766487580339564",
+      "endTime": "2026-12-11T08:26:32Z",
+      "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487580339564",
+      "inReplyTo": null,
+      "inReplyToAtomUri": null,
+      "interactionPolicy": {
+       "canQuote": {
+        "automaticApproval": [
+         "https://www.w3.org/ns/activitystreams#Public"
+        ]
+       }
+      },
+      "likes": {
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487580339564/likes",
+       "totalItems": 0,
+       "type": "Collection"
+      },
+      "oneOf": [
+       {
+        "name": "yes",
+        "replies": {
+         "totalItems": 0,
+         "type": "Collection"
+        },
+        "type": "Note"
+       },
+       {
+        "name": "no",
+        "replies": {
+         "totalItems": 0,
+         "type": "Collection"
+        },
+        "type": "Note"
+       }
+      ],
+      "published": "2026-12-11T07:26:32Z",
+      "replies": {
+       "first": {
+        "items": [],
+        "next": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487580339564/replies?only_other_accounts=true&page=true",
+        "partOf": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487580339564/replies",
+        "type": "CollectionPage"
+       },
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487580339564/replies",
+       "type": "Collection"
+      },
+      "sensitive": false,
+      "shares": {
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487580339564/shares",
+       "totalItems": 0,
+       "type": "Collection"
+      },
+      "summary": null,
+      "tag": [],
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public"
+      ],
+      "type": "Question",
+      "url": "https://mastodon.test/@bob/117766487580339564",
+      "votersCount": 0
+     },
+     "published": "2026-12-11T07:26:32Z",
+     "signature": {
+      "created": "2026-12-11T07:26:32Z",
+      "creator": "https://mastodon.test/ap/users/117766414854701753#main-key",
+      "signatureValue": "Hvv7JCDufJToBYs1KYjVxNPdp1glfbgwzU1UTXG/eHlFm2lW4iWn9JeIkFprOAbU4202tDoFbE4dFYhukLhmFEiY/LBudzZ9tZirTGTjiDSkyIK5LhbGrLNMu+yDpPioGurVlGasr/PrIFpAxisMXLyh/KAgePJaJk2m1Vkq8YDzLY02x2CuGicX5nYQFeSrsb5CgFYN6Wyd3/skrfctnnENUp3QcpBQEEYDBf9IarQ0lC4u0zMNMSJyCoR60wSrWdOzaVMkiFRoQMevNuW9ohAbThHgobaMdx+TDRzq1Xh98Q3HdBIWokp45bLkR3A8+n0tUW8CRaLIofahXpiLFg==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Create"
+    },
+    "result": "failure",
+    "message": "User cannot create post in Community"
+   }
+  ],
+  "CreateNotePublic": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      {
+       "_misskey_quote": "https://misskey-hub.net/ns#_misskey_quote",
+       "atomUri": "ostatus:atomUri",
+       "automaticApproval": {
+        "@id": "gts:automaticApproval",
+        "@type": "@id"
+       },
+       "canQuote": {
+        "@id": "gts:canQuote",
+        "@type": "@id"
+       },
+       "conversation": "ostatus:conversation",
+       "gts": "https://gotosocial.org/ns#",
+       "inReplyToAtomUri": "ostatus:inReplyToAtomUri",
+       "interactionPolicy": {
+        "@id": "gts:interactionPolicy",
+        "@type": "@id"
+       },
+       "manualApproval": {
+        "@id": "gts:manualApproval",
+        "@type": "@id"
+       },
+       "ostatus": "http://ostatus.org#",
+       "quote": {
+        "@id": "https://w3id.org/fep/044f#quote",
+        "@type": "@id"
+       },
+       "quoteAuthorization": {
+        "@id": "https://w3id.org/fep/044f#quoteAuthorization",
+        "@type": "@id"
+       },
+       "quoteUri": "http://fedibird.com/ns#quoteUri",
+       "sensitive": "as:sensitive",
+       "toot": "http://joinmastodon.org/ns#",
+       "votersCount": "toot:votersCount"
+      },
+      "https://w3id.org/security/v1"
+     ],
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "cc": [
+      "https://mastodon.test/ap/users/117766414854701753/followers"
+     ],
+     "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487751045249/activity",
+     "object": {
+      "atomUri": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487751045249",
+      "attachment": [],
+      "attributedTo": "https://mastodon.test/ap/users/117766414854701753",
+      "cc": [
+       "https://mastodon.test/ap/users/117766414854701753/followers"
+      ],
+      "content": "<p>A status 389fecba</p>",
+      "contentMap": {
+       "en": "<p>A status 389fecba</p>"
+      },
+      "context": "https://mastodon.test/contexts/117766414854701753-117766487751045249",
+      "conversation": "https://mastodon.test/contexts/117766414854701753-117766487751045249",
+      "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487751045249",
+      "inReplyTo": null,
+      "inReplyToAtomUri": null,
+      "interactionPolicy": {
+       "canQuote": {
+        "automaticApproval": [
+         "https://www.w3.org/ns/activitystreams#Public"
+        ]
+       }
+      },
+      "likes": {
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487751045249/likes",
+       "totalItems": 0,
+       "type": "Collection"
+      },
+      "published": "2026-12-11T07:26:35Z",
+      "replies": {
+       "first": {
+        "items": [],
+        "next": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487751045249/replies?only_other_accounts=true&page=true",
+        "partOf": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487751045249/replies",
+        "type": "CollectionPage"
+       },
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487751045249/replies",
+       "type": "Collection"
+      },
+      "sensitive": false,
+      "shares": {
+       "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487751045249/shares",
+       "totalItems": 0,
+       "type": "Collection"
+      },
+      "summary": null,
+      "tag": [],
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public"
+      ],
+      "type": "Note",
+      "url": "https://mastodon.test/@bob/117766487751045249"
+     },
+     "published": "2026-12-11T07:26:35Z",
+     "signature": {
+      "created": "2026-12-11T07:26:35Z",
+      "creator": "https://mastodon.test/ap/users/117766414854701753#main-key",
+      "signatureValue": "JI3+I0iOAizt3U65J3BeyncNUicQ9nnxnkzcZcgMoyRUfqu+rOrQUjgqZKVM9+HY7aua0/Gg8mJm+eM8570c1eIldk/CIdJGbse0E16d4Vylh6PexuNa3Q7IeyW2ovnnNFhm6+PebsWY9QAeCwvEITeXpsofZnqWE9OR9E+nZT5HKoArVnSk84eIXq6zNtvh7vuYkJ0KgyPZUsWqHTfSrSxrGZ9RfMxSTePEdTS5vNDw8iw+gaprJ9jhcIYOISxrJFGEboUp0jBxY16k1m9bWUb8+uLM8ApPWCiy56IwIRxA/I8GyPSWcD616MVBYh5mXv9RbNV3P8RbWAZ/7K7Ucg==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Create"
+    },
+    "result": "failure",
+    "message": "User cannot create post in Community"
+   }
+  ],
+  "UpdatePerson": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "PropertyValue": "schema:PropertyValue",
+       "alsoKnownAs": {
+        "@id": "as:alsoKnownAs",
+        "@type": "@id"
+       },
+       "attributionDomains": {
+        "@container": "@set",
+        "@id": "toot:attributionDomains"
+       },
+       "discoverable": "toot:discoverable",
+       "featured": {
+        "@id": "toot:featured",
+        "@type": "@id"
+       },
+       "featuredTags": {
+        "@id": "toot:featuredTags",
+        "@type": "@id"
+       },
+       "indexable": "toot:indexable",
+       "manuallyApprovesFollowers": "as:manuallyApprovesFollowers",
+       "memorial": "toot:memorial",
+       "movedTo": {
+        "@id": "as:movedTo",
+        "@type": "@id"
+       },
+       "schema": "http://schema.org#",
+       "suspended": "toot:suspended",
+       "toot": "http://joinmastodon.org/ns#",
+       "value": "schema:value"
+      }
+     ],
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/ap/users/117766414854701753#updates/1796973997",
+     "object": {
+      "attachment": [],
+      "discoverable": false,
+      "endpoints": {
+       "sharedInbox": "https://mastodon.test/inbox"
+      },
+      "featured": "https://mastodon.test/ap/users/117766414854701753/collections/featured",
+      "featuredTags": "https://mastodon.test/ap/users/117766414854701753/collections/tags",
+      "followers": "https://mastodon.test/ap/users/117766414854701753/followers",
+      "following": "https://mastodon.test/ap/users/117766414854701753/following",
+      "id": "https://mastodon.test/ap/users/117766414854701753",
+      "inbox": "https://mastodon.test/ap/users/117766414854701753/inbox",
+      "indexable": false,
+      "manuallyApprovesFollowers": false,
+      "memorial": false,
+      "name": "bob",
+      "outbox": "https://mastodon.test/ap/users/117766414854701753/outbox",
+      "preferredUsername": "bob",
+      "publicKey": {
+       "id": "https://mastodon.test/ap/users/117766414854701753#main-key",
+       "owner": "https://mastodon.test/ap/users/117766414854701753",
+       "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4t6jogP9IuGkI8/4rI1/\nbhq0c2ID1vZf8mPBusGsB8eG7ZPSuqhJUPtAv3uNRFXnbcJh3JTNet5UeayzrbDb\nBD847Ky0iF8sepLkhY/kkjg8uDd8f4wiJjdfkNxLYgz0YPmjbSJ70c/CynKtHeSO\nqOorl2enX1+4WzqXHkrC/UrhUSRbKhaf4XeQAnrxU8hBcfxQIwCgUbcjVBti1Sq5\nfchwAGGAHq7ht+H87pKskfQyVeEHo9gTL9cBgpG0PZ1Uw7hPMZnvQ0gbf3ahCwtG\n63d8JJUgFDtpEBo645EmRrZxb68LOpDvsP2wUpCQfovSU/OWETUC2N1UFcka3q4Z\nrQIDAQAB\n-----END PUBLIC KEY-----\n"
+      },
+      "published": "2026-12-11T00:00:00Z",
+      "summary": "<p>Profile 389fecba</p>",
+      "tag": [],
+      "type": "Person",
+      "url": "https://mastodon.test/@bob"
+     },
+     "signature": {
+      "created": "2026-12-11T07:26:44Z",
+      "creator": "https://mastodon.test/ap/users/117766414854701753#main-key",
+      "signatureValue": "K52aAsSYBiR7f/Yz6w3vFw02UlD3BlKzgjb6GjuJsqyE8pfeoPwccneO2zlLi0LiWumBo2GuAJ1Uafkr1ypNypY/j0qz0fJEU5a/1dU+hi3LMZTUMfeS04gIvIIm7BFmxnsa8bp2EEhwYe8wvpMTU1cocLylIJ3rimVl0gh/noGf7bsXvC3tPDLvPOaIbq/CugVsiWZ4Y1SgoGe8XWGxVzX7VsBXuluHt7eNFGG1KMj34raviuOlgp7l3dvoAZDOIZ068fiGWa/JKh1oN6tmmG1q/HXYw2XCej8d0aevrqu+Ofr9d0dtRC00zb/Uptqjs6gytl+LuIuRN78IlcuAcg==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Update"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "RejectFollow": [
+   {
+    "document": {
+     "@context": "https://www.w3.org/ns/activitystreams",
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/ap/users/117766414854701753#rejects/follows/11",
+     "object": {
+      "actor": "https://piefed.test/u/alice",
+      "id": "https://piefed.test/activities/follow_user/ba6652d9-ac72-445d-995f-2d471bc50a94",
+      "object": "https://mastodon.test/ap/users/117766414854701753",
+      "type": "Follow"
+     },
+     "type": "Reject"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "Flag": [
+   {
+    "document": {
+     "@context": "https://www.w3.org/ns/activitystreams",
+     "actor": "https://mastodon.test/actor",
+     "content": "Report 389fecba",
+     "id": "https://mastodon.test/95b74de4-d7da-4466-8eea-daabf50aae51",
+     "object": [
+      "https://piefed.test/u/alice",
+      "https://piefed.test/c/microblogs@piefed.test/p/9/capture-389fecba"
+     ],
+     "type": "Flag"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "BlockPerson": [
+   {
+    "document": {
+     "@context": "https://www.w3.org/ns/activitystreams",
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/ap/users/117766414854701753#follows/9/undo",
+     "object": {
+      "actor": "https://mastodon.test/ap/users/117766414854701753",
+      "id": "https://mastodon.test/767adb66-4ac1-4335-a02a-31d1c7ee1e15",
+      "object": "https://piefed.test/u/alice",
+      "type": "Follow"
+     },
+     "type": "Undo"
+    },
+    "result": "success",
+    "message": null
+   },
+   {
+    "document": {
+     "@context": "https://www.w3.org/ns/activitystreams",
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "cc": [],
+     "id": "https://mastodon.test/f6db236d-d751-47af-a2c0-eaba76c0bbf8",
+     "object": "https://piefed.test/u/alice",
+     "type": "Block"
+    },
+    "result": "ignored",
+    "message": "Already blocked"
+   }
+  ],
+  "UndoBlockPerson": [
+   {
+    "document": {
+     "@context": "https://www.w3.org/ns/activitystreams",
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/ap/users/117766414854701753#blocks/2/undo",
+     "object": {
+      "actor": "https://mastodon.test/ap/users/117766414854701753",
+      "id": "https://mastodon.test/f6db236d-d751-47af-a2c0-eaba76c0bbf8",
+      "object": "https://piefed.test/u/alice",
+      "type": "Block"
+     },
+     "type": "Undo"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "DeleteNoteMention": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      {
+       "atomUri": "ostatus:atomUri",
+       "ostatus": "http://ostatus.org#"
+      },
+      "https://w3id.org/security/v1"
+     ],
+     "actor": "https://mastodon.test/ap/users/117766414854701753",
+     "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487204033215#delete",
+     "object": {
+      "atomUri": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487204033215",
+      "id": "https://mastodon.test/ap/users/117766414854701753/statuses/117766487204033215",
+      "type": "Tombstone"
+     },
+     "signature": {
+      "created": "2026-12-11T07:26:57Z",
+      "creator": "https://mastodon.test/ap/users/117766414854701753#main-key",
+      "signatureValue": "O2j1q5Kn+AVRF/79cQjFq5NmuhLLmzyHcackY3A7oFcZgDnhd/ZH+dUmniQDtFWmVqzsU3Pfx14J8W3FtiX3cdXjSvLv2f+g1mRPQscjGefTCwRmuVNiZTe0j5oTuKPtOG0XikaExlrSybm3yI2/9XXLfkhkXBt/QR3Ifidlt/7XJhKMxZwK2xr9vU41DQnoP5ULUK9Fd72mnyASs3RTQddEOHKa/JqxcDXAtRmPYBp/1Azc/aKjw78wNHOciZffokFr98go61db7JuhbmOCn81FcEi7Xy/gtlLL8wIs8F0jpiJJOR8z9H/0//1UX/VOk4+FvUp4NnaZk2xcF1WIPA==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Delete"
+    },
+    "result": "success",
+    "message": null
+   }
+  ]
+ }
+}

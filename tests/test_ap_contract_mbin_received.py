@@ -434,8 +434,6 @@ OUTCOMES = {
     # PieFed records a boost of a post; a boost of a comment is fetched and left
     'UserBoostEntryComment': _REPLY, 'UserBoostNestedEntryComment': _REPLY, 'UserBoostPostComment': _REPLY,
     'UserBoostNestedPostComment': _REPLY,
-    # a boost of a post held here is recorded without a log row (process_announce_of_uri)
-    'UserBoostEntry': [], 'UserBoostPost': [],
 }
 
 

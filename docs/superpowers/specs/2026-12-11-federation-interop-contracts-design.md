@@ -215,8 +215,40 @@ Found and kept, each pinned: PieFed lets only a moderator lock a post (Mbin lets
 Update and a moderator's Update of a remote magazine sent past the magazine are refused (a document comes only from
 its actor, interop C1 item 2); a boost of a comment is fetched and left (PieFed records boosts of posts).
 
-Next: Mastodon and PeerTube, from documents captured in the interop harness; Mbin's inbox rules (what it accepts
-from us) by hand from its handlers.
+### §6.2 Mastodon and PeerTube (done for what the harness drives)
+
+`interop/capture_peer_activities.py` drives a real Mastodon 4.5.19 (`bob`) and PeerTube 8.3.1 (`carol`) in the
+interop harness through each thing they do to a PieFed member, a community or a post, and records what PieFed's
+inbox got for each step, in order (`tests/fixtures/ap_documents/<peer>-<version>.recorded.json`). Mastodon: follow
+and unfollow alice and a community, reply and edit and delete the reply, like and boost and take both back, mention,
+write directly, post a status and a poll, edit the profile, remove a follower, report, block and unblock. PeerTube:
+subscribe and unsubscribe, like and dislike and take it back, comment and delete it, and, alice following a channel,
+upload, rename, comment on, and delete a video, and edit the channel and the account.
+
+`tests/test_ap_contract_mastodon_received.py` and `tests/test_ap_contract_peertube_received.py` replay each recording
+(`tests/ap_recorded_replay.py`) in one world holding what the harness held, the harness's PieFed named as the test
+server, the peer served from the recording; each step must log the outcomes the test gives and have its effect.
+
+Found and fixed (each in the harness first, then pinned by its own test):
+- Mastodon's report crashed the inbox task: its Flag names the reported account and statuses as a list, and the list
+  was looked up as one post id. The first post or comment named is reported now, else the account.
+- Mastodon's unblock crashed the task: an Undo of a Block was read as a lifted community ban and its `target` read
+  unchecked. An Undo of a Block with no target lifts the person's block, as a Block with none makes it.
+- A Mastodon status that mentions someone on another server became a link post to their profile: the first link in
+  the body off the author's host was taken as the post's link. A mention or a hashtag is not (the post's `tag` list,
+  or a link whose text starts with @ or #).
+- A boost of a post held here was recorded with no row in the incoming-activity log; it logs a success.
+- PeerTube changes a rating by sending the new one before the Undo of the old: the Undo of the Like took the dislike
+  just cast away. From a PeerTube server an Undo of a Like takes back only a like, of a Dislike only a dislike. Not
+  from others: Lemmy names every vote it undoes a Like (its `undo_dislike_page.json`), and a first version of this
+  fix, applied to every server, kept the dislikes Lemmy users took back; the Lemmy replay (§6) caught it.
+
+Seen and kept: PeerTube's instance actor's activities are dropped at the shared inbox (upstream, logged as 'PeerTube
+View or CacheFile activity', which is loose for its Announce of a new video); a remote account under a day old may
+send three posts and no private message (the harness's `bob` was that new).
+
+Next: Mbin's inbox rules (what it accepts from us) by hand from its handlers; Mastodon's and PeerTube's likewise
+(§3.4), checked by fetching our documents in the harness (§8).
 
 ## §7 Keeping contracts current
 

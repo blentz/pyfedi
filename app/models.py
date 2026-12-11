@@ -3561,7 +3561,7 @@ class Post(db.Model):
             MEDIA_URL_KIND, MEDIA_OBJECT_TYPES, media_url_from
         # cycle: app.utils imports from this module
         from app.utils import allowlist_html, markdown_to_html, html_to_text, microblog_content_to_title, \
-            microblog_content_to_link, strip_quote_fallback, blocked_phrases, get_setting, \
+            microblog_content_to_link, tagged_hrefs, strip_quote_fallback, blocked_phrases, get_setting, \
             is_image_url, is_video_url, domain_from_url, opengraph_parse, shorten_string, fixup_url, \
             is_video_hosting_site, communities_banned_from, recently_upvoted_posts, blocked_users, \
             url_is_storable, blocked_or_banned_instances
@@ -3664,7 +3664,8 @@ class Post(db.Model):
                     post.url = link
                 else:
                     if link_from_body := microblog_content_to_link(post.body_html, exclude=furl(request_json['object']['id']).host,
-                                                                   skip=post.quote_ap_id):
+                                                                   skip=post.quote_ap_id,
+                                                                   tagged=tagged_hrefs(request_json['object'])):
                         post.url = link_from_body
         # Discard post if it contains certain phrases. Good for stopping spam floods.
         blocked_phrases_list = blocked_phrases()

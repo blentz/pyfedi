@@ -2647,7 +2647,11 @@ def strip_quote_fallback(html: str, quote_id: str | None) -> str:
     return str(soup) if changed else html
 
 
-def microblog_content_to_link(html: str, exclude: str, skip: str | None = None):
+def microblog_content_to_link(html: str, exclude: str, skip: str | None = None, tagged=()):
+    """The first link in a microblog post's body that is its link: not on the author's host (`exclude`), not the
+    quoted post (`skip`, C2), and not a mention or a hashtag. Those are the links the post names in its `tag` list
+    (`tagged`), and the links whose text starts with @ or # (a mention a peer did not tag); a mention of someone on
+    another server made the post a link to their profile (federation contracts §6.2)."""
     soup = BeautifulSoup(html, "html.parser")
 
     for link in soup.find_all("a"):
@@ -2655,9 +2659,19 @@ def microblog_content_to_link(html: str, exclude: str, skip: str | None = None):
             host = furl(link.get("href")).host
         except ValueError:  # an href furl cannot parse (an unbalanced IPv6 bracket) names no page to link to
             continue
+        if link.get("href") in tagged or link.get_text().strip().startswith(('@', '#')):
+            continue
         if link.get("href") != skip and host != exclude:  # C2: skip is the quoted id
             return link.get("href")
     return None
+
+
+def tagged_hrefs(note) -> set:
+    """The hrefs of the mentions and hashtags a post names in its `tag` list (a dict or a list of them)."""
+    tags = note.get('tag') if isinstance(note, dict) else None
+    tags = [tags] if isinstance(tags, dict) else tags if isinstance(tags, list) else []
+    return {tag['href'] for tag in tags
+            if isinstance(tag, dict) and tag.get('type') in ('Mention', 'Hashtag') and isinstance(tag.get('href'), str)}
 
 
 def first_paragraph(html):

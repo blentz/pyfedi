@@ -29,6 +29,18 @@ Pixelfed user `erin` / `interop-erin-pw` (`interop/seed_pixelfed.php`).
 access tokens last a day; `up` renews them), and the URLs `castopod_podcast` and `castopod_episode`.
 `interop/.env.interop` (secrets), `interop/.env.pixelfed` (Pixelfed's `APP_KEY`) and `interop/.tokens.json` are generated and gitignored. `up` is safe to repeat.
 
+## Recording what peers send
+
+`interop/capture_peer_activities.py` drives Mastodon's `bob` and PeerTube's `carol` through what they do to alice, a
+community and a post, and prints what PieFed's inbox got for each step (it turns on `site.log_activitypub_json`). The
+contract tests replay it (tests/fixtures/ap_documents/README.md; spec 2026-12-11 §6.2). After `up`:
+
+    podman-compose -f compose.interop.yaml --profile runner run --rm -T interop-runner \
+        python -m interop.capture_peer_activities > recorded.json
+
+A step whose activity never arrives is printed empty, and its reason goes to stderr. Run it on a fresh stack: a
+remote account under a day old may send PieFed three posts, and a repeated run reuses activity ids PieFed has seen.
+
 ## Tests
 
 - `test_smoke.py`: TLS, DNS, webfinger, a federated follow both ways, and Castopod's podcast and episode as ActivityPub.

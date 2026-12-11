@@ -38,7 +38,7 @@ from app.activitypub.util import MEDIA_OBJECT_TYPES, NEW_CONTENT_TYPES, follow_a
     post_to_activity, post_count_collections, comment_count_collections, find_actor_or_create_cached, find_liked_object, \
     is_activitypub_request, delete_post_or_comment, community_members, \
     create_post, create_post_reply, update_post_reply_from_activity, \
-    update_post_from_activity, undo_vote, has_vote_on, vote_state, release_undone_activity, mark_accepted, deferred_key, DEFERRED_SECONDS, \
+    update_post_from_activity, undo_vote, held_vote_direction, vote_state, release_undone_activity, mark_accepted, deferred_key, DEFERRED_SECONDS, \
     activity_accepted_key, deferred_count_key, DEFERRED_PER_HOST, FOLLOW_TYPES, VOTE_TYPES, DEFERRABLE_TYPES, \
     DEFERRED_MAX_BYTES, DEFERRED_HEADERS, current_signed_at, PARKED_RERUN_ENVIRON, post_to_page, find_reported_object, \
     process_report, ensure_domains_match, refresh_community_profile, \
@@ -2392,7 +2392,17 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                                 'Undo EmojiReact: no reaction to take back')
                                 return
                         else:
-                            undone = has_vote_on(target_ap_id, user)
+                            # PeerTube changes a rating by sending the new one before the Undo of the old one, so
+                            # there an Undo of a Like takes back only a like, of a Dislike only a dislike. Lemmy names
+                            # every vote it undoes a Like, a dislike too: from other servers an Undo takes back the vote.
+                            undone_type = core_activity['object']['type']
+                            held = held_vote_direction(target_ap_id, user)
+                            if held is not None and held != (1 if undone_type == 'Like' else -1) and \
+                                    user.instance is not None and user.instance.software == 'peertube':
+                                log_incoming_ap(id, APLOG_UNDO_VOTE, APLOG_IGNORED, saved_json,
+                                                f'Undo {undone_type}: the vote held is the other way')
+                                return
+                            undone = held is not None
                             post_or_comment = undo_vote(comment, post, target_ap_id, user)
                         if post_or_comment:
                             if undone:   # R-UNDORELEASE: a re-sent Like may reuse the id
@@ -2472,10 +2482,23 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                             core_activity['object']['cc'] = []
 
                         unblocker = user
+                        if not isinstance(core_activity['object'].get('object'), str):
+                            log_incoming_ap(id, APLOG_USERBAN, APLOG_FAILURE, saved_json, 'Block object is not an actor ID')
+                            return
                         unblocked_ap_id = core_activity['object']['object'].lower()
                         unblocked = session.query(User).filter_by(ap_profile_id=unblocked_ap_id).first()
                         if not unblocked:
                             log_incoming_ap(id, APLOG_USERBAN, APLOG_IGNORED, saved_json, 'Does not exist here')
+                            return
+                        if 'target' not in core_activity['object']:   # a person's unblock (Mastodon): as Block above
+                            block = session.query(UserBlock).filter_by(blocker_id=unblocker.id,
+                                                                        blocked_id=unblocked.id).first()
+                            if block:
+                                session.delete(block)
+                                session.commit()
+                                log_incoming_ap(id, APLOG_USERBLOCK, APLOG_SUCCESS, saved_json)
+                            else:
+                                log_incoming_ap(id, APLOG_USERBLOCK, APLOG_IGNORED, saved_json, 'Not blocked')
                             return
                         # in future, we'll need to know who banned a user, so this activity doesn't unban a user that was bannned by a local admin
 

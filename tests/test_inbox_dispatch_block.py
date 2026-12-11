@@ -192,6 +192,7 @@ the same delegate, only one of which guards it.
 import json
 from datetime import datetime, timezone
 
+import pytest
 from sqlalchemy import inspect as sa_inspect
 
 from app import db
@@ -1029,3 +1030,48 @@ def test_mastodon_no_target_skips_a_duplicate_and_logs_ignored(app, db_session, 
     assert log.result == 'ignored'
     assert log.exception_message == 'Already blocked'
     assert log.activity_type == 'User Block'  # D83 residue
+
+
+# --- The Mastodon unblock: an Undo of a Block with no target (spec 2026-12-11 §6.2) ---
+
+
+def _mastodon_undo_block(blocker, blocked_ap_id):
+    return inbox_activity(blocker, activity_type='Undo', object={
+        'id': f'{blocker.ap_profile_id}#blocks/1', 'type': 'Block', 'actor': blocker.ap_profile_id,
+        'object': blocked_ap_id})
+
+
+@pytest.mark.parametrize('blocked_before', [True, False])
+def test_mastodon_undo_of_a_block_with_no_target_lifts_the_person_block(app, db_session, monkeypatch, blocked_before):
+    """Mastodon's Undo of a person's Block names no target. The task read `target` from it and failed with a
+    KeyError, so the block stayed and nothing was logged (found in the interop harness). It lifts the person's
+    block now, as the Block without a target made it, or is logged as ignored when there is none."""
+    monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
+    instance = make_instance('peer.example')
+    blocker = make_user(instance, 'blocker')
+    blocker.ap_fetched_at = utcnow()
+    victim = make_user(instance, 'victim')
+    db.session.commit()
+    if blocked_before:
+        make_user_block(blocker, victim)
+
+    dispatch(_mastodon_undo_block(blocker, victim.ap_profile_id))
+
+    assert UserBlock.query.filter_by(blocker_id=blocker.id, blocked_id=victim.id).count() == 0
+    log = ActivityPubLog.query.one()
+    assert (log.activity_type, log.result, log.exception_message) == (
+        ('User Block', 'success', None) if blocked_before else ('User Block', 'ignored', 'Not blocked'))
+
+
+@pytest.mark.parametrize('blocked', [{'id': 'https://peer.example/u/victim'}, ['https://peer.example/u/victim'], None])
+def test_an_undo_of_a_block_whose_object_is_not_an_actor_id_is_refused(app, db_session, monkeypatch, blocked):
+    """The undone Block's object was lowercased unchecked: a dict, a list or null failed the task."""
+    monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
+    blocker = make_user(make_instance('peer.example'), 'blocker')
+    blocker.ap_fetched_at = utcnow()
+    db.session.commit()
+
+    dispatch(_mastodon_undo_block(blocker, blocked))
+
+    log = ActivityPubLog.query.one()
+    assert (log.result, log.exception_message) == ('failure', 'Block object is not an actor ID')
