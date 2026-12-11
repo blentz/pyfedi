@@ -8,11 +8,15 @@ The first source is the server's own; later ones (its ActivityPub library, the k
 first one names and does not define. For Lemmy 0.19:
 
     python3 -m interop.rust_models lemmy lemmy=0.19.22=<lemmy>/crates/apub/src \\
-        activitypub_federation=0.5.12=<crate>/src activitystreams-kinds=0.3.0=<crate>/src
+        lemmy_routes=0.19.22=<lemmy>/crates/routes/src activitypub_federation=0.5.12=<crate>/src \\
+        activitystreams-kinds=0.3.0=<crate>/src roots=Webfinger,NodeInfoWellKnown,NodeInfo
+
+`roots=` names types the server reads outside its own ActivityPub source (Lemmy reads a peer's WebFinger with the
+library's type, and its NodeInfo with lemmy_routes' in src/scheduled_tasks.rs); they are taken from the later sources.
 
 Kept, per type, is what serde_json does with a document, the way serde's derive reads the attributes:
 - a struct's fields under their JSON names (`rename_all`, `rename`, `alias`); a field is required unless it is an
-  Option without `deserialize_with`, or has `default`, or is `flatten`ed; a helper named in `deserialize_with` is kept
+  Option without `deserialize_with`, or has `default` (or its struct has), or is `flatten`ed; a helper named in `deserialize_with` is kept
   as `with` (`one_or_many`, `one`, `skip_error`, `not_present`), since it changes the shapes accepted;
 - a tuple struct of one field (or `transparent`) as its inner type;
 - an enum's variants: unit ones as the strings they read (`rename`, `rename_all`), `untagged` ones as the type each
@@ -145,7 +149,7 @@ def _type(text: str) -> str:
     return re.sub(r'\s+', '', text).replace('crate::', '')
 
 
-def _field(part: str, rule: str | None, where: str) -> dict:
+def _field(part: str, rule: str | None, where: str, defaulted: bool = False) -> dict:
     match = re.fullmatch(r'((?:#\[.*?\]\s*)*)(?:pub(?:\([a-z]+\))?\s+)?(?:r#)?(\w+)\s*:\s*(.+)', part, re.DOTALL)
     if not match:
         raise Unsupported(f'{where}: field {part!r}')
@@ -159,7 +163,7 @@ def _field(part: str, rule: str | None, where: str) -> dict:
     optional = kind.startswith('Option<') and helper is None
     aliases = serde.get('alias', [])
     return {'key': serde.get('rename', _renamed(name, rule)), 'aliases': aliases if isinstance(aliases, list) else
-            [aliases], 'type': kind, 'required': not (optional or 'default' in serde or flatten),
+            [aliases], 'type': kind, 'required': not (optional or defaulted or 'default' in serde or flatten),
             'with': HELPERS.get(helper), 'flatten': flatten}
 
 
@@ -201,7 +205,7 @@ def parse_source(source: str, where: str) -> tuple[dict, dict]:
         if parameters:
             model['parameters'] = parameters
         if item == 'struct' and opener == '{' and not serde.get('transparent'):
-            model.update(kind='struct', fields=[f for f in (_field(p, serde.get('rename_all'), line)
+            model.update(kind='struct', fields=[f for f in (_field(p, serde.get('rename_all'), line, 'default' in serde)
                                                             for p in _split(body)) if f],
                          deny_unknown=bool(serde.get('deny_unknown_fields')))
         elif item == 'struct':
@@ -250,10 +254,17 @@ def _mentions(model: dict) -> list[str]:
             named(variant.get('type', '')) + [n for f in variant.get('fields', []) for n in named(f['type'])]]
 
 
-def merged(server: str, sources: list[tuple[str, str, dict, dict]]) -> dict:
-    """One contract: every type the first source defines, and what it reaches in the later ones."""
+def merged(server: str, sources: list[tuple[str, str, dict, dict]], roots: tuple[str, ...] = ()) -> dict:
+    """One contract: every type the first source defines, the `roots` named from the later ones (the types the server
+    reads outside its ActivityPub crate: WebFinger, NodeInfo), and what they all reach in the later ones."""
     own_types, objects = sources[0][2], dict(sources[0][3])
     types, queue = dict(own_types), list(own_types)
+    for root in roots:
+        found = [other[root] for _name, _version, other, _objects in sources[1:] if root in other]
+        if not found:
+            raise Unsupported(f'root {root} is in no source')
+        types[root] = found[0]
+        queue.append(root)
     while queue:
         for name in _mentions(types[queue.pop()]):
             if name in types:
@@ -277,9 +288,12 @@ def _labelled(sources: list, name: str, where: str) -> str:
 
 
 if __name__ == '__main__':  # pragma: no cover - a command line
-    read_sources = []
+    read_sources, extra = [], ()
     for argument in sys.argv[2:]:
+        if argument.startswith('roots='):
+            extra = tuple(argument[len('roots='):].split(','))
+            continue
         source_name, version, directory = argument.split('=', 2)
         read_sources.append((source_name, version, *read(directory)))
-    json.dump(merged(sys.argv[1], read_sources), sys.stdout, indent=1, sort_keys=False)
+    json.dump(merged(sys.argv[1], read_sources, extra), sys.stdout, indent=1, sort_keys=False)
     sys.stdout.write('\n')

@@ -2,6 +2,7 @@
  "server": "lemmy",
  "sources": {
   "lemmy": "0.19.22",
+  "lemmy_routes": "0.19.22",
   "activitypub_federation": "0.5.12",
   "activitystreams-kinds": "0.3.0"
  },
@@ -2094,6 +2095,231 @@
    ],
    "source": "activitystreams-kinds 0.3.0 lib.rs"
   },
+  "NodeInfo": {
+   "source": "lemmy_routes 0.19.22 nodeinfo.rs:98",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "version",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "software",
+     "aliases": [],
+     "type": "Option<NodeInfoSoftware>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "protocols",
+     "aliases": [],
+     "type": "Option<Vec<String>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "usage",
+     "aliases": [],
+     "type": "Option<NodeInfoUsage>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "openRegistrations",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "services",
+     "aliases": [],
+     "type": "Option<NodeInfoServices>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "metadata",
+     "aliases": [],
+     "type": "Option<HashMap<String,String>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "NodeInfoServices": {
+   "source": "lemmy_routes 0.19.22 nodeinfo.rs:136",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "inbound",
+     "aliases": [],
+     "type": "Option<Vec<String>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "outbound",
+     "aliases": [],
+     "type": "Option<Vec<String>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "NodeInfoSoftware": {
+   "source": "lemmy_routes 0.19.22 nodeinfo.rs:111",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "version",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "repository",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "homepage",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "NodeInfoUsage": {
+   "source": "lemmy_routes 0.19.22 nodeinfo.rs:120",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "users",
+     "aliases": [],
+     "type": "Option<NodeInfoUsers>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "localPosts",
+     "aliases": [],
+     "type": "Option<i64>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "localComments",
+     "aliases": [],
+     "type": "Option<i64>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "NodeInfoUsers": {
+   "source": "lemmy_routes 0.19.22 nodeinfo.rs:128",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "total",
+     "aliases": [],
+     "type": "Option<i64>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "activeHalfyear",
+     "aliases": [],
+     "type": "Option<i64>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "activeMonth",
+     "aliases": [],
+     "type": "Option<i64>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "NodeInfoWellKnown": {
+   "source": "lemmy_routes 0.19.22 nodeinfo.rs:85",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "links",
+     "aliases": [],
+     "type": "Vec<NodeInfoWellKnownLinks>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "NodeInfoWellKnownLinks": {
+   "source": "lemmy_routes 0.19.22 nodeinfo.rs:90",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "rel",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "href",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
   "Note": {
    "source": "lemmy 0.19.22 protocol/objects/note.rs:36",
    "kind": "struct",
@@ -3540,6 +3766,92 @@
      "value": "Dislike"
     }
    ]
+  },
+  "Webfinger": {
+   "source": "activitypub_federation 0.5.12 fetch/webfinger.rs:227",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "subject",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "links",
+     "aliases": [],
+     "type": "Vec<WebfingerLink>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "aliases",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "properties",
+     "aliases": [],
+     "type": "HashMap<Url,String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "WebfingerLink": {
+   "source": "activitypub_federation 0.5.12 fetch/webfinger.rs:242",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "rel",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "href",
+     "aliases": [],
+     "type": "Option<Url>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "template",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "properties",
+     "aliases": [],
+     "type": "HashMap<Url,String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
   }
  }
 }

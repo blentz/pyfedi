@@ -83,8 +83,6 @@ def _primitive(value, name: str) -> str | None | bool:
             f'not a number: {json.dumps(value)[:60]}'
     if name == 'Value':
         return None
-    if name in ('Map', 'HashMap'):
-        return None if isinstance(value, dict) else f'not an object: {json.dumps(value)[:60]}'
     if name == '()':
         return None if value is None else f'not null: {json.dumps(value)[:60]}'
     return False
@@ -102,6 +100,14 @@ def check(value, kind: str, model: dict, path: str = '$', bound: dict | None = N
         return ([], []) if value is None else check(value, arguments[0], model, path, bound)
     if name == 'Box':
         return check(value, arguments[0], model, path, bound)
+    if name in ('Map', 'HashMap', 'BTreeMap'):
+        if not isinstance(value, dict):
+            return [f'{path}: not an object: {json.dumps(value)[:60]}'], []
+        key_kind, value_kind = arguments
+        keys = [f'{path}: key {key!r}: {problem}' for key in value
+                if (problem := _primitive(key, split(key_kind)[0])) and key_kind != 'String']
+        found = _all([check(item, value_kind, model, f'{path}.{key}', bound) for key, item in value.items()])
+        return keys + found[0], found[1]
     if name == 'Vec' or name.startswith('Array'):
         if not isinstance(value, list):
             return [f'{path}: not an array: {json.dumps(value)[:60]}'], []

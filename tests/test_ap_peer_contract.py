@@ -42,7 +42,8 @@ def test_every_vendored_document_is_typed():
 
 def test_the_lemmy_contract_records_what_it_was_read_from():
     lemmy = contract('lemmy')
-    assert lemmy['sources'] == {'lemmy': '0.19.22', 'activitypub_federation': '0.5.12', 'activitystreams-kinds': '0.3.0'}
+    assert lemmy['sources'] == {'lemmy': '0.19.22', 'lemmy_routes': '0.19.22', 'activitypub_federation': '0.5.12',
+                               'activitystreams-kinds': '0.3.0'}
     assert lemmy['objects']['ApubPerson'] == 'Person'
     person = {field['key']: field for field in lemmy['types']['Person']['fields']}
     assert person['outbox']['required'], 'the rule INC-2026-011 broke'
@@ -331,3 +332,32 @@ def test_a_type_defined_twice_stops_the_read(tmp_path):
 
 def test_named_lists_the_type_names_an_expression_mentions():
     assert rust_models.named('Option<Vec<ObjectId<ApubPerson>>>') == ['Option', 'Vec', 'ObjectId', 'ApubPerson']
+
+
+def test_a_struct_wide_default_makes_every_field_optional():
+    types, _ = rust_models.parse_source(
+        '#[derive(Deserialize)]\n#[serde(rename_all = "camelCase", default)]\npub struct N { open_registrations: bool }',
+        'n.rs')
+    assert types['N']['fields'][0]['key'] == 'openRegistrations' and not types['N']['fields'][0]['required']
+
+
+def test_roots_bring_in_types_the_server_reads_outside_its_own_source(tmp_path):
+    own = rust_models.read(_tree(tmp_path / 'own', {'a.rs': '#[derive(Deserialize)]\npub struct A { x: u8 }'}))
+    library = rust_models.read(_tree(tmp_path / 'lib', {
+        'w.rs': '#[derive(Deserialize)]\npub struct Webfinger { links: Vec<Link> }\n'
+                '#[derive(Deserialize)]\npub struct Link { href: Option<Url> }'}))
+    merged = rust_models.merged('toy', [('toy', '1', *own), ('lib', '2', *library)], ('Webfinger',))
+    assert list(merged['types']) == ['A', 'Link', 'Webfinger']
+    with pytest.raises(rust_models.Unsupported, match='root Nowhere is in no source'):
+        rust_models.merged('toy', [('toy', '1', *own), ('lib', '2', *library)], ('Nowhere',))
+
+
+@pytest.mark.parametrize('value, kind, refusals', [
+    ({'a': 'x'}, 'HashMap<String,String>', []),
+    ({'a': ['x']}, 'HashMap<String,String>', ['$.a: not a string: ["x"]']),
+    ({'https://a.example/p': 'x'}, 'HashMap<Url,String>', []),
+    ({'p': 'x'}, 'HashMap<Url,String>', ["$: key 'p': not an absolute URL: 'p'"]),
+    ({'a': {'deep': 1}}, 'Map<String,Value>', []),
+    ([], 'HashMap<String,String>', ['$: not an object: []'])])
+def test_a_maps_keys_and_values_are_checked(value, kind, refusals):
+    assert check(value, kind, MODEL)[0] == refusals

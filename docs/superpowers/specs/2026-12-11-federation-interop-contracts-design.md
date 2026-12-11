@@ -1,6 +1,6 @@
 # Federation interop contracts
 
-Status: phase 1 (Lemmy, documents we serve) implemented 2026-12-11; later phases proposed.
+Status: phase 1 (Lemmy, documents we serve, §4 to §4.4) implemented 2026-12-11; later phases proposed.
 
 ## Problem
 
@@ -105,17 +105,21 @@ Found and fixed in phase 1: `/actor` had no `published`, which Lemmy's `Instance
 our instance actor. Both instance actor documents now carry the site's creation date, and leave a date out rather
 than answer 500 when a never-saved `Site()` has none.
 
-### §4.2 Per hosted domain (next)
+### §4.2–§4.4 Every domain, feeds, WebFinger and NodeInfo (done)
 
-The same table served on a sister federating domain (tests/three_domains.py), whose ids, names and keys are its own.
+`tests/test_ap_contract_lemmy_domains.py` uses the C3 golden world (accounts and communities with avatars, banners and
+profile fields, a feed) on the primary domain and on a federating sister (shop.example), with a post and a comment on
+the sister, and checks the actors, collections, instance actors and WebFinger answers on both. The contract gained the
+types Lemmy reads outside its ActivityPub crate, named as `roots=`: the library's `Webfinger`, and lemmy_routes'
+`NodeInfoWellKnown` and `NodeInfo`, which its scheduled task reads a peer's software with.
 
-### §4.3 Feeds
-
-`/f/<name>` as `PersonOrGroup`, the type Lemmy's search reads an unknown actor into.
-
-### §4.4 WebFinger and NodeInfo
-
-`activitypub_federation`'s `Webfinger` type, and the NodeInfo type Lemmy reads a server's software from.
+- **NodeInfo** is checked the way Lemmy reads it: `/.well-known/nodeinfo`, then the first link whose rel starts with
+  `http://nodeinfo.diaspora.software/ns/schema/2.` (ours: 2.0), read as `NodeInfo`. It parses. Found and kept: 2.1's
+  `metadata.capabilities` (upstream's list of the FEPs implemented) is an array, and Lemmy reads `metadata` as text to
+  text, so it could not read 2.1 at all. It never follows 2.1 while 2.0 is listed first, as upstream ordered it "to be
+  more similar to Lemmy"; a test pins both facts, so a change to the order or the field shows.
+- **Feeds** (`type: Feed`) are PieFed's own: Lemmy's search reads an unknown address as `PersonOrGroup` and refuses a
+  feed on its type alone, which is right. A test pins that the type is the only refusal.
 
 ## §5 Activities we send (phase 2)
 
