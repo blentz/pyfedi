@@ -1,0 +1,139 @@
+{
+ "source": "lemmy 0.19.22 crates/apub/assets/lemmy, typed by its own tests (test_json::<T>, test_parse_lemmy_item::<T>)",
+ "parses": {
+  "activities/block/block_user.json": [
+   "BlockUser"
+  ],
+  "activities/block/undo_block_user.json": [
+   "UndoBlockUser"
+  ],
+  "activities/community/add_featured_post.json": [
+   "CollectionAdd"
+  ],
+  "activities/community/add_mod.json": [
+   "CollectionAdd"
+  ],
+  "activities/community/announce_create_page.json": [
+   "AnnounceActivity"
+  ],
+  "activities/community/lock_page.json": [
+   "LockPage"
+  ],
+  "activities/community/remove_featured_post.json": [
+   "CollectionRemove"
+  ],
+  "activities/community/remove_mod.json": [
+   "CollectionRemove"
+  ],
+  "activities/community/report_page.json": [
+   "Report"
+  ],
+  "activities/community/undo_lock_page.json": [
+   "UndoLockPage"
+  ],
+  "activities/community/update_community.json": [
+   "UpdateCommunity"
+  ],
+  "activities/create_or_update/create_note.json": [
+   "CreateOrUpdateNote",
+   "GroupInboxActivities",
+   "PersonInboxActivities"
+  ],
+  "activities/create_or_update/create_page.json": [
+   "CreateOrUpdatePage"
+  ],
+  "activities/create_or_update/create_private_message.json": [
+   "CreateOrUpdateChatMessage",
+   "PersonInboxActivities"
+  ],
+  "activities/create_or_update/update_page.json": [
+   "CreateOrUpdatePage"
+  ],
+  "activities/deletion/delete_page.json": [
+   "Delete"
+  ],
+  "activities/deletion/delete_private_message.json": [
+   "Delete"
+  ],
+  "activities/deletion/delete_user.json": [
+   "DeleteUser",
+   "SharedInboxActivities"
+  ],
+  "activities/deletion/remove_note.json": [
+   "Delete"
+  ],
+  "activities/deletion/undo_delete_page.json": [
+   "UndoDelete"
+  ],
+  "activities/deletion/undo_delete_private_message.json": [
+   "UndoDelete"
+  ],
+  "activities/deletion/undo_remove_note.json": [
+   "UndoDelete"
+  ],
+  "activities/following/accept.json": [
+   "AcceptFollow",
+   "PersonInboxActivities"
+  ],
+  "activities/following/follow.json": [
+   "Follow",
+   "GroupInboxActivities"
+  ],
+  "activities/following/undo_follow.json": [
+   "UndoFollow"
+  ],
+  "activities/voting/dislike_page.json": [
+   "Vote"
+  ],
+  "activities/voting/like_note.json": [
+   "Vote"
+  ],
+  "activities/voting/undo_dislike_page.json": [
+   "UndoVote"
+  ],
+  "activities/voting/undo_like_note.json": [
+   "UndoVote"
+  ],
+  "collections/group_featured_posts.json": [
+   "GroupFeatured"
+  ],
+  "collections/group_followers.json": [
+   "GroupFollowers"
+  ],
+  "collections/group_moderators.json": [
+   "GroupModerators"
+  ],
+  "collections/group_outbox.json": [
+   "GroupOutbox"
+  ],
+  "collections/person_outbox.json": [
+   "EmptyOutbox"
+  ],
+  "objects/chat_message.json": [
+   "ChatMessage"
+  ],
+  "objects/group.json": [
+   "Group"
+  ],
+  "objects/instance.json": [
+   "Instance"
+  ],
+  "objects/note.json": [
+   "Note"
+  ],
+  "objects/page.json": [
+   "Page"
+  ],
+  "objects/person.json": [
+   "Person"
+  ],
+  "objects/tombstone.json": [
+   "Tombstone"
+  ]
+ },
+ "refused": {
+  "objects/note.json": [
+   "Page"
+  ]
+ }
+}

@@ -1,0 +1,3545 @@
+{
+ "server": "lemmy",
+ "sources": {
+  "lemmy": "0.19.22",
+  "activitypub_federation": "0.5.12",
+  "activitystreams-kinds": "0.3.0"
+ },
+ "objects": {
+  "SiteOrCommunity": "InstanceOrGroup",
+  "ApubCommunityFeatured": "GroupFeatured",
+  "ApubCommunityFollower": "GroupFollowers",
+  "ApubCommunityModerators": "GroupModerators",
+  "ApubCommunityOutbox": "GroupOutbox",
+  "PostOrComment": "PageOrNote",
+  "SearchableObjects": "SearchableKinds",
+  "SiteOrCommunityOrUser": "SiteOrPersonOrGroup",
+  "UserOrCommunity": "PersonOrGroup",
+  "ApubComment": "Note",
+  "ApubCommunity": "Group",
+  "ApubSite": "Instance",
+  "ApubPerson": "Person",
+  "ApubPost": "Page",
+  "ApubPrivateMessage": "ChatMessage"
+ },
+ "types": {
+  "AcceptFollow": {
+   "source": "lemmy 0.19.22 protocol/activities/following/accept.rs:15",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubCommunity>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<[ObjectId<ApubPerson>;1]>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Follow",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AcceptType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "AcceptType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Accept",
+     "value": "Accept"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "ActivityQuery": {
+   "source": "lemmy 0.19.22 http/mod.rs:91",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type_",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "AddType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Add",
+     "value": "Add"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "AnnouncableActivities": {
+   "source": "lemmy 0.19.22 activity_lists.rs:83",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "CreateOrUpdateComment",
+     "type": "CreateOrUpdateNote"
+    },
+    {
+     "name": "CreateOrUpdatePost",
+     "type": "CreateOrUpdatePage"
+    },
+    {
+     "name": "Vote",
+     "type": "Vote"
+    },
+    {
+     "name": "UndoVote",
+     "type": "UndoVote"
+    },
+    {
+     "name": "Delete",
+     "type": "Delete"
+    },
+    {
+     "name": "UndoDelete",
+     "type": "UndoDelete"
+    },
+    {
+     "name": "UpdateCommunity",
+     "type": "UpdateCommunity"
+    },
+    {
+     "name": "BlockUser",
+     "type": "BlockUser"
+    },
+    {
+     "name": "UndoBlockUser",
+     "type": "UndoBlockUser"
+    },
+    {
+     "name": "CollectionAdd",
+     "type": "CollectionAdd"
+    },
+    {
+     "name": "CollectionRemove",
+     "type": "CollectionRemove"
+    },
+    {
+     "name": "LockPost",
+     "type": "LockPage"
+    },
+    {
+     "name": "UndoLockPost",
+     "type": "UndoLockPage"
+    },
+    {
+     "name": "Page",
+     "type": "Page"
+    }
+   ]
+  },
+  "AnnounceActivity": {
+   "source": "lemmy 0.19.22 protocol/activities/community/announce.rs:13",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubCommunity>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "IdOrNestedObject<RawAnnouncableActivities>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AnnounceType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "AnnounceType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Announce",
+     "value": "Announce"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "ApplicationType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Application",
+     "value": "Application"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "Attachment": {
+   "source": "lemmy 0.19.22 protocol/objects/page.rs:111",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Link",
+     "type": "Link"
+    },
+    {
+     "name": "Image",
+     "type": "Image"
+    },
+    {
+     "name": "Document",
+     "type": "Document"
+    }
+   ]
+  },
+  "AttributedTo": {
+   "source": "lemmy 0.19.22 protocol/objects/mod.rs:132",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Lemmy",
+     "type": "PersonOrGroupModerators"
+    },
+    {
+     "name": "Peertube",
+     "type": "Vec<AttributedToPeertube>"
+    }
+   ]
+  },
+  "AttributedToPeertube": {
+   "source": "lemmy 0.19.22 protocol/objects/mod.rs:139",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "PersonOrGroupType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "ObjectId<UserOrCommunity>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "BlockType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Block",
+     "value": "Block"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "BlockUser": {
+   "source": "lemmy 0.19.22 protocol/activities/block/block_user.rs:23",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "target",
+     "aliases": [],
+     "type": "ObjectId<SiteOrCommunity>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "BlockType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "removeData",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "expires",
+     "aliases": [],
+     "type": "Option<DateTime<Utc>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "endTime",
+     "aliases": [],
+     "type": "Option<DateTime<Utc>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "ChatMessage": {
+   "source": "lemmy 0.19.22 protocol/objects/chat_message.rs:19",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "ChatMessageType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "ObjectId<ApubPrivateMessage>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "attributedTo",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "[ObjectId<ApubPerson>;1]",
+     "required": true,
+     "with": "one",
+     "flatten": false
+    },
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "mediaType",
+     "aliases": [],
+     "type": "Option<MediaTypeHtml>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "source",
+     "aliases": [],
+     "type": "Option<Source>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "Option<DateTime<Utc>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "updated",
+     "aliases": [],
+     "type": "Option<DateTime<Utc>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "ChatMessageType": {
+   "source": "lemmy 0.19.22 protocol/objects/chat_message.rs:36",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "ChatMessage",
+     "value": "ChatMessage"
+    }
+   ]
+  },
+  "CollectionAdd": {
+   "source": "lemmy 0.19.22 protocol/activities/community/collection_add.rs:20",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "target",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AddType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "CollectionId": {
+   "source": "activitypub_federation 0.5.12 fetch/collection_id.rs:12",
+   "parameters": [
+    "Kind"
+   ],
+   "kind": "newtype",
+   "type": "Box<Url>"
+  },
+  "CollectionRemove": {
+   "source": "lemmy 0.19.22 protocol/activities/community/collection_remove.rs:20",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "RemoveType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "target",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "CollectionType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Collection",
+     "value": "Collection"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "CommentQuery": {
+   "source": "lemmy 0.19.22 http/comment.rs:22",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "comment_id",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "CommunityQuery": {
+   "source": "lemmy 0.19.22 http/community.rs:29",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "community_name",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "CreateOrUpdateChatMessage": {
+   "source": "lemmy 0.19.22 protocol/activities/create_or_update/chat_message.rs:11",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "[ObjectId<ApubPerson>;1]",
+     "required": true,
+     "with": "one",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ChatMessage",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "CreateOrUpdateType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "CreateOrUpdateNote": {
+   "source": "lemmy 0.19.22 protocol/activities/create_or_update/note.rs:20",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Note",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "tag",
+     "aliases": [],
+     "type": "Vec<MentionOrValue>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "CreateOrUpdateType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "CreateOrUpdatePage": {
+   "source": "lemmy 0.19.22 protocol/activities/create_or_update/page.rs:18",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Page",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "CreateOrUpdateType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "CreateOrUpdateType": {
+   "source": "lemmy 0.19.22 protocol/activities/mod.rs:12",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Create",
+     "value": "Create"
+    },
+    {
+     "name": "Update",
+     "value": "Update"
+    }
+   ]
+  },
+  "Delete": {
+   "source": "lemmy 0.19.22 protocol/activities/deletion/delete.rs:26",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "IdOrNestedObject<Tombstone>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "DeleteType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "removeData",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "DeleteType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Delete",
+     "value": "Delete"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "DeleteUser": {
+   "source": "lemmy 0.19.22 protocol/activities/deletion/delete_user.rs:14",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "DeleteType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "removeData",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Document": {
+   "source": "lemmy 0.19.22 protocol/objects/page.rs:100",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "DocumentType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "mediaType",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "DocumentType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Document",
+     "value": "Document"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "EmptyOutbox": {
+   "source": "lemmy 0.19.22 protocol/collections/empty_outbox.rs:9",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "OrderedCollectionType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "orderedItems",
+     "aliases": [],
+     "type": "Vec<()>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "totalItems",
+     "aliases": [],
+     "type": "i32",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Endpoints": {
+   "source": "lemmy 0.19.22 protocol/objects/mod.rs:28",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "sharedInbox",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "FlagType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Flag",
+     "value": "Flag"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "Follow": {
+   "source": "lemmy 0.19.22 protocol/activities/following/follow.rs:12",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<[ObjectId<UserOrCommunity>;1]>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectId<UserOrCommunity>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "FollowType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "FollowType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Follow",
+     "value": "Follow"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "Group": {
+   "source": "lemmy 0.19.22 protocol/objects/group.rs:40",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "GroupType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "ObjectId<ApubCommunity>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "preferredUsername",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "inbox",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "followers",
+     "aliases": [],
+     "type": "Option<CollectionId<ApubCommunityFollower>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "publicKey",
+     "aliases": [],
+     "type": "PublicKey",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "source",
+     "aliases": [],
+     "type": "Option<Source>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "icon",
+     "aliases": [],
+     "type": "Option<ImageObject>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "image",
+     "aliases": [],
+     "type": "Option<ImageObject>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "sensitive",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "attributedTo",
+     "aliases": [],
+     "type": "Option<AttributedTo>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "postingRestrictedToMods",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "outbox",
+     "aliases": [],
+     "type": "CollectionId<ApubCommunityOutbox>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "endpoints",
+     "aliases": [],
+     "type": "Option<Endpoints>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "featured",
+     "aliases": [],
+     "type": "Option<CollectionId<ApubCommunityFeatured>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "language",
+     "aliases": [],
+     "type": "Vec<LanguageTag>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "Option<DateTime<Utc>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "updated",
+     "aliases": [],
+     "type": "Option<DateTime<Utc>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "GroupFeatured": {
+   "source": "lemmy 0.19.22 protocol/collections/group_featured.rs:8",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "OrderedCollectionType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "totalItems",
+     "aliases": [],
+     "type": "i32",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "orderedItems",
+     "aliases": [],
+     "type": "Vec<Page>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "GroupFollowers": {
+   "source": "lemmy 0.19.22 protocol/collections/group_followers.rs:7",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "CollectionType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "totalItems",
+     "aliases": [],
+     "type": "i32",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "items",
+     "aliases": [],
+     "type": "Vec<()>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "GroupInboxActivities": {
+   "source": "lemmy 0.19.22 activity_lists.rs:56",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Follow",
+     "type": "Follow"
+    },
+    {
+     "name": "UndoFollow",
+     "type": "UndoFollow"
+    },
+    {
+     "name": "Report",
+     "type": "Report"
+    },
+    {
+     "name": "AnnouncableActivities",
+     "type": "RawAnnouncableActivities"
+    }
+   ]
+  },
+  "GroupModerators": {
+   "source": "lemmy 0.19.22 protocol/collections/group_moderators.rs:11",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "OrderedCollectionType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "orderedItems",
+     "aliases": [],
+     "type": "Vec<ObjectId<ApubPerson>>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "GroupOutbox": {
+   "source": "lemmy 0.19.22 protocol/collections/group_outbox.rs:8",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "OrderedCollectionType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "totalItems",
+     "aliases": [],
+     "type": "i32",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "orderedItems",
+     "aliases": [],
+     "type": "Vec<AnnounceActivity>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "GroupType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Group",
+     "value": "Group"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "Hashtag": {
+   "source": "lemmy 0.19.22 protocol/objects/page.rs:160",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "href",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "HashtagType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "HashtagType": {
+   "source": "lemmy 0.19.22 protocol/objects/page.rs:168",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Hashtag",
+     "value": "Hashtag"
+    }
+   ]
+  },
+  "IdOrNestedObject": {
+   "source": "lemmy 0.19.22 protocol/mod.rs:62",
+   "parameters": [
+    "Kind"
+   ],
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Id",
+     "type": "Url"
+    },
+    {
+     "name": "NestedObject",
+     "type": "Kind"
+    }
+   ]
+  },
+  "Image": {
+   "source": "lemmy 0.19.22 protocol/objects/page.rs:90",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "ImageType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "ImageObject": {
+   "source": "lemmy 0.19.22 protocol/mod.rs:37",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "ImageType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "ImageType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Image",
+     "value": "Image"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "Instance": {
+   "source": "lemmy 0.19.22 protocol/objects/instance.rs:18",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "ApplicationType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "ObjectId<ApubSite>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "preferredUsername",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "inbox",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "outbox",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "publicKey",
+     "aliases": [],
+     "type": "PublicKey",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "source",
+     "aliases": [],
+     "type": "Option<Source>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "mediaType",
+     "aliases": [],
+     "type": "Option<MediaTypeHtml>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "icon",
+     "aliases": [],
+     "type": "Option<ImageObject>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "image",
+     "aliases": [],
+     "type": "Option<ImageObject>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "language",
+     "aliases": [],
+     "type": "Vec<LanguageTag>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "contentWarning",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "DateTime<Utc>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "updated",
+     "aliases": [],
+     "type": "Option<DateTime<Utc>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "InstanceOrGroup": {
+   "source": "lemmy 0.19.22 activities/block/mod.rs:43",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Instance",
+     "type": "Instance"
+    },
+    {
+     "name": "Group",
+     "type": "Group"
+    }
+   ]
+  },
+  "LanguageTag": {
+   "source": "lemmy 0.19.22 protocol/objects/mod.rs:35",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "identifier",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Link": {
+   "source": "lemmy 0.19.22 protocol/objects/page.rs:82",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "href",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "mediaType",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "LinkType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "LinkType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Link",
+     "value": "Link"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "LockPage": {
+   "source": "lemmy 0.19.22 protocol/activities/community/lock_page.rs:26",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectId<ApubPost>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "LockType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "LockType": {
+   "source": "lemmy 0.19.22 protocol/activities/community/lock_page.rs:20",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Lock",
+     "value": "Lock"
+    }
+   ]
+  },
+  "MediaTypeHtml": {
+   "source": "activitypub_federation 0.5.12 protocol/values.rs:49",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Html",
+     "value": "text/html"
+    }
+   ]
+  },
+  "MediaTypeMarkdown": {
+   "source": "activitypub_federation 0.5.12 protocol/values.rs:39",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Markdown",
+     "value": "text/markdown"
+    }
+   ]
+  },
+  "MediaTypeMarkdownOrHtml": {
+   "source": "activitypub_federation 0.5.12 protocol/values.rs:57",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Markdown",
+     "value": "text/markdown"
+    },
+    {
+     "name": "Html",
+     "value": "text/html"
+    }
+   ]
+  },
+  "Mention": {
+   "source": "lemmy 0.19.22 mentions.rs:27",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "href",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "MentionType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "MentionOrValue": {
+   "source": "lemmy 0.19.22 mentions.rs:21",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Mention",
+     "type": "Mention"
+    },
+    {
+     "name": "Value",
+     "type": "Value"
+    }
+   ]
+  },
+  "MentionType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Mention",
+     "value": "Mention"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "Note": {
+   "source": "lemmy 0.19.22 protocol/objects/note.rs:36",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "NoteType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "ObjectId<ApubComment>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "attributedTo",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "inReplyTo",
+     "aliases": [],
+     "type": "ObjectId<PostOrComment>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "mediaType",
+     "aliases": [],
+     "type": "Option<MediaTypeMarkdownOrHtml>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "source",
+     "aliases": [],
+     "type": "Option<Source>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "Option<DateTime<Utc>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "updated",
+     "aliases": [],
+     "type": "Option<DateTime<Utc>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "tag",
+     "aliases": [],
+     "type": "Vec<MentionOrValue>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "distinguished",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "language",
+     "aliases": [],
+     "type": "Option<LanguageTag>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "attachment",
+     "aliases": [],
+     "type": "Vec<Attachment>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "NoteType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Note",
+     "value": "Note"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "ObjectId": {
+   "source": "activitypub_federation 0.5.12 fetch/object_id.rs:57",
+   "parameters": [
+    "Kind"
+   ],
+   "kind": "newtype",
+   "type": "Box<Url>"
+  },
+  "OrderedCollectionType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "OrderedCollection",
+     "value": "OrderedCollection"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "Page": {
+   "source": "lemmy 0.19.22 protocol/objects/page.rs:48",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "PageType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "ObjectId<ApubPost>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "attributedTo",
+     "aliases": [],
+     "type": "AttributedTo",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "inReplyTo",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": "not_present",
+     "flatten": false
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "mediaType",
+     "aliases": [],
+     "type": "Option<MediaTypeMarkdownOrHtml>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "source",
+     "aliases": [],
+     "type": "Option<Source>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "attachment",
+     "aliases": [],
+     "type": "Vec<Attachment>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "image",
+     "aliases": [],
+     "type": "Option<ImageObject>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "sensitive",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "Option<DateTime<Utc>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "updated",
+     "aliases": [],
+     "type": "Option<DateTime<Utc>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "language",
+     "aliases": [],
+     "type": "Option<LanguageTag>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "tag",
+     "aliases": [],
+     "type": "Vec<Hashtag>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "PageOrNote": {
+   "source": "lemmy 0.19.22 fetcher/post_or_comment.rs:30",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Page",
+     "type": "Box<Page>"
+    },
+    {
+     "name": "Note",
+     "type": "Note"
+    }
+   ]
+  },
+  "PageType": {
+   "source": "lemmy 0.19.22 protocol/objects/page.rs:37",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Page",
+     "value": "Page"
+    },
+    {
+     "name": "Article",
+     "value": "Article"
+    },
+    {
+     "name": "Note",
+     "value": "Note"
+    },
+    {
+     "name": "Video",
+     "value": "Video"
+    },
+    {
+     "name": "Event",
+     "value": "Event"
+    }
+   ]
+  },
+  "Person": {
+   "source": "lemmy 0.19.22 protocol/objects/person.rs:24",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UserTypes",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "preferredUsername",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "inbox",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "outbox",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "publicKey",
+     "aliases": [],
+     "type": "PublicKey",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "source",
+     "aliases": [],
+     "type": "Option<Source>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "icon",
+     "aliases": [],
+     "type": "Option<ImageObject>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "image",
+     "aliases": [],
+     "type": "Option<ImageObject>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "matrixUserId",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "endpoints",
+     "aliases": [],
+     "type": "Option<Endpoints>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "Option<DateTime<Utc>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "updated",
+     "aliases": [],
+     "type": "Option<DateTime<Utc>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "PersonInboxActivities": {
+   "source": "lemmy 0.19.22 activity_lists.rs:68",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Follow",
+     "type": "Follow"
+    },
+    {
+     "name": "AcceptFollow",
+     "type": "AcceptFollow"
+    },
+    {
+     "name": "UndoFollow",
+     "type": "UndoFollow"
+    },
+    {
+     "name": "CreateOrUpdatePrivateMessage",
+     "type": "CreateOrUpdateChatMessage"
+    },
+    {
+     "name": "Delete",
+     "type": "Delete"
+    },
+    {
+     "name": "UndoDelete",
+     "type": "UndoDelete"
+    },
+    {
+     "name": "AnnounceActivity",
+     "type": "AnnounceActivity"
+    },
+    {
+     "name": "AnnouncableActivities",
+     "type": "AnnouncableActivities"
+    }
+   ]
+  },
+  "PersonOrGroup": {
+   "source": "lemmy 0.19.22 fetcher/user_or_community.rs:25",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Person",
+     "type": "Person"
+    },
+    {
+     "name": "Group",
+     "type": "Group"
+    }
+   ]
+  },
+  "PersonOrGroupModerators": {
+   "source": "lemmy 0.19.22 protocol/objects/mod.rs:104",
+   "kind": "newtype",
+   "type": "Url"
+  },
+  "PersonOrGroupType": {
+   "source": "lemmy 0.19.22 fetcher/user_or_community.rs:31",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Person",
+     "value": "Person"
+    },
+    {
+     "name": "Group",
+     "value": "Group"
+    }
+   ]
+  },
+  "PersonQuery": {
+   "source": "lemmy 0.19.22 http/person.rs:21",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "user_name",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "PostQuery": {
+   "source": "lemmy 0.19.22 http/post.rs:22",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "post_id",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "PublicKey": {
+   "source": "activitypub_federation 0.5.12 protocol/public_key.rs:11",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "owner",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "publicKeyPem",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "RawAnnouncableActivities": {
+   "source": "lemmy 0.19.22 protocol/activities/community/announce.rs:28",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "other",
+     "aliases": [],
+     "type": "Map<String,Value>",
+     "required": false,
+     "with": null,
+     "flatten": true
+    }
+   ],
+   "deny_unknown": false
+  },
+  "RemoveType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Remove",
+     "value": "Remove"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "Report": {
+   "source": "lemmy 0.19.22 protocol/activities/community/report.rs:20",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "[ObjectId<ApubCommunity>;1]",
+     "required": true,
+     "with": "one",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ReportObject",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "FlagType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "ReportObject": {
+   "source": "lemmy 0.19.22 protocol/activities/community/report.rs:47",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Lemmy",
+     "type": "ObjectId<PostOrComment>"
+    },
+    {
+     "name": "Mastodon",
+     "type": "Vec<Url>"
+    }
+   ]
+  },
+  "SearchableKinds": {
+   "source": "lemmy 0.19.22 fetcher/search.rs:64",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Page",
+     "type": "Box<Page>"
+    },
+    {
+     "name": "Note",
+     "type": "Note"
+    },
+    {
+     "name": "PersonOrGroup",
+     "type": "Box<PersonOrGroup>"
+    }
+   ]
+  },
+  "SharedInboxActivities": {
+   "source": "lemmy 0.19.22 activity_lists.rs:41",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Follow",
+     "type": "Follow"
+    },
+    {
+     "name": "AcceptFollow",
+     "type": "AcceptFollow"
+    },
+    {
+     "name": "UndoFollow",
+     "type": "UndoFollow"
+    },
+    {
+     "name": "CreateOrUpdatePrivateMessage",
+     "type": "CreateOrUpdateChatMessage"
+    },
+    {
+     "name": "Report",
+     "type": "Report"
+    },
+    {
+     "name": "AnnounceActivity",
+     "type": "AnnounceActivity"
+    },
+    {
+     "name": "RawAnnouncableActivities",
+     "type": "RawAnnouncableActivities"
+    }
+   ]
+  },
+  "SiteOrPersonOrGroup": {
+   "source": "lemmy 0.19.22 fetcher/site_or_community_or_user.rs:25",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Instance",
+     "type": "Instance"
+    },
+    {
+     "name": "PersonOrGroup",
+     "type": "PersonOrGroup"
+    }
+   ]
+  },
+  "Source": {
+   "source": "lemmy 0.19.22 protocol/mod.rs:21",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "mediaType",
+     "aliases": [],
+     "type": "MediaTypeMarkdown",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Tombstone": {
+   "source": "lemmy 0.19.22 protocol/objects/tombstone.rs:10",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "TombstoneType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "TombstoneType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Tombstone",
+     "value": "Tombstone"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "UndoBlockUser": {
+   "source": "lemmy 0.19.22 protocol/activities/block/undo_block_user.rs:21",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "BlockUser",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UndoType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoDelete": {
+   "source": "lemmy 0.19.22 protocol/activities/deletion/undo_delete.rs:21",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Delete",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UndoType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoFollow": {
+   "source": "lemmy 0.19.22 protocol/activities/following/undo_follow.rs:12",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<[ObjectId<ApubPerson>;1]>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Follow",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UndoType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoLockPage": {
+   "source": "lemmy 0.19.22 protocol/activities/community/lock_page.rs:41",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "LockPage",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UndoType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Undo",
+     "value": "Undo"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "UndoVote": {
+   "source": "lemmy 0.19.22 protocol/activities/voting/undo_vote.rs:14",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Vote",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UndoType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Unparsed": {
+   "source": "lemmy 0.19.22 protocol/mod.rs:54",
+   "kind": "newtype",
+   "type": "HashMap<String,serde_json::Value>"
+  },
+  "UpdateCommunity": {
+   "source": "lemmy 0.19.22 protocol/activities/community/update.rs:21",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Box<Group>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UpdateType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UpdateType": {
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Update",
+     "value": "Update"
+    }
+   ],
+   "source": "activitystreams-kinds 0.3.0 lib.rs"
+  },
+  "UserSettingsBackup": {
+   "source": "lemmy 0.19.22 api/user_settings_backup.rs:49",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "display_name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "bio",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "avatar",
+     "aliases": [],
+     "type": "Option<DbUrl>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "banner",
+     "aliases": [],
+     "type": "Option<DbUrl>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "matrix_id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "bot_account",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "settings",
+     "aliases": [],
+     "type": "Option<LocalUser>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "vote_display_mode_settings",
+     "aliases": [],
+     "type": "Option<LocalUserVoteDisplayMode>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "followed_communities",
+     "aliases": [],
+     "type": "Vec<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "saved_posts",
+     "aliases": [],
+     "type": "Vec<ObjectId<ApubPost>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "saved_comments",
+     "aliases": [],
+     "type": "Vec<ObjectId<ApubComment>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "blocked_communities",
+     "aliases": [],
+     "type": "Vec<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "blocked_users",
+     "aliases": [],
+     "type": "Vec<ObjectId<ApubPerson>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "blocked_instances",
+     "aliases": [],
+     "type": "Vec<String>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UserTypes": {
+   "source": "lemmy 0.19.22 protocol/objects/person.rs:15",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Person",
+     "value": "Person"
+    },
+    {
+     "name": "Service",
+     "value": "Service"
+    },
+    {
+     "name": "Organization",
+     "value": "Organization"
+    }
+   ]
+  },
+  "Vote": {
+   "source": "lemmy 0.19.22 protocol/activities/voting/vote.rs:16",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<ApubPerson>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectId<PostOrComment>",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "VoteType",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false
+    },
+    {
+     "key": "audience",
+     "aliases": [],
+     "type": "Option<ObjectId<ApubCommunity>>",
+     "required": false,
+     "with": null,
+     "flatten": false
+    }
+   ],
+   "deny_unknown": false
+  },
+  "VoteType": {
+   "source": "lemmy 0.19.22 protocol/activities/voting/vote.rs:26",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Like",
+     "value": "Like"
+    },
+    {
+     "name": "Dislike",
+     "value": "Dislike"
+    }
+   ]
+  }
+ }
+}

@@ -1525,8 +1525,7 @@ def _activitypub_application(domain):
         # A sister domain's own tagline and logo where it set them (per-domain branding, spec §3.3), else today's
         'summary': ' - '.join(part for part in (site_name, own_value(domain, 'description') or g.site.description)
                               if part),
-        'published': ap_datetime(g.site.created_at),
-        'updated': ap_datetime(g.site.updated),
+        'updated': ap_datetime(g.site.updated) if g.site.updated else None,
         'inbox': f"{base}/inbox",
         'outbox': f"{base}/site_outbox",
         'icon': {
@@ -1539,11 +1538,20 @@ def _activitypub_application(domain):
             'publicKeyPem': instance_actor_public_key(domain)
         }
     }
+    application_data.update(_site_published())
+    application_data = {key: value for key, value in application_data.items() if value is not None}
     resp = jsonify(application_data)
     resp.content_type = ap_media_type()
     resp.headers.set('Cache-Control', 'public, max-age=30')
     resp.headers.set('Vary', 'Accept')
     return resp
+
+
+def _site_published() -> dict:
+    """The instance actors' `published`: when the site was created. Lemmy 0.19 cannot read an instance actor without
+    one (its `Instance` type requires it, tests/test_ap_contract_lemmy_served.py). Left out, rather than a 500, when a
+    `Site()` that was never saved has no date."""
+    return {'published': ap_datetime(g.site.created_at)} if g.site.created_at else {}
 
 
 # instance actor (literally uses the word 'actor' without the /u/)
@@ -1572,7 +1580,8 @@ def instance_actor():
         },
         'endpoints': {
             'sharedInbox': f"{base}/inbox",
-        }
+        },
+        **_site_published(),
     }
     resp = jsonify(application_data)
     resp.content_type = ap_media_type()

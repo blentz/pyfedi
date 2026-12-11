@@ -1,0 +1,145 @@
+# Federation interop contracts
+
+Status: phase 1 (Lemmy, documents we serve) implemented 2026-12-11; later phases proposed.
+
+## Problem
+
+Our documents were tested against our own specs, never against what the servers reading them require. Secure mode's
+minimal actor document left out `outbox`, which Lemmy needs to read a Person or a Group, so every Lemmy server refused
+everything we sent for about ten days. Nothing in the suite knew Lemmy's rules, or any other implementation's.
+
+## Goal
+
+A test fails when a document we serve or send is one a peer cannot read: a required field missing, a value of a
+shape it rejects, a type name it does not take. The rules come from each peer's own source at a pinned release,
+read mechanically where the source is declarative, and each rule names the source line it came from, so it can be
+refreshed when the peer releases.
+
+Both directions, in phases:
+
+1. What we serve and send parses on their side (this spec's §4 and §5).
+2. What they send parses on ours, from documents captured from each implementation (§6).
+
+Implementations, in rough order of our traffic: Lemmy, Mbin, PieFed (other versions), Mastodon, PeerTube, Castopod,
+Misskey and Sharkey, GoToSocial, Pleroma and Akkoma, Friendica, Pixelfed, and the rest.
+
+## §3 Contracts
+
+### §3.1 Rust servers (Lemmy): `interop/rust_models.py`
+
+Lemmy reads every document into serde types (`crates/apub/src/protocol/`), through the `activitypub_federation`
+library and the `activitystreams-kinds` crate. serde's derive is declarative, so the types are read from the source:
+
+    python3 -m interop.rust_models lemmy lemmy=0.19.22=<lemmy>/crates/apub/src \
+        activitypub_federation=0.5.12=<crate>/src activitystreams-kinds=0.3.0=<crate>/src \
+        > tests/fixtures/ap_contracts/lemmy.json
+
+The library versions are the ones in Lemmy's `Cargo.lock` at that tag; the crates are fetched from crates.io and
+checked against the lock file's checksums. Kept, per type: a struct's fields under their JSON names (`rename_all`,
+`rename`, `alias`), which are required (not an `Option` without `deserialize_with`, no `default`, not `flatten`),
+and the helper named in `deserialize_with` (`one_or_many`, `one`, `skip_error`, `not_present`); a newtype as its
+inner type; an enum's variants (unit ones as their strings, `untagged` ones as the types they hold); generic
+parameters; and `objects`, each `impl Object`'s `type Kind` (the document Lemmy fetches for an `ObjectId<ApubPerson>`).
+Every type names its source file and line. Anything the reader cannot express exactly (a manual `impl Deserialize`,
+an unknown `deserialize_with` helper, an externally tagged enum with data, a type defined twice) stops the read
+rather than guess. `#[cfg(test)]` modules are skipped.
+
+### §3.2 The checker: `tests/ap_peer_contract.py`
+
+`check(document, type, contract)` applies serde_json's rules and answers two lists, each entry a path and what is
+wrong there:
+- **refusals**: what fails the peer's parse, so it drops the whole document, and every activity that needed it;
+- **losses**: a field read with `deserialize_skip_error` whose bad value the peer silently drops (an avatar it cannot
+  read), keeping the rest.
+
+A URL is what Rust's url crate parses (a scheme; a host for http and https). A date is RFC 3339 with an offset, as
+chrono requires. Unknown fields are ignored, as serde does by default. A type the contract does not define raises
+`Incomplete`: a contract with a hole never passes a document.
+
+### §3.3 Proof against the peer's own verdicts
+
+Lemmy's sample documents (`crates/apub/assets/lemmy/`, 41 files, Lemmy's own test hosts) are vendored unchanged in
+`tests/fixtures/ap_documents/lemmy-0.19.22/` with the type each is parsed as in Lemmy's own tests
+(`test_json::<T>`, `test_parse_lemmy_item::<T>`). The checker must accept every one Lemmy's tests parse and refuse
+the one they require to fail (`objects/note.json` as a `Page`). During development it also agreed with all 121 of
+Lemmy's test cases, the 80 from other implementations included; those documents name real people and servers, so
+they are not vendored.
+
+### §3.4 Later contracts
+
+- **Mbin** (PHP, Symfony): its ActivityPub factories and the `ActivityPubManager` checks; read by hand into the
+  same JSON shape, each rule with its source line, unless a declarative source is found.
+- **Mastodon** (Ruby): `ActivityPub::ProcessAccountService`, `ActivityPub::Parser::*`, and the JSON-LD handling;
+  rules by hand, with source lines.
+- **PeerTube** (TypeScript): its validators (`sanitizeAndCheckActorObject` and the rest under
+  `server/core/helpers/custom-validators/activitypub/`); rules by hand.
+- **Castopod**, **Misskey**, **GoToSocial**, **Pleroma**: as their traffic warrants.
+
+Hand-read rules use the same contract file shape, so one checker serves all.
+
+## §4 Documents we serve (phase 1: done for Lemmy)
+
+`tests/test_ap_contract_lemmy_served.py` fetches each document through the test client from a realistic world (local
+users with their profile ids, a keyed community with a moderator, a post, a comment, a private message to a Lemmy
+user) and checks it against the type Lemmy reads it as:
+
+| Path | Lemmy type |
+|---|---|
+| `/u/<name>` | `Person` |
+| `/c/<name>` | `Group` |
+| `/actor`, `/` | `Instance` |
+| `/post/<id>` | `Page` |
+| `/comment/<id>` | `Note` |
+| `/private_message/<id>` | `ChatMessage` (served only to a signed fetch from the recipient's server) |
+| `/c/<name>/outbox`, `/followers`, `/moderators`, `/featured` | `GroupOutbox`, `GroupFollowers`, `GroupModerators`, `GroupFeatured` |
+
+each in four forms: secure mode off and on, each to an unsigned fetch and to a signed one. Under secure mode an
+unsigned fetch gets the minimal actor document, which must parse too, or a 401 (Lemmy retries signed). Both lists
+must be empty: no refusal and no loss.
+
+A guard test lists every GET route of the ActivityPub blueprint: each is in the table above, or in `NOT_HERE` with
+the reason Lemmy never parses it, or the later section that will (feeds §4.3, WebFinger and NodeInfo §4.4, announced
+activity ids §5). A new route fails the guard until it is placed.
+
+Found and fixed in phase 1: `/actor` had no `published`, which Lemmy's `Instance` requires, so Lemmy could not read
+our instance actor. Both instance actor documents now carry the site's creation date, and leave a date out rather
+than answer 500 when a never-saved `Site()` has none.
+
+### §4.2 Per hosted domain (next)
+
+The same table served on a sister federating domain (tests/three_domains.py), whose ids, names and keys are its own.
+
+### §4.3 Feeds
+
+`/f/<name>` as `PersonOrGroup`, the type Lemmy's search reads an unknown actor into.
+
+### §4.4 WebFinger and NodeInfo
+
+`activitypub_federation`'s `Webfinger` type, and the NodeInfo type Lemmy reads a server's software from.
+
+## §5 Activities we send (phase 2)
+
+Every activity we deliver, captured at the two transports (the Celery `post_request` body and the `piefed_notifs`
+payload of `publish_async_posts`), checked as the type the receiving inbox reads: `SharedInboxActivities` for Lemmy,
+and the specific activity type for a readable diagnosis. Each kind of activity (Create, Update, Delete, Like,
+Dislike, Announce, Follow, Accept, Reject, Undo, Flag, Block, Add, Remove, Lock) is produced by driving the code that
+sends it, not built by hand. The objects an activity names by id (`ObjectId<T>`) are checked as `T` where we serve
+them, which §4 already does.
+
+## §6 What peers send us (phase 3)
+
+The vendored Lemmy documents, and documents captured from the interop harness (`interop/`, `*.test` hosts) for the
+other implementations, fed through our inbox and object parsers: each must be stored, or refused for a reason the
+test names. Captured documents hold no personal data.
+
+## §7 Keeping contracts current
+
+The contract records the versions it was read from. A peer release is picked up by rerunning the reader at the new
+tag and reviewing the contract diff: a newly required field is a defect in what we serve, found before peers on
+that release refuse us. A check against the peers' latest tags, on a schedule, is an open question.
+
+## §8 Live runs
+
+Optional, before releases rather than on every push: real Lemmy, Mastodon and PeerTube containers in the interop
+harness fetching and parsing our documents end to end, which also exercises the checks after the parse (id and
+domain matching, signatures) that a static contract does not.

@@ -7,11 +7,12 @@ the endpoints a crawler, a fediverse peer or a browser reaches without an
 account, and none of them had a test.
 """
 import json
+from datetime import datetime
 
 import pytest
 from flask import current_app, g
 
-from app import db
+from app import cache, db
 from app.constants import POST_STATUS_REVIEWING
 from app.models import CmsPage, Instance, Site
 from tests.factories import make_community, make_post, make_user
@@ -259,6 +260,26 @@ class TestTheInstanceActor:
         from an actor without one is refused before it is accepted (interop D24 proactive sync)."""
         actor = env.client.get('/actor').get_json()
         assert isinstance(actor.get('name'), str) and actor['name']
+
+    @pytest.mark.parametrize('path', ['/actor', '/'])
+    def test_each_instance_actor_says_when_the_site_was_created(self, env, path):
+        """Lemmy 0.19's `Instance` type requires `published`: without it Lemmy cannot read the actor at all
+        (tests/test_ap_contract_lemmy_served.py)."""
+        env.site.created_at = datetime(2025, 3, 4, 5, 6, 7)
+        db.session.commit()
+        cache.clear()
+        actor = env.client.get(path, headers={'Accept': 'application/activity+json'}).get_json()
+        assert actor['published'] == '2025-03-04T05:06:07+00:00'
+
+    @pytest.mark.parametrize('path', ['/actor', '/'])
+    def test_a_site_with_no_dates_leaves_them_out_instead_of_failing(self, env, path):
+        """A `Site()` never saved has neither date; `ap_datetime(None)` raised, so the document every peer fetches
+        first answered 500."""
+        env.site.created_at = env.site.updated = None
+        cache.clear()
+        response = env.client.get(path, headers={'Accept': 'application/activity+json'})
+        assert response.status_code == 200
+        assert 'published' not in response.get_json() and 'updated' not in response.get_json()
 
 
 class TestTheDiagnosticEndpoints:

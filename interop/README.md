@@ -43,6 +43,12 @@ access tokens last a day; `up` renews them), and the URLs `castopod_podcast` and
   file URL, thumbnail), a PeerTube like comes back as an upvote, an edit renames it, a delete removes it, and a
   restore creates it again.
 
+## Peer contracts
+
+`interop/rust_models.py` reads a Rust server's serde types from its source into a contract
+(`tests/fixtures/ap_contracts/<server>.json`) that the unit tests check our documents against; its docstring has the
+command for Lemmy. It needs only the sources, not this stack (spec 2026-12-11-federation-interop-contracts-design.md).
+
 ## Conformance suites
 
 `interop/run.sh conformance` brings the stack up and runs `interop/conformance/run.sh` in the `conformance-runner`
