@@ -32,7 +32,8 @@ from app.activitypub.entitlement import PRIVATE_HEADERS, actor_document, address
     without_blind_addressing
 from app.activitypub.signature import POST_REQUIRED, HttpSignature, publish_async_posts, signed_at, VerificationError, VerificationFormatError, default_context, LDSignature, \
     send_post_request, verify_with_key_refresh, request_key_id
-from app.activitypub.custom_emoji import learn_emoji, learn_relayed_reaction_emoji, remote_emoji
+from app.activitypub.custom_emoji import learn_emoji, remote_emoji
+from app.activitypub.util import learn_relayed_reaction_emoji
 from app.activitypub.util import MEDIA_OBJECT_TYPES, NEW_CONTENT_TYPES, follow_answer_inbox, MEDIA_URL_KIND, media_url_from, activity_dedupe_key, community_actor_data, refresh_community_profile_task, claim_activity, release_activity, host_of, users_total, active_half_year, active_month, local_posts, local_comments, \
     post_to_activity, post_count_collections, comment_count_collections, find_actor_or_create_cached, find_liked_object, \
     is_activitypub_request, delete_post_or_comment, community_members, \

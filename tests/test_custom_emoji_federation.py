@@ -9,6 +9,7 @@ from flask import render_template_string
 from app import db
 from app.activitypub import routes as activitypub_routes
 from app.activitypub.routes import process_upvote
+from app.activitypub import util as ap_util
 from app.activitypub.util import actor_json_to_model, refresh_user_profile_task
 from app.mastodon.entities import account, custom_emojis
 from app.mastodon.statuses import Page, status
@@ -364,7 +365,7 @@ def test_a_relayed_reaction_from_a_banned_server_fetches_nothing(app, scene, htt
     from app.activitypub import custom_emoji
     monkeypatch.setattr(custom_emoji, 'instance_banned', lambda domain: True)
     voter = _relayed_voter(scene)
-    learned = custom_emoji.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:', RELAY)
+    learned = ap_util.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:', RELAY)
     assert learned == {} and Emoji.query.count() == 0
 
 
@@ -374,7 +375,7 @@ def test_a_relayed_reaction_by_an_actor_without_an_https_id_fetches_nothing(app,
     voter = _relayed_voter(scene)
     like = _relayed_like(scene, voter)
     voter.ap_profile_id = actor_id
-    assert custom_emoji.learn_relayed_reaction_emoji(like, voter, ':blobcat:', RELAY) == {}
+    assert ap_util.learn_relayed_reaction_emoji(like, voter, ':blobcat:', RELAY) == {}
 
 
 def test_the_default_https_port_may_be_spelled_out(app, scene, http_mock, no_announce):
@@ -485,7 +486,7 @@ def test_a_confirmed_image_is_stored_without_committing_the_callers_pending_work
     voter = _relayed_voter(scene)
     http_mock.get(REACTION_ID).mock(return_value=httpx.Response(200, json=_origin_copy(voter)))
     voter.title = 'pending, not committed'
-    learned = custom_emoji.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:', RELAY)
+    learned = ap_util.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:', RELAY)
     assert learned == {':blobcat:': BLOB}
     db.session.rollback()
     assert _learned(scene['peer']) == {(':blobcat:', BLOB)}                  # stored all the same
@@ -493,7 +494,6 @@ def test_a_confirmed_image_is_stored_without_committing_the_callers_pending_work
 
 
 def test_a_failure_storing_the_image_closes_its_session(app, scene, http_mock, monkeypatch):
-    from app.activitypub import custom_emoji
     voter = _relayed_voter(scene)
     http_mock.get(REACTION_ID).mock(return_value=httpx.Response(200, json=_origin_copy(voter)))
     closed = []
@@ -505,8 +505,8 @@ def test_a_failure_storing_the_image_closes_its_session(app, scene, http_mock, m
         def close(self):
             closed.append(True)
 
-    monkeypatch.setattr(custom_emoji, 'learn_emoji', lambda obj, instance_id, session: {})
-    monkeypatch.setattr(custom_emoji, 'get_task_session', Broken)
+    monkeypatch.setattr(ap_util, 'learn_emoji', lambda obj, instance_id, session: {})
+    monkeypatch.setattr(ap_util, 'get_task_session', Broken)
     with pytest.raises(RuntimeError):
-        custom_emoji.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:', RELAY)
+        ap_util.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:', RELAY)
     assert closed == [True]
