@@ -72,6 +72,22 @@ def owner_base(obj) -> str:
     return federating_base(domain)
 
 
+def community_collection_id(community, collection: str) -> str:
+    """The id of a collection of local `community`, built from the stored name as the actor document builds its
+    `outbox`, `followers` and the rest, whatever casing or handle the request named it by."""
+    return f"{owner_base(community)}/c/{community.ap_profile_id.rsplit('/', 1)[-1]}/{collection}"
+
+
+def community_target(community, collection: str) -> str | None:
+    """The `target` of an Add or Remove to `community`'s `featured` or `moderators` collection: for a local community
+    the id its actor document publishes (no creation path stores `ap_featured_url`, and the API's stores no
+    `ap_moderators_url`, so the stored column was None and peers refused the activity), for a remote one the URL
+    its document named, as stored."""
+    if community.is_local():
+        return community_collection_id(community, collection)
+    return community.ap_featured_url if collection == 'featured' else community.ap_moderators_url
+
+
 def naming_domain(obj) -> DomainInfo | None:
     """The hosted domain our URLs of `obj` are named on: its owner (`owner_domain`); for a remote post or comment,
     the local community it is in, as that community serves its copy (its context and replies collections). None

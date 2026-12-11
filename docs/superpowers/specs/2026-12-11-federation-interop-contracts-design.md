@@ -1,6 +1,6 @@
 # Federation interop contracts
 
-Status: phase 1 (Lemmy, documents we serve, §4 to §4.4) implemented 2026-12-11; later phases proposed.
+Status: for Lemmy, the documents we serve (§4 to §4.4) and the activities we send (§5) implemented 2026-12-11; later phases proposed.
 
 ## Problem
 
@@ -121,14 +121,34 @@ types Lemmy reads outside its ActivityPub crate, named as `roots=`: the library'
 - **Feeds** (`type: Feed`) are PieFed's own: Lemmy's search reads an unknown address as `PersonOrGroup` and refuses a
   feed on its type alone, which is right. A test pins that the type is the only refusal.
 
-## §5 Activities we send (phase 2)
+## §5 Activities we send (done for Lemmy)
 
-Every activity we deliver, captured at the two transports (the Celery `post_request` body and the `piefed_notifs`
-payload of `publish_async_posts`), checked as the type the receiving inbox reads: `SharedInboxActivities` for Lemmy,
-and the specific activity type for a readable diagnosis. Each kind of activity (Create, Update, Delete, Like,
-Dislike, Announce, Follow, Accept, Reject, Undo, Flag, Block, Add, Remove, Lock) is produced by driving the code that
-sends it, not built by hand. The objects an activity names by id (`ObjectId<T>`) are checked as `T` where we serve
-them, which §4 already does.
+`tests/test_ap_contract_lemmy_sent.py` drives the code that sends each activity, against a remote Lemmy community where
+a Lemmy user posts and a local community a Lemmy server follows, and captures every delivery where both transports sign
+it (`HttpSignature.signed_request`: the Celery `post_request`, and the `piefed_notifs` fan-out), serialized at that
+moment. Each scenario asserts the exact sequence it delivers, so one that stops sending fails.
+
+Lemmy's shared inbox reads a delivery as `SharedInboxActivities`, whose last variant (`RawAnnouncableActivities`, only
+`{id, actor}`) takes almost anything; Lemmy then rebuilds a raw activity and parses it as `AnnouncableActivities`, and
+an `Announce` holds its activity in the same raw form. `lemmy_inbox()` follows both stages, so a delivery passes only
+if Lemmy can act on it.
+
+Covered: votes on posts and comments and their undoing; posts and comments created, edited, deleted and restored, in a
+Lemmy community and Announced from ours; votes Announced from ours and sent to the author; a report; joining and
+leaving a community; following and unfollowing a person; a private message, deleted and restored; and in our
+community a lock and unlock, a pin and unpin, a moderator added and removed, a ban and unban, and a community update.
+
+Found and fixed: an `Add` or `Remove` to a local community's `featured` collection (pinning a post) carried
+`"target": null`, as no creation path stores `ap_featured_url` (and the API's stores no `ap_moderators_url`, so a
+moderator change in an API-made community did too). Every peer refuses that, PieFed's own inbox included ("Add has no
+target"). The target is now the collection id the Group document publishes (`community_target`,
+app/federation_urls.py); for a remote community, the URL its document named.
+
+Found and kept: Lemmy 0.19 takes no `Update` of a `Person` in any inbox (it refetches profiles), so a profile update
+sent to a Lemmy server is refused on its type alone, harmlessly; a test pins it.
+
+Next: what a moderator of a remote Lemmy community sends (removals, locks, bans there), the `Accept` of a Lemmy user's
+Follow (sent from inbox processing), boosts, poll votes, answers, and what we relay from other servers.
 
 ## §6 What peers send us (phase 3)
 

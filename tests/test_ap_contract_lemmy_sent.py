@@ -1,0 +1,276 @@
+"""Every activity we deliver to a Lemmy server parses the way its inbox reads it (spec
+2026-12-11-federation-interop-contracts-design.md §5). Each activity is produced by driving the code that sends it,
+and captured where both transports sign it (`HttpSignature.signed_request`: the Celery `post_request`, and the
+`piefed_notifs` fan-out of votes and Announces), serialized at that moment, as callers go on changing the dict.
+
+Lemmy 0.19's shared inbox (crates/apub/src/http/mod.rs) reads a delivery as `SharedInboxActivities`, an untagged enum
+whose last variant, `RawAnnouncableActivities`, is only `{id, actor}` and the rest: almost anything passes that
+first parse. What Lemmy then does with a raw activity (activities/community/announce.rs, `TryFrom`) is rebuild it and
+parse it as `AnnouncableActivities`, and an `Announce` holds its activity in the same raw form. `lemmy_inbox` follows
+both stages, so a delivery passes only if Lemmy can act on it."""
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from app import db
+from app.activitypub.signature import HttpSignature
+from app.chat.util import send_message
+from app.constants import SRC_WEB
+from app.models import CommunityMember, Conversation, UserFollower
+from app.shared.tasks import adds, blocks, deletes, flags, follows, groups, likes, locks, notes, pages, people, \
+    removes
+from app.federation_urls import community_target
+from tests.ap_peer_contract import check, contract
+from tests.factories import make_community, make_instance, make_post, make_post_reply, make_user
+from tests.test_actor_profiles import seed_actors
+
+SERVER = 'https://test.piefed.local'
+LEMMY = 'lemmy.example'
+LEMMY_INBOX = f'https://{LEMMY}/inbox'
+# SharedInboxActivities' variants before its raw catch-all, in serde's order (activity_lists.rs)
+NAMED = ('Follow', 'AcceptFollow', 'UndoFollow', 'CreateOrUpdateChatMessage', 'Report', 'AnnounceActivity')
+
+
+def lemmy_inbox(activity: dict) -> list[str]:
+    """What stops Lemmy 0.19's shared inbox acting on `activity`: [] when nothing does."""
+    lemmy = contract('lemmy')
+    for kind in NAMED:
+        refusals, losses = check(activity, kind, lemmy)
+        if not refusals:
+            if kind == 'AnnounceActivity' and isinstance(activity.get('object'), dict):
+                inner = check(activity['object'], 'AnnouncableActivities', lemmy)
+                return [f'(announced) {problem}' for problem in inner[0] + inner[1]] + losses
+            return losses
+    refusals, losses = check(activity, 'RawAnnouncableActivities', lemmy)
+    if refusals:
+        return [f'matches no SharedInboxActivities variant: {refusals}']
+    refusals, losses = check(activity, 'AnnouncableActivities', lemmy)
+    return refusals + losses
+
+
+@pytest.fixture
+def sent(monkeypatch):
+    """Every signed POST: (inbox, the body as it was serialized). A signed GET would reach the network: it fails."""
+    deliveries = []
+
+    def signed_request(uri, body, private_key, key_id, content_type='application/activity+json', method='post',
+                       timeout=10, send_via_async=False, **_signature):
+        assert method == 'post', f'fetched {uri}'
+        deliveries.append((uri, json.loads(json.dumps(body))))
+        if send_via_async:
+            return uri, {}, json.dumps(body).encode()
+        return SimpleNamespace(status_code=202, text='', close=lambda: None)
+
+    monkeypatch.setattr(HttpSignature, 'signed_request', staticmethod(signed_request))
+    monkeypatch.setattr('app.activitypub.signature.publish_async_posts', lambda signed: None)
+    return deliveries
+
+
+@pytest.fixture
+def world(app, db_session):
+    """alice, a local member, in a remote Lemmy community where bob posts; and a local community a Lemmy server
+    follows, so what happens there is Announced to it."""
+    seed_actors()
+    lemmy = make_instance(LEMMY)
+    lemmy.software, lemmy.inbox = 'lemmy', LEMMY_INBOX
+    alice = make_user(None, 'alice', local=True, with_keys=True)
+    alice.ap_profile_id = alice.ap_public_url = f'{SERVER}/u/alice'
+    bob = make_user(lemmy, 'bob', with_keys=True)
+    remote = make_community(name='lemmybooks', host=LEMMY)
+    remote.instance_id, remote.ap_id, remote.ap_inbox_url = lemmy.id, f'lemmybooks@{LEMMY}', LEMMY_INBOX
+    local = make_community(name='books')
+    local.public_key, local.private_key = alice.public_key, alice.private_key
+    for community in (remote, local):
+        db.session.add(CommunityMember(user_id=alice.id, community_id=community.id, is_moderator=community is local))
+    db.session.add(CommunityMember(user_id=bob.id, community_id=local.id))
+    bobs_post = make_post(remote, bob, f'https://{LEMMY}/post/1', title='bob writes')
+    db.session.commit()
+    return SimpleNamespace(app=app, lemmy=lemmy, alice=alice, bob=bob, remote=remote, local=local, bobs_post=bobs_post)
+
+
+def _to_lemmy(sent) -> list[dict]:
+    bodies = [body for uri, body in sent if uri.startswith(f'https://{LEMMY}/')]
+    assert bodies, f'nothing was delivered to {LEMMY}: {[uri for uri, _ in sent]}'
+    return bodies
+
+
+def _readable(sent):
+    for body in _to_lemmy(sent):
+        problems = lemmy_inbox(body)
+        assert not problems, f'Lemmy 0.19 cannot act on our {body.get("type")}: {problems}\n{json.dumps(body)[:800]}'
+
+
+def _alices_post(world, community):
+    post = make_post(community, world.alice, None, title='alice writes')
+    post.body = 'some **text**'
+    post.ap_id = f'{SERVER}/post/{post.id}'
+    post.body_html = '<p>some <strong>text</strong></p>'
+    db.session.commit()
+    return post
+
+
+def _alices_reply(world, post):
+    reply = make_post_reply(post, world.alice, body='a reply')
+    reply.ap_id = f'{SERVER}/comment/{reply.id}'
+    reply.body_html = '<p>a reply</p>'
+    db.session.commit()
+    return reply
+
+
+def _votes(world):
+    for undo, direction in ((None, 'upvote'), (None, 'downvote'), ('Like', 'upvote')):
+        likes.vote_for_post(False, world.alice.id, world.bobs_post.id, undo, direction)
+    reply = make_post_reply(world.bobs_post, world.bob)
+    reply.ap_id = f'https://{LEMMY}/comment/1'
+    db.session.commit()
+    for undo, direction in ((None, 'upvote'), ('Like', 'upvote')):
+        likes.vote_for_reply(False, world.alice.id, reply.id, undo, direction)
+
+
+def _post_edit_delete_restore(world, community):
+    post = _alices_post(world, community)
+    pages.make_post(False, post.id)
+    pages.edit_post(False, post.id)
+    deletes.delete_post(False, world.alice.id, post.id, reason='spam')
+    deletes.restore_post(False, world.alice.id, post.id)
+
+
+def _reply_edit_delete_restore(world, post):
+    reply = _alices_reply(world, post)
+    notes.make_reply(False, reply.id, None)
+    notes.edit_reply(False, reply.id, None)
+    deletes.delete_reply(False, world.alice.id, reply.id)
+    deletes.restore_reply(False, world.alice.id, reply.id)
+
+
+def _reports(world):
+    flags.report_post(False, world.alice.id, world.bobs_post.id, 'spam', [world.lemmy.id])
+
+
+def _membership(world, app):
+    with app.test_request_context():   # join_community flashes its outcome
+        follows.join_community(False, world.alice.id, world.remote.id, SRC_WEB)
+        follows.leave_community(False, world.alice.id, world.remote.id)
+
+
+def _person_follow(world):
+    follows.follow_user(world.bob.id, world.alice.id, send_async=False)
+    follows.unfollow_user(world.bob.id, world.alice.id, send_async=False)
+
+
+def _private_message(world):
+    conversation = Conversation(user_id=world.alice.id)
+    db.session.add(conversation)
+    db.session.flush()
+    conversation.members.append(world.alice)
+    conversation.members.append(world.bob)
+    db.session.commit()
+    message = send_message('a message', conversation.id, user=world.alice)
+    deletes.delete_pm(False, message.id)
+    deletes.restore_pm(False, message.id)
+
+
+def _moderation_in_our_community(world):
+    """What a moderator of our community does, Announced to the Lemmy server that follows it."""
+    post = _alices_post(world, world.local)
+    pages.make_post(False, post.id)
+    locks.lock_post(False, world.alice.id, post.id)
+    locks.unlock_post(False, world.alice.id, post.id)
+    adds.sticky_post(False, world.alice.id, post.id)
+    removes.unsticky_post(False, world.alice.id, post.id)
+    adds.add_mod(False, world.alice.id, world.bob.id, world.local.id)
+    removes.remove_mod(False, world.alice.id, world.bob.id, world.local.id)
+    blocks.ban_from_community(False, world.bob.id, world.alice.id, world.local.id, None, 'rude')
+    blocks.unban_from_community(False, world.bob.id, world.alice.id, world.local.id, None, 'sorry')
+    groups.edit_community(False, world.alice.id, world.local.id)
+
+
+def _votes_in_our_community(world):
+    post = make_post(world.local, world.bob, f'https://{LEMMY}/post/2', title='bob writes here')
+    db.session.commit()
+    likes.vote_for_post(False, world.alice.id, post.id, None, 'upvote')
+    likes.vote_for_post(False, world.alice.id, post.id, 'Like', 'upvote')
+
+
+def _profile_update(world):
+    """Sent to the servers of the people who follow alice: bob, on Lemmy."""
+    db.session.add(UserFollower(local_user_id=world.alice.id, remote_user_id=world.bob.id, is_accepted=True))
+    db.session.commit()
+    people.update_person(False, world.alice.id)
+
+
+A, U = 'Announce', 'Undo'
+# scenario -> (what drives it, the (type, the type of its object) of each delivery to Lemmy, in order)
+SCENARIOS = {
+    'votes on a Lemmy post and comment': (_votes, [
+        ('Like', None), ('Dislike', None), (U, 'Like'), ('Like', None), (U, 'Like')]),
+    'a post in a Lemmy community, edited, deleted and restored': (lambda w: _post_edit_delete_restore(w, w.remote), [
+        ('Create', 'Page'), ('Update', 'Page'), ('Delete', 'Tombstone'), (U, 'Delete')]),
+    'a comment on a Lemmy post, edited, deleted and restored': (lambda w: _reply_edit_delete_restore(w, w.bobs_post), [
+        ('Create', 'Note'), ('Update', 'Note'), ('Delete', 'Tombstone'), (U, 'Delete')]),
+    'a post in our community, Announced': (lambda w: _post_edit_delete_restore(w, w.local), [
+        (A, 'Create'), (A, 'Update'), (A, 'Delete'), (A, U)]),
+    'a comment in our community, Announced': (lambda w: _reply_edit_delete_restore(w, _alices_post(w, w.local)), [
+        (A, 'Create'), (A, 'Update'), (A, 'Delete'), (A, U)]),
+    'votes in our community, Announced, and to the author': (_votes_in_our_community, [
+        (A, 'Like'), ('Like', None), (A, U), (U, 'Like')]),
+    'a report of a Lemmy post': (_reports, [('Flag', None)]),
+    'joining and leaving a Lemmy community': (lambda w: _membership(w, w.app), [('Follow', None), (U, 'Follow')]),
+    'following and unfollowing a Lemmy user': (_person_follow, [('Follow', None), (U, 'Follow')]),
+    'a private message to a Lemmy user, deleted and restored': (_private_message, [
+        ('Create', 'ChatMessage'), ('Delete', 'Tombstone'), (U, 'Delete')]),
+    'moderation in our community, Announced': (_moderation_in_our_community, [
+        (A, 'Create'), (A, 'Lock'), (A, U), (A, 'Add'), (A, 'Remove'), (A, 'Add'), (A, 'Remove'), (A, 'Block'),
+        (A, U), (A, 'Update')]),
+}
+
+
+@pytest.mark.parametrize('scenario', SCENARIOS)
+def test_lemmy_can_act_on_what_we_send(app, world, sent, scenario):
+    drive, expected = SCENARIOS[scenario]
+    drive(world)
+    assert [(body['type'], body['object'].get('type') if isinstance(body['object'], dict) else None)
+            for body in _to_lemmy(sent)] == expected
+    _readable(sent)
+
+
+def test_lemmy_has_no_use_for_a_profile_update(app, world, sent):
+    """Found and kept (spec §5): Lemmy 0.19 takes no Update of a Person in any inbox (PersonInboxActivities and
+    GroupInboxActivities have none; it refetches profiles instead), so the one we send its servers is refused on its
+    type alone, and does no harm. Mastodon and the others read it."""
+    _profile_update(world)
+    [update] = _to_lemmy(sent)
+    assert lemmy_inbox(update) == ['$: matches no variant of AnnouncableActivities; closest, UpdateCommunity: '
+                                   '$.object.type: "Person" is not one of [\'Group\'] (GroupType)']
+
+
+def test_an_add_or_remove_targets_the_collection_our_community_publishes(app, world):
+    """No creation path stores a local community's `ap_featured_url` (nor the API's its `ap_moderators_url`): the
+    target was None, which every peer refuses. It is now the id the Group document publishes."""
+    assert world.local.ap_featured_url is None
+    assert community_target(world.local, 'featured') == f'{SERVER}/c/books/featured'
+    assert community_target(world.local, 'moderators') == f'{SERVER}/c/books/moderators'
+    world.remote.ap_featured_url = f'https://{LEMMY}/c/lemmybooks/featured'
+    world.remote.ap_moderators_url = f'https://{LEMMY}/c/lemmybooks/moderators'
+    assert community_target(world.remote, 'featured') == world.remote.ap_featured_url
+    assert community_target(world.remote, 'moderators') == world.remote.ap_moderators_url
+
+
+LIKE = {'id': f'{SERVER}/activities/like/1', 'type': 'Like', 'actor': f'{SERVER}/u/alice',
+        'object': f'https://{LEMMY}/post/1'}
+
+
+@pytest.mark.parametrize('activity, problems', [
+    (LIKE, []),
+    ({**LIKE, 'object': None}, ['$: matches no variant of AnnouncableActivities; closest, Vote: $.object: not a URL '
+                                'string: null']),
+    ({'type': 'Like'}, ["matches no SharedInboxActivities variant: ['$.id: missing', '$.actor: missing']"]),
+    ({'id': f'{SERVER}/activities/announce/1', 'type': 'Announce', 'actor': f'{SERVER}/c/books',
+      'to': ['https://www.w3.org/ns/activitystreams#Public'], 'cc': [], 'object': {**LIKE, 'object': 5}},
+     ['(announced) $: matches no variant of AnnouncableActivities; closest, Vote: $.object: not a URL string: 5']),
+    ({'id': f'{SERVER}/activities/announce/1', 'type': 'Announce', 'actor': f'{SERVER}/c/books',
+      'to': ['https://www.w3.org/ns/activitystreams#Public'], 'cc': [], 'object': f'{SERVER}/activities/like/1'}, []),
+])
+def test_lemmy_inbox_follows_both_stages(activity, problems):
+    assert lemmy_inbox(activity) == problems

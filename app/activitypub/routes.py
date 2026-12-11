@@ -72,7 +72,7 @@ from app.local_names import actor_handle, local_clause, split_local_name
 import app.client_identity as client_identity
 from app.mastodon import instance as mastodon_instance
 from app.mastodon.pixelfed_config import pixelfed_configuration
-from app.federation_urls import activity_id, domain_site_name, federating_storefront, instance_actor_url, \
+from app.federation_urls import activity_id, community_collection_id, domain_site_name, federating_storefront, instance_actor_url, \
     is_federating_url, object_base, owned_elsewhere, owner_base, owner_domain
 from app.storefront import acting_for, current_storefront, primary_domain, domain_authority, domain_base_url, \
     domain_for_host, federating_base, hosted_instance_ids, is_served_name, open_registrations, registration_mode_on, \
@@ -634,12 +634,6 @@ def resolve_remote_handle(actor: str):
         return search_for_user(actor)
     except Exception:
         return None
-
-
-def community_collection_id(community: Community, collection: str) -> str:
-    """The id of a collection of local `community`, built from the stored name as the actor document builds its
-    `outbox`, `followers` and the rest, whatever casing or handle the request named it by."""
-    return f"{owner_base(community)}/c/{community.ap_profile_id.rsplit('/', 1)[-1]}/{collection}"
 
 
 def local_actor_user(actor: str) -> User:

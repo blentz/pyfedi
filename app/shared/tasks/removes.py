@@ -1,6 +1,6 @@
 from app import celery
 from app.activitypub.signature import default_context, post_request, send_post_request
-from app.federation_urls import activity_id
+from app.federation_urls import activity_id, community_target
 from app.models import Community, Post, User
 from app.utils import instance_banned, get_task_session, patch_db_session
 from app.visibility import is_open
@@ -80,7 +80,7 @@ def remove_object(session, user_id, object, community_id=None):
       'type': 'Remove',
       'actor': user.public_url(),
       'object': object.public_url(),
-      'target': community.ap_moderators_url if community_id else community.ap_featured_url,
+      'target': community_target(community, 'moderators' if community_id else 'featured'),
       '@context': default_context(),
       'audience': community.public_url(),
       'to': to,
