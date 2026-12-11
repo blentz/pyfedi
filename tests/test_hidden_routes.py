@@ -269,3 +269,19 @@ def test_a_message_whose_conversation_cannot_be_read_is_hidden_wherever_anything
         assert ChatMessage.query.filter_by(id=message.id).filter(hidden_message_clause()).count() == 1
     with onion_request(app):   # nothing is hidden on the onion
         assert found_here(ChatMessage, message.id) is not None
+
+
+# --- the reaction picker's contents: each URL names its own kind of row ----------------------------------------------
+
+def test_the_reaction_picker_of_a_visible_post_or_reply_answers_where_anything_is_hidden(app, onion_hidden_on_clearnet_onion):
+    """Regression: `/post/<id>/emoji_list` named its id `comment_id`, so the gate looked the post up as a reply and the
+    post's picker was 404 on every storefront that hides anything."""
+    from tests.factories import make_post_reply
+    world = onion_hidden_on_clearnet_onion
+    world.first_bob.verified, world.first_bob.private_key = True, 'a key'
+    reply = make_post_reply(world.first_post, world.first_bob)
+    db.session.commit()
+    assert visit(app, world.first_bob, 'GET', f'/post/{world.first_post.id}/emoji_list').status_code == 200
+    assert visit(app, world.first_bob, 'GET', f'/comment/{reply.id}/emoji_list').status_code == 200
+    assert_same(app, world.first_bob, 'GET', f'/post/{world.post.id}/emoji_list', f'/post/{NOBODY}/emoji_list')
+    assert_same(app, world.first_bob, 'GET', f'/comment/{world.reply.id}/emoji_list', f'/comment/{NOBODY}/emoji_list')

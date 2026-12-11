@@ -845,16 +845,30 @@ def comment_emoji_reaction(comment_id, vote_direction, federate):
                                emojis=Emoji.query.order_by(Emoji.token).all())
 
 
-@bp.route('/post/<int:comment_id>/emoji_list', methods=['GET'])
+def _emoji_list():
+    """The reaction picker's contents: the member's favourite emoji (spec 2026-12-10-favourite-emoji), the standard
+    Unicode set, and a search of every custom emoji the site knows (user.emoji_search)."""
+    return render_template('post/emoji_list.html', favourites=favourite_emoji(current_user.id),
+                           nonce=g.get('nonce', ''))
+
+
+# Each URL names its own kind of row, so the hidden-routes gate (app/hidden_routes.py) checks the right table: the
+# post one was `/post/<int:comment_id>/...`, which the gate looked up as a reply and answered 404 wherever anything
+# is hidden.
+@bp.route('/post/<int:post_id>/emoji_list', methods=['GET'])
+@login_required
+@validation_required
+@approval_required
+def post_emoji_list(post_id):
+    return _emoji_list()
+
+
 @bp.route('/comment/<int:comment_id>/emoji_list', methods=['GET'])
 @login_required
 @validation_required
 @approval_required
 def comment_emoji_list(comment_id):
-    """The reaction picker's contents: the member's favourite emoji (spec 2026-12-10-favourite-emoji), the standard
-    Unicode set, and a search of every custom emoji the site knows (user.emoji_search)."""
-    return render_template('post/emoji_list.html', comment_id=comment_id, favourites=favourite_emoji(current_user.id),
-                           nonce=g.get('nonce', ''))
+    return _emoji_list()
 
 
 # F10: the same three decorators as the vote routes, so an unverified or unapproved
