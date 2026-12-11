@@ -28,7 +28,6 @@ from tests.test_actor_profiles import seed_actors
 
 SERVER = 'https://test.piefed.local'
 LEMMY = 'lemmy.example'
-LEMMY_INBOX = f'https://{LEMMY}/inbox'
 # SharedInboxActivities' variants before its raw catch-all, in serde's order (activity_lists.rs)
 NAMED = ('Follow', 'AcceptFollow', 'UndoFollow', 'CreateOrUpdateChatMessage', 'Report', 'AnnounceActivity')
 
@@ -95,30 +94,41 @@ def sent(monkeypatch):
 
 @pytest.fixture
 def world(app, db_session):
-    """alice, a local member, in a remote Lemmy community where bob posts; and a local community a Lemmy server
-    follows, so what happens there is Announced to it."""
+    return peer_world(app, LEMMY, 'lemmy', 'lemmybooks', '/c/lemmybooks/featured', '/c/lemmybooks/moderators')
+
+
+def peer_world(app, host: str, software: str, name: str, featured: str, moderators: str) -> SimpleNamespace:
+    """alice, a local member, in a remote community on `host` (a `software` server) where bob posts; and a local
+    community that server follows, so what happens there is Announced to it. `featured` and `moderators` are the
+    paths of the remote community's collections, as its Group names them."""
     seed_actors()
-    lemmy = make_instance(LEMMY)
-    lemmy.software, lemmy.inbox = 'lemmy', LEMMY_INBOX
+    peer = make_instance(host)
+    peer.software, peer.inbox = software, f'https://{host}/inbox'
     alice = make_user(None, 'alice', local=True, with_keys=True)
     alice.ap_profile_id = alice.ap_public_url = f'{SERVER}/u/alice'
-    bob = make_user(lemmy, 'bob', with_keys=True)
-    remote = make_community(name='lemmybooks', host=LEMMY)
-    remote.instance_id, remote.ap_id, remote.ap_inbox_url = lemmy.id, f'lemmybooks@{LEMMY}', LEMMY_INBOX
+    bob = make_user(peer, 'bob', with_keys=True)
+    remote = make_community(name=name, host=host)
+    remote.instance_id, remote.ap_id, remote.ap_inbox_url = peer.id, f'{name}@{host}', peer.inbox
     local = make_community(name='books')
     local.public_key, local.private_key = alice.public_key, alice.private_key
     for community in (remote, local):
         db.session.add(CommunityMember(user_id=alice.id, community_id=community.id, is_moderator=community is local))
     db.session.add(CommunityMember(user_id=bob.id, community_id=local.id))
-    bobs_post = make_post(remote, bob, f'https://{LEMMY}/post/1', title='bob writes')
+    bobs_post = make_post(remote, bob, f'https://{host}/post/1', title='bob writes')
     db.session.commit()
-    return SimpleNamespace(app=app, lemmy=lemmy, alice=alice, bob=bob, remote=remote, local=local, bobs_post=bobs_post)
+    return SimpleNamespace(app=app, host=host, peer=peer, alice=alice, bob=bob, remote=remote, local=local,
+                           bobs_post=bobs_post, featured=f'https://{host}{featured}',
+                           moderators=f'https://{host}{moderators}')
+
+
+def delivered(sent, host: str) -> list[dict]:
+    bodies = [body for uri, body in sent if uri.startswith(f'https://{host}/')]
+    assert bodies, f'nothing was delivered to {host}: {[uri for uri, _ in sent]}'
+    return bodies
 
 
 def _to_lemmy(sent) -> list[dict]:
-    bodies = [body for uri, body in sent if uri.startswith(f'https://{LEMMY}/')]
-    assert bodies, f'nothing was delivered to {LEMMY}: {[uri for uri, _ in sent]}'
-    return bodies
+    return delivered(sent, LEMMY)
 
 
 def _readable(sent):
@@ -148,7 +158,7 @@ def _votes(world):
     for undo, direction in ((None, 'upvote'), (None, 'downvote'), ('Like', 'upvote')):
         likes.vote_for_post(False, world.alice.id, world.bobs_post.id, undo, direction)
     reply = make_post_reply(world.bobs_post, world.bob)
-    reply.ap_id = f'https://{LEMMY}/comment/1'
+    reply.ap_id = f'https://{world.host}/comment/1'
     db.session.commit()
     for undo, direction in ((None, 'upvote'), ('Like', 'upvote')):
         likes.vote_for_reply(False, world.alice.id, reply.id, undo, direction)
@@ -171,7 +181,7 @@ def _reply_edit_delete_restore(world, post):
 
 
 def _reports(world):
-    flags.report_post(False, world.alice.id, world.bobs_post.id, 'spam', [world.lemmy.id])
+    flags.report_post(False, world.alice.id, world.bobs_post.id, 'spam', [world.peer.id])
 
 
 def _membership(world, app):
@@ -213,7 +223,7 @@ def _moderation_in_our_community(world):
 
 
 def _votes_in_our_community(world):
-    post = make_post(world.local, world.bob, f'https://{LEMMY}/post/2', title='bob writes here')
+    post = make_post(world.local, world.bob, f'https://{world.host}/post/2', title='bob writes here')
     db.session.commit()
     likes.vote_for_post(False, world.alice.id, post.id, None, 'upvote')
     likes.vote_for_post(False, world.alice.id, post.id, 'Like', 'upvote')
@@ -230,7 +240,7 @@ def _follow_from_lemmy(world, community=None):
     """bob's Follow of our community, through our real inbox processing, which answers it."""
     community = community or world.local
     process_inbox_request({'@context': 'https://www.w3.org/ns/activitystreams',
-                           'id': f'https://{LEMMY}/activities/follow/{community.id}', 'type': 'Follow',
+                           'id': f'https://{world.host}/activities/follow/{community.id}', 'type': 'Follow',
                            'actor': world.bob.ap_profile_id, 'object': community.ap_profile_id,
                            'to': [community.ap_profile_id]}, store_ap_json=False)
 
@@ -244,8 +254,7 @@ def _moderation_in_a_lemmy_community(world):
     """alice moderates bob's Lemmy community: what she does there goes to it, for it to Announce."""
     db.session.query(CommunityMember).filter_by(user_id=world.alice.id, community_id=world.remote.id).update(
         {'is_moderator': True})
-    world.remote.ap_featured_url = f'https://{LEMMY}/c/lemmybooks/featured'
-    world.remote.ap_moderators_url = f'https://{LEMMY}/c/lemmybooks/moderators'
+    world.remote.ap_featured_url, world.remote.ap_moderators_url = world.featured, world.moderators
     db.session.commit()
     post = world.bobs_post
     locks.lock_post(False, world.alice.id, post.id)

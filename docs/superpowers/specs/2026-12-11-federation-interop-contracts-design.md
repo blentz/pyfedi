@@ -1,6 +1,6 @@
 # Federation interop contracts
 
-Status: for Lemmy, the documents we serve (§4 to §4.4), the activities we send (§5) and what we receive (§6) implemented 2026-12-11; later phases proposed.
+Status: for Lemmy, the documents we serve (§4 to §4.4), the activities we send (§5) and what we receive (§6) implemented 2026-12-11; what we receive from Mbin, Mastodon and PeerTube (§6.1, §6.2) and what Mbin reads of ours (§3.5) the same day; later phases proposed.
 
 ## Problem
 
@@ -67,8 +67,7 @@ they are not vendored.
 
 ### §3.4 Later contracts
 
-- **Mbin** (PHP, Symfony): its ActivityPub factories and the `ActivityPubManager` checks; read by hand into the
-  same JSON shape, each rule with its source line, unless a declarative source is found.
+- **Mbin** (PHP, Symfony): done (§3.5).
 - **Mastodon** (Ruby): `ActivityPub::ProcessAccountService`, `ActivityPub::Parser::*`, and the JSON-LD handling;
   rules by hand, with source lines.
 - **PeerTube** (TypeScript): its validators (`sanitizeAndCheckActorObject` and the rest under
@@ -76,6 +75,43 @@ they are not vendored.
 - **Castopod**, **Misskey**, **GoToSocial**, **Pleroma**: as their traffic warrants.
 
 Hand-read rules use the same contract file shape, so one checker serves all.
+
+### §3.5 Mbin, read by hand (done)
+
+`interop/mbin_rules.py` holds what Mbin 1.11.2's inbox requires of a document, read from its handlers (each type and
+field names the line under Mbin's `src/`), and writes `tests/fixtures/ap_contracts/mbin.json` in the shape §3.1
+describes; a test keeps the file equal to its output. A rule is what production Mbin does: Symfony's
+`php_errors.throw` is off there, so a missing key reads as null, and a rule is required where that null, or another
+shape, reaches a typed parameter (every file is `strict_types`), a check that throws, or a return that drops the
+activity. `ObjectId<User>` marks an actor Mbin passes to a `User` parameter or ignores otherwise: an Accept, a Like,
+a Follow, an Update from a Group are not acted on.
+
+`tests/mbin_inbox.py` routes a delivery as Mbin's `ActivityHandler` does (an Announce of an activity unwrapped and
+its activity dispatched by type; an Undo by what it undoes; an Accept or Reject only of an embedded Follow) and adds
+the rules that relate fields: every id's origin is its actor's, the embedded objects' included
+(`verifyActivityActorOrigin`); a Note or Page is public or addressed to the author's followers; a Note has a body or
+an image, and its later images and its videos carry a `mediaType`; an Add's or Remove's target is the stored Group's
+`attributedTo` (Mbin reads the moderators there, never `moderators`) or `featured`; a ban's `expires` is ahead; a
+Flag names something by string; Mbin deletes no private message.
+
+Proof against Mbin's own verdicts (`tests/test_mbin_inbox.py`): all 111 of its snapshots of what it sends pass, save
+the ten its own inbox has no use for (an Undo of an Announce, which it routes and ignores; a magazine's Accept, which
+it ignores, and Reject, which fails on a Group actor). Then each rule refuses a sample. Every cited line was
+checked against the source (the Follow handler's citations were corrected), and the proof caught one rule read too
+strictly (an entry's `source` may be a string).
+
+Checked against it:
+- what we serve (`tests/test_ap_contract_mbin_served.py`, `tests/test_ap_contract_mbin_domains.py`): a person, a
+  community, the instance actor, the community's moderators, featured and followers collections, a post and a
+  comment, and the WebFinger answer Mbin asks on the actor's own host, signed (Mbin signs every fetch), secure mode
+  off and on, and on a sister domain in the golden world (avatars, banners, profile fields). All readable.
+- what we send (`tests/test_ap_contract_mbin_sent.py`): §5's scenarios, driven against an Mbin server; each sends
+  Mbin what it sends Lemmy, and each delivery is checked. All taken, save what Mbin has no use for, pinned: an Undo
+  of a Delete (Mbin routes none, so a restored post or comment stays deleted there), a Delete of a private message
+  (no branch for one), our community's Accept (ignored; Mbin subscribed its member at the Follow) and Reject (fails
+  on a Group actor), and the Undo of a member's boost (the boost is Mbin's upvote, and stays).
+
+No defect of ours was found.
 
 ## §4 Documents we serve (phase 1: done for Lemmy)
 
@@ -247,8 +283,8 @@ Seen and kept: PeerTube's instance actor's activities are dropped at the shared 
 View or CacheFile activity', which is loose for its Announce of a new video); a remote account under a day old may
 send three posts and no private message (the harness's `bob` was that new).
 
-Next: Mbin's inbox rules (what it accepts from us) by hand from its handlers; Mastodon's and PeerTube's likewise
-(§3.4), checked by fetching our documents in the harness (§8).
+Next: Mastodon's and PeerTube's inbox rules by hand (§3.4), as Mbin's (§3.5), checked by fetching our documents in
+the harness (§8).
 
 ## §7 Keeping contracts current
 

@@ -59,7 +59,9 @@ remote account under a day old may send PieFed three posts, and a repeated run r
 
 `interop/rust_models.py` reads a Rust server's serde types from its source into a contract
 (`tests/fixtures/ap_contracts/<server>.json`) that the unit tests check our documents against; its docstring has the
-command for Lemmy. It needs only the sources, not this stack (spec 2026-12-11-federation-interop-contracts-design.md).
+command for Lemmy. It needs only the sources, not this stack (spec 2026-12-11-federation-interop-contracts-design.md). For
+servers whose source declares no types, the rules are read by hand: `interop/mbin_rules.py` (Mbin; `python3 -m
+interop.mbin_rules > tests/fixtures/ap_contracts/mbin.json`), each rule naming its source line (spec §3.5).
 
 ## Conformance suites
 

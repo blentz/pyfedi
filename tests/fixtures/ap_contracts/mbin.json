@@ -1,0 +1,2366 @@
+{
+ "server": "mbin",
+ "sources": [
+  "mbin 1.11.2 (be5e1710), read by hand: interop/mbin_rules.py"
+ ],
+ "objects": {
+  "User": "User",
+  "Magazine": "Group"
+ },
+ "types": {
+  "Like": {
+   "source": "mbin 1.11.2 I/LikeHandler.php:62-72",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "LikeType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/LikeHandler.php:68-71; Service/FavouriteManager.php:33 (toggle(User ...))"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/LikeHandler.php:63; APM:1142-1195"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Dislike": {
+   "source": "mbin 1.11.2 I/DislikeHandler.php:70-81",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "DislikeType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/DislikeHandler.php:76-79 (only a User votes)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/DislikeHandler.php:71"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoLike": {
+   "source": "mbin 1.11.2 I/LikeHandler.php:73-85",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UndoType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:133-157"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "UndoneLike",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:251-279 (routed by object.type)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoneLike": {
+   "source": "mbin 1.11.2 I/LikeHandler.php:74-75",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "LikeType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/LikeHandler.php:75"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoDislike": {
+   "source": "mbin 1.11.2 I/DislikeHandler.php:88-99",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UndoType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:133-157"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "UndoneDislike",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:251-279 (routed by object.type)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoneDislike": {
+   "source": "mbin 1.11.2 I/DislikeHandler.php:89-90",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "DislikeType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/DislikeHandler.php:90"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Follow": {
+   "source": "mbin 1.11.2 I/FollowHandler.php:51-68",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "FollowType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/FollowHandler.php:61, 100 (handleFollow(..., User $actor))"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/FollowHandler.php:55 (findActorOrCreate(?string))"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoFollow": {
+   "source": "mbin 1.11.2 I/FollowHandler.php:73-77, 116-124",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UndoType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:133-157"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "UndoneFollow",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:251-279 (routed by object.type)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoneFollow": {
+   "source": "mbin 1.11.2 I/FollowHandler.php:76",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "FollowType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/FollowHandler.php:76 (findActorOrCreate(?string))"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "AcceptFollow": {
+   "source": "mbin 1.11.2 I/FollowHandler.php:79-86, 126-137",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AcceptType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/FollowHandler.php:80 (an Accept from a Group is not read)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "AnsweredFollow",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:281-292"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "RejectFollow": {
+   "source": "mbin 1.11.2 I/FollowHandler.php:87-92, 139-148",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "RejectType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/FollowHandler.php:88 (handleReject(User $actor, ...))"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "AnsweredFollow",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:281-292"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "AnsweredFollow": {
+   "source": "mbin 1.11.2 I/FollowHandler.php:83, 90",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "FollowType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/FollowHandler.php:83, 90"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Boost": {
+   "source": "mbin 1.11.2 I/AnnounceHandler.php:54-67",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AnnounceType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/AnnounceHandler.php:59-67"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/AnnounceHandler.php:55; APM:1142-1177"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "AnnounceActivity": {
+   "source": "mbin 1.11.2 AH:169-193",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AnnounceType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:172"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Value",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:181"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Create": {
+   "source": "mbin 1.11.2 I/CreateHandler.php:69-125",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "CreateType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:133-157"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "CreatedObject",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:199; Message/ActivityPub/Inbox/CreateMessage.php:11 (array $payload)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "CreatedObject": {
+   "source": "mbin 1.11.2 I/CreateHandler.php:77-104 (any other type: \"unknown type; ignoring\")",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "ChatMessage",
+     "type": "ChatMessage"
+    },
+    {
+     "name": "Note",
+     "type": "Note"
+    },
+    {
+     "name": "Page",
+     "type": "Page"
+    }
+   ]
+  },
+  "Note": {
+   "source": "mbin 1.11.2 Service/ActivityPub/Note.php:50-300",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "NoteType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/CreateHandler.php:78"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "attributedTo",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/Note.php:142 (findActorOrCreate(?string))"
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/ActivityPubContent.php:42 (string $date)"
+    },
+    {
+     "key": "inReplyTo",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "I/CreateHandler.php:137-138; Utils/JsonldUtils.php:21-34"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Value>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "Utils/JsonldUtils.php:9-19"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Value>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "Utils/JsonldUtils.php:9-19"
+    },
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/ApObjectExtractor.php:22-42"
+    },
+    {
+     "key": "source",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/ApObjectExtractor.php:30 (isset on a string is false)"
+    },
+    {
+     "key": "attachment",
+     "aliases": [],
+     "type": "Option<Vec<Attachment>>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:511-583, 993-1027 (each item an array: isImageAttachment(array))"
+    },
+    {
+     "key": "sensitive",
+     "aliases": [],
+     "type": "Option<Sensitive>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/ActivityPubContent.php:48 (string|bool)"
+    },
+    {
+     "key": "language",
+     "aliases": [],
+     "type": "Option<Language>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/Note.php:161-162"
+    },
+    {
+     "key": "contentMap",
+     "aliases": [],
+     "type": "Option<Map<String,Value>>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/Note.php:163-164"
+    },
+    {
+     "key": "tag",
+     "aliases": [],
+     "type": "Option<Vec<Value>>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/MarkdownConverter.php:26 (convert(string, array $apTags))"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Page": {
+   "source": "mbin 1.11.2 Service/ActivityPub/Page.php:50-161",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "PageType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/CreateHandler.php:77"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "attributedTo",
+     "aliases": [],
+     "type": "PageAuthor",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/Page.php:62; APM:1246-1270"
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/Page.php:101; Entity/Entry.php:149 (string $title)"
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/Page.php:112; ActivityPubContent.php:42"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Value>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "Utils/JsonldUtils.php:9-19"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Vec<Value>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "Utils/JsonldUtils.php:9-19"
+    },
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/ApObjectExtractor.php:22-42"
+    },
+    {
+     "key": "source",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/ApObjectExtractor.php:30 (isset on a string is false)"
+    },
+    {
+     "key": "attachment",
+     "aliases": [],
+     "type": "Option<Vec<Attachment>>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/Page.php:104, 146-148"
+    },
+    {
+     "key": "sensitive",
+     "aliases": [],
+     "type": "Option<Sensitive>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/Page.php:113-115"
+    },
+    {
+     "key": "language",
+     "aliases": [],
+     "type": "Option<Language>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/Page.php:121-122"
+    },
+    {
+     "key": "contentMap",
+     "aliases": [],
+     "type": "Option<Map<String,Value>>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "Service/ActivityPub/Page.php:123-124"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "PageAuthor": {
+   "source": "mbin 1.11.2 APM:1246-1270 (a string, or a list whose first person is taken)",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "String",
+     "type": "String"
+    },
+    {
+     "name": "Vec<Value>",
+     "type": "Vec<Value>"
+    }
+   ]
+  },
+  "ChatMessage": {
+   "source": "mbin 1.11.2 Service/MessageManager.php:122-161",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "ChatMessageType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/CreateHandler.php:81"
+    },
+    {
+     "key": "attributedTo",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "Service/MessageManager.php:129-131"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Vec<Value>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "Service/MessageManager.php:125-149"
+    },
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "APM:1209-1218 (convert(string))"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Attachment": {
+   "source": "mbin 1.11.2 APM:511-583, 585-603, 1103-1115",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "APM:1106"
+    },
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:1106"
+    },
+    {
+     "key": "href",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:585-603"
+    },
+    {
+     "key": "mediaType",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:1113 (isImageType(string))"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Sensitive": {
+   "source": "mbin 1.11.2 Service/ActivityPub/ActivityPubContent.php:48",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "bool",
+     "type": "bool"
+    },
+    {
+     "name": "String",
+     "type": "String"
+    }
+   ]
+  },
+  "Language": {
+   "source": "mbin 1.11.2 Service/ActivityPub/Note.php:162",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "identifier",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "ObjectRef": {
+   "source": "mbin 1.11.2 APM:1142-1167",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Url",
+     "type": "Url"
+    },
+    {
+     "name": "IdentifiedObject",
+     "type": "IdentifiedObject"
+    }
+   ]
+  },
+  "IdentifiedObject": {
+   "source": "mbin 1.11.2 APM:1167 (findByObjectId(string))",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Update": {
+   "source": "mbin 1.11.2 I/UpdateHandler.php:70-258",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UpdateType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/UpdateHandler.php:81 (findRemoteActor: a User); 110, 237, 248 (User $actor)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "UpdatedObject",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/UpdateHandler.php:86, 94"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UpdatedObject": {
+   "source": "mbin 1.11.2 I/UpdateHandler.php:86-107",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "I/UpdateHandler.php:148; Service/EntryManager.php:198"
+    },
+    {
+     "key": "attachment",
+     "aliases": [],
+     "type": "Option<Vec<Attachment>>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "I/UpdateHandler.php:204-215"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Delete": {
+   "source": "mbin 1.11.2 I/DeleteHandler.php:55-119",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "DeleteType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/DeleteHandler.php:58, 101-119 (deleteEntry(..., User))"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/DeleteHandler.php:60-61"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Add": {
+   "source": "mbin 1.11.2 I/AddHandler.php:58-76",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AddType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/AddHandler.php:63 (findUserActorOrCreateOrThrow)"
+    },
+    {
+     "key": "target",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/AddHandler.php:64-76; Repository/MagazineRepository.php:567-597"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/AddHandler.php:85, 126-133"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Remove": {
+   "source": "mbin 1.11.2 I/RemoveHandler.php:56-77",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "RemoveType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/RemoveHandler.php:61 (findUserActorOrCreateOrThrow)"
+    },
+    {
+     "key": "target",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/RemoveHandler.php:63-77"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/RemoveHandler.php:87, 131-138"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Lock": {
+   "source": "mbin 1.11.2 I/LockHandler.php:45-95",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "LockType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/LockHandler.php:51, 73 (userIsModerator(User))"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/LockHandler.php:64"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoLock": {
+   "source": "mbin 1.11.2 I/LockHandler.php:58-64",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UndoType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:133-157"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "UndoneLock",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:251-279 (routed by object.type)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoneLock": {
+   "source": "mbin 1.11.2 I/LockHandler.php:60-64",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "LockType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/LockHandler.php:64"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Block": {
+   "source": "mbin 1.11.2 I/BlockHandler.php:59-110",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "BlockType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/BlockHandler.php:76-79, 113, 127 (User $actor)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/BlockHandler.php:72, 81-87"
+    },
+    {
+     "key": "target",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/BlockHandler.php:72-74, 89-98"
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "I/BlockHandler.php:100 (string $reason)"
+    },
+    {
+     "key": "expires",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "I/BlockHandler.php:101-104"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoBlock": {
+   "source": "mbin 1.11.2 I/BlockHandler.php:59-74",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UndoType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:133-157"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Block",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:251-279 (routed by object.type)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Flag": {
+   "source": "mbin 1.11.2 I/FlagHandler.php:50-80",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "FlagType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:197-248"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectId<User>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "I/FlagHandler.php:55-60 (a User, or LogicException)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Vec<Value>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "I/FlagHandler.php:56-64"
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "I/FlagHandler.php:73-76"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Person": {
+   "source": "mbin 1.11.2 APM:348-509 (createUser, updateUser)",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "PersonType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "APM:238; Entity/User.php:89-98"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "preferredUsername",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "APM:327-328"
+    },
+    {
+     "key": "inbox",
+     "aliases": [],
+     "type": "Option<Url>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:400, 403 (inbox or endpoints.sharedInbox)"
+    },
+    {
+     "key": "endpoints",
+     "aliases": [],
+     "type": "Option<Endpoints>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:400, 403"
+    },
+    {
+     "key": "publicKey",
+     "aliases": [],
+     "type": "PublicKey",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "APM:471-479; Service/ActivityPub/SignatureValidator.php:117-129"
+    },
+    {
+     "key": "followers",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:412"
+    },
+    {
+     "key": "attributedTo",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:413"
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:415"
+    },
+    {
+     "key": "discoverable",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:416"
+    },
+    {
+     "key": "indexable",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:417"
+    },
+    {
+     "key": "manuallyApprovesFollowers",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:418"
+    },
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "Option<ActorUrl>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:419, 1343-1374"
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:424-433"
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:436-439"
+    },
+    {
+     "key": "icon",
+     "aliases": [],
+     "type": "Option<Images>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:442-453"
+    },
+    {
+     "key": "image",
+     "aliases": [],
+     "type": "Option<Images>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:456-467"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Application": {
+   "source": "mbin 1.11.2 Entity/User.php:89-98 (a person type)",
+   "kind": "newtype",
+   "type": "Person"
+  },
+  "Service": {
+   "source": "mbin 1.11.2 Entity/User.php:89-98 (a person type)",
+   "kind": "newtype",
+   "type": "Person"
+  },
+  "Organization": {
+   "source": "mbin 1.11.2 Entity/User.php:89-98 (a person type)",
+   "kind": "newtype",
+   "type": "Person"
+  },
+  "User": {
+   "source": "mbin 1.11.2 APM:238-241; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Person",
+     "type": "Person"
+    },
+    {
+     "name": "Application",
+     "type": "Application"
+    },
+    {
+     "name": "Service",
+     "type": "Service"
+    },
+    {
+     "name": "Organization",
+     "type": "Organization"
+    }
+   ]
+  },
+  "Group": {
+   "source": "mbin 1.11.2 APM:614-782 (createMagazine, updateMagazine)",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "GroupType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "APM:245"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "AH:308-315 (a string with an origin)"
+    },
+    {
+     "key": "preferredUsername",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "APM:327-328"
+    },
+    {
+     "key": "inbox",
+     "aliases": [],
+     "type": "Option<Url>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:666, 714"
+    },
+    {
+     "key": "endpoints",
+     "aliases": [],
+     "type": "Option<Endpoints>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:666, 714"
+    },
+    {
+     "key": "publicKey",
+     "aliases": [],
+     "type": "PublicKey",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "APM:757-765"
+    },
+    {
+     "key": "followers",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:716"
+    },
+    {
+     "key": "attributedTo",
+     "aliases": [],
+     "type": "Option<Moderators>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:717, 741-747"
+    },
+    {
+     "key": "featured",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:718, 750-755"
+    },
+    {
+     "key": "discoverable",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:720"
+    },
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "Option<ActorUrl>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:721, 1343-1374"
+    },
+    {
+     "key": "sensitive",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:725"
+    },
+    {
+     "key": "indexable",
+     "aliases": [],
+     "type": "Option<bool>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:727"
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:697-701"
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:667-669, 1198-1207"
+    },
+    {
+     "key": "icon",
+     "aliases": [],
+     "type": "Option<Images>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:671-683"
+    },
+    {
+     "key": "image",
+     "aliases": [],
+     "type": "Option<Images>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "APM:684-695"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Endpoints": {
+   "source": "mbin 1.11.2 APM:400",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "sharedInbox",
+     "aliases": [],
+     "type": "Option<Url>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "PublicKey": {
+   "source": "mbin 1.11.2 APM:471-479",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "publicKeyPem",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "ActorUrl": {
+   "source": "mbin 1.11.2 APM:1343-1374",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "String",
+     "type": "String"
+    },
+    {
+     "name": "Vec<Value>",
+     "type": "Vec<Value>"
+    }
+   ]
+  },
+  "Images": {
+   "source": "mbin 1.11.2 APM:442-469",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Image",
+     "type": "Image"
+    },
+    {
+     "name": "Vec<Image>",
+     "type": "Vec<Image>"
+    }
+   ]
+  },
+  "Image": {
+   "source": "mbin 1.11.2 APM:445, 1103-1115",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "mediaType",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Moderators": {
+   "source": "mbin 1.11.2 APM:717, 741-747 (a collection URL, or the list itself)",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "String",
+     "type": "String"
+    },
+    {
+     "name": "Vec<Value>",
+     "type": "Vec<Value>"
+    }
+   ]
+  },
+  "Collection": {
+   "source": "mbin 1.11.2 APM:787-808, 859-945 (inline items only: first/next are not followed)",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "items",
+     "aliases": [],
+     "type": "Option<Vec<Value>>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "orderedItems",
+     "aliases": [],
+     "type": "Option<Vec<Value>>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Webfinger": {
+   "source": "mbin 1.11.2 Service/ActivityPub/Webfinger/WebFinger.php:40-95",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "subject",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "WebFinger.php:48, 189"
+    },
+    {
+     "key": "links",
+     "aliases": [],
+     "type": "Vec<WebfingerLink>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "WebFinger.php:150-157"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "WebfingerLink": {
+   "source": "mbin 1.11.2 Service/ActivityPub/Webfinger/WebFinger.php:150-157",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "rel",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "href",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "LikeType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Like",
+     "value": "Like"
+    }
+   ]
+  },
+  "DislikeType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Dislike",
+     "value": "Dislike"
+    }
+   ]
+  },
+  "UndoType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Undo",
+     "value": "Undo"
+    }
+   ]
+  },
+  "FollowType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Follow",
+     "value": "Follow"
+    }
+   ]
+  },
+  "AcceptType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Accept",
+     "value": "Accept"
+    }
+   ]
+  },
+  "RejectType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Reject",
+     "value": "Reject"
+    }
+   ]
+  },
+  "AnnounceType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Announce",
+     "value": "Announce"
+    }
+   ]
+  },
+  "CreateType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Create",
+     "value": "Create"
+    }
+   ]
+  },
+  "UpdateType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Update",
+     "value": "Update"
+    }
+   ]
+  },
+  "DeleteType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Delete",
+     "value": "Delete"
+    }
+   ]
+  },
+  "AddType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Add",
+     "value": "Add"
+    }
+   ]
+  },
+  "RemoveType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Remove",
+     "value": "Remove"
+    }
+   ]
+  },
+  "LockType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Lock",
+     "value": "Lock"
+    }
+   ]
+  },
+  "BlockType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Block",
+     "value": "Block"
+    }
+   ]
+  },
+  "FlagType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Flag",
+     "value": "Flag"
+    }
+   ]
+  },
+  "NoteType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Note",
+     "value": "Note"
+    },
+    {
+     "name": "Question",
+     "value": "Question"
+    }
+   ]
+  },
+  "PageType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Page",
+     "value": "Page"
+    },
+    {
+     "name": "Article",
+     "value": "Article"
+    },
+    {
+     "name": "Video",
+     "value": "Video"
+    }
+   ]
+  },
+  "ChatMessageType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "ChatMessage",
+     "value": "ChatMessage"
+    }
+   ]
+  },
+  "PersonType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Person",
+     "value": "Person"
+    },
+    {
+     "name": "Service",
+     "value": "Service"
+    },
+    {
+     "name": "Organization",
+     "value": "Organization"
+    },
+    {
+     "name": "Application",
+     "value": "Application"
+    }
+   ]
+  },
+  "GroupType": {
+   "source": "mbin 1.11.2 AH:197-248; I/CreateHandler.php:77-78; Entity/User.php:89-98",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Group",
+     "value": "Group"
+    }
+   ]
+  }
+ }
+}
