@@ -88,12 +88,21 @@ def _primitive(value, name: str) -> str | None | bool:
     return False
 
 
-def check(value, kind: str, model: dict, path: str = '$', bound: dict | None = None) -> tuple[list[str], list[str]]:
-    """(refusals, losses) for value read as kind."""
-    bound = bound or {}
+RESOLVE = ' resolve'   # where `bound` carries check()'s resolver: no type name has a space
+
+
+def check(value, kind: str, model: dict, path: str = '$', bound: dict | None = None, resolve=None
+          ) -> tuple[list[str], list[str]]:
+    """(refusals, losses) for value read as kind. `resolve(url, path)`, when given, names the type of the document a
+    reference at `path` leads to, or None when the peer does not fetch that reference or the URL is unknown: an
+    `ObjectId<ApubPerson>` it fetches must lead to the document its `objects` entry names, or to one of that union's
+    variants, as the peer refuses one that does not."""
+    bound = dict(bound or {}, **({RESOLVE: resolve} if resolve else {}))
     kind = bound.get(kind, kind)
     name, arguments = split(kind)
     problem = _primitive(value, name)
+    if problem is None and name == 'ObjectId' and bound.get(RESOLVE):
+        return _dereferenced(value, arguments[0], model, path, bound[RESOLVE]), []
     if problem is not False:
         return ([f'{path}: {problem}'] if problem else []), []
     if name == 'Option':
@@ -124,6 +133,22 @@ def check(value, kind: str, model: dict, path: str = '$', bound: dict | None = N
     if declared['kind'] == 'struct':
         return _struct(value, declared['fields'], model, path, inner, name)
     return _enum(value, declared, model, path, inner, name)
+
+
+def _dereferenced(url: str, target: str, model: dict, path: str, resolve) -> list[str]:
+    expected, found = model['objects'].get(target), resolve(url, path)
+    if expected is None or found is None or found in _kinds(expected, model):
+        return []
+    return [f'{path}: {url} is a {found}, not a {expected} ({target})']
+
+
+def _kinds(kind: str, model: dict) -> set[str]:
+    """kind, and every type an untagged union of it can hold."""
+    declared = model['types'].get(kind, {})
+    if declared.get('kind') != 'enum' or not declared['untagged']:
+        return {kind}
+    return {kind} | {inner for variant in declared['variants'] if 'type' in variant
+                     for inner in _kinds(re.sub(r'^Box<(.*)>$', r'\1', variant['type']), model)}
 
 
 def _all(results: list[tuple[list[str], list[str]]]) -> tuple[list[str], list[str]]:

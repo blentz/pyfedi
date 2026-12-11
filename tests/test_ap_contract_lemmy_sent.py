@@ -18,11 +18,12 @@ from app.activitypub.signature import HttpSignature
 from app.chat.util import send_message
 from app.constants import SRC_WEB
 from app.models import CommunityMember, Conversation, UserFollower
-from app.shared.tasks import adds, blocks, deletes, flags, follows, groups, likes, locks, notes, pages, people, \
+from app.activitypub.routes import process_inbox_request
+from app.shared.tasks import adds, blocks, boosts, deletes, flags, follows, groups, likes, locks, notes, pages, people, \
     removes
 from app.federation_urls import community_target
 from tests.ap_peer_contract import check, contract
-from tests.factories import make_community, make_instance, make_post, make_post_reply, make_user
+from tests.factories import make_community, make_community_ban, make_instance, make_post, make_post_reply, make_user
 from tests.test_actor_profiles import seed_actors
 
 SERVER = 'https://test.piefed.local'
@@ -32,20 +33,45 @@ LEMMY_INBOX = f'https://{LEMMY}/inbox'
 NAMED = ('Follow', 'AcceptFollow', 'UndoFollow', 'CreateOrUpdateChatMessage', 'Report', 'AnnounceActivity')
 
 
+# the document each of our paths, and the Lemmy world's, serves: (prefix, number of path segments, Lemmy type)
+SERVES = (('u', 2, 'Person'), ('users', 2, 'Person'), ('c', 2, 'Group'), ('post', 2, 'Page'),
+          ('comment', 2, 'Note'), ('private_message', 2, 'ChatMessage'), ('actor', 1, 'Instance'))
+
+
+# The references Lemmy's handlers fetch (`.dereference()`): the actor, the object, a comment's parent and author.
+# Addressing (`to`, `cc`) is only parsed.
+FETCHED = ('actor', 'object', 'inReplyTo', 'attributedTo')
+
+
+def resolve(url: str, path: str) -> str | None:
+    """The Lemmy type of the document `url` serves, when the reference at `path` is one Lemmy fetches and `url` is an
+    actor or object of ours or of the Lemmy world here; None for anything else (a collection, an activity)."""
+    if path.rsplit('.', 1)[-1] not in FETCHED:
+        return None
+    host, _, path = url.removeprefix('https://').partition('/')
+    if host not in (SERVER.removeprefix('https://'), LEMMY):
+        return None
+    segments = [segment for segment in path.split('/') if segment]
+    if not segments:
+        return 'Instance'
+    return next((kind for prefix, count, kind in SERVES if segments[0] == prefix and len(segments) == count), None)
+
+
 def lemmy_inbox(activity: dict) -> list[str]:
-    """What stops Lemmy 0.19's shared inbox acting on `activity`: [] when nothing does."""
+    """What stops Lemmy 0.19's shared inbox acting on `activity`: [] when nothing does. Each reference Lemmy fetches
+    must lead to the kind of document it expects (`resolve`)."""
     lemmy = contract('lemmy')
     for kind in NAMED:
-        refusals, losses = check(activity, kind, lemmy)
+        refusals, losses = check(activity, kind, lemmy, resolve=resolve)
         if not refusals:
             if kind == 'AnnounceActivity' and isinstance(activity.get('object'), dict):
-                inner = check(activity['object'], 'AnnouncableActivities', lemmy)
+                inner = check(activity['object'], 'AnnouncableActivities', lemmy, resolve=resolve)
                 return [f'(announced) {problem}' for problem in inner[0] + inner[1]] + losses
             return losses
     refusals, losses = check(activity, 'RawAnnouncableActivities', lemmy)
     if refusals:
         return [f'matches no SharedInboxActivities variant: {refusals}']
-    refusals, losses = check(activity, 'AnnouncableActivities', lemmy)
+    refusals, losses = check(activity, 'AnnouncableActivities', lemmy, resolve=resolve)
     return refusals + losses
 
 
@@ -200,6 +226,44 @@ def _profile_update(world):
     people.update_person(False, world.alice.id)
 
 
+def _follow_from_lemmy(world, community=None):
+    """bob's Follow of our community, through our real inbox processing, which answers it."""
+    community = community or world.local
+    process_inbox_request({'@context': 'https://www.w3.org/ns/activitystreams',
+                           'id': f'https://{LEMMY}/activities/follow/{community.id}', 'type': 'Follow',
+                           'actor': world.bob.ap_profile_id, 'object': community.ap_profile_id,
+                           'to': [community.ap_profile_id]}, store_ap_json=False)
+
+
+def _follow_from_a_banned_lemmy_user(world):
+    make_community_ban(world.bob, world.local, banned_by=world.alice)
+    _follow_from_lemmy(world)
+
+
+def _moderation_in_a_lemmy_community(world):
+    """alice moderates bob's Lemmy community: what she does there goes to it, for it to Announce."""
+    db.session.query(CommunityMember).filter_by(user_id=world.alice.id, community_id=world.remote.id).update(
+        {'is_moderator': True})
+    world.remote.ap_featured_url = f'https://{LEMMY}/c/lemmybooks/featured'
+    world.remote.ap_moderators_url = f'https://{LEMMY}/c/lemmybooks/moderators'
+    db.session.commit()
+    post = world.bobs_post
+    locks.lock_post(False, world.alice.id, post.id)
+    locks.unlock_post(False, world.alice.id, post.id)
+    adds.sticky_post(False, world.alice.id, post.id)
+    removes.unsticky_post(False, world.alice.id, post.id)
+    deletes.delete_post(False, world.alice.id, post.id, reason='off topic')
+    deletes.restore_post(False, world.alice.id, post.id)
+    blocks.ban_from_community(False, world.bob.id, world.alice.id, world.remote.id, None, 'rude')
+    blocks.unban_from_community(False, world.bob.id, world.alice.id, world.remote.id, None, 'sorry')
+
+
+def _boost(world):
+    """A boost of bob's post goes to his server (and to the servers of alice's followers: none here)."""
+    boosts.send_boost(world.alice.id, world.bobs_post.id, undo=False)
+    boosts.send_boost(world.alice.id, world.bobs_post.id, undo=True)
+
+
 A, U = 'Announce', 'Undo'
 # scenario -> (what drives it, the (type, the type of its object) of each delivery to Lemmy, in order)
 SCENARIOS = {
@@ -220,6 +284,10 @@ SCENARIOS = {
     'following and unfollowing a Lemmy user': (_person_follow, [('Follow', None), (U, 'Follow')]),
     'a private message to a Lemmy user, deleted and restored': (_private_message, [
         ('Create', 'ChatMessage'), ('Delete', 'Tombstone'), (U, 'Delete')]),
+    'a Lemmy user follows our community: Accept': (_follow_from_lemmy, [('Accept', 'Follow')]),
+    'moderation in a Lemmy community': (_moderation_in_a_lemmy_community, [
+        ('Lock', None), (U, 'Lock'), ('Add', None), ('Remove', None), ('Delete', 'Tombstone'), (U, 'Delete'),
+        ('Block', None), (U, 'Block')]),
     'moderation in our community, Announced': (_moderation_in_our_community, [
         (A, 'Create'), (A, 'Lock'), (A, U), (A, 'Add'), (A, 'Remove'), (A, 'Add'), (A, 'Remove'), (A, 'Block'),
         (A, U), (A, 'Update')]),
@@ -274,3 +342,36 @@ LIKE = {'id': f'{SERVER}/activities/like/1', 'type': 'Like', 'actor': f'{SERVER}
 ])
 def test_lemmy_inbox_follows_both_stages(activity, problems):
     assert lemmy_inbox(activity) == problems
+
+
+def test_lemmy_has_no_use_for_a_reject(app, world, sent):
+    """Found and kept (spec §5): Lemmy 0.19's inboxes take no Reject (it treats an unanswered Follow as pending), so
+    the Reject we answer a banned Lemmy user's Follow with is refused on its type alone, harmlessly."""
+    _follow_from_a_banned_lemmy_user(world)
+    reject = [body for body in _to_lemmy(sent) if body['type'] == 'Reject']
+    assert len(reject) == 1
+    assert lemmy_inbox(reject[0])[0].startswith('$: matches no variant of AnnouncableActivities')
+
+
+def test_lemmy_has_no_use_for_a_persons_boost(app, world, sent):
+    """Found and kept (spec §5): Lemmy 0.19 takes an Announce only from a community (`AnnounceActivity.actor` is an
+    `ObjectId<ApubCommunity>`), so a member's boost sent to the author's Lemmy server, and its Undo, are refused
+    there, harmlessly; Mastodon and the others read them."""
+    _boost(world)
+    announce, undo = _to_lemmy(sent)
+    assert lemmy_inbox(announce) == [
+        '$: matches no variant of AnnouncableActivities; closest, Vote: $.type: "Announce" is not one of '
+        "['Like', 'Dislike'] (VoteType)"]
+    assert check(announce, 'AnnounceActivity', contract('lemmy'), resolve=resolve)[0] == [
+        f'$.actor: {SERVER}/u/alice is a Person, not a Group (ApubCommunity)']
+    assert lemmy_inbox(undo)
+
+
+@pytest.mark.parametrize('url, path, kind', [
+    (f'{SERVER}/u/alice', '$.actor', 'Person'), (f'{SERVER}/c/books', '$.object', 'Group'),
+    (f'{SERVER}/c/books/followers', '$.object', None), (f'{SERVER}/post/1', '$.object.inReplyTo', 'Page'),
+    (f'{SERVER}/', '$.object', 'Instance'), (f'{SERVER}/actor', '$.actor', 'Instance'),
+    (f'https://{LEMMY}/users/bob', '$.object.attributedTo', 'Person'), ('https://elsewhere.example/u/x', '$.actor', None),
+    (f'{SERVER}/u/alice', '$.to[0]', None)])
+def test_resolve_names_what_lemmy_would_fetch(url, path, kind):
+    assert resolve(url, path) == kind

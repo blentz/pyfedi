@@ -147,8 +147,19 @@ app/federation_urls.py); for a remote community, the URL its document named.
 Found and kept: Lemmy 0.19 takes no `Update` of a `Person` in any inbox (it refetches profiles), so a profile update
 sent to a Lemmy server is refused on its type alone, harmlessly; a test pins it.
 
-Next: what a moderator of a remote Lemmy community sends (removals, locks, bans there), the `Accept` of a Lemmy user's
-Follow (sent from inbox processing), boosts, poll votes, answers, and what we relay from other servers.
+Also covered: what a moderator of a Lemmy community sends it (a lock, a pin, a removal and its restoring, a ban, each
+undone), and the `Accept` our inbox answers a Lemmy user's Follow with, driven through `process_inbox_request`.
+
+References are checked as Lemmy fetches them: `check(..., resolve=)` takes a resolver naming the type of document a URL
+serves, and a reference Lemmy dereferences (`actor`, `object`, `inReplyTo`, `attributedTo`; addressing is only
+parsed) must lead to the document its `ObjectId<...>` expects, or a variant of that union. Without it a person's
+`Announce` passed, as its actor is a URL like any other.
+
+Found and kept, each pinned by a test: Lemmy takes no `Reject` (our answer to a banned user's Follow) and no
+`Announce` from a person (a member's boost, sent to the author's server), so both are refused there, harmlessly.
+Poll votes and answers are PieFed's own: Lemmy has neither polls nor answers, and is never sent them.
+
+Next: what we relay from other servers.
 
 ## §6 What peers send us (phase 3)
 

@@ -361,3 +361,27 @@ def test_roots_bring_in_types_the_server_reads_outside_its_own_source(tmp_path):
     ([], 'HashMap<String,String>', ['$: not an object: []'])])
 def test_a_maps_keys_and_values_are_checked(value, kind, refusals):
     assert check(value, kind, MODEL)[0] == refusals
+
+
+def test_a_fetched_reference_must_lead_to_the_document_the_peer_expects():
+    model = {'server': 'toy', 'objects': {'ApubPerson': 'Person', 'Either': 'PersonOrGroup'}, 'types': {
+        'Like': {'kind': 'struct', 'fields': [
+            {'key': 'actor', 'aliases': [], 'type': 'ObjectId<ApubPerson>', 'required': True, 'with': None,
+             'flatten': False},
+            {'key': 'object', 'aliases': [], 'type': 'ObjectId<Either>', 'required': True, 'with': None,
+             'flatten': False},
+            {'key': 'to', 'aliases': [], 'type': 'ObjectId<ApubPerson>', 'required': True, 'with': None,
+             'flatten': False}]},
+        'PersonOrGroup': {'kind': 'enum', 'untagged': True, 'variants': [
+            {'name': 'Person', 'type': 'Box<Person>'}, {'name': 'Group', 'type': 'Group'}]}}}
+    kinds = {'https://a.example/u/x': 'Person', 'https://a.example/c/y': 'Group'}
+
+    def resolve(url, path):
+        return None if path.endswith('.to') else kinds.get(url)
+
+    like = {'actor': 'https://a.example/u/x', 'object': 'https://a.example/c/y', 'to': 'https://a.example/c/y'}
+    assert check(like, 'Like', model, resolve=resolve) == ([], [])
+    assert check(dict(like, actor='https://a.example/c/y'), 'Like', model, resolve=resolve)[0] == [
+        '$.actor: https://a.example/c/y is a Group, not a Person (ApubPerson)']
+    assert check(dict(like, actor='https://unknown.example/u'), 'Like', model, resolve=resolve) == ([], [])
+    assert check(dict(like, actor='https://a.example/c/y'), 'Like', model) == ([], []), 'no resolver, no fetch'
