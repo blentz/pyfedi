@@ -191,7 +191,32 @@ Found and fixed:
   moderator's server says about the Group is trusted. An Update of any other Group, or a Create of the Group, is
   still refused.
 
-Next: documents captured from the interop harness for Mbin, Mastodon and PeerTube.
+### §6.1 Mbin (done for its snapshots)
+
+`tests/test_ap_contract_mbin_received.py` replays Mbin 1.11.2's 111 snapshots of the activities it sends (its own
+tests' `JsonSnapshots`, vendored unchanged in `tests/fixtures/ap_documents/mbin-1.11.2/`), each in a world of its
+own where its subject exists, the way it reaches us: a magazine's Announce and a user's boost as a follower gets
+them; what an Mbin user sends a magazine's server as our community gets it, the magazine being ours (Mbin's
+`/pinned` named as the `featured` our Group publishes, as Mbin does for a remote magazine); a private message, a
+Follow and the answer to one with the party on our side named. Mbin's snapshot driver scrubs ids, string objects,
+`inReplyTo`, dates and keys; the test fills them back by Mbin's URL patterns from the test's name. Each must log the
+outcome the test gives and have its effect.
+
+Found and fixed:
+- A report with no reason crashed the inbox task: Mbin sends `"summary": null, "content": null`, and the reason was
+  sliced (`None[:255]`). Only text is a reason now, summary first, then content; a list was stored as `{not,text}`.
+- An Add or Remove of a moderator in a community made through the API was 'Unknown target': the API stores no
+  `ap_moderators_url`, and the target was compared with that column alone. A local community's target may also be
+  the collection id its Group publishes (`collection_ids`, app/activitypub/routes.py).
+- An Announced Delete of something not held here (Mbin relays an account's Delete of itself) returned with no row in
+  the incoming-activity log; it logs `Delete: cannot find` as the direct one does.
+
+Found and kept, each pinned: PieFed lets only a moderator lock a post (Mbin lets the author); an Announced profile
+Update and a moderator's Update of a remote magazine sent past the magazine are refused (a document comes only from
+its actor, interop C1 item 2); a boost of a comment is fetched and left (PieFed records boosts of posts).
+
+Next: Mastodon and PeerTube, from documents captured in the interop harness; Mbin's inbox rules (what it accepts
+from us) by hand from its handlers.
 
 ## §7 Keeping contracts current
 

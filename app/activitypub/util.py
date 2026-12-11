@@ -5848,14 +5848,11 @@ def process_report(user, reported, request_json, session) -> bool:
             host_of(flag_id) == host_of(user.ap_profile_id or ''):
         ap_id = flag_id
 
-    if 'summary' not in request_json:  # reports from peertube have no summary
-        reasons = ''
-        description = ''
-        if 'content' in request_json:
-            reasons = request_json['content']
-    else:
-        reasons = request_json['summary']
-        description = ''
+    # The reason is the summary (Lemmy), else the content (PeerTube has no summary); Mbin sends both null when the
+    # reporter gave none, which was a TypeError below (contracts §6). Only text is a reason.
+    reasons = next((value for value in (request_json.get('summary'), request_json.get('content'))
+                    if isinstance(value, str)), '')
+    description = ''
 
     if isinstance(reported, User):
         if reported.reports == -1:

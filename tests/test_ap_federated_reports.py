@@ -323,3 +323,26 @@ class TestTheInboxFlagBranch:
 
         notifications = Notification.query.filter_by(user_id=env.admin.id).all()
         assert len(notifications) == 1
+
+
+# --------------------------------------------------------------------------
+# Federation contracts §6: a Flag whose reason is null (Mbin sends both null when the reporter gave none)
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize('fields, reasons', [
+    ({'summary': None, 'content': None}, ''),            # Mbin, no reason given: was a TypeError on None[:255]
+    ({'summary': None, 'content': 'from content'}, 'from content'),
+    ({'content': 'peertube puts it here'}, 'peertube puts it here'),
+    ({'summary': ['not', 'text']}, ''),
+    ({'summary': 'spam', 'content': 'ignored'}, 'spam'),
+    ({}, ''),
+])
+@pytest.mark.parametrize('target', ['post', 'reply'])
+def test_a_flag_records_the_first_reason_given_as_text(env, fields, reasons, target):
+    from app.activitypub.util import process_report
+    flag = {k: v for k, v in _flag(env, 'https://example.test/x').items() if k != 'summary'} | fields
+
+    assert process_report(env.reporter, getattr(env, target), flag, db.session) is True
+    db.session.commit()
+
+    assert [(report.reasons, report.description) for report in Report.query.all()] == [(reasons, '')]

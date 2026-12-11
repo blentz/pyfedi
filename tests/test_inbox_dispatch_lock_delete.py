@@ -1013,6 +1013,23 @@ def test_delete_of_an_unmatched_ap_id_is_logged_as_ignored(app, db_session, monk
     assert log.exception_message == 'Delete: cannot find https://peer.example/objects/does-not-exist'
 
 
+def test_an_announced_delete_of_an_unmatched_ap_id_is_logged_as_ignored(app, db_session, monkeypatch):
+    """The same, Announced by a community (an Mbin magazine Announces an account's Delete of itself, and of content
+    never relayed here): it returned with no trace (federation contracts §6)."""
+    monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
+    instance, community = _seed_announcing_community()
+    sender = make_user(instance, 'sender')
+    sender.ap_fetched_at = utcnow()
+    db.session.commit()
+    inner = inbox_activity(sender, activity_type='Delete', object_uri=sender.ap_profile_id)
+    activity = inbox_activity(community, activity_type='Announce', object=inner)
+
+    dispatch(activity)
+
+    assert [(row.result, row.exception_message) for row in ActivityPubLog.query.all()] == [
+        ('ignored', f'Delete: cannot find {sender.ap_profile_id}')]
+
+
 def test_delete_of_a_dict_object_with_no_type_key_takes_the_kbin_path(app, db_session, monkeypatch):
     """D92, fixed. The Feed-vs-other selector read `object['type']` once the
     object was a dict, so a dict with an id but no 'type' raised KeyError

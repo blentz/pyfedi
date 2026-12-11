@@ -2000,6 +2000,8 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                             f"Delete: PM {ap_id} deleted")
                         else:
                             log_incoming_ap(id, APLOG_DELETE, APLOG_IGNORED, saved_json, f"Delete: cannot find {ap_id}")
+                    else:   # contracts §6: an Announced Delete of what is not here (Mbin relays an account's) was silent
+                        log_incoming_ap(id, APLOG_DELETE, APLOG_IGNORED, saved_json, f"Delete: cannot find {ap_id}")
                     return
 
                 if core_activity['type'] == 'Like' or core_activity['type'] == 'EmojiReact':  # Upvote
@@ -3703,6 +3705,18 @@ def _process_blocklist_announce(request_json, blocklist, id, saved_json):
     log_incoming_ap(id, log_type, APLOG_SUCCESS, saved_json)
 
 
+def collection_ids(community: Community, collection: str) -> set[str]:
+    """What an Add or Remove may name as `community`'s `featured` or `moderators` collection: the URL stored for it,
+    and for a local community the id its Group document publishes (federation contracts §6: the API's
+    create_community stores no `ap_moderators_url`, and no creation path an `ap_featured_url`, so a target naming the
+    published collection was 'Unknown target')."""
+    stored = community.ap_featured_url if collection == 'featured' else community.ap_moderators_url
+    ids = {stored} if stored else set()
+    if community.is_local():
+        ids.add(community_collection_id(community, collection))
+    return ids
+
+
 def process_add(core_activity, user, community, feed, announced, id, saved_json, session, undo=False):
     """An Add: make a moderator, sticky a post, or add a community to a feed.
 
@@ -3747,9 +3761,9 @@ def process_add(core_activity, user, community, feed, announced, id, saved_json,
         target = core_activity['target']
         if not community.ap_featured_url:
             community.ap_featured_url = community.ap_profile_id + '/featured'
-        featured_url = community.ap_featured_url
-        moderators_url = community.ap_moderators_url
-        if target.lower() == featured_url.lower():
+        featured_urls = collection_ids(community, 'featured')
+        moderators_urls = collection_ids(community, 'moderators')
+        if target.lower() in {url.lower() for url in featured_urls}:
             post = Post.get_by_ap_id(core_activity['object'])
             # The featured collection holds only this community's posts: one elsewhere is not found here
             if post and post.community_id == community.id:
@@ -3763,7 +3777,7 @@ def process_add(core_activity, user, community, feed, announced, id, saved_json,
                 log_incoming_ap(id, APLOG_ADD, APLOG_FAILURE, saved_json,
                                 'Cannot find: ' + core_activity['object'])
             return
-        if target == moderators_url:
+        if target in moderators_urls:
             new_mod = find_actor_or_create_cached(core_activity['object'])
             if new_mod:
                 existing_membership = session.query(CommunityMember).filter_by(community_id=community.id,
@@ -3880,9 +3894,9 @@ def process_remove(core_activity, user, community, feed, announced, id, saved_js
         target = core_activity['target']
         if not community.ap_featured_url:
             community.ap_featured_url = community.ap_profile_id + '/featured'
-        featured_url = community.ap_featured_url
-        moderators_url = community.ap_moderators_url
-        if target.lower() == featured_url.lower():
+        featured_urls = collection_ids(community, 'featured')
+        moderators_urls = collection_ids(community, 'moderators')
+        if target.lower() in {url.lower() for url in featured_urls}:
             post = Post.get_by_ap_id(core_activity['object'])
             # The featured collection holds only this community's posts: one elsewhere is not found here
             if post and post.community_id == community.id:
@@ -3896,7 +3910,7 @@ def process_remove(core_activity, user, community, feed, announced, id, saved_js
                 log_incoming_ap(id, APLOG_REMOVE, APLOG_FAILURE, saved_json,
                                 'Cannot find: ' + core_activity['object'])
             return
-        if target == moderators_url:
+        if target in moderators_urls:
             old_mod = find_actor_or_create_cached(core_activity['object'])
             if old_mod:
                 existing_membership = session.query(CommunityMember).filter_by(community_id=community.id,

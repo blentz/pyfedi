@@ -1937,3 +1937,35 @@ def test_remove_loop_skips_a_feed_member_whose_membership_was_not_joined_via_fee
         user_id=member.id, community_id=community.id).count() == 1
     assert sends == []
     assert community.subscriptions_count == 2
+
+
+# --- federation contracts §6: a local community made through the API stores no ap_moderators_url ---
+
+@pytest.mark.parametrize('activity_type', ['Add', 'Remove'])
+def test_a_moderator_change_reaches_a_local_community_with_no_stored_moderators_url(app, db_session, monkeypatch,
+                                                                                     activity_type):
+    """The API's create_community stores no `ap_moderators_url`, so the target, compared with that column, never
+    matched and a moderator's Add or Remove of another moderator there was 'Unknown target'. It is compared with the
+    collection id the Group document publishes."""
+    monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
+    monkeypatch.setattr(activitypub_routes, 'announce_activity_to_followers', lambda *args, **kwargs: None)
+    record_moderation(monkeypatch, 'add_to_modlog')
+    instance = make_instance('peer.example')
+    make_user(instance, 'community_owner')
+    community = make_community(name='apimade')   # local, and no ap_moderators_url, as the API makes it
+    assert community.ap_moderators_url is None
+    moderator, candidate = make_user(instance, 'moderator'), make_user(instance, 'candidate')
+    for user in (moderator, candidate):
+        user.ap_fetched_at = utcnow()
+    make_community_member(moderator, community, is_moderator=True)
+    make_community_member(candidate, community, is_moderator=activity_type == 'Remove')
+    db.session.commit()
+
+    dispatch({'id': f'https://peer.example/activities/{activity_type.lower()}/1', 'type': activity_type,
+              'actor': moderator.ap_profile_id, 'object': candidate.ap_profile_id,
+              'target': 'https://test.piefed.local/c/apimade/moderators', 'audience': community.ap_profile_id,
+              'to': ['https://www.w3.org/ns/activitystreams#Public'], 'cc': [community.ap_profile_id]})
+
+    assert [(row.result, row.exception_message) for row in ActivityPubLog.query.all()] == [('success', None)]
+    membership = CommunityMember.query.filter_by(community_id=community.id, user_id=candidate.id).one()
+    assert membership.is_moderator is (activity_type == 'Add')
