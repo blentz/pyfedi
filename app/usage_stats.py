@@ -14,7 +14,11 @@ addresses, one page per address, so the count alone says little. Two more HyperL
 
 - **Ran the page's script.** A signed-out page loads app/static/js/usage_beacon.js, which POSTs to
   `/usage/script` at most once an hour per browser (`record_script_run`). An address that did ran the page's
-  JavaScript: a browser, most likely a person. Crawlers that only fetch HTML never do. Kept per family too.
+  JavaScript: a browser, most likely a person. Crawlers that only fetch HTML never do. Kept per family too. One rule,
+  `is_visit`, decides both whether a page carries the script (the page frames ask it as `usage_beacon`) and whether
+  it counts as a visit, so those that ran the script are some of the visitors and never more than all of them. It
+  used to be on every signed-out page, a failed sign-in or a 404 included, and more addresses ran it than were
+  counted at all.
 - **Turned away by the bot challenge.** When `ANOOBIS` is on (app/anoobis.py), an address served the challenge
   page is noted (`CHALLENGED_KEY`). Those that never got a page in the window, |challenged ∪ anonymous| -
   |anonymous|, are what the challenge stopped.
@@ -30,7 +34,9 @@ own older hours. For the same reason `keep_window_warm` touches the window's key
 say how many of the window's hours they found.
 
 At most AGENTS_PER_HOUR families are kept an hour; the page views of any further family count under OTHER, so a
-client inventing user agents cannot grow the keyspace.
+client inventing user agents cannot grow the keyspace. Each family's page views are also counted by kind of page
+(`AGENT_PAGES_KEY`), under the same two caps (families, and PAGES_PER_HOUR kinds), so the families table can say which
+pages a family fetched: one page per address on the sign-in page reads differently from one on the home page.
 
 Privacy: no address is stored. Each is reduced to a keyed hash (HMAC-SHA256 with the app's SECRET_KEY, truncated to
 128 bits, in hex), an IPv6 address to its /64 first, since one client may hold a whole /64, and only that hash goes
@@ -38,7 +44,8 @@ into a HyperLogLog, which keeps no element at all. Everything expires an hour af
 request has no address of its own (`app.get_ip_address` answers '') and is not counted.
 
 Not counted as visitors: crawlers that say so in their user agent (`app.utils.is_bot`), and anything but a GET
-answered 200 with an HTML page. That leaves out redirects, errors, the bot challenge page, static files, ActivityPub
+answered 200 with an HTML page. An error page says so itself (`mark_error_page`, from app/errors/handlers.py), since
+its frame is rendered before its status is set. That leaves out redirects, errors, the bot challenge page, static files, ActivityPub
 and API JSON, feeds and media, and the POSTs other servers make to the inbox (pyfedi answers those 200 with an
 empty `text/html` body, so before this rule each delivery counted as a page). The uptime endpoints (`NOT_PAGES`)
 are not pages either, though they answer 200 with `text/html`.
@@ -50,6 +57,7 @@ import hmac
 import ipaddress
 import re
 import time
+import warnings
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
@@ -71,11 +79,15 @@ SIGNED_IN_KEY = 'usage:hll:signed-in:{hour}'
 AGENT_KEY = 'usage:hll:agent:{hour}:{agent}'
 VIEWS_KEY = 'usage:views:{hour}'   # a hash: family -> page views that hour
 PAGES_KEY = 'usage:pages:{hour}'   # a hash: Flask endpoint (the kind of page, never its URL) -> page views that hour
+AGENT_PAGES_KEY = 'usage:agent-pages:{hour}:{agent}'   # PAGES_KEY's counts for one family
 SCRIPT_KEY = 'usage:hll:script:{hour}'
 SCRIPT_AGENT_KEY = 'usage:hll:script-agent:{hour}:{agent}'
 CHALLENGED_KEY = 'usage:hll:challenged:{hour}'
 CHALLENGE_ENDPOINT = 'main.anoobis'
 HONEYPOT_ENDPOINT = 'main.honey_pot'
+# Per request, not on `g`: an app context, and so `g`, can outlive one request (a test client's requests share it)
+ERROR_PAGE = 'pyfedi.usage.error_page'   # mark_error_page: this request's page is an error page
+BEACON_SHOWN = 'pyfedi.usage.beacon_shown'   # usage_beacon: this request's page frame loaded the beacon
 NOT_PAGES = ('main.health', 'main.health2')   # answered with an empty or one-word text/html body for uptime monitors
 TRAP_KEY = 'usage:hll:trap:{hour}'   # addresses that followed the honeypot link
 TRAP_HITS_KEY = 'usage:trap-hits:{hour}'   # a counter: honeypot requests that hour
@@ -110,6 +122,7 @@ class AgentUsage(NamedTuple):
     addresses: int    # approximate
     ran_script: int   # approximate: of those addresses, how many ran the page's script
     page_views: int
+    pages: tuple[tuple[str, int], ...] = ()   # its page views per kind of page, the most first
 
 
 class AnonymousUsage(NamedTuple):
@@ -180,14 +193,46 @@ def agent_family(user_agent: str) -> str:
     return product.group(0) if product else OTHER
 
 
+def mark_error_page() -> None:
+    """An error handler's page is not a visit: it says so before its frame renders, which is before its status is
+    set, so the frame leaves the usage beacon out (`is_visit`)."""
+    request.environ[ERROR_PAGE] = True
+
+
+def is_visit() -> bool:
+    """Whether this request, answered with a page, counts as an anonymous visit: a signed-out GET for a page (not the
+    bot challenge, the honeypot, an uptime check or an error page) from a client with an address that does not say
+    it is a crawler, while Redis can count it. The page frames ask it as `usage_beacon` before loading the beacon,
+    and `record_visit` counts the page when it was answered 200 with HTML, so a page carries the beacon only where
+    its visit counts."""
+    if not current_user.is_anonymous or request.method != 'GET':
+        return False
+    if request.endpoint in NOT_PAGES or request.endpoint in (CHALLENGE_ENDPOINT, HONEYPOT_ENDPOINT):
+        return False
+    if request.environ.get(ERROR_PAGE) or app_pkg.redis_client is None:
+        return False
+    if utils.is_bot(request.user_agent.string or ''):
+        return False
+    return address_digest(app_pkg.get_ip_address()) is not None
+
+
+class BeaconOnErrorPage(UserWarning):
+    """A page carried the usage beacon and answered other than 200: its view sets an error status after rendering
+    its frame, and must call `mark_error_page` first, or the beacon counts a script run its visit did not."""
+
+
+def usage_beacon() -> bool:
+    """The page frames' question: whether to load the usage beacon (`is_visit`). A frame that loads it is noted, so
+    `record_visit` can check the page was answered 200."""
+    shown = is_visit()
+    if shown:
+        request.environ[BEACON_SHOWN] = True
+    return shown
+
+
 def counts_as_page_view(response) -> bool:
-    """A GET answered 200 with an HTML page, to a client that does not say it is a crawler. (`record_visit` notes the
-    bot challenge page first, as `challenge_served`, so it never counts here.)"""
-    if request.method != 'GET' or response.status_code != 200 or response.mimetype != 'text/html':
-        return False
-    if request.endpoint in NOT_PAGES:
-        return False
-    return not utils.is_bot(request.user_agent.string or '')
+    """A visit (`is_visit`) answered 200 with an HTML page."""
+    return response.status_code == 200 and response.mimetype == 'text/html' and is_visit()
 
 
 def challenge_served(response) -> bool:
@@ -198,6 +243,9 @@ def record_visit(response):
     """after_request: note the client's address as signed in; or, signed out, as served the bot challenge, or for an
     HTML page as anonymous with its browser or app family. A Redis failure is logged and the response goes out as
     it was."""
+    if request.environ.get(BEACON_SHOWN) and response.status_code != 200:
+        warnings.warn(f'{request.endpoint} answered {response.status_code} with the usage beacon: call '
+                      f'usage_stats.mark_error_page() before rendering it', BeaconOnErrorPage, stacklevel=2)
     redis = app_pkg.redis_client
     if redis is None:
         return response
@@ -245,12 +293,14 @@ def record_page_view(redis, hour: str, digest: str, agent: str, endpoint: str | 
         agent = OTHER   # two requests may both take the last place: the cap is approximate, and that is enough
     if not page_known and kinds >= PAGES_PER_HOUR:
         page = OTHER
-    keys = (ANON_KEY.format(hour=hour), AGENT_KEY.format(hour=hour, agent=agent), views, pages)
+    agent_pages = AGENT_PAGES_KEY.format(hour=hour, agent=agent)
+    keys = (ANON_KEY.format(hour=hour), AGENT_KEY.format(hour=hour, agent=agent), views, pages, agent_pages)
     pipe = redis.pipeline(transaction=False)
     pipe.pfadd(keys[0], digest)
     pipe.pfadd(keys[1], digest)
     pipe.hincrby(views, agent, 1)
     pipe.hincrby(pages, page, 1)
+    pipe.hincrby(agent_pages, page, 1)
     for key in keys:
         pipe.expire(key, TTL_SECONDS)
     pipe.execute()
@@ -363,6 +413,7 @@ def keep_window_warm(redis, now: datetime) -> None:
         keys += [VERDICT_CLASS_KEY.format(hour=bucket, cls=cls) for cls in VERDICT_ROWS]
         keys += [AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
         keys += [SCRIPT_AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
+        keys += [AGENT_PAGES_KEY.format(hour=bucket, agent=agent) for agent in agents]
     redis.touch(*keys)
 
 
@@ -403,7 +454,9 @@ def anonymous_usage_24h(now: datetime | None = None) -> AnonymousUsage | None:
             pipe.pfcount(*[AGENT_KEY.format(hour=bucket, agent=agent) for bucket in buckets])
             pipe.pfcount(*[SCRIPT_AGENT_KEY.format(hour=bucket, agent=agent) for bucket in buckets])
         counts = pipe.execute()
-        agents = [AgentUsage(agent, counts[2 * i], counts[2 * i + 1], views[agent]) for i, agent in enumerate(shown)]
+        kinds = _agent_pages(redis, buckets, shown)
+        agents = [AgentUsage(agent, counts[2 * i], counts[2 * i + 1], views[agent], kinds[agent])
+                  for i, agent in enumerate(shown)]
         verdicts, verdict_addresses = _verdicts(redis, buckets)
         pages = _pages(redis, buckets)
     except RedisError as e:
@@ -415,17 +468,33 @@ def anonymous_usage_24h(now: datetime | None = None) -> AnonymousUsage | None:
                           sum(int(hits) for hits in hourly_trap_hits if hits is not None), trap_addresses)
 
 
+def _summed(hours) -> list[tuple[str, int]]:
+    """Hourly hashes of kind of page -> page views, summed over the window, the most first."""
+    counts: dict[str, int] = {}
+    for hour in hours:
+        for page, count in hour.items():
+            page = page.decode() if isinstance(page, bytes) else page
+            counts[page] = counts.get(page, 0) + int(count)
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+
+
 def _pages(redis, buckets: list[str]) -> list[tuple[str, int]]:
     """The window's page views per kind of page (Flask endpoint), the most first, at most PAGES_SHOWN."""
     pipe = redis.pipeline(transaction=False)
     for bucket in buckets:
         pipe.hgetall(PAGES_KEY.format(hour=bucket))
-    counts: dict[str, int] = {}
-    for hour in pipe.execute():
-        for page, count in hour.items():
-            page = page.decode() if isinstance(page, bytes) else page
-            counts[page] = counts.get(page, 0) + int(count)
-    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:PAGES_SHOWN]
+    return _summed(pipe.execute())[:PAGES_SHOWN]
+
+
+def _agent_pages(redis, buckets: list[str], agents: list[str]) -> dict[str, tuple[tuple[str, int], ...]]:
+    """The window's page views per kind of page for each of `agents`, the most first. Bounded already: at most
+    PAGES_PER_HOUR kinds and OTHER an hour."""
+    pipe = redis.pipeline(transaction=False)
+    for agent in agents:
+        for bucket in buckets:
+            pipe.hgetall(AGENT_PAGES_KEY.format(hour=bucket, agent=agent))
+    hours = pipe.execute()
+    return {agent: tuple(_summed(hours[i * len(buckets):(i + 1) * len(buckets)])) for i, agent in enumerate(agents)}
 
 
 def _verdicts(redis, buckets: list[str]) -> tuple[dict[str, int], dict[str, int]]:

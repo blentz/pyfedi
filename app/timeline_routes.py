@@ -21,6 +21,7 @@ from app.models import Instance, utcnow
 from app.reads import timeline
 from app.shared import post as shared_post
 from app.ui_routes import bp
+from app.usage_stats import mark_error_page
 from app.utils import (approval_required, can_create_post, joined_server_views, login_required, recently_upvoted_post_replies,
                        recently_upvoted_posts, render_template, user_filters_home, validation_required)
 from wtforms import StringField
@@ -157,6 +158,7 @@ def timeline_post():
     if not form.validate_on_submit():
         if request.headers.get('HX-Request'):   # 200: htmx swaps no 4xx, and the errors are the answer
             return render_template('timeline/_composer.html', form=form)
+        mark_error_page()   # a 422: not a visit, so no usage beacon
         return render_template('timeline/write.html', form=form, title=_('Write a post')), 422
     fields = MultiDict({'communities': str(microblogs.id), 'title': '', 'body': form.body.data.strip(),
                         'notify_author': 'y', 'timezone': current_user.timezone or 'UTC',

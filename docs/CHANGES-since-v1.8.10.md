@@ -1974,10 +1974,19 @@ commit each:
   migration.
   Only a signed-out GET answered 200 with HTML counts as a page: redirects did, and so did other servers' POSTs to
   the inbox, which pyfedi answers 200 with an empty `text/html` body (they made Lemmy and PeerTube the largest
-  "visitors"). To tell people from crawlers, a signed-out page loads `usage_beacon.js`, which POSTs to
+  "visitors"). To tell people from crawlers, a page that counts as a visit loads `usage_beacon.js`, which POSTs to
   `/usage/script` at most once an hour per browser: the addresses that did are shown as having run the page's script,
-  in total and per family. With the bot challenge on, addresses served the challenge page that got no page in the
-  window are shown as turned away.
+  in total and per family. One rule (`usage_stats.is_visit`, asked by the page frames as `usage_beacon`) decides both
+  whether a page loads the script and whether it counts; error handlers and views that answer a page with an error
+  status call `mark_error_page()` before rendering it, and a page that loaded the script but answered other than 200
+  raises a `BeaconOnErrorPage` warning, so the suite catches a view that forgets. The script used to load on every
+  signed-out page (a sign-in form sent back with its errors, a 404), so more addresses had run it than were counted
+  as visitors. With the bot challenge on, addresses served the challenge page that got no page in the
+  window are shown as turned away. Classifier signals recorded before they were kept under their class are listed
+  under a heading of their own, where they had read as the last class's. Each family in the browsers table also
+  lists the kinds of page it fetched (Flask endpoints, the most first), from hourly hashes per family under the
+  table's own caps (`AGENT_PAGES_KEY`: families past `AGENTS_PER_HOUR` and kinds past `PAGES_PER_HOUR` count under
+  Other), so one page per address on the sign-in page tells apart from one on the home page.
 - **The bot challenge checks its proof.** `ANOOBIS`'s challenge page solved a puzzle nobody checked and set
   `anoobis3=ok` itself, and `check_anoobis` only asked whether the cookie existed, so any client could skip it. Now
   the page gets a challenge signed by the server (the onion forms' proof-of-work: `sha256("salt:nonce")` with leading

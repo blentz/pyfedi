@@ -19,6 +19,7 @@ from app.payments.screening import sanctions_refusal
 from app.payments.summary import Lapsed, lapse_of, summarise
 from app.payments.tasks import cancel_at_provider
 from app.storefront import current_storefront, paid_registration
+from app.usage_stats import mark_error_page
 from app.utils import get_task_session, patch_db_session, render_template
 
 UNPAID_ACCOUNT_HOURS = 48   # a checkout lasts less (Adapter.checkout), so nobody can pay for an account that is gone
@@ -77,6 +78,7 @@ def registration_checkout(user: User):
     except ProviderError as error:   # the joiner sees only that it is down; the log says why, for the operator
         current_app.logger.warning(f'Registration checkout for offer {offer.id if offer else None} '
                                    f'({offer.provider_kind if offer else None}) by user {user.id} failed: {error}')
+        mark_error_page()   # a 503: not a visit, so no usage beacon
         return render_template('generic_message.html', title=_('Create new account'),
                                message=_('The payment provider is unavailable at the moment. Your account is saved: log in '
                                          'within two days to try again.')), 503

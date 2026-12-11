@@ -107,9 +107,19 @@
                         'honeypot': _('followed the honeypot link'),
                         'trap': _("followed the challenge page's hidden link"),
                     } -%}
+                    {#- signals counted before they carried their class ("signal:<name>") come last: under a heading of
+                        their own, or they read as the last class's -#}
+                    {% set classless = namespace(shown=false) -%}
                     {% for field, count in anonymous.verdicts.items() -%}
                     {% set kind, _sep, name = field.partition(':') -%}
-                    {% if kind == 'signal' and ':' in name %}{% set name = name.partition(':')[2] %}{% endif -%}
+                    {% if kind == 'signal' and ':' in name %}{% set name = name.partition(':')[2] %}
+                    {%- elif kind == 'signal' and not classless.shown %}{% set classless.shown = true -%}
+                    <tr>
+                        <td><strong>{{ _('Signals recorded before they were kept under their class, of any class') }}</strong></td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    {% endif -%}
                     <tr>
                         <td>{% if kind in ('class', 'event') %}<strong>{{ verdict_labels.get(name, name) }}</strong>{% if name in verdict_labels %} <code>{{ name }}</code>{% endif %}{% else %}<span class="ps-3">{% if name in signal_labels %}{{ signal_labels[name] }} <code>{{ name }}</code>{% else %}{{ name }}{% endif %}</span>{% endif %}</td>
                         <td class="text-end">{{ count }}</td>
@@ -155,6 +165,7 @@
                         <th scope="col" class="text-end">{{ _('Ran the script') }}</th>
                         <th scope="col" class="text-end">{{ _('Pages') }}</th>
                         <th scope="col" class="text-end">{{ _('Pages per address') }}</th>
+                        <th scope="col">{{ _('Kinds of page') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -165,6 +176,22 @@
                         <td class="text-end">{{ row.ran_script }}</td>
                         <td class="text-end">{{ row.page_views }}</td>
                         <td class="text-end">{{ '%.1f' % (row.page_views / row.addresses) if row.addresses else '-' }}</td>
+                        {#- which pages the family fetched, the most first: none for hours recorded before they were kept -#}
+                        <td>
+                            {%- if row.pages | length > 1 -%}
+                            <details><summary><code>{{ row.pages[0][0] }}</code> {{ row.pages[0][1] }} {{ _('and %(count)d more', count=row.pages | length - 1) }}</summary>
+                                <ul class="list-unstyled mb-0">
+                                    {%- for kind, count in row.pages %}
+                                    <li><code>{{ kind }}</code> {{ count }}</li>
+                                    {%- endfor %}
+                                </ul>
+                            </details>
+                            {%- elif row.pages -%}
+                            <code>{{ row.pages[0][0] }}</code> {{ row.pages[0][1] }}
+                            {%- else -%}
+                            -
+                            {%- endif -%}
+                        </td>
                     </tr>
                     {% endfor -%}
                 </tbody>
