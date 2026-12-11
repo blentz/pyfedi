@@ -1983,7 +1983,10 @@ commit each:
   signed-out page (a sign-in form sent back with its errors, a 404), so more addresses had run it than were counted
   as visitors. With the bot challenge on, addresses served the challenge page that got no page in the
   window are shown as turned away. Classifier signals recorded before they were kept under their class are listed
-  under a heading of their own, where they had read as the last class's.
+  under a heading of their own, where they had read as the last class's. Each family in the browsers table also
+  lists the kinds of page it fetched (Flask endpoints, the most first), from hourly hashes per family under the
+  table's own caps (`AGENT_PAGES_KEY`: families past `AGENTS_PER_HOUR` and kinds past `PAGES_PER_HOUR` count under
+  Other), so one page per address on the sign-in page tells apart from one on the home page.
 - **The bot challenge checks its proof.** `ANOOBIS`'s challenge page solved a puzzle nobody checked and set
   `anoobis3=ok` itself, and `check_anoobis` only asked whether the cookie existed, so any client could skip it. Now
   the page gets a challenge signed by the server (the onion forms' proof-of-work: `sha256("salt:nonce")` with leading

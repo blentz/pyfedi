@@ -165,6 +165,7 @@
                         <th scope="col" class="text-end">{{ _('Ran the script') }}</th>
                         <th scope="col" class="text-end">{{ _('Pages') }}</th>
                         <th scope="col" class="text-end">{{ _('Pages per address') }}</th>
+                        <th scope="col">{{ _('Kinds of page') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -175,6 +176,22 @@
                         <td class="text-end">{{ row.ran_script }}</td>
                         <td class="text-end">{{ row.page_views }}</td>
                         <td class="text-end">{{ '%.1f' % (row.page_views / row.addresses) if row.addresses else '-' }}</td>
+                        {#- which pages the family fetched, the most first: none for hours recorded before they were kept -#}
+                        <td>
+                            {%- if row.pages | length > 1 -%}
+                            <details><summary><code>{{ row.pages[0][0] }}</code> {{ row.pages[0][1] }} {{ _('and %(count)d more', count=row.pages | length - 1) }}</summary>
+                                <ul class="list-unstyled mb-0">
+                                    {%- for kind, count in row.pages %}
+                                    <li><code>{{ kind }}</code> {{ count }}</li>
+                                    {%- endfor %}
+                                </ul>
+                            </details>
+                            {%- elif row.pages -%}
+                            <code>{{ row.pages[0][0] }}</code> {{ row.pages[0][1] }}
+                            {%- else -%}
+                            -
+                            {%- endif -%}
+                        </td>
                     </tr>
                     {% endfor -%}
                 </tbody>

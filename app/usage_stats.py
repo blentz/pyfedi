@@ -34,7 +34,9 @@ own older hours. For the same reason `keep_window_warm` touches the window's key
 say how many of the window's hours they found.
 
 At most AGENTS_PER_HOUR families are kept an hour; the page views of any further family count under OTHER, so a
-client inventing user agents cannot grow the keyspace.
+client inventing user agents cannot grow the keyspace. Each family's page views are also counted by kind of page
+(`AGENT_PAGES_KEY`), under the same two caps (families, and PAGES_PER_HOUR kinds), so the families table can say which
+pages a family fetched: one page per address on the sign-in page reads differently from one on the home page.
 
 Privacy: no address is stored. Each is reduced to a keyed hash (HMAC-SHA256 with the app's SECRET_KEY, truncated to
 128 bits, in hex), an IPv6 address to its /64 first, since one client may hold a whole /64, and only that hash goes
@@ -77,6 +79,7 @@ SIGNED_IN_KEY = 'usage:hll:signed-in:{hour}'
 AGENT_KEY = 'usage:hll:agent:{hour}:{agent}'
 VIEWS_KEY = 'usage:views:{hour}'   # a hash: family -> page views that hour
 PAGES_KEY = 'usage:pages:{hour}'   # a hash: Flask endpoint (the kind of page, never its URL) -> page views that hour
+AGENT_PAGES_KEY = 'usage:agent-pages:{hour}:{agent}'   # PAGES_KEY's counts for one family
 SCRIPT_KEY = 'usage:hll:script:{hour}'
 SCRIPT_AGENT_KEY = 'usage:hll:script-agent:{hour}:{agent}'
 CHALLENGED_KEY = 'usage:hll:challenged:{hour}'
@@ -119,6 +122,7 @@ class AgentUsage(NamedTuple):
     addresses: int    # approximate
     ran_script: int   # approximate: of those addresses, how many ran the page's script
     page_views: int
+    pages: tuple[tuple[str, int], ...] = ()   # its page views per kind of page, the most first
 
 
 class AnonymousUsage(NamedTuple):
@@ -289,12 +293,14 @@ def record_page_view(redis, hour: str, digest: str, agent: str, endpoint: str | 
         agent = OTHER   # two requests may both take the last place: the cap is approximate, and that is enough
     if not page_known and kinds >= PAGES_PER_HOUR:
         page = OTHER
-    keys = (ANON_KEY.format(hour=hour), AGENT_KEY.format(hour=hour, agent=agent), views, pages)
+    agent_pages = AGENT_PAGES_KEY.format(hour=hour, agent=agent)
+    keys = (ANON_KEY.format(hour=hour), AGENT_KEY.format(hour=hour, agent=agent), views, pages, agent_pages)
     pipe = redis.pipeline(transaction=False)
     pipe.pfadd(keys[0], digest)
     pipe.pfadd(keys[1], digest)
     pipe.hincrby(views, agent, 1)
     pipe.hincrby(pages, page, 1)
+    pipe.hincrby(agent_pages, page, 1)
     for key in keys:
         pipe.expire(key, TTL_SECONDS)
     pipe.execute()
@@ -407,6 +413,7 @@ def keep_window_warm(redis, now: datetime) -> None:
         keys += [VERDICT_CLASS_KEY.format(hour=bucket, cls=cls) for cls in VERDICT_ROWS]
         keys += [AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
         keys += [SCRIPT_AGENT_KEY.format(hour=bucket, agent=agent) for agent in agents]
+        keys += [AGENT_PAGES_KEY.format(hour=bucket, agent=agent) for agent in agents]
     redis.touch(*keys)
 
 
@@ -447,7 +454,9 @@ def anonymous_usage_24h(now: datetime | None = None) -> AnonymousUsage | None:
             pipe.pfcount(*[AGENT_KEY.format(hour=bucket, agent=agent) for bucket in buckets])
             pipe.pfcount(*[SCRIPT_AGENT_KEY.format(hour=bucket, agent=agent) for bucket in buckets])
         counts = pipe.execute()
-        agents = [AgentUsage(agent, counts[2 * i], counts[2 * i + 1], views[agent]) for i, agent in enumerate(shown)]
+        kinds = _agent_pages(redis, buckets, shown)
+        agents = [AgentUsage(agent, counts[2 * i], counts[2 * i + 1], views[agent], kinds[agent])
+                  for i, agent in enumerate(shown)]
         verdicts, verdict_addresses = _verdicts(redis, buckets)
         pages = _pages(redis, buckets)
     except RedisError as e:
@@ -459,17 +468,33 @@ def anonymous_usage_24h(now: datetime | None = None) -> AnonymousUsage | None:
                           sum(int(hits) for hits in hourly_trap_hits if hits is not None), trap_addresses)
 
 
+def _summed(hours) -> list[tuple[str, int]]:
+    """Hourly hashes of kind of page -> page views, summed over the window, the most first."""
+    counts: dict[str, int] = {}
+    for hour in hours:
+        for page, count in hour.items():
+            page = page.decode() if isinstance(page, bytes) else page
+            counts[page] = counts.get(page, 0) + int(count)
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+
+
 def _pages(redis, buckets: list[str]) -> list[tuple[str, int]]:
     """The window's page views per kind of page (Flask endpoint), the most first, at most PAGES_SHOWN."""
     pipe = redis.pipeline(transaction=False)
     for bucket in buckets:
         pipe.hgetall(PAGES_KEY.format(hour=bucket))
-    counts: dict[str, int] = {}
-    for hour in pipe.execute():
-        for page, count in hour.items():
-            page = page.decode() if isinstance(page, bytes) else page
-            counts[page] = counts.get(page, 0) + int(count)
-    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:PAGES_SHOWN]
+    return _summed(pipe.execute())[:PAGES_SHOWN]
+
+
+def _agent_pages(redis, buckets: list[str], agents: list[str]) -> dict[str, tuple[tuple[str, int], ...]]:
+    """The window's page views per kind of page for each of `agents`, the most first. Bounded already: at most
+    PAGES_PER_HOUR kinds and OTHER an hour."""
+    pipe = redis.pipeline(transaction=False)
+    for agent in agents:
+        for bucket in buckets:
+            pipe.hgetall(AGENT_PAGES_KEY.format(hour=bucket, agent=agent))
+    hours = pipe.execute()
+    return {agent: tuple(_summed(hours[i * len(buckets):(i + 1) * len(buckets)])) for i, agent in enumerate(agents)}
 
 
 def _verdicts(redis, buckets: list[str]) -> tuple[dict[str, int], dict[str, int]]:
