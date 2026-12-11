@@ -196,6 +196,13 @@ def test_one_fetch_per_server_per_window(app, peers):
 
 
 def test_the_fetch_budget_is_shared_by_every_server(app, peers, monkeypatch):
+    """The budget is counted per clock minute, so with the real clock the two requests could fall in different
+    minutes and each get a fresh budget (CI, 2026-12-11). A minute of its own: no boundary, and no count from any
+    other test or worker."""
+    from app import redis_client
+    minute = 7_777_777
+    monkeypatch.setattr(entitlement, 'time', SimpleNamespace(time=lambda: minute * 60 + 30))
+    redis_client.delete(f'instance-signer-budget:{minute}')
     monkeypatch.setattr(entitlement, 'INSTANCE_SIGNER_FETCHES_PER_MINUTE', 1)
 
     assert get_post(app, peers, peers.lemmy_signer).status_code == 200
