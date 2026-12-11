@@ -1644,6 +1644,8 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                 session.rollback()
                                 # Membership already exists, just log success and continue
                                 log_incoming_ap(id, APLOG_ACCEPT, APLOG_SUCCESS, saved_json, "Membership already exists")
+                        else:
+                            log_incoming_ap(id, APLOG_ACCEPT, APLOG_IGNORED, saved_json, ACCEPT_OF_NO_REQUEST)
                     elif feed:
                         join_request = session.query(FeedJoinRequest).filter_by(user_id=requestor_user.id, feed_id=feed.id).first()
                         if join_request:
@@ -1656,6 +1658,8 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                 session.commit()
                                 cache.delete_memoized(feed_membership, requestor_user, feed)
                             log_incoming_ap(id, APLOG_ACCEPT, APLOG_SUCCESS, saved_json)
+                        else:
+                            log_incoming_ap(id, APLOG_ACCEPT, APLOG_IGNORED, saved_json, ACCEPT_OF_NO_REQUEST)
                     elif blocklist:
                         # BlocklistMember was already created when the user subscribed, so the join request can be dropped
                         session.query(BlocklistJoinRequest).filter_by(user_id=requestor_user.id, blocklist_id=blocklist.id).delete()
@@ -1679,6 +1683,8 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                             requestor_user.num_following += 1
                             session.commit()
                             log_incoming_ap(id, APLOG_ACCEPT, APLOG_SUCCESS, saved_json)
+                        else:
+                            log_incoming_ap(id, APLOG_ACCEPT, APLOG_IGNORED, saved_json, ACCEPT_OF_NO_REQUEST)
                     return
 
                 # Reject: remote server is rejecting our previous follow request
@@ -3505,6 +3511,11 @@ def process_account_move(user: User, move_json: dict, id, saved_json):
                     f'{user.ap_id} moved to {target.ap_id or target.user_name}: {moved} local follows moved')
 
 
+VOTE_ALREADY_CAST = 'Vote already cast'
+# contracts §6: an Accept no follow request here matches (one answered twice, or one we never sent) was dropped unlogged
+ACCEPT_OF_NO_REQUEST = 'Accept of a Follow this server holds no request for'
+
+
 def process_upvote(user, store_ap_json, request_json, announced):
     saved_json = request_json if store_ap_json else None
     id = request_json['id']
@@ -3528,6 +3539,10 @@ def process_upvote(user, store_ap_json, request_json, announced):
         if isinstance(liked, (Post, PostReply)) and user.id not in blocked_users(liked.author.id) and \
                 votes_cast_today(user.id) < current_app.config['VOTE_QUOTA']:
             before = vote_state(liked, user)
+            if before is not None and before[0] > 0 and (not emoji or emoji == before[1]):
+                # contracts §6: a Like says what the vote is; only an Undo takes it back (Post.vote toggles)
+                log_incoming_ap(id, APLOG_LIKE, APLOG_IGNORED, saved_json, VOTE_ALREADY_CAST)
+                return
             liked.vote(user, 'upvote', emoji)
             after = vote_state(liked, user)
             if after is not None and after != before:   # R-UNDORELEASE: only a vote it made or changed (M3)
@@ -3555,6 +3570,9 @@ def process_downvote(user, store_ap_json, request_json, announced):
         if isinstance(liked, (Post, PostReply)) and user.id not in blocked_users(liked.author.id) and \
                 votes_cast_today(user.id) < current_app.config['VOTE_QUOTA']:
             before = vote_state(liked, user)
+            if before is not None and before[0] < 0:   # as process_upvote: a second Dislike changes nothing
+                log_incoming_ap(id, APLOG_DISLIKE, APLOG_IGNORED, saved_json, VOTE_ALREADY_CAST)
+                return
             liked.vote(user, 'downvote', None)
             after = vote_state(liked, user)
             if after is not None and after != before:   # R-UNDORELEASE: only a vote it made or changed (M3)

@@ -130,7 +130,7 @@ from app.activitypub import routes as activitypub_routes
 from app.activitypub.routes import process_downvote, process_poll_vote, process_question_answer, process_upvote
 from app.constants import NOTIF_ANSWER
 from app.models import (ActivityPubLog, BannedInstances, InstanceRole, Notification, Poll, PollChoice,
-                        PollChoiceVote, PostReply, PostVote, utcnow)
+                        PollChoiceVote, PostReply, PostReplyVote, PostVote, utcnow)
 from tests.factories import (inbox_activity, make_community, make_community_member, make_instance,
                              make_post, make_post_reply, make_site, make_user, make_user_block)
 from tests.test_inbox_dispatch_preamble import dispatch
@@ -1085,3 +1085,54 @@ def test_question_answer_refused_for_a_banned_instance_despite_alternative_one(a
     row = ActivityPubLog.query.one()
     assert row.result == 'ignored'
     assert row.exception_message == 'Cannot set answer'
+
+
+@pytest.mark.parametrize('process, effect', [(process_upvote, 1), (process_downvote, -1)])
+@pytest.mark.parametrize('reply', [False, True], ids=['post', 'comment'])
+def test_a_vote_already_cast_is_left_as_it_is(app, db_session, monkeypatch, redis_lock_only_double, process, effect,
+                                              reply):
+    """Federation contracts §6: a Like or Dislike says what the vote is, and only an Undo takes it back. A second
+    one in the same direction (the same vote reaching us twice, directly and Announced, or retried after the dedupe
+    window; or, in Lemmy's own samples, an author's Like of their own comment) went through the UI's toggle and took
+    the vote away."""
+    monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
+    monkeypatch.setattr(activitypub_routes, 'announce_activity_to_followers', lambda *args, **kwargs: None)
+    voter, post = _seed_vote_scenario()
+    voted = make_post_reply(post, post.author, body='a comment') if reply else post
+    voted.ap_id = 'https://peer.example/objects/2' if reply else voted.ap_id
+    db.session.commit()
+
+    for n in (1, 2):
+        process(voter, True, {'id': f'https://peer.example/activities/{n}', 'object': voted.ap_id}, False)
+
+    votes = (PostReplyVote.query.filter_by(user_id=voter.id, post_reply_id=voted.id) if reply else
+             PostVote.query.filter_by(user_id=voter.id, post_id=voted.id)).all()
+    assert [vote.effect for vote in votes] == [effect]
+    db.session.refresh(voted)
+    assert (voted.up_votes, voted.down_votes) == ((1, 0) if effect > 0 else (0, 1))
+    assert [(row.result, row.exception_message) for row in ActivityPubLog.query.order_by(ActivityPubLog.id)] == [
+        ('success', None), ('ignored', 'Vote already cast')]
+
+
+def test_an_upvote_with_a_new_emoji_still_changes_the_emoji(app, db_session, monkeypatch, redis_lock_only_double):
+    """An EmojiReact on a post already upvoted changes the emoji (Post.vote's own rule), not nothing."""
+    monkeypatch.setattr(activitypub_routes, 'announce_activity_to_followers', lambda *args, **kwargs: None)
+    voter, post = _seed_vote_scenario()
+    process_upvote(voter, False, {'id': 'https://peer.example/activities/1', 'object': post.ap_id}, False)
+    process_upvote(voter, False, {'id': 'https://peer.example/activities/2', 'object': post.ap_id,
+                                  'content': '🎉'}, False)
+    vote = PostVote.query.filter_by(user_id=voter.id, post_id=post.id).one()
+    assert (vote.effect, vote.emoji) == (1, '🎉')
+
+
+def test_the_same_emoji_again_changes_nothing(app, db_session, monkeypatch, redis_lock_only_double):
+    """A second EmojiReact with the emoji the vote already carries is the vote already cast."""
+    monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
+    monkeypatch.setattr(activitypub_routes, 'announce_activity_to_followers', lambda *args, **kwargs: None)
+    voter, post = _seed_vote_scenario()
+    for n in (1, 2):
+        process_upvote(voter, False, {'id': f'https://peer.example/activities/{n}', 'object': post.ap_id,
+                                      'content': '🎉'}, False)
+    vote = PostVote.query.filter_by(user_id=voter.id, post_id=post.id).one()
+    assert (vote.effect, vote.emoji) == (1, '🎉')
+    assert [row.result for row in ActivityPubLog.query.order_by(ActivityPubLog.id)] == ['success', 'ignored']

@@ -846,15 +846,17 @@ def test_a_recorded_undo_already_taken_is_not_released_again(app, redis_double, 
 # --- round 3, M3: a vote is marked accepted only when it made or changed a vote ---
 
 
-def test_a_like_that_takes_a_standing_vote_back_is_not_marked(app, inline, scene, redis_double):
-    """Post.vote toggles: a second upvote, under another id, removes the first. Nothing stands, so nothing is marked."""
+def test_a_second_like_changes_nothing_and_is_not_marked(app, inline, scene, redis_double):
+    """A second upvote, under another id, used to go through Post.vote's toggle and take the first back; since
+    federation contracts §6 it changes nothing (only an Undo takes a vote back). It made no vote, so it is not
+    marked."""
     _, _, post, carol, _ = scene
     _post(app, _like(carol, post), carol)
     second = dict(_like(carol, post), id=f'{carol.ap_profile_id}/likes/second')
 
     _post(app, second, carol)
 
-    assert PostVote.query.filter_by(user_id=carol.id, post_id=post.id).count() == 0
+    assert [vote.effect for vote in PostVote.query.filter_by(user_id=carol.id, post_id=post.id)] == [1]
     assert redis_double.exists(activity_accepted_key(second['id'], carol.ap_profile_id)) == 0
 
 

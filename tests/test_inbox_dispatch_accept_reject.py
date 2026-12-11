@@ -36,6 +36,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app import db
 from app.activitypub import routes as activitypub_routes
+from app.activitypub.routes import ACCEPT_OF_NO_REQUEST
 from app.constants import APLOG_REJECT
 from app.models import ActivityPubLog, CommunityJoinRequest, CommunityMember, FeedJoinRequest, \
     FeedMember, UserFollower, UserFollowRequest, utcnow
@@ -674,13 +675,18 @@ def test_the_user_branch_flips_an_existing_follow_to_accepted(app, db_session, m
     assert ActivityPubLog.query.one().result == 'success'
 
 
-# --- Step 6: the silent no-join-request paths ---
+# --- Step 6: the no-join-request paths ---
+# These were silent: no row in the incoming-activity log, so an admin looking for why a follow never took found nothing.
+# Federation contracts §6 logs each as ignored.
 
-def test_the_community_branch_is_silent_with_no_join_request(app, db_session, monkeypatch):
-    """routes.py:1096-1097 miss -- no CommunityJoinRequest row exists for
-    this user/community pair, so the entire community block does nothing and
-    logs nothing (the Accept simply returns at :1147 having done nothing at
-    all for this branch)."""
+def _logged_as_unmatched():
+    assert [(row.activity_type, row.result, row.exception_message) for row in ActivityPubLog.query.all()] == [
+        ('Accept', 'ignored', ACCEPT_OF_NO_REQUEST)]
+
+
+def test_the_community_branch_logs_an_accept_with_no_join_request(app, db_session, monkeypatch):
+    """No CommunityJoinRequest row exists for this user/community pair, so nothing changes, and the Accept is
+    logged as ignored."""
     monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
     community, instance = _seed_agupe_community()
     follower_instance = make_instance('follower.example')
@@ -691,12 +697,11 @@ def test_the_community_branch_is_silent_with_no_join_request(app, db_session, mo
 
     dispatch(activity)
 
-    assert ActivityPubLog.query.count() == 0
+    _logged_as_unmatched()
 
 
-def test_the_feed_branch_is_silent_with_no_join_request(app, db_session, monkeypatch):
-    """routes.py:1119-1120 miss -- no FeedJoinRequest row exists, so the
-    feed block does nothing and logs nothing."""
+def test_the_feed_branch_logs_an_accept_with_no_join_request(app, db_session, monkeypatch):
+    """No FeedJoinRequest row exists: nothing changes, and the Accept is logged as ignored."""
     monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
     feed, instance = _seed_remote_feed()
     joiner = _stamp_remote_user(instance, 'joiner')
@@ -706,12 +711,11 @@ def test_the_feed_branch_is_silent_with_no_join_request(app, db_session, monkeyp
 
     dispatch(activity)
 
-    assert ActivityPubLog.query.count() == 0
+    _logged_as_unmatched()
 
 
-def test_the_user_branch_is_silent_with_no_join_request(app, db_session, monkeypatch):
-    """routes.py:1131-1132 miss -- no UserFollowRequest row exists, so the
-    user block does nothing and logs nothing."""
+def test_the_user_branch_logs_an_accept_with_no_join_request(app, db_session, monkeypatch):
+    """No UserFollowRequest row exists: nothing changes, and the Accept is logged as ignored."""
     monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
     instance = make_instance('peer.example')
     target = _stamp_remote_user(instance, 'target')
@@ -722,7 +726,7 @@ def test_the_user_branch_is_silent_with_no_join_request(app, db_session, monkeyp
 
     dispatch(activity)
 
-    assert ActivityPubLog.query.count() == 0
+    _logged_as_unmatched()
 
 
 # --- Task 7: FIX 2 -- Reject's user branch dereferences an absent join

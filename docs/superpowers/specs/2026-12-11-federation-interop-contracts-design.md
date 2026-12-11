@@ -1,6 +1,6 @@
 # Federation interop contracts
 
-Status: for Lemmy, the documents we serve (§4 to §4.4) and the activities we send (§5) implemented 2026-12-11; later phases proposed.
+Status: for Lemmy, the documents we serve (§4 to §4.4), the activities we send (§5) and what we receive (§6) implemented 2026-12-11; later phases proposed.
 
 ## Problem
 
@@ -161,11 +161,36 @@ Poll votes and answers are PieFed's own: Lemmy has neither polls nor answers, an
 
 Next: what we relay from other servers.
 
-## §6 What peers send us (phase 3)
+## §6 What peers send us (done for Lemmy's samples)
 
-The vendored Lemmy documents, and documents captured from the interop harness (`interop/`, `*.test` hosts) for the
-other implementations, fed through our inbox and object parsers: each must be stored, or refused for a reason the
-test names. Captured documents hold no personal data.
+`tests/test_ap_contract_lemmy_received.py` delivers each of Lemmy 0.19.22's own sample activities (the 29 under
+`activities/` its tests parse) to our inbox, in an order where each one's subject exists. An activity in a community
+arrives Announced by it, as a follower receives it; a Follow of one of our communities, an Accept of our Follow, a
+private message, a report and an account deletion arrive as they are. The documents are read as sent, except that
+every URL is https, the hosts move under `.example` (Lemmy's own test host is one of them), and a document addressed
+to a party on our side names that party. The two Lemmy servers answer our fetches as Lemmy would: an object as its
+latest activity carried it, 410 once deleted. Each document must log the outcome the test gives and have its effect
+(a post stored, a vote cast or taken back, a moderator added, a post pinned or locked, a ban, a PM deleted and
+restored, an account deleted). Lemmy's Person and Group documents, fetched, are stored with their keys and
+collections.
+
+Found and fixed:
+- A Like or Dislike from someone whose vote already points that way went through the UI's toggle (`Post.vote`) and
+  took the vote away: a vote reaching us twice (directly and Announced, or retried after the dedupe window) was
+  lost, and Lemmy's sample of an author's Like of their own comment removed the vote they cast by writing it. Only an
+  Undo takes a vote back now; a repeated vote logs `Vote already cast` (ignored). An EmojiReact with a new emoji
+  still changes the emoji.
+- An Accept that matches no follow request we hold (answered twice, or of a Follow we never sent) was dropped with no
+  row in the incoming-activity log; it logs `Accept of a Follow this server holds no request for` (ignored).
+
+Found, for the Owner (`OWNER DECISION`): a moderator on another server edits a Lemmy community, which Announces the
+Update. Its id is on the moderator's server and its object, the Group, on the community's, and the check on Announced
+content (`verify_announced_inner`, security phase S4) requires the object on the activity's host, so the edit is
+refused and reaches us only when the Group is next refetched, a day after it last was. Accepting an Announced Update
+whose object is the announcing Group itself, replaced by the copy the Group's server serves, would close it without
+trusting the inner activity's host.
+
+Next: documents captured from the interop harness for Mbin, Mastodon and PeerTube.
 
 ## §7 Keeping contracts current
 
