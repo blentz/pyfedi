@@ -194,6 +194,7 @@ from config import Config
 from tests import lemmy_v4_client, static_leak_gate
 from tests.factories import a_keypair
 import app.models as app_models
+from app import usage_stats
 
 TEST_DATABASE_URL = os.environ.get('TEST_DATABASE_URL')
 
@@ -942,6 +943,17 @@ class _TimeWithoutSleep:
 
 def _no_sleep(*args, **kwargs):
     return None
+
+
+@pytest.fixture(autouse=True)
+def _usage_window_just_warmed(monkeypatch):
+    """keep_window_warm counts as just run in every test (tests/test_usage_stats_warming_pinned.py).
+
+    It runs on any request that records a visit, at most every WARM_EVERY_SECONDS per process, by a module-level
+    clock: unpinned, it fired in whichever test a worker reached once that much time had passed, and a test whose
+    Redis double had no `touch` failed then and only then. tests/test_usage_stats.py unpins it where it is the
+    subject."""
+    monkeypatch.setattr(usage_stats, '_last_warmed', usage_stats.time.monotonic())
 
 
 @pytest.fixture(autouse=True)
