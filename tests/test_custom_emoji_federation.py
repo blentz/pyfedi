@@ -259,6 +259,7 @@ def test_the_author_line_draws_a_remote_persons_emoji(app, scene, source):
 # --- relayed reactions: learned from the reactor's own server ------------------------------------------------------
 
 REACTION_ID = f'https://{PEER}/activities/like/1'
+RELAY = 'https://relay.example/c/cats'
 RELAY_BLOB = 'https://relay.example/evil.png'
 
 
@@ -294,7 +295,7 @@ def test_a_relayed_reaction_with_an_unknown_emoji_is_learned_from_the_reactors_o
     ever drawn as text. The relay's copy still teaches nothing: the image comes from the reactor's server's copy."""
     voter = _relayed_voter(scene)
     route = http_mock.get(REACTION_ID).mock(return_value=httpx.Response(200, json=_origin_copy(voter)))
-    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'object': _relayed_like(scene, voter)}, True)
+    _relay(scene, voter)
     assert route.call_count == 1
     assert _learned(scene['peer']) == {(':blobcat:', BLOB)}
     db.session.refresh(scene['post'])
@@ -305,7 +306,7 @@ def test_a_relayed_emoji_react_whose_actor_is_an_object_is_learned(app, scene, h
     voter = _relayed_voter(scene)
     http_mock.get(REACTION_ID).mock(return_value=httpx.Response(200, json=_origin_copy(
         voter, type='EmojiReact', actor={'id': voter.ap_profile_id.upper().replace('HTTPS', 'https')})))
-    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'object': _relayed_like(scene, voter)}, True)
+    _relay(scene, voter)
     assert _learned(scene['peer']) == {(':blobcat:', BLOB)}
 
 
@@ -314,7 +315,7 @@ def test_a_relayed_reaction_with_a_known_emoji_fetches_nothing(app, scene, http_
     db.session.add(Emoji(instance_id=scene['peer'].id, token=':BlobCat:', url=BLOB))
     db.session.commit()
     voter = _relayed_voter(scene)
-    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'object': _relayed_like(scene, voter)}, True)
+    _relay(scene, voter)
     assert _learned(scene['peer']) == {(':BlobCat:', BLOB)}
 
 
@@ -331,7 +332,7 @@ def test_a_relayed_reaction_with_a_known_emoji_fetches_nothing(app, scene, http_
 def test_a_relayed_reaction_that_cannot_be_checked_at_its_origin_fetches_nothing(app, scene, http_mock, no_announce,
                                                                                  changes):
     voter = _relayed_voter(scene)
-    process_upvote(voter, False, {'id': 'https://relay.example/a/1',
+    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'actor': RELAY,
                                   'object': _relayed_like(scene, voter, **changes)}, True)
     assert Emoji.query.count() == 0
 
@@ -345,7 +346,7 @@ def test_a_relayed_reaction_that_cannot_be_checked_at_its_origin_fetches_nothing
 def test_a_fetched_reaction_that_is_not_the_relayed_one_teaches_nothing(app, scene, http_mock, no_announce, changes):
     voter = _relayed_voter(scene)
     http_mock.get(REACTION_ID).mock(return_value=httpx.Response(200, json=_origin_copy(voter, **changes)))
-    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'object': _relayed_like(scene, voter)}, True)
+    _relay(scene, voter)
     assert Emoji.query.count() == 0
 
 
@@ -353,7 +354,7 @@ def test_a_relayed_reaction_whose_origin_refuses_the_fetch_is_still_recorded_as_
                                                                                     no_announce):
     voter = _relayed_voter(scene)
     http_mock.get(REACTION_ID).mock(return_value=httpx.Response(404))
-    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'object': _relayed_like(scene, voter)}, True)
+    _relay(scene, voter)
     assert Emoji.query.count() == 0
     db.session.refresh(scene['post'])
     assert scene['post'].emoji_reactions[0] == {'url': '', 'token': ':blobcat:', 'authors': ['voter'], 'count': 1}
@@ -363,7 +364,7 @@ def test_a_relayed_reaction_from_a_banned_server_fetches_nothing(app, scene, htt
     from app.activitypub import custom_emoji
     monkeypatch.setattr(custom_emoji, 'instance_banned', lambda domain: True)
     voter = _relayed_voter(scene)
-    learned = custom_emoji.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:')
+    learned = custom_emoji.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:', RELAY)
     assert learned == {} and Emoji.query.count() == 0
 
 
@@ -373,14 +374,14 @@ def test_a_relayed_reaction_by_an_actor_without_an_https_id_fetches_nothing(app,
     voter = _relayed_voter(scene)
     like = _relayed_like(scene, voter)
     voter.ap_profile_id = actor_id
-    assert custom_emoji.learn_relayed_reaction_emoji(like, voter, ':blobcat:') == {}
+    assert custom_emoji.learn_relayed_reaction_emoji(like, voter, ':blobcat:', RELAY) == {}
 
 
 def test_the_default_https_port_may_be_spelled_out(app, scene, http_mock, no_announce):
     voter = _relayed_voter(scene)
     spelled = f'https://{PEER}:443/activities/like/1'
     http_mock.get(spelled).mock(return_value=httpx.Response(200, json=_origin_copy(voter, id=spelled)))
-    process_upvote(voter, False, {'id': 'https://relay.example/a/1',
+    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'actor': RELAY,
                                   'object': _relayed_like(scene, voter, id=spelled)}, True)
     assert _learned(scene['peer']) == {(':blobcat:', BLOB)}
 
@@ -404,7 +405,7 @@ def clock(monkeypatch):
 
 
 def _relay(scene, voter, **changes):
-    process_upvote(voter, False, {'id': 'https://relay.example/a/1',
+    process_upvote(voter, False, {'id': 'https://relay.example/a/1', 'actor': RELAY,
                                   'object': _relayed_like(scene, voter, **changes)}, True)
 
 
@@ -415,7 +416,7 @@ def test_after_a_failed_fetch_the_instance_is_not_asked_again_until_its_backoff_
     route = http_mock.get(REACTION_ID).mock(side_effect=[httpx.Response(503),
                                                          httpx.Response(200, json=_origin_copy(voter))])
     _relay(scene, voter)                                       # fails: backs off a minute
-    assert route.call_count == 1 and relayed_fetch_waiting(scene['peer'].id)
+    assert route.call_count == 1 and relayed_fetch_waiting('relay.example', scene['peer'].id)
     clock.now += RELAYED_FETCH_BACKOFF_FIRST - 1
     _relay(scene, voter)                                       # still waiting: not fetched
     assert route.call_count == 1 and Emoji.query.count() == 0
@@ -423,9 +424,9 @@ def test_after_a_failed_fetch_the_instance_is_not_asked_again_until_its_backoff_
     _relay(scene, voter)   # the wait is over: fetched, learned and cleared, though the vote itself is already recorded
     assert route.call_count == 2
     assert _learned(scene['peer']) == {(':blobcat:', BLOB)}
-    assert not relayed_fetch_waiting(scene['peer'].id)
+    assert not relayed_fetch_waiting('relay.example', scene['peer'].id)
     from app import redis_client
-    assert not redis_client.exists(f"emoji-relay-fetch:{scene['peer'].id}")
+    assert not redis_client.exists(f"emoji-relay-fetch:relay.example:{scene['peer'].id}")
 
 
 def test_a_fetched_object_that_is_not_the_reaction_counts_as_a_failure(app, scene, http_mock, no_announce, clock):
@@ -433,7 +434,7 @@ def test_a_fetched_object_that_is_not_the_reaction_counts_as_a_failure(app, scen
     voter = _relayed_voter(scene)
     http_mock.get(REACTION_ID).mock(return_value=httpx.Response(200, json=_origin_copy(voter, content=':other:')))
     _relay(scene, voter)
-    assert relayed_fetch_waiting(scene['peer'].id)
+    assert relayed_fetch_waiting('relay.example', scene['peer'].id)
 
 
 def test_the_backoff_doubles_with_each_failure_up_to_its_cap(app, scene, clock, monkeypatch):
@@ -442,21 +443,39 @@ def test_the_backoff_doubles_with_each_failure_up_to_its_cap(app, scene, clock, 
     from app.activitypub import custom_emoji
     waits = []
     for _ in range(12):
-        custom_emoji._relayed_fetch_failed(scene['peer'].id)
-        until = float(redis_client.hget(f"emoji-relay-fetch:{scene['peer'].id}", 'until'))
+        custom_emoji._relayed_fetch_failed('relay.example', scene['peer'].id)
+        until = float(redis_client.hget(f"emoji-relay-fetch:relay.example:{scene['peer'].id}", 'until'))
         waits.append(round(until - clock.now))
     assert waits == [60, 120, 240, 480, 960, 1920, 3840, 7680, 15360, 15360, 15360, 15360]
-    redis_client.hset(f"emoji-relay-fetch:{scene['peer'].id}", 'failures', 10 ** 6)   # no overflow, still the cap
-    custom_emoji._relayed_fetch_failed(scene['peer'].id)
-    assert float(redis_client.hget(f"emoji-relay-fetch:{scene['peer'].id}", 'until')) - clock.now == 15360
+    redis_client.hset(f"emoji-relay-fetch:relay.example:{scene['peer'].id}", 'failures', 10 ** 6)   # no overflow, still the cap
+    custom_emoji._relayed_fetch_failed('relay.example', scene['peer'].id)
+    assert float(redis_client.hget(f"emoji-relay-fetch:relay.example:{scene['peer'].id}", 'until')) - clock.now == 15360
 
 
-def test_the_backoff_is_per_instance(app, scene, http_mock, no_announce, clock):
+def test_the_backoff_is_per_relay_and_reactors_instance(app, scene, http_mock, no_announce, clock):
+    """One relay's made-up ids back off only what that relay passes on from that instance: the same reactor's
+    reaction relayed by another community's server is still fetched, and another instance's by the same relay too."""
     from app.activitypub.custom_emoji import relayed_fetch_waiting
     voter = _relayed_voter(scene)
-    http_mock.get(REACTION_ID).mock(return_value=httpx.Response(404))
-    _relay(scene, voter)
-    assert relayed_fetch_waiting(scene['peer'].id) and not relayed_fetch_waiting(scene['other'].id)
+    route = http_mock.get(REACTION_ID).mock(side_effect=[httpx.Response(404),
+                                                         httpx.Response(200, json=_origin_copy(voter))])
+    _relay(scene, voter)                                                    # relay.example: fails, backs off
+    assert relayed_fetch_waiting('relay.example', scene['peer'].id)
+    assert not relayed_fetch_waiting('relay.example', scene['other'].id)
+    assert not relayed_fetch_waiting('honest.example', scene['peer'].id)
+    process_upvote(voter, False, {'id': 'https://honest.example/a/1', 'actor': 'https://honest.example/c/cats',
+                                  'object': _relayed_like(scene, voter)}, True)
+    assert route.call_count == 2
+    assert _learned(scene['peer']) == {(':blobcat:', BLOB)}
+    assert relayed_fetch_waiting('relay.example', scene['peer'].id)      # still: only the honest pair cleared
+
+
+@pytest.mark.parametrize('announce', [{}, {'actor': 'not a url'}, {'actor': {'type': 'Group'}}])
+def test_an_announce_that_names_no_relay_fetches_nothing(app, scene, http_mock, no_announce, announce):
+    voter = _relayed_voter(scene)
+    process_upvote(voter, False, {'id': 'https://relay.example/a/1', **announce,
+                                  'object': _relayed_like(scene, voter)}, True)
+    assert Emoji.query.count() == 0
 
 
 def test_a_confirmed_image_is_stored_without_committing_the_callers_pending_work(app, scene, http_mock):
@@ -466,7 +485,7 @@ def test_a_confirmed_image_is_stored_without_committing_the_callers_pending_work
     voter = _relayed_voter(scene)
     http_mock.get(REACTION_ID).mock(return_value=httpx.Response(200, json=_origin_copy(voter)))
     voter.title = 'pending, not committed'
-    learned = custom_emoji.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:')
+    learned = custom_emoji.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:', RELAY)
     assert learned == {':blobcat:': BLOB}
     db.session.rollback()
     assert _learned(scene['peer']) == {(':blobcat:', BLOB)}                  # stored all the same
@@ -489,5 +508,5 @@ def test_a_failure_storing_the_image_closes_its_session(app, scene, http_mock, m
     monkeypatch.setattr(custom_emoji, 'learn_emoji', lambda obj, instance_id, session: {})
     monkeypatch.setattr(custom_emoji, 'get_task_session', Broken)
     with pytest.raises(RuntimeError):
-        custom_emoji.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:')
+        custom_emoji.learn_relayed_reaction_emoji(_relayed_like(scene, voter), voter, ':blobcat:', RELAY)
     assert closed == [True]

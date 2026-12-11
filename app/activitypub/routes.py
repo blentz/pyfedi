@@ -3532,7 +3532,7 @@ def process_upvote(user, store_ap_json, request_json, announced):
         if not announced:
             learn_emoji(request_json, user.instance_id)
         else:
-            learn_relayed_reaction_emoji(request_json['object'], user, emoji)
+            learn_relayed_reaction_emoji(request_json['object'], user, emoji, request_json.get('actor'))
 
     if isinstance(ap_id, dict) and 'id' in ap_id:
         ap_id = ap_id['id']

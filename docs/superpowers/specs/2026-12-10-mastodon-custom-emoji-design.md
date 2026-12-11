@@ -75,9 +75,11 @@ reactor's own server (only an https id on the host and port of their actor id) a
 reaction: the same id, a `Like` or `EmojiReact` by the reactor, with that emoji as its content. A community relays
 its members' votes this way, so without the fetch a remote member's custom reaction in a community on another server
 was only ever drawn as text. A known emoji is never fetched again, and a failed fetch leaves the reaction as text.
-A failed fetch (no answer, or not that reaction) also backs the reactor's instance off, on the schedule of outbound
-delivery retries: no relayed reaction from it is fetched for 1 minute, then 2, 4 and so on, at most 15360 s (about
-4 hours); a fetch that matches clears it (Redis `emoji-relay-fetch:<instance id>`). What a fetch confirms is
+A failed fetch (no answer, or not that reaction) also backs off that relay and the reactor's instance as a pair, on
+the schedule of outbound delivery retries: nothing that relay passes on from that instance is fetched for 1 minute, then 2, 4 and so on, at most 15360 s (about
+4 hours); a fetch that matches clears it (Redis `emoji-relay-fetch:<relay host>:<instance id>`; the relay is the
+Announce's actor, and an Announce naming none gets no fetch). Per pair, so a relay sending made-up ids backs off only
+itself: the same reactor's reactions relayed by another community's server are still fetched. What a fetch confirms is
 committed at once, since the vote it came with may already be recorded.
 `update_reaction_cache` (posts and comments) draws a
 custom reaction with the reactor's instance's image first, then ours, instead of whichever row the token matched.
