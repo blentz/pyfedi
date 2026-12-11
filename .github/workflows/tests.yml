@@ -9,7 +9,7 @@
 # The final job's check run is named "tests". A deployment can require that check run to have passed on a commit
 # before it takes that commit (GitHub's check-runs API: /repos/{owner}/{repo}/commits/{sha}/check-runs?check_name=tests).
 # Keep its name stable for that reason, and give no other job that name. It runs even when a shard failed, so the check
-# run concludes "failure" rather than "skipped", and only a cancelled (superseded) run leaves it out.
+# run concludes "failure" rather than "skipped", and only a run cancelled by hand leaves it out.
 #
 # Push only, no pull_request: a pull_request run tests the merge with the base branch but reports on the head commit,
 # so its result would not be a statement about that commit. A push run tests exactly the commit it reports on.
@@ -22,10 +22,9 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same ref supersedes a run still in progress: only the tip matters.
-concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
+# No `concurrency` group: every push's run finishes, even when a newer push to the same ref starts its own. With
+# cancel-in-progress, a run of commits pushed in quick succession cancelled each run before it finished, so no commit
+# got a "tests" result; and a group without it still cancels a queued run that a newer one overtakes.
 
 env:
   FORCE_COLOR: "1"
