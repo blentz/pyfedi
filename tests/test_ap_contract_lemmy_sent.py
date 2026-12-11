@@ -74,15 +74,24 @@ def lemmy_inbox(activity: dict) -> list[str]:
     return refusals + losses
 
 
+class Deliveries(list):
+    """(inbox, the body as it was serialized) per signed POST; `signers` holds each one's key id, in step."""
+
+    def __init__(self):
+        super().__init__()
+        self.signers = []
+
+
 @pytest.fixture
 def sent(monkeypatch):
     """Every signed POST: (inbox, the body as it was serialized). A signed GET would reach the network: it fails."""
-    deliveries = []
+    deliveries = Deliveries()
 
     def signed_request(uri, body, private_key, key_id, content_type='application/activity+json', method='post',
                        timeout=10, send_via_async=False, **_signature):
         assert method == 'post', f'fetched {uri}'
         deliveries.append((uri, json.loads(json.dumps(body))))
+        deliveries.signers.append(key_id)
         if send_via_async:
             return uri, {}, json.dumps(body).encode()
         return SimpleNamespace(status_code=202, text='', close=lambda: None)

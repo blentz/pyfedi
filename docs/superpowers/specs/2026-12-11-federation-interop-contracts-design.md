@@ -1,6 +1,6 @@
 # Federation interop contracts
 
-Status: for Lemmy, the documents we serve (§4 to §4.4), the activities we send (§5) and what we receive (§6) implemented 2026-12-11; what we receive from Mbin, Mastodon and PeerTube (§6.1, §6.2) and what Mbin reads of ours (§3.5) the same day; later phases proposed.
+Status: for Lemmy, the documents we serve (§4 to §4.4), the activities we send (§5) and what we receive (§6) implemented 2026-12-11; what we receive from Mbin, Mastodon and PeerTube (§6.1, §6.2) and what Mbin, Mastodon and PeerTube read of ours (§3.5 to §3.7) the same day; later phases proposed.
 
 ## Problem
 
@@ -68,10 +68,8 @@ they are not vendored.
 ### §3.4 Later contracts
 
 - **Mbin** (PHP, Symfony): done (§3.5).
-- **Mastodon** (Ruby): `ActivityPub::ProcessAccountService`, `ActivityPub::Parser::*`, and the JSON-LD handling;
-  rules by hand, with source lines.
-- **PeerTube** (TypeScript): its validators (`sanitizeAndCheckActorObject` and the rest under
-  `server/core/helpers/custom-validators/activitypub/`); rules by hand.
+- **Mastodon** (Ruby): done (§3.6).
+- **PeerTube** (TypeScript): done (§3.7).
 - **Castopod**, **Misskey**, **GoToSocial**, **Pleroma**: as their traffic warrants.
 
 Hand-read rules use the same contract file shape, so one checker serves all.
@@ -112,6 +110,67 @@ Checked against it:
   on a Group actor), and the Undo of a member's boost (the boost is Mbin's upvote, and stays).
 
 No defect of ours was found.
+
+### §3.6 Mastodon, read by hand (done)
+
+`interop/mastodon_rules.py` holds what Mastodon 4.5.19 requires of a delivery and of an actor it stores, read from
+`app/lib/activitypub/activity/*.rb`, its parsers and services (each type and field names its line), and writes
+`tests/fixtures/ap_contracts/mastodon.json`. `tests/mastodon_inbox.py` routes a delivery as Mastodon does: the AS
+context and the signer as actor; dispatch by type (no Dislike, EmojiReact or Lock); a Create's object of the signer's
+host, its visibility per key from the object or else the activity, kept only when it relates to a local account (a
+follow, a reply, a mention, a personal delivery); an Update of an account by itself only, a status's text edit only
+with `updated`; a Delete only of the signer's own status; an Undo by what it undoes; a Flag filed only against the
+accounts it names; an Announce from a followed actor or of a local status, the object fetched when unknown, and only
+a status, a Create or an Announce of its own host taken there. `mastodon_reads` checks an actor (id the URL fetched,
+the username pattern, an inbox, an Image icon) and `webfinger_loops_back` the WebFinger answer at
+preferredUsername@the id's host.
+
+Proof (`tests/test_mastodon_inbox.py`): every delivery Mastodon made in the harness passes, read as the server it was
+sent to; each rule refuses a sample.
+
+### §3.7 PeerTube, read by hand (done)
+
+`interop/peertube_rules.py` holds PeerTube 8.3.1's validators (`server/core/helpers/custom-validators/activitypub/`)
+and writes `tests/fixtures/ap_contracts/peertube.json`. `tests/peertube_inbox.py` adds its URL rule (http or https, a
+host with a top-level domain: `as:Public` is no URL in `to` or `cc`), the signer as actor, a comment's public or
+unlisted audience and the walk of its thread to a video (each fetched step of its own host, by an account), no Update
+of a comment, an Accept or Reject only at the follower's own inbox, a Like or Dislike only of a local video, an
+Announce only from a channel or an instance and only of a video, a Flag's reason of 2 to 3000 characters in
+`content`, and an actor's name, key and owner, a channel's owning Person of its own host, and the icon types it
+keeps.
+
+Proof (`tests/test_peertube_inbox.py`): every delivery PeerTube made in the harness passes, and the actors it served
+are created; each rule refuses a sample.
+
+Checked against both:
+- what we serve (`tests/test_ap_contract_mastodon_served.py`): a person, the instance actor, a community and a video
+  channel, their WebFinger answers (Mastodon's loop-back included), follower counts, a post and a comment Mastodon
+  fetches, signed, secure mode off and on. All readable, save that PeerTube cannot create our ordinary community
+  (pinned below).
+- what we send (`tests/test_ap_contract_mastodon_sent.py`, `tests/test_ap_contract_peertube_sent.py`): §5's
+  scenarios that apply, each delivery checked with the signer the key id names (the `sent` fixture now records it),
+  and each signer readable.
+
+Defects found and fixed:
+- A report carried its reason only in `summary`: PeerTube refuses a Flag without `content`, and Mastodon takes
+  `content` as the report's comment. Every Flag now carries the reason in both. Mastodon files a report only against
+  the accounts a Flag names, so the copy to a Mastodon server names the author first, then the post or comment.
+- A comment in our community reached Mastodon as the community's Announce of its Create, whose id Mastodon fetches:
+  the Create is not served on its own, so the comment never arrived. Mastodon (and every microblog server) now gets
+  the comment's id announced, as a post's, and an edit as the author's own Update.
+- A post or comment removed in our community reached Mastodon as the community's Announce of the Delete, which
+  Mastodon drops (it deletes a status only at its author's word). It now gets the author's own Delete, signed by the
+  author when the author is ours (a moderator's removal too, its reason kept here, as R-FODELETE already does); a
+  remote author's removal is theirs to send. A community's own deletion keeps the Announce.
+
+Pinned, what the peer has no use for:
+- Mastodon: no Dislike; no Undo of a Delete, and a deleted status's id is tombstoned, so a restored post, comment or
+  message stays deleted; our community's Announce of a vote, a moderation action or an Undo (it fetches the inner
+  activity and takes only a Create or an Announce); a Page is shown as its title and link, not its body.
+- PeerTube: it creates a Group only as a channel of one of its host's Persons, and our ordinary community names its
+  moderators collection, so no PeerTube account can follow it (video channels name their owner and are followed); no
+  comment edits; no Undo of a Delete; no private messages; votes on comments; a person's boost (only channels and
+  instances share).
 
 ## §4 Documents we serve (phase 1: done for Lemmy)
 
@@ -283,8 +342,9 @@ Seen and kept: PeerTube's instance actor's activities are dropped at the shared 
 View or CacheFile activity', which is loose for its Announce of a new video); a remote account under a day old may
 send three posts and no private message (the harness's `bob` was that new).
 
-Next: Mastodon's and PeerTube's inbox rules by hand (§3.4), as Mbin's (§3.5), checked by fetching our documents in
-the harness (§8).
+Mastodon's and PeerTube's inbox rules by hand: done (§3.6, §3.7).
+
+Next: checking the fixes of §3.7 in the harness against real Mastodon and PeerTube (§8).
 
 ## §7 Keeping contracts current
 

@@ -1,0 +1,1684 @@
+{
+ "server": "peertube",
+ "sources": [
+  "peertube 8.3.1 (3324876), read by hand: interop/peertube_rules.py"
+ ],
+ "objects": {},
+ "types": {
+  "Create": {
+   "source": "peertube 8.3.1 V/activity.ts:109-121; P/process-create.ts:44-77",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "CreateType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "CreatedObject",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:111-120"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "CreatedObject": {
+   "source": "peertube 8.3.1 V/activity.ts:112-119",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Comment",
+     "type": "Comment"
+    },
+    {
+     "name": "Video",
+     "type": "Video"
+    }
+   ]
+  },
+  "Comment": {
+   "source": "peertube 8.3.1 V/video-comments.ts:7-28",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "NoteType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/video-comments.ts:10, 51-56"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/video-comments.ts:21"
+    },
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/video-comments.ts:22, 38-40 (not empty)"
+    },
+    {
+     "key": "inReplyTo",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/video-comments.ts:23 (one URL)"
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/video-comments.ts:24 (ISO 8601)"
+    },
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "V/video-comments.ts:25, 42-49 (none: the id)"
+    },
+    {
+     "key": "replyApproval",
+     "aliases": [],
+     "type": "Option<Url>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "V/video-comments.ts:26"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<String>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/video-comments.ts:27; helpers/activity-pub-utils.ts:66-70"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<String>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/video-comments.ts:27"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "FetchedComment": {
+   "source": "peertube 8.3.1 lib/activitypub/video-comments.ts:234-289",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "NoteType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/video-comments.ts:51-56"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/video-comments.ts:21; lib/activitypub/video-comments.ts:256-259"
+    },
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/video-comments.ts:22"
+    },
+    {
+     "key": "inReplyTo",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/video-comments.ts:23; lib/activitypub/video-comments.ts:284-288"
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/video-comments.ts:24"
+    },
+    {
+     "key": "attributedTo",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "lib/activitypub/video-comments.ts:248-254, 262"
+    },
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "V/video-comments.ts:25, 42-49"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<String>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/video-comments.ts:27"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<String>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/video-comments.ts:27"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Video": {
+   "source": "peertube 8.3.1 V/videos.ts (sanitizeAndCheckVideoTorrentObject)",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "VideoType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Update": {
+   "source": "peertube 8.3.1 V/activity.ts:123-133; P/process-update.ts",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UpdateType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "UpdatedObject",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:125-132"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UpdatedObject": {
+   "source": "peertube 8.3.1 V/activity.ts:125-132",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Actor",
+     "type": "Actor"
+    },
+    {
+     "name": "Video",
+     "type": "Video"
+    }
+   ]
+  },
+  "Delete": {
+   "source": "peertube 8.3.1 V/activity.ts:135-139; P/process-delete.ts",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "DeleteType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:43-48 (isObjectValid)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Follow": {
+   "source": "peertube 8.3.1 V/activity.ts:141-144; P/process-follow.ts",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "FollowType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:43-48 (isObjectValid)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Accept": {
+   "source": "peertube 8.3.1 V/activity.ts:146-148 (the object is not read; P/process-accept.ts:7-31)",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AcceptType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Reject": {
+   "source": "peertube 8.3.1 V/activity.ts:150-152; P/process-reject.ts:7-29",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "RejectType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Undo": {
+   "source": "peertube 8.3.1 V/activity.ts:154-163; P/process-undo.ts:28-61",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UndoType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Undone",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:156-162"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Undone": {
+   "source": "peertube 8.3.1 V/activity.ts:157-161",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "UndoneFollow",
+     "type": "UndoneFollow"
+    },
+    {
+     "name": "UndoneLike",
+     "type": "UndoneLike"
+    },
+    {
+     "name": "UndoneDislike",
+     "type": "UndoneDislike"
+    },
+    {
+     "name": "UndoneAnnounce",
+     "type": "UndoneAnnounce"
+    },
+    {
+     "name": "UndoneCreate",
+     "type": "UndoneCreate"
+    }
+   ]
+  },
+  "UndoneFollow": {
+   "source": "peertube 8.3.1 V/activity.ts:141-144; P/process-undo.ts:174-190",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "FollowType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "P/process-undo.ts:179 (used as a URL string)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoneLike": {
+   "source": "peertube 8.3.1 V/activity.ts:75-78",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "LikeType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:43-48 (isObjectValid)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoneDislike": {
+   "source": "peertube 8.3.1 V/activity.ts:80-83",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "DislikeType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:43-48 (isObjectValid)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoneAnnounce": {
+   "source": "peertube 8.3.1 V/activity.ts:85-88",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AnnounceType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:43-48 (isObjectValid)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoneCreate": {
+   "source": "peertube 8.3.1 V/activity.ts:109-121",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "CreateType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Value",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Like": {
+   "source": "peertube 8.3.1 V/activity.ts:75-78; P/process-like.ts:28-60",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "LikeType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:43-48 (isObjectValid)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Dislike": {
+   "source": "peertube 8.3.1 V/activity.ts:80-83; P/process-dislike.ts",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "DislikeType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:43-48 (isObjectValid)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Announce": {
+   "source": "peertube 8.3.1 V/activity.ts:85-88; P/process-announce.ts:16-45",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AnnounceType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:43-48 (isObjectValid)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Flag": {
+   "source": "peertube 8.3.1 V/activity.ts:69-73; P/process-flag.ts:30-62",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "FlagType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:43-67; V/misc.ts:30"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:31"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/misc.ts:32, 43-48"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:33, 37-41"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<Url>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "V/misc.ts:34, 37-41"
+    },
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:71; helpers/custom-validators/abuses.ts:10-12 (2 to 3000 characters)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Vec<Url>",
+     "required": true,
+     "with": "one",
+     "flatten": false,
+     "source": "V/activity.ts:72 (one URL; a list of one reads as it)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "ObjectRef": {
+   "source": "peertube 8.3.1 V/misc.ts:43-48",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Url",
+     "type": "Url"
+    },
+    {
+     "name": "IdentifiedObject",
+     "type": "IdentifiedObject"
+    }
+   ]
+  },
+  "IdentifiedObject": {
+   "source": "peertube 8.3.1 V/misc.ts:46",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Actor": {
+   "source": "peertube 8.3.1 V/actor.ts:68-86",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "ActorType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/actor.ts:27-30, 69"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/actor.ts:74"
+    },
+    {
+     "key": "inbox",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/actor.ts:75"
+    },
+    {
+     "key": "preferredUsername",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/actor.ts:40-45, 76"
+    },
+    {
+     "key": "publicKey",
+     "aliases": [],
+     "type": "PublicKey",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/actor.ts:19-25, 77-78"
+    },
+    {
+     "key": "endpoints",
+     "aliases": [],
+     "type": "Option<Endpoints>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "V/actor.ts:10-17, 79"
+    },
+    {
+     "key": "outbox",
+     "aliases": [],
+     "type": "Option<Url>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "V/actor.ts:80"
+    },
+    {
+     "key": "following",
+     "aliases": [],
+     "type": "Option<Url>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "V/actor.ts:81"
+    },
+    {
+     "key": "followers",
+     "aliases": [],
+     "type": "Option<Url>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "V/actor.ts:82"
+    },
+    {
+     "key": "attributedTo",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "V/actor.ts:83-85; V/misc.ts:56-63"
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "lib/activitypub/actors/shared/object-to-model-attributes.ts:67"
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "V/actor.ts:115-126"
+    },
+    {
+     "key": "icon",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "object-to-model-attributes.ts:32-64"
+    },
+    {
+     "key": "image",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "object-to-model-attributes.ts:32-64"
+    },
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "V/actor.ts:133-141"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Endpoints": {
+   "source": "peertube 8.3.1 V/actor.ts:10-17",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "sharedInbox",
+     "aliases": [],
+     "type": "Option<Url>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "PublicKey": {
+   "source": "peertube 8.3.1 V/actor.ts:19-25",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "owner",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "publicKeyPem",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/actor.ts:32-38"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Webfinger": {
+   "source": "peertube 8.3.1 lib/activitypub/actors/webfinger.ts:33-54",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "links",
+     "aliases": [],
+     "type": "Vec<WebfingerLink>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "lib/activitypub/actors/webfinger.ts:46"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "WebfingerLink": {
+   "source": "peertube 8.3.1 lib/activitypub/actors/webfinger.ts:48-51",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "rel",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "href",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Collection": {
+   "source": "peertube 8.3.1 lib/activitypub/actors/shared/url-to-object.ts:57-66",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "totalItems",
+     "aliases": [],
+     "type": "Option<u64>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "models/actor/actor.ts:202-210"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "CreateType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Create",
+     "value": "Create"
+    }
+   ]
+  },
+  "UpdateType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Update",
+     "value": "Update"
+    }
+   ]
+  },
+  "DeleteType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Delete",
+     "value": "Delete"
+    }
+   ]
+  },
+  "FollowType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Follow",
+     "value": "Follow"
+    }
+   ]
+  },
+  "AcceptType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Accept",
+     "value": "Accept"
+    }
+   ]
+  },
+  "RejectType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Reject",
+     "value": "Reject"
+    }
+   ]
+  },
+  "UndoType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Undo",
+     "value": "Undo"
+    }
+   ]
+  },
+  "LikeType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Like",
+     "value": "Like"
+    }
+   ]
+  },
+  "DislikeType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Dislike",
+     "value": "Dislike"
+    }
+   ]
+  },
+  "AnnounceType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Announce",
+     "value": "Announce"
+    }
+   ]
+  },
+  "FlagType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Flag",
+     "value": "Flag"
+    }
+   ]
+  },
+  "NoteType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Note",
+     "value": "Note"
+    }
+   ]
+  },
+  "VideoType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Video",
+     "value": "Video"
+    }
+   ]
+  },
+  "ActorType": {
+   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Person",
+     "value": "Person"
+    },
+    {
+     "name": "Application",
+     "value": "Application"
+    },
+    {
+     "name": "Group",
+     "value": "Group"
+    },
+    {
+     "name": "Service",
+     "value": "Service"
+    },
+    {
+     "name": "Organization",
+     "value": "Organization"
+    }
+   ]
+  }
+ }
+}

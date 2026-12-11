@@ -69,14 +69,21 @@ def report_object(session, user_id, object, summary, instance_ids):
       '@context': default_context(),
       'audience': community.public_url(),
       'to': to,
-      'summary': summary
+      'summary': summary,
+      # the reason as the report's text, which is where Mastodon (its comment) and PeerTube (its reason, which it
+      # requires) read it; Lemmy and Mbin read `summary` (spec 2026-12-11-federation-interop-contracts-design.md §5)
+      'content': summary
     }
+    # Mastodon files a report against each account a Flag names, with the statuses of theirs it names, and none for a
+    # status alone (act/flag.rb:9-16): it gets the author first, as it sends a report itself
+    mastodon_flag = dict(flag, object=[object.author.public_url(), object.public_url()])
 
     instances = session.query(Instance).filter(Instance.id.in_(instance_ids), Instance.dormant == False,
                                                Instance.gone_forever == False)
     for instance in instances:
         if instance.inbox is not None:
-            send_post_request(instance.inbox, flag, user.private_key, user.public_url() + '#main-key')
+            send_post_request(instance.inbox, mastodon_flag if instance.software == 'mastodon' else flag,
+                              user.private_key, user.public_url() + '#main-key')
 
 
 @celery.task

@@ -1,7 +1,7 @@
 from app import celery, db
 from app.activitypub.serializers import peertube_video, uses_peertube_video
 from app.activitypub.signature import default_context, send_post_request
-from app.constants import NOTIFS_KEPT_WHEN_POST_GOES
+from app.constants import MICROBLOG_APPS, NOTIFS_KEPT_WHEN_POST_GOES
 from app.federation_urls import activity_id
 from app.local_only import federated_mentions
 from app.models import Community, Instance, Post, PostReply, User, UserFollower, File, Notification, ChatMessage
@@ -253,8 +253,29 @@ def delete_object(user_id, object, is_post=False, is_restore=False, reason=None,
         owner = session.get(User, community.user_id) if video and community.user_id else None
         if owner is not None and (not owner.is_local() or owner.deleted):   # only a live local owner can sign
             owner = None
+        # Mastodon deletes a status only at its author's word (act/delete.rb:46-56), and takes nothing from a
+        # community's Announce of a Delete, as it fetches the announced id and takes only a Create or an Announce
+        # there (fetch_remote_status_service.rb:28-38): it gets the author's own Delete. This server speaks for its
+        # own accounts, so a moderator's removal goes as the author's too, its reason kept here (R-FODELETE above);
+        # a remote author's Delete is theirs to send. It has no Undo of a Delete (act/undo.rb:5-18), so a restore
+        # keeps the Announce (spec 2026-12-11-federation-interop-contracts-design.md §5).
+        author = None if isinstance(object, Community) else object.author
+        if author is not None and (not author.is_local() or author.deleted):
+            author = None
+        authors_delete = None
+        if author is not None and not is_restore:
+            authors_delete = dict(delete, actor=author.public_url(), **{'@context': default_context()})
+            if author.id != user.id:
+                authors_delete['id'] = activity_id('delete', author)
+                authors_delete.pop('summary', None)
         for instance in community.following_instances():
             if instance.inbox and instance.online() and not user.has_blocked_instance(instance.id) and not instance_banned(instance.domain):
+                if instance.software in MICROBLOG_APPS and not is_restore and not isinstance(object, Community):
+                    if authors_delete is not None:
+                        send_post_request(instance.inbox, authors_delete, author.private_key,
+                                          author.public_url() + '#main-key')
+                    domains_sent_to.append(instance.domain)
+                    continue
                 if video and instance.software == 'peertube':
                     if is_restore:      # PeerTube has no Undo(Delete): the video is sent again
                         send_post_request(instance.inbox, _video_create(object), object.author.private_key,

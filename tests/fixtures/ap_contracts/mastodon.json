@@ -1,0 +1,1846 @@
+{
+ "server": "mastodon",
+ "sources": [
+  "mastodon 4.5.19 (ad0c9ce), read by hand: interop/mastodon_rules.py"
+ ],
+ "objects": {},
+ "types": {
+  "Create": {
+   "source": "mastodon 4.5.19 act/create.rb:13-30",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "CreateType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "A:30-63 (an exact string)"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "A:191 (logging; a handler stores it where it keeps one)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PCS:25, 51-53 (when present, the signer)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Status",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/create.rb:15 (an embedded Note or converted type; a string is dereferenced, A:133-139)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Update": {
+   "source": "mastodon 4.5.19 act/update.rb:7-42",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UpdateType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "A:30-63 (an exact string)"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "A:191 (logging; a handler stores it where it keeps one)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PCS:25, 51-53 (when present, the signer)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "UpdatedObject",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/update.rb:12-16"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UpdatedObject": {
+   "source": "mastodon 4.5.19 act/update.rb:12-16 (an account, or a status; any other type: nothing)",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Status",
+     "type": "Status"
+    },
+    {
+     "name": "Actor",
+     "type": "Actor"
+    }
+   ]
+  },
+  "Delete": {
+   "source": "mastodon 4.5.19 act/delete.rb:4-56",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "DeleteType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "A:30-63 (an exact string)"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "A:191 (logging; a handler stores it where it keeps one)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PCS:25, 51-53 (when present, the signer)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/delete.rb:21, 47-48"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Follow": {
+   "source": "mastodon 4.5.19 act/follow.rb:6-38",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "FollowType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "A:30-63 (an exact string)"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "A:191 (logging; a handler stores it where it keeps one)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PCS:25, 51-53 (when present, the signer)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/follow.rb:7-9"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Accept": {
+   "source": "mastodon 4.5.19 act/accept.rb:4-26",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AcceptType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "A:30-63 (an exact string)"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "A:191 (logging; a handler stores it where it keeps one)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PCS:25, 51-53 (when present, the signer)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "AnsweredFollow",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/accept.rb:6, 9-11 (nil: NoMethodError)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Reject": {
+   "source": "mastodon 4.5.19 act/reject.rb:4-29",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "RejectType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "A:30-63 (an exact string)"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "A:191 (logging; a handler stores it where it keeps one)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PCS:25, 51-53 (when present, the signer)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "AnsweredFollow",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/reject.rb:6-12"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "AnsweredFollow": {
+   "source": "mastodon 4.5.19 act/accept.rb:6-11, 19-26",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "String",
+     "type": "String"
+    },
+    {
+     "name": "EmbeddedFollow",
+     "type": "EmbeddedFollow"
+    }
+   ]
+  },
+  "EmbeddedFollow": {
+   "source": "mastodon 4.5.19 act/accept.rb:9-11, 72-74",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "FollowType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/accept.rb:20-22, 72-74"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Undo": {
+   "source": "mastodon 4.5.19 act/undo.rb:4-19",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "UndoType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "A:30-63 (an exact string)"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "A:191 (logging; a handler stores it where it keeps one)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PCS:25, 51-53 (when present, the signer)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Undone",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/undo.rb:5 (nil: NoMethodError)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Undone": {
+   "source": "mastodon 4.5.19 act/undo.rb:5-18",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "String",
+     "type": "String"
+    },
+    {
+     "name": "UndoneFollow",
+     "type": "UndoneFollow"
+    },
+    {
+     "name": "UndoneLike",
+     "type": "UndoneLike"
+    },
+    {
+     "name": "UndoneAnnounce",
+     "type": "UndoneAnnounce"
+    },
+    {
+     "name": "UndoneBlock",
+     "type": "UndoneBlock"
+    },
+    {
+     "name": "UndoneAccept",
+     "type": "UndoneAccept"
+    }
+   ]
+  },
+  "UndoneFollow": {
+   "source": "mastodon 4.5.19 act/undo.rb:89-101",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "FollowType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/undo.rb:89-90"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoneLike": {
+   "source": "mastodon 4.5.19 act/undo.rb:103-114",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "LikeType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/undo.rb:103-105"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoneAnnounce": {
+   "source": "mastodon 4.5.19 act/undo.rb:72-83",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AnnounceType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/undo.rb:72-74 (the boost by its uri)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoneBlock": {
+   "source": "mastodon 4.5.19 act/undo.rb:116-126",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "BlockType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/undo.rb:116-118"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "UndoneAccept": {
+   "source": "mastodon 4.5.19 act/undo.rb:85-87",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AcceptType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/undo.rb:85-87"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Like": {
+   "source": "mastodon 4.5.19 act/like.rb:4-14",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "LikeType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "A:30-63 (an exact string)"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "A:191 (logging; a handler stores it where it keeps one)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PCS:25, 51-53 (when present, the signer)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/like.rb:5-7"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Announce": {
+   "source": "mastodon 4.5.19 act/announce.rb:4-30",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AnnounceType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "A:30-63 (an exact string)"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "A:191 (logging; a handler stores it where it keeps one)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PCS:25, 51-53 (when present, the signer)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Value",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/announce.rb:6; A:100-117"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<ObjectRef>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "SP:101-111, 169-175"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<ObjectRef>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "SP:101-111, 169-175"
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "act/announce.rb:22"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Block": {
+   "source": "mastodon 4.5.19 act/block.rb:4-21",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "BlockType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "A:30-63 (an exact string)"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "A:191 (logging; a handler stores it where it keeps one)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PCS:25, 51-53 (when present, the signer)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/block.rb:5-7"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Flag": {
+   "source": "mastodon 4.5.19 act/flag.rb:6-26",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "FlagType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "A:30-63 (an exact string)"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "A:191 (logging; a handler stores it where it keeps one)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PCS:25, 51-53 (when present, the signer)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Vec<ObjectRef>",
+     "required": true,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "act/flag.rb:34-36"
+    },
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "act/flag.rb:42-44 (the report comment)"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Add": {
+   "source": "mastodon 4.5.19 act/add.rb:4-31",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "AddType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "A:30-63 (an exact string)"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "A:191 (logging; a handler stores it where it keeps one)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PCS:25, 51-53 (when present, the signer)"
+    },
+    {
+     "key": "target",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/add.rb:5-8 (the actor's featured collection)"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Value",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/add.rb:20-25"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Remove": {
+   "source": "mastodon 4.5.19 act/remove.rb:4-35",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "RemoveType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "A:30-63 (an exact string)"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "A:191 (logging; a handler stores it where it keeps one)"
+    },
+    {
+     "key": "actor",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PCS:25, 51-53 (when present, the signer)"
+    },
+    {
+     "key": "target",
+     "aliases": [],
+     "type": "ObjectRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/remove.rb:5-8"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "Value",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/remove.rb:20-26"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Status": {
+   "source": "mastodon 4.5.19 act/create.rb:13-120; SP",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "StatusType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/create.rb:15; A:80-90"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "act/create.rb:15; JLD:83-90 (http(s), of the signer's host)"
+    },
+    {
+     "key": "content",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "SP:40-46"
+    },
+    {
+     "key": "contentMap",
+     "aliases": [],
+     "type": "Option<Map<String,String>>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "SP:43-44, 198-201"
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "SP:72-78"
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "SP:58-70"
+    },
+    {
+     "key": "sensitive",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "SP:97-99 (truthy)"
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "SP:80-85"
+    },
+    {
+     "key": "updated",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "SP:87-91; process_status_update_service.rb:25-31"
+    },
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "SP:33-38; JLD:30-46"
+    },
+    {
+     "key": "to",
+     "aliases": [],
+     "type": "Option<Vec<ObjectRef>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "SP:101-111, 169-175"
+    },
+    {
+     "key": "cc",
+     "aliases": [],
+     "type": "Option<Vec<ObjectRef>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "SP:101-111, 169-175"
+    },
+    {
+     "key": "inReplyTo",
+     "aliases": [],
+     "type": "Option<ObjectRef>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "act/create.rb:391-405"
+    },
+    {
+     "key": "tag",
+     "aliases": [],
+     "type": "Option<Vec<Tag>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "act/create.rb:203-215"
+    },
+    {
+     "key": "attachment",
+     "aliases": [],
+     "type": "Option<Vec<Attachment>>",
+     "required": false,
+     "with": "one_or_many",
+     "flatten": false,
+     "source": "act/create.rb:269-308"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Tag": {
+   "source": "mastodon 4.5.19 act/create.rb:203-247",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Hashtag",
+     "type": "Hashtag"
+    },
+    {
+     "name": "Mention",
+     "type": "Mention"
+    },
+    {
+     "name": "Emoji",
+     "type": "Emoji"
+    },
+    {
+     "name": "OtherTag",
+     "type": "OtherTag"
+    }
+   ]
+  },
+  "Hashtag": {
+   "source": "mastodon 4.5.19 act/create.rb:226-234",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "HashtagType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Mention": {
+   "source": "mastodon 4.5.19 act/create.rb:236-247",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "MentionType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "href",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Emoji": {
+   "source": "mastodon 4.5.19 app/lib/activitypub/parser/custom_emoji_parser.rb:14-20",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "EmojiType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "icon",
+     "aliases": [],
+     "type": "Value",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "OtherTag": {
+   "source": "mastodon 4.5.19 act/create.rb:203-215 (read, not used)",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "OtherTagType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Attachment": {
+   "source": "mastodon 4.5.19 act/create.rb:269-308; media_attachment_parser.rb",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "Option<AttachmentUrl>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false,
+     "source": "media_attachment_parser.rb:17-22 (none: passed over, tests/mastodon_inbox.py)"
+    },
+    {
+     "key": "mediaType",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "media_attachment_parser.rb:45-47"
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "media_attachment_parser.rb:31-35"
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "media_attachment_parser.rb:31-35"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "AttachmentUrl": {
+   "source": "mastodon 4.5.19 media_attachment_parser.rb:17-22 (a string, a Link, or a list: the first)",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Url",
+     "type": "Url"
+    },
+    {
+     "name": "Link",
+     "type": "Link"
+    },
+    {
+     "name": "Vec<Value>",
+     "type": "Vec<Value>"
+    }
+   ]
+  },
+  "Link": {
+   "source": "mastodon 4.5.19 JLD:30-46",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "href",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "ObjectRef": {
+   "source": "mastodon 4.5.19 JLD:67-69 (value_or_id)",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "String",
+     "type": "String"
+    },
+    {
+     "name": "IdentifiedObject",
+     "type": "IdentifiedObject"
+    }
+   ]
+  },
+  "IdentifiedObject": {
+   "source": "mastodon 4.5.19 JLD:67-69",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Actor": {
+   "source": "mastodon 4.5.19 fetch_remote_actor_service.rb:26-38; PAS:15-180",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "ActorType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "fetch_remote_actor_service.rb:9, 28, 75-77"
+    },
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "Url",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "JLD:235-236 (the URL fetched); PAS:18"
+    },
+    {
+     "key": "preferredUsername",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "fetch_remote_actor_service.rb:30; app/models/account.rb:78"
+    },
+    {
+     "key": "inbox",
+     "aliases": [],
+     "type": "Endpoint",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:18, 109, 120-130 (blank: no account)"
+    },
+    {
+     "key": "outbox",
+     "aliases": [],
+     "type": "Option<Endpoint>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:110"
+    },
+    {
+     "key": "followers",
+     "aliases": [],
+     "type": "Option<Endpoint>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:112"
+    },
+    {
+     "key": "following",
+     "aliases": [],
+     "type": "Option<Endpoint>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:113"
+    },
+    {
+     "key": "endpoints",
+     "aliases": [],
+     "type": "Option<Endpoints>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:111"
+    },
+    {
+     "key": "publicKey",
+     "aliases": [],
+     "type": "PublicKeyRef",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:146, 238-246 (missing: no inbox signature of the actor verifies)"
+    },
+    {
+     "key": "name",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:134"
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:135"
+    },
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:114, 248-258, 269-274"
+    },
+    {
+     "key": "icon",
+     "aliases": [],
+     "type": "Option<ImageRef>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false,
+     "source": "PAS:151-161, 223-236"
+    },
+    {
+     "key": "image",
+     "aliases": [],
+     "type": "Option<ImageRef>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false,
+     "source": "PAS:151-161, 223-236"
+    },
+    {
+     "key": "attachment",
+     "aliases": [],
+     "type": "Option<Vec<Value>>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false,
+     "source": "PAS:260-267 (an array, or nothing is read)"
+    },
+    {
+     "key": "manuallyApprovesFollowers",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:136"
+    },
+    {
+     "key": "discoverable",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:139"
+    },
+    {
+     "key": "indexable",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:140"
+    },
+    {
+     "key": "published",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:117"
+    },
+    {
+     "key": "featured",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:68, 133, 197-199"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Endpoint": {
+   "source": "mastodon 4.5.19 PAS:120-130 (a string, a list: the first, or an object's id)",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Url",
+     "type": "Url"
+    },
+    {
+     "name": "Vec<Value>",
+     "type": "Vec<Value>"
+    },
+    {
+     "name": "IdentifiedObject",
+     "type": "IdentifiedObject"
+    }
+   ]
+  },
+  "Endpoints": {
+   "source": "mastodon 4.5.19 PAS:111",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "sharedInbox",
+     "aliases": [],
+     "type": "Option<Endpoint>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "PublicKeyRef": {
+   "source": "mastodon 4.5.19 PAS:238-246 (an object, a list: the first, or a URL fetched)",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "PublicKey",
+     "type": "PublicKey"
+    },
+    {
+     "name": "Vec<PublicKey>",
+     "type": "Vec<PublicKey>"
+    },
+    {
+     "name": "Url",
+     "type": "Url"
+    }
+   ]
+  },
+  "PublicKey": {
+   "source": "mastodon 4.5.19 PAS:238-246",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "publicKeyPem",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "ImageRef": {
+   "source": "mastodon 4.5.19 PAS:223-236",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Image",
+     "type": "Image"
+    },
+    {
+     "name": "Vec<Image>",
+     "type": "Vec<Image>"
+    }
+   ]
+  },
+  "Image": {
+   "source": "mastodon 4.5.19 PAS:223-236",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "ImageType",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "url",
+     "aliases": [],
+     "type": "AttachmentUrl",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Webfinger": {
+   "source": "mastodon 4.5.19 app/lib/webfinger.rb:44-47",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "subject",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "app/lib/webfinger.rb:45"
+    },
+    {
+     "key": "links",
+     "aliases": [],
+     "type": "Vec<WebfingerLink>",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "app/lib/webfinger.rb:34-42"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "WebfingerLink": {
+   "source": "mastodon 4.5.19 app/lib/webfinger.rb:34-42",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "rel",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "type",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    },
+    {
+     "key": "href",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": ""
+    }
+   ],
+   "deny_unknown": false
+  },
+  "Collection": {
+   "source": "mastodon 4.5.19 PAS:288-308",
+   "kind": "struct",
+   "fields": [
+    {
+     "key": "totalItems",
+     "aliases": [],
+     "type": "Option<i64>",
+     "required": false,
+     "with": "skip_error",
+     "flatten": false,
+     "source": "PAS:303"
+    },
+    {
+     "key": "first",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:304"
+    }
+   ],
+   "deny_unknown": false
+  },
+  "CreateType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Create",
+     "value": "Create"
+    }
+   ]
+  },
+  "UpdateType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Update",
+     "value": "Update"
+    }
+   ]
+  },
+  "DeleteType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Delete",
+     "value": "Delete"
+    }
+   ]
+  },
+  "FollowType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Follow",
+     "value": "Follow"
+    }
+   ]
+  },
+  "AcceptType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Accept",
+     "value": "Accept"
+    }
+   ]
+  },
+  "RejectType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Reject",
+     "value": "Reject"
+    }
+   ]
+  },
+  "UndoType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Undo",
+     "value": "Undo"
+    }
+   ]
+  },
+  "LikeType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Like",
+     "value": "Like"
+    }
+   ]
+  },
+  "AnnounceType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Announce",
+     "value": "Announce"
+    }
+   ]
+  },
+  "BlockType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Block",
+     "value": "Block"
+    }
+   ]
+  },
+  "FlagType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Flag",
+     "value": "Flag"
+    }
+   ]
+  },
+  "AddType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Add",
+     "value": "Add"
+    }
+   ]
+  },
+  "RemoveType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Remove",
+     "value": "Remove"
+    }
+   ]
+  },
+  "StatusType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Note",
+     "value": "Note"
+    },
+    {
+     "name": "Question",
+     "value": "Question"
+    },
+    {
+     "name": "Image",
+     "value": "Image"
+    },
+    {
+     "name": "Audio",
+     "value": "Audio"
+    },
+    {
+     "name": "Video",
+     "value": "Video"
+    },
+    {
+     "name": "Article",
+     "value": "Article"
+    },
+    {
+     "name": "Page",
+     "value": "Page"
+    },
+    {
+     "name": "Event",
+     "value": "Event"
+    }
+   ]
+  },
+  "ActorType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Application",
+     "value": "Application"
+    },
+    {
+     "name": "Group",
+     "value": "Group"
+    },
+    {
+     "name": "Organization",
+     "value": "Organization"
+    },
+    {
+     "name": "Person",
+     "value": "Person"
+    },
+    {
+     "name": "Service",
+     "value": "Service"
+    }
+   ]
+  },
+  "HashtagType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Hashtag",
+     "value": "Hashtag"
+    }
+   ]
+  },
+  "MentionType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Mention",
+     "value": "Mention"
+    }
+   ]
+  },
+  "EmojiType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Emoji",
+     "value": "Emoji"
+    }
+   ]
+  },
+  "ImageType": {
+   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "kind": "enum",
+   "untagged": false,
+   "variants": [
+    {
+     "name": "Image",
+     "value": "Image"
+    }
+   ]
+  },
+  "OtherTagType": {
+   "source": "mastodon 4.5.19 act/create.rb:203-215",
+   "kind": "newtype",
+   "type": "String"
+  }
+ }
+}

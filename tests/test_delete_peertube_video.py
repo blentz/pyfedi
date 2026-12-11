@@ -40,9 +40,12 @@ def test_a_moderators_removal_is_still_signed_by_the_owner(peertube_video_sent, 
 
 
 def test_other_followers_keep_the_communitys_announce(peertube_video_sent, peertube_video_video_post, owner):
+    """Lemmy keeps the community's Announce; Mastodon, which deletes a status only at its author's word, gets the
+    author's own Delete (spec 2026-12-11-federation-interop-contracts-design.md §5)."""
     delete_object(peertube_video_video_post.author.id, peertube_video_video_post, is_post=True, session=db.session)
     assert peertube_video_sent['https://lemmy.example/inbox'][0]['type'] == 'Announce'
-    assert peertube_video_sent['https://mastodon.example/inbox'][0]['type'] == 'Announce'
+    delete = peertube_video_sent['https://mastodon.example/inbox'][0]
+    assert (delete['type'], delete['actor']) == ('Delete', peertube_video_video_post.author.public_url())
 
 
 def _author_follows_peertube(video_post):

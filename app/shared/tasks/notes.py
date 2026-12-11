@@ -1,7 +1,7 @@
 import json
 from app import cache, celery, db
 from app.activitypub.signature import default_context, post_request, send_post_request
-from app.constants import NOTIF_MENTION
+from app.constants import MICROBLOG_APPS, NOTIF_MENTION
 from app.federation_urls import activity_id, hosted_domain_names
 from app.local_only import federated_mentions
 from app.microblog_feed import shows_replies
@@ -214,7 +214,20 @@ def send_reply(reply_id, parent_id, edit=False, session=None):
         }
         for instance in community.following_instances():
             if instance.inbox and instance.online() and not user.has_blocked_instance(instance.id) and not instance_banned(instance.domain):
-                send_post_request(instance.inbox, announce, community.private_key, community.public_url() + '#main-key')
+                if instance.software in MICROBLOG_APPS:
+                    # Mastodon fetches the id a community announces (activity.rb:168-176) and takes only a status, a
+                    # Create or an Announce there (fetch_remote_status_service.rb:28-38), and the Create is not
+                    # served on its own: a comment goes to it as the comment's id announced, and an edit as its
+                    # author's Update, as a post does (send_post; spec 2026-12-11-federation-interop-contracts-design
+                    # .md §5)
+                    if edit:
+                        send_post_request(instance.inbox, dict(create, **{'@context': default_context()}),
+                                          user.private_key, user.public_url() + '#main-key')
+                    else:
+                        send_post_request(instance.inbox, dict(announce, object=reply.public_url()),
+                                          community.private_key, community.public_url() + '#main-key')
+                else:
+                    send_post_request(instance.inbox, announce, community.private_key, community.public_url() + '#main-key')
                 domains_sent_to.append(instance.domain)
     else:
         send_post_request(community.ap_inbox_url, create, user.private_key, user.public_url() + '#main-key')
