@@ -562,6 +562,13 @@ admin, staff, or a holder of the "administer all communities" permission
 founding account when it had no role row, so it missed notifications sent to
 admins. It is now included (`1b5f4d1a`).
 
+**Search and link previews.** The sitemap also lists `/`, `/about`,
+`/communities` and the domain's own public communities, so a new instance no
+longer serves an empty one, and robots.txt names it. The About page has a
+title, description and canonical link; every page's `og:image` is absolute,
+with `og:site_name`, `og:title`, `og:description` and `og:url` from the
+page's own values (`4a9049ac`).
+
 **Private instances.** A private instance serves no sitemap, and a public
 instance's sitemap omits posts from private and local-only communities
 (R222, `8c269ad9`). RSS on a private instance works for a URL carrying a
