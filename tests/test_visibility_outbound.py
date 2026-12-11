@@ -55,8 +55,10 @@ def sent(monkeypatch):
 
 
 def follow_the_community(w):
-    """A remote instance with a member in the community: what following_instances() returns."""
-    instance = make_instance('f.example')
+    """A remote instance with a member in the community: what following_instances() returns. A group server, which
+    takes the community's Announce of whatever happens in it: a microblog server gets only what it can act on (a
+    remote author's removal, for one, is the author's server's to send; test_ap_contract_mastodon_sent)."""
+    instance = make_instance('f.example', software='lemmy')
     instance.inbox = 'https://f.example/inbox'
     make_community_member(make_user(instance, 'follower_of_community'), w.community)
     db.session.commit()
