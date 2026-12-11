@@ -2639,7 +2639,8 @@ function setupReactionDialog() {
                         return response.text();
                     })
                     .then(function(html) {
-                        dialogContents.innerHTML = html;
+                        // one wrapper per opening, so the delegated click handler below goes with it when replaced
+                        dialogContents.innerHTML = '<div class="emoji-picker">' + html + '</div>';
                         // addEventListener onto each of the category buttons so users can switch between categories
                         var categoryButtons = dialogContents.querySelectorAll('.emoji-category');
                         categoryButtons.forEach(function(btn) {
@@ -2648,12 +2649,18 @@ function setupReactionDialog() {
                                 e.stopPropagation();
                                 categoryButtons.forEach(function(b) { b.classList.remove('active'); });
                                 btn.classList.add('active');
-                                renderEmojis(btn.dataset.category, targetType, commentId);
+                                var search = dialogContents.querySelector('#emoji_picker_search');
+                                if (search && search.value) {
+                                    search.value = '';   // its input handler drops any answer still on its way
+                                    search.dispatchEvent(new Event('input'));
+                                }
+                                renderEmojis(btn.dataset.category);
                             });
                         });
 
-                        // addEventListener onto each of the emoji icons to do a POST to def comment_emoji_set()
+                        // one click handler for every emoji, search results included, to POST to def comment_emoji_set()
                         setupEmojiClickHandlers(targetType, commentId, dialog);
+                        setupEmojiSearch();
                     })
                     .catch(function(error) {
                         console.error('Error loading emoji picker:', error);
@@ -2666,44 +2673,83 @@ function setupReactionDialog() {
     });
 
     function setupEmojiClickHandlers(targetType, commentId, dialog) {
-        var emojiButtons = dialogContents.querySelectorAll('.emoji-item');
-        emojiButtons.forEach(function(emojiBtn) {
-            emojiBtn.addEventListener('click', function(e) {
-                e.preventDefault();
-                e.stopPropagation();
+        var picker = dialogContents.querySelector('.emoji-picker');
+        picker.addEventListener('click', function(e) {
+            var emojiBtn = e.target.closest('.emoji-item');
+            if (!emojiBtn || !picker.contains(emojiBtn)) return;
+            e.preventDefault();
+            e.stopPropagation();
 
-                var emoji = emojiBtn.textContent || emojiBtn.querySelector('img')?.getAttribute('alt');
-                var formData = new FormData();
-                formData.append('emoji', emoji);
+            var emoji = emojiBtn.dataset.emoji || emojiBtn.textContent.trim() || emojiBtn.querySelector('img')?.getAttribute('alt');
+            var formData = new FormData();
+            formData.append('emoji', emoji);
 
-                fetch('/' + targetType + '/' + commentId + '/emoji_set', {
-                    method: 'POST',
-                    body: formData,
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'x-csrftoken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                    }
-                })
-                .then(function(response) {
-                    if (!response.ok) throw new Error('Network response was not ok');
-                    return response.text();
-                })
-                .then(function(html) {
-                    // when the POST succeeds, replace the contents of <div id="comment_123">
-                    var commentDiv = document.getElementById(targetType + '_reactions_' + commentId);
-                    if (commentDiv) {
-                        commentDiv.innerHTML = html;
-                    }
-                    dialog.close();
-                })
-                .catch(function(error) {
-                    console.error('Error setting emoji reaction:', error);
-                });
+            fetch('/' + targetType + '/' + commentId + '/emoji_set', {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'x-csrftoken': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                }
+            })
+            .then(function(response) {
+                if (!response.ok) throw new Error('Network response was not ok');
+                return response.text();
+            })
+            .then(function(html) {
+                // when the POST succeeds, replace the contents of <div id="comment_123">
+                var commentDiv = document.getElementById(targetType + '_reactions_' + commentId);
+                if (commentDiv) {
+                    commentDiv.innerHTML = html;
+                }
+                dialog.close();
+            })
+            .catch(function(error) {
+                console.error('Error setting emoji reaction:', error);
             });
         });
     }
 
-    function renderEmojis(category, targetType, commentId) {
+    // the search box (spec 2026-12-10-favourite-emoji): as the member types, every custom emoji the site knows that
+    // matches, in place of the category grid; an empty box brings the chosen category back
+    function setupEmojiSearch() {
+        var input = dialogContents.querySelector('#emoji_picker_search');
+        var results = dialogContents.querySelector('.emoji-search-results');
+        if (!input || !results) return;
+        var timer = null;
+        var asked = 0;
+        input.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') e.preventDefault();
+        });
+        input.addEventListener('input', function() {
+            clearTimeout(timer);
+            var query = input.value.trim();
+            var ask = ++asked;
+            if (!query) {
+                var active = dialogContents.querySelector('.emoji-category.active');
+                renderEmojis(active ? active.dataset.category : 'popular');
+                results.innerHTML = '';
+                return;
+            }
+            timer = setTimeout(function() {
+                fetch(input.dataset.url + '?q=' + encodeURIComponent(query))
+                    .then(function(response) {
+                        if (!response.ok) throw new Error('Network response was not ok');
+                        return response.text();
+                    })
+                    .then(function(html) {
+                        if (ask !== asked) return;   // a later keystroke's answer wins
+                        results.innerHTML = html;
+                        renderEmojis('search');
+                    })
+                    .catch(function(error) {
+                        console.error('Error searching emoji:', error);
+                    });
+            }, 250);
+        });
+    }
+
+    function renderEmojis(category) {
         // Show/hide pre-rendered emoji grids based on selected category
         var emojiGrids = dialogContents.querySelectorAll('.emoji-grid');
         emojiGrids.forEach(function(grid) {

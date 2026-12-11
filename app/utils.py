@@ -2402,7 +2402,8 @@ def _emoji_filter_patterns() -> list[str]:
     return [pattern.strip() for pattern in (get_setting('emoji_filter', '') or '').split('\n') if pattern.strip()]
 
 
-def _unfiltered_emoji(query):
+def unfiltered_emoji(query):
+    """`query` (of Emoji, or with Emoji in it) without the rows the admin's emoji filter excludes."""
     conditions = [~Emoji.url.like(f'%{pattern}%') for pattern in _emoji_filter_patterns()]
     return query.filter(and_(*conditions)) if conditions else query
 
@@ -2422,14 +2423,14 @@ def get_emoji_replacements():
     # remote emoji keep their instance's spelling (':Blobhaj_Knife:').
     # ours win a token several instances have, then the lowest instance id: the one the Emoji tags we send name
     query = db.session.query(Emoji).order_by(Emoji.instance_id.desc(), Emoji.id.desc())
-    return {e.token.lower(): e.url for e in _unfiltered_emoji(query) if e.token and e.url}
+    return {e.token.lower(): e.url for e in unfiltered_emoji(query) if e.token and e.url}
 
 
 @cache.memoize(timeout=300)
 def instance_emoji(instance_id: int) -> dict:
     """One instance's emoji, {lowercased token: url}: what its content and its people's names render with."""
     query = db.session.query(Emoji).filter(Emoji.instance_id == instance_id).order_by(Emoji.id)
-    return {e.token.lower(): e.url for e in _unfiltered_emoji(query) if e.token and e.url}
+    return {e.token.lower(): e.url for e in unfiltered_emoji(query) if e.token and e.url}
 
 
 def forget_emoji() -> None:

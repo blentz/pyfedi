@@ -19,6 +19,7 @@
         {% if referral_page_available(current_user) -%}
         <option value="{{ url_for('user.user_referrals') }}" {{ 'selected'  if request.path == '/user/settings/referrals' }}>{{ _('Referral code') }}</option>
         {% endif -%}
+        <option value="{{ url_for('user.user_favourite_emoji') }}" {{ 'selected'  if request.path == '/user/settings/emoji' }}>{{ _('Favourite emoji') }}</option>
         <option value="{{ url_for('user.user_feedback') }}" {{ 'selected'  if request.path == '/user/settings/feedback' }}>{{ _('Feedback') }}</option>
         {% if not on_onion -%}
         <option value="{{ url_for('user.connect_oauth') }}" {{ 'selected'  if request.path == '/user/connect_oauth' }}>{{ _('Connect OAuth') }}</option>
@@ -67,6 +68,9 @@
             {{ _('Referral code') }}
         </a>
         {% endif -%}
+        <a href="{{ url_for('user.user_favourite_emoji') }}" class="btn {{ 'btn-primary' if request.path == '/user/settings/emoji' else 'btn-outline-secondary' }}">
+            {{ _('Favourite emoji') }}
+        </a>
         <a href="{{ url_for('user.user_feedback') }}" class="btn {{ 'btn-primary' if request.path == '/user/settings/feedback' else 'btn-outline-secondary' }}">
             {{ _('Feedback') }}
         </a>

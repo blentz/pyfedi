@@ -1,5 +1,13 @@
+{#- The classic reaction picker (spec 2026-12-10-favourite-emoji): a search of every custom emoji the site knows, the
+    member's favourites (first, when they have any), then the standard Unicode categories. -#}
+<div class="emoji-search" style="padding: 8px 8px 0;">
+    <label for="emoji_picker_search" class="visually-hidden">{{ _('Search emoji') }}</label>
+    <input type="search" id="emoji_picker_search" class="form-control form-control-sm" autocomplete="off"
+           placeholder="{{ _('Search emoji') }}" data-url="{{ url_for('user.emoji_search') }}">
+</div>
 <div class="emoji-categories" style="display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--bs-border-color);">
-    <button class="emoji-category active" data-category="popular">👍</button>
+    {% if favourites %}<button class="emoji-category active" data-category="favourites" title="{{ _('Favourites') }}">⭐</button>{% endif %}
+    <button class="emoji-category{{ '' if favourites else ' active' }}" data-category="popular">👍</button>
     <button class="emoji-category" data-category="smileys">😊</button>
     <button class="emoji-category" data-category="gestures">👋</button>
     <button class="emoji-category" data-category="people">👤</button>
@@ -9,13 +17,20 @@
     <button class="emoji-category" data-category="travel">✈️</button>
     <button class="emoji-category" data-category="objects">💡</button>
     <button class="emoji-category" data-category="flags">🏁</button>
-    {% if emojis %}
-    <button class="emoji-category" data-category="custom">{{ _('custom') }}</button>
-    {% endif %}
 </div>
 
+{# Search results (filled as the member types) #}
+<div class="emoji-grid emoji-search-results" data-category="search" aria-live="polite" style="display: none; grid-template-columns: repeat(8, 1fr); gap: 4px; padding: 8px; max-height: 300px; overflow-y: auto;"></div>
+
+{# Favourites #}
+{% if favourites %}
+<div class="emoji-grid active" data-category="favourites" style="display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; padding: 8px; max-height: 300px; overflow-y: auto;">
+    {%- for emoji in favourites %}<button type="button" class="emoji-item" data-emoji="{{ emoji.token }}" title="{{ emoji.token }}"><img class="emoji-picker-img" src="{{ emoji.url }}" alt="{{ emoji.token }}" loading="lazy" referrerpolicy="no-referrer"></button>{% endfor -%}
+</div>
+{% endif %}
+
 {# Popular #}
-<div class="emoji-grid active" data-category="popular" style="display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; padding: 8px; max-height: 300px; overflow-y: auto;">
+<div class="emoji-grid{{ '' if favourites else ' active' }}" data-category="popular" style="display: {{ 'none' if favourites else 'grid' }}; grid-template-columns: repeat(8, 1fr); gap: 4px; padding: 8px; max-height: 300px; overflow-y: auto;">
     {% for emoji in ['👍', '🎉', '❤️', '🚀', '💯','🙏', '👀', '😆', '🤣', '🥰', '🤩', '🤪', '🤭', '🤔', '🤨', '🤥', '🤕', '🤢', '🤮', '🥵', '🥴', '🤯', '🥳', '😎', '🧐', '☹️', '😳', '😰','😢', '😞', '😩', '🥱', '😠', '🤬', '👿', '💀', '💩', '🤡', '🙏', '👏', '🍿', '🎯', '‼️', '⁉️', '🚩'] %}
         <button type="button" class="emoji-item">{{ emoji }}</button>
     {% endfor %}
@@ -84,17 +99,4 @@
     {% endfor %}
 </div>
 
-{# Custom #}
-{% if emojis %}
-<div class="emoji-grid" data-category="custom" style="display: none; grid-template-columns: repeat(8, 1fr); gap: 4px; padding: 8px; max-height: 300px; overflow-y: auto;">
-    {% for emoji in emojis %}
-        <button type="button" class="emoji-item">
-            {%- if emoji.url -%}
-                <img src="{{ emoji.url }}" alt="{{ emoji.token }}" title="{{ emoji.token }}" style="width: 25px; height: 25px; overflow: hidden;">
-            {%- else -%}
-                {{ emoji.token }}
-            {%- endif -%}
-        </button>
-    {% endfor %}
-</div>
-{% endif %}
+<p class="small mb-0" style="padding: 0 8px 8px;"><a href="{{ url_for('user.user_favourite_emoji') }}">{{ _('Choose your favourite emoji') }}</a></p>

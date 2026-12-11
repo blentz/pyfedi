@@ -450,20 +450,26 @@ class TestReactions:
         classic = client.post(url, data={'csrf_token': token, 'emoji': '👍'}, headers=CLASSIC).get_data(as_text=True)
         assert 'message_reactions' in classic   # classic's fragment, unchanged
 
-    def test_the_custom_emoji_list(self, app, world):
+    def test_the_favourite_emoji_list(self, app, world):
+        """The picker's fragment is the member's favourites (spec 2026-12-10-favourite-emoji), not every emoji."""
+        from app.emoji_favourites import add_favourite
         from app.models import Emoji
-        db.session.add_all([Emoji(token=':blob:', url='https://e.test/blob.png', category='custom', aliases='', instance_id=1),
-                            Emoji(token=':odd:', url='', category='custom', aliases='', instance_id=1)])
+        blob = Emoji(token=':blob:', url='https://e.test/blob.png', category='custom', aliases='', instance_id=1)
+        db.session.add_all([blob, Emoji(token=':other:', url='https://e.test/o.png', category='custom', aliases='',
+                                        instance_id=1)])
         db.session.commit()
+        add_favourite(world['member'].id, blob.id)
         client, _token = signed_in(app, world['member'])
         soup = soup_of(client.get(f"/post/{world['post'].id}/emoji_list", headers=MODERN))
         buttons = soup.find('div', class_='m-emoji-grid').find_all('button')
-        assert [b['value'] for b in buttons] == [':blob:', ':odd:']
-        assert buttons[0].find('img')['src'] == 'https://e.test/blob.png' and buttons[1].get_text() == ':odd:'
+        assert [b['value'] for b in buttons] == [':blob:']
+        assert buttons[0].find('img')['src'] == 'https://e.test/blob.png'
 
-    def test_no_custom_emoji_is_an_empty_answer(self, app, world):
+    def test_no_favourites_is_only_the_settings_link(self, app, world):
         client, _token = signed_in(app, world['member'])
-        assert client.get(f"/post/{world['post'].id}/emoji_list", headers=MODERN).get_data(as_text=True).strip() == ''
+        soup = soup_of(client.get(f"/post/{world['post'].id}/emoji_list", headers=MODERN))
+        assert soup.find('button') is None
+        assert soup.find('a')['href'] == '/user/settings/emoji'
 
     @pytest.mark.parametrize('kind', ['post', 'comment'])
     def test_an_overlong_emoji_is_refused_not_a_500(self, app, world, kind):

@@ -72,6 +72,7 @@ from app.shared.tasks import task_selector
 import app.variants as variants
 from app.storefront import current_storefront, storefront_url
 from app.ui_actions import fragment_or_back, to_comment, to_post, to_reply
+from app.emoji_favourites import favourite_emoji
 from app.utils import can_moderate_at_all, etag_stamp, max_album_images, may_see_removed, post_labels, record_label_change
 from app.utils import clean_ap_url, can_moderate, is_local_microblogs, render_template, markdown_to_html, validation_required, \
     shorten_string, markdown_to_text, ap_datetime, return_304, \
@@ -850,17 +851,10 @@ def comment_emoji_reaction(comment_id, vote_direction, federate):
 @validation_required
 @approval_required
 def comment_emoji_list(comment_id):
-    # order emoji by: instance_id=1 first, then trusted instances, then all others
-    emojis = Emoji.query.outerjoin(Instance, Emoji.instance_id == Instance.id).order_by(
-        case(
-            (Emoji.instance_id == 1, 0),
-            (Instance.trusted == True, 1),
-            else_=2
-        ),
-        Emoji.token
-    ).all()
-    emoji_list = [{'id': e.id, 'url': e.url, 'token': e.token, 'category': e.category, 'aliases': e.aliases} for e in emojis]
-    return render_template('post/emoji_list.html', comment_id=comment_id, emojis=emoji_list, nonce=g.get('nonce', ''))
+    """The reaction picker's contents: the member's favourite emoji (spec 2026-12-10-favourite-emoji), the standard
+    Unicode set, and a search of every custom emoji the site knows (user.emoji_search)."""
+    return render_template('post/emoji_list.html', comment_id=comment_id, favourites=favourite_emoji(current_user.id),
+                           nonce=g.get('nonce', ''))
 
 
 # F10: the same three decorators as the vote routes, so an unverified or unapproved

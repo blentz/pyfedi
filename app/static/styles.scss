@@ -3547,3 +3547,14 @@ img.custom-emoji {
   vertical-align: middle;
   object-fit: contain;
 }
+
+/* the reaction picker's custom emoji, and the favourite-emoji settings page (spec 2026-12-10-favourite-emoji) */
+img.emoji-picker-img {
+  width: 25px;
+  height: 25px;
+  object-fit: contain;
+}
+
+img.favourite-emoji-img {
+  height: 2em;
+}

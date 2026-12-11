@@ -75,6 +75,7 @@ ONION_SESSION_EXEMPT: frozenset[str] = frozenset({
     'main.receive_webhook',
     # Keyed by the logged-in user's id (their own key_func), not by session; anonymous callers are sent to log in.
     'user.user_feedback',
+    'user.user_favourite_emoji', 'user.emoji_search',
     'main.home_live_posts',
     'main.sidebar_live_posts',
     'community.live_posts_fragment',

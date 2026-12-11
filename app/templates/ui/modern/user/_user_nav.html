@@ -12,6 +12,7 @@
 {%- if subscription_settings_shown() %}{% set appended = pages.append((url_for('payments.subscription'), _('Subscription'), request.path == '/user/settings/subscription')) %}{% endif -%}
 {%- if connections_offered(current_user) %}{% set appended = pages.append((url_for('user.user_connections'), _('Connected accounts'), request.path == '/user/settings/connections')) %}{% endif -%}
 {%- if referral_page_available(current_user) %}{% set appended = pages.append((url_for('user.user_referrals'), _('Referral code'), request.path == '/user/settings/referrals')) %}{% endif -%}
+{%- set appended = pages.append((url_for('user.user_favourite_emoji'), _('Favourite emoji'), request.path == '/user/settings/emoji')) -%}
 {%- set appended = pages.append((url_for('user.user_feedback'), _('Feedback'), request.path == '/user/settings/feedback')) -%}
 {%- if not on_onion %}{% set appended = pages.append((url_for('user.connect_oauth'), _('Connect OAuth'), request.path == '/user/connect_oauth')) %}{% endif -%}
 {{ tabs(_('Settings pages'), pages) }}

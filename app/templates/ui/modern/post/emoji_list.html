@@ -1,7 +1,8 @@
-{#- post.comment_emoji_list on a modern page: this instance's custom emoji, for the reaction picker, which fetches it
-    when first opened. Each is a submit button of the picker's form. -#}
-{% if emojis -%}
-<div class="m-emoji-grid" role="group" aria-label="{{ _('Custom emoji') }}">
-  {%- for emoji in emojis %}<button type="submit" name="emoji" value="{{ emoji.token }}" title="{{ emoji.token }}">{% if emoji.url and emoji.url.startswith('https://') %}<img src="{{ emoji.url }}" width="24" height="24" alt="{{ emoji.token }}" loading="lazy" referrerpolicy="no-referrer">{% else %}{{ emoji.token }}{% endif %}</button>{% endfor -%}
+{#- post.comment_emoji_list on a modern page: the member's favourite emoji (spec 2026-12-10-favourite-emoji), for the
+    reaction picker, which fetches it when first opened. Each is a submit button of the picker's form. -#}
+{% if favourites -%}
+<div class="m-emoji-grid" role="group" aria-label="{{ _('Favourite emoji') }}">
+  {%- for emoji in favourites %}<button type="submit" name="emoji" value="{{ emoji.token }}" title="{{ emoji.token }}"><img src="{{ emoji.url }}" width="24" height="24" alt="{{ emoji.token }}" loading="lazy" referrerpolicy="no-referrer"></button>{% endfor -%}
 </div>
 {%- endif %}
+<p class="m-hint"><a href="{{ url_for('user.user_favourite_emoji') }}">{{ _('Choose your favourite emoji') }}</a></p>

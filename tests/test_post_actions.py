@@ -924,20 +924,20 @@ def test_an_emoji_reaction_federates_by_default(app, env):
 
 
 def test_the_emoji_list(app, env):
-    """Local emoji first, then trusted instances, then everyone else -- so a
-    remote instance cannot push its emoji to the top of the picker."""
+    """The picker gets the member's favourite emoji, in their order (spec 2026-12-10-favourite-emoji); every other
+    custom emoji is found by its search, which ranks ours first, then trusted instances', so a remote instance
+    cannot push its emoji to the top (tests/test_favourite_emoji.py)."""
+    from app.emoji_favourites import add_favourite
     anon, community, post, mod, author, outsider = env
     reply = a_reply(post, author)
-    trusted = make_instance('trusted.example', software='lemmy')
-    trusted.trusted = True
     other = make_instance('other.example', software='lemmy')
     db.session.commit()
-    db.session.add(Emoji(token=':zzz:', url='https://x/z.png', instance_id=1))
-    db.session.add(Emoji(token=':aaa:', url='https://x/a.png',
-                         instance_id=other.id))
-    db.session.add(Emoji(token=':mmm:', url='https://x/m.png',
-                         instance_id=trusted.id))
+    zzz = Emoji(token=':zzz:', url='https://x/z.png', instance_id=1)
+    aaa = Emoji(token=':aaa:', url='https://x/a.png', instance_id=other.id)
+    db.session.add_all([zzz, aaa, Emoji(token=':mmm:', url='https://x/m.png', instance_id=1)])
     db.session.commit()
+    add_favourite(outsider.id, aaa.id)
+    add_favourite(outsider.id, zzz.id)
 
     with patch('app.post.routes.render_template',
                return_value='rendered') as render:
@@ -945,8 +945,7 @@ def test_the_emoji_list(app, env):
             f'/comment/{reply.id}/emoji_list')
 
     assert response.status_code == 200
-    assert [e['token'] for e in render.call_args.kwargs['emojis']] == \
-        [':zzz:', ':mmm:', ':aaa:']
+    assert [e.token for e in render.call_args.kwargs['favourites']] == [':aaa:', ':zzz:']
 
 
 def test_setting_an_emoji_on_a_post(app, env):

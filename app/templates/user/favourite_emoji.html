@@ -1,0 +1,91 @@
+{% if theme() != 'piefed' and file_exists('app/templates/themes/' + theme() + '/base.html') -%}
+    {% extends 'themes/' + theme() + '/base.html' -%}
+{% else -%}
+    {% extends "base.html" -%}
+{% endif -%}
+{% set active_child = 'settings' %}
+{#- Favourite emoji (spec 2026-12-10-favourite-emoji): the member's list, then the emoji search. Every change is a
+    POST answered with a redirect back, so the page works with scripts off; with them, the search updates as you type
+    (htmx takes this page's #emoji_search_results). -#}
+{% macro glyph(emoji) -%}
+<img class="custom-emoji favourite-emoji-img" src="{{ emoji.url }}" alt="{{ emoji.token }}" loading="lazy" referrerpolicy="no-referrer">
+{%- endmacro %}
+{% macro source(emoji) -%}
+<span class="text-muted small">{{ sources.get(emoji.instance_id) or _('this site') }}</span>
+{%- endmacro %}
+
+{% block app_content %}
+<div class="row">
+    <main class="col-12 col-lg-8 position-relative main_pane">
+        <nav class="mb-2" id="breadcrumb_nav" title="{{ _('Navigation') }}">
+          <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/">{{ _('Home') }}</a></li>
+            <li class="breadcrumb-item"><a href="/u/{{ current_user.link() }}">{{ current_user.display_name() }}</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ _('Favourite emoji') }}</li>
+          </ol>
+        </nav>
+        <h1>{{ _('Change settings') }}</h1>
+        {% include "user/_user_nav.html" %}
+        <h2 class="h5">{{ _('Favourite emoji') }}</h2>
+        <p>{{ _('Choose up to %(most)d custom emoji to show first when you react to a post or comment.', most=most) }}</p>
+
+        <h3 class="h6" id="favourites_heading">{{ _('Your favourites (%(count)d of %(most)d)', count=favourites|length, most=most) }}</h3>
+        {% if favourites -%}
+        <ol class="list-unstyled favourite_emoji_list" aria-labelledby="favourites_heading">
+            {%- for emoji in favourites %}
+            <li class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom">
+                {{ glyph(emoji) }} <span>{{ emoji.token }}</span> {{ source(emoji) }}
+                <form method="post" class="ms-auto d-flex gap-1">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="emoji_id" value="{{ emoji.id }}">
+                    <input type="hidden" name="q" value="{{ query }}">
+                    <button type="submit" name="action" value="up" class="btn btn-sm btn-outline-secondary"{% if loop.first %} disabled{% endif %}>{{ _('Move up') }}<span class="visually-hidden"> {{ emoji.token }}</span></button>
+                    <button type="submit" name="action" value="down" class="btn btn-sm btn-outline-secondary"{% if loop.last %} disabled{% endif %}>{{ _('Move down') }}<span class="visually-hidden"> {{ emoji.token }}</span></button>
+                    <button type="submit" name="action" value="remove" class="btn btn-sm btn-outline-danger">{{ _('Remove') }}<span class="visually-hidden"> {{ emoji.token }}</span></button>
+                </form>
+            </li>
+            {%- endfor %}
+        </ol>
+        {%- else %}
+        <p class="text-muted">{{ _('You have no favourite emoji yet. Search below to add some.') }}</p>
+        {%- endif %}
+
+        <h3 class="h6 mt-4">{{ _('Find emoji') }}</h3>
+        <form method="get" role="search" class="d-flex gap-2 mb-3" action="{{ url_for('user.user_favourite_emoji') }}">
+            <label for="emoji_q" class="visually-hidden">{{ _('Search emoji') }}</label>
+            <input type="search" id="emoji_q" name="q" value="{{ query }}" class="form-control" autocomplete="off"
+                   placeholder="{{ _('Search by name, e.g. cat or party') }}"
+                   hx-get="{{ url_for('user.user_favourite_emoji') }}" hx-trigger="input changed delay:250ms, search"
+                   hx-target="#emoji_search_results" hx-select="#emoji_search_results" hx-swap="outerHTML">
+            <button type="submit" class="btn btn-primary">{{ _('Search') }}</button>
+        </form>
+        <div id="emoji_search_results" aria-live="polite">
+            {%- if query %}
+            {%- if results %}
+            <ul class="list-unstyled" aria-label="{{ _('Emoji matching %(query)s', query=query) }}">
+                {%- for emoji in results %}
+                <li class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom">
+                    {{ glyph(emoji) }} <span>{{ emoji.token }}</span> {{ source(emoji) }}
+                    {%- if emoji.id in favourite_ids %}
+                    <span class="ms-auto text-muted small">{{ _('In your favourites') }}</span>
+                    {%- elif favourites|length >= most %}
+                    <span class="ms-auto text-muted small">{{ _('Favourites full') }}</span>
+                    {%- else %}
+                    <form method="post" class="ms-auto">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="emoji_id" value="{{ emoji.id }}">
+                        <input type="hidden" name="q" value="{{ query }}">
+                        <button type="submit" name="action" value="add" class="btn btn-sm btn-outline-primary">{{ _('Add') }}<span class="visually-hidden"> {{ emoji.token }}</span></button>
+                    </form>
+                    {%- endif %}
+                </li>
+                {%- endfor %}
+            </ul>
+            {%- else %}
+            <p class="text-muted">{{ _('No emoji match “%(query)s”.', query=query) }}</p>
+            {%- endif %}
+            {%- endif %}
+        </div>
+    </main>
+</div>
+{% endblock %}

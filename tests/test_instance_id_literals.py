@@ -30,8 +30,6 @@ ALLOWED = {
     # (path under the repo, enclosing function): (findings in it, reason)
     ('app/main/routes.py', 'statistics'): (1, "row 1 is the primary domain's: v1.8.10's statistics page caches "
                                              "this server's monthly active count on its own Instance row"),
-    ('app/post/routes.py', 'comment_emoji_list'): (1, "row 1 is the primary domain's: emoji are site-wide, and the "
-                                                      "site's own are stored on row 1, so they sort first"),
     ('app/shared/site.py', 'save_emoji'): (1, "row 1 is the primary domain's: emoji are site-wide, and an "
                                                     "admin's are stored on row 1"),
     ('app/activitypub/util.py', 'lemmy_site_data'): (3, "row 1 is the primary domain's: the Lemmy site document "

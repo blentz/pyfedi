@@ -7774,13 +7774,17 @@ class Reminder(db.Model):
 
 def reaction_rows(vote_model, of_target) -> list:
     """(emoji, url, count, authors) of the reactions in `vote_model` matching `of_target`, most first. A custom
-    emoji's image is the reactor's instance's first, then ours (spec 2026-12-10-mastodon-custom-emoji); a Unicode
+    emoji's image is the reactor's instance's first, then ours (spec 2026-12-10-mastodon-custom-emoji), then any
+    instance's, for a local member who picked another server's (spec 2026-12-10-favourite-emoji); a Unicode
     one has none. Scalar subqueries, so a token several instances share never multiplies the votes."""
-    def image_of(instance_id):
-        return select(Emoji.url).where(Emoji.token == vote_model.emoji, Emoji.instance_id == instance_id).\
-            order_by(Emoji.id).limit(1).scalar_subquery()
+    def image_of(instance_id):   # None: any instance's, the lowest id (favourite-emoji spec: a remote pick)
+        query = select(Emoji.url).where(Emoji.token == vote_model.emoji, Emoji.url.isnot(None))
+        if instance_id is not None:
+            query = query.where(Emoji.instance_id == instance_id)
+        return query.order_by(Emoji.instance_id, Emoji.id).limit(1).scalar_subquery()
     votes = db.session.query(vote_model.id.label('id'), vote_model.emoji.label('emoji'),
-                             func.coalesce(image_of(User.instance_id), image_of(storefront.PRIMARY_INSTANCE_ID)).label('url'),
+                             func.coalesce(image_of(User.instance_id), image_of(storefront.PRIMARY_INSTANCE_ID),
+                                           image_of(None)).label('url'),
                              User.user_name.label('author')).\
         join(User, User.id == vote_model.user_id).\
         filter(of_target, vote_model.emoji.isnot(None)).subquery()
@@ -7796,6 +7800,17 @@ class Emoji(db.Model):
     category = db.Column(db.String(20))
     aliases = db.Column(db.String(100), index=True)
     instance_id = db.Column(db.Integer, index=True)
+
+
+class UserFavouriteEmoji(db.Model):
+    """One of a member's favourite custom emoji, shown first in their reaction picker, in `position` order (spec
+    2026-12-10-favourite-emoji). At most app.emoji_favourites.FAVOURITE_EMOJI_MAX a member."""
+    __tablename__ = 'user_favourite_emoji'
+    __table_args__ = (db.UniqueConstraint('user_id', 'emoji_id', name='uq_user_favourite_emoji'),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    emoji_id = db.Column(db.Integer, db.ForeignKey('emoji.id', ondelete='CASCADE'), nullable=False, index=True)
+    position = db.Column(db.Integer, nullable=False)
 
 
 class ArchivedPostReply(db.Model):
