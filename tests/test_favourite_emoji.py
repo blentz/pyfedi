@@ -373,3 +373,29 @@ def test_a_local_reaction_with_another_servers_emoji_shows_its_image(world, post
     db.session.commit()
     post.update_reaction_cache()
     assert [(r['token'], r['url']) for r in post.emoji_reactions] == [(':catjam:', png(PEER, 'catjam'))]
+
+
+def _react(user, post, emoji=':catjam:'):
+    db.session.add(PostVote(user_id=user.id, post_id=post.id, author_id=post.user_id, effect=1.0, emoji=emoji))
+    db.session.commit()
+    post.update_reaction_cache()
+    return [(r['token'], r['url']) for r in post.emoji_reactions]
+
+
+def test_a_remote_reaction_never_takes_a_third_servers_image(world, post):
+    """Security review: only a hosted domain's member picks from search; a remote reactor's :catjam: is theirs."""
+    remote = make_user(make_instance('elsewhere.example'), 'remote_reactor')
+    assert _react(remote, post) == [(':catjam:', '')]
+
+
+def test_a_local_reaction_skips_a_filtered_image(world, post):
+    set_setting('emoji_filter', 'toot.exa')
+    assert _react(world['member'], post) == [(':catjam:', '')]
+
+
+@pytest.mark.parametrize('stored', ['not json', '42', '"cdn.example\\n\\n"'])
+def test_a_stored_filter_that_is_not_text_lines_filters_nothing_odd(world, post, stored):
+    from app.models import Settings
+    db.session.merge(Settings(name='emoji_filter', value=stored))
+    db.session.commit()
+    assert _react(world['member'], post) == [(':catjam:', png(PEER, 'catjam'))]

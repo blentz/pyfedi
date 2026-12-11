@@ -80,7 +80,7 @@ from captcha.image import ImageCaptcha
 from app.complimentary import grant_to_new_account
 from app.email_address import normalised_ip
 from app.preview_cookies import ENVIRON as PREVIEW_ENVIRON   # no imports of its own: safe at the top
-from app.models import SETTING_COLUMNS, CronJobLog, Settings, default_config, Domain, Instance, BannedInstances, User, Community, DomainBlock, IpBan, IP_BAN_FROM_BAN, user_email_refused, \
+from app.models import SETTING_COLUMNS, emoji_filter_patterns, CronJobLog, Settings, default_config, Domain, Instance, BannedInstances, User, Community, DomainBlock, IpBan, IP_BAN_FROM_BAN, user_email_refused, \
     Site, Post, utcnow, Filter, CommunityMember, InstanceBlock, CommunityBan, Topic, UserBlock, Language, \
     File, ModLog, CommunityBlock, Feed, FeedMember, CommunityFlair, CommunityJoinRequest, Notification, UserNote, \
     PostReply, PostReplyBookmark, AllowedInstances, InstanceBan, Tag, Emoji, UserExtraField, ArchivedPostReply, \
@@ -2399,7 +2399,7 @@ def html_to_text(html) -> str:
 
 def _emoji_filter_patterns() -> list[str]:
     """The admin's emoji filter: URL fragments (SQL LIKE syntax) whose emoji are never shown."""
-    return [pattern.strip() for pattern in (get_setting('emoji_filter', '') or '').split('\n') if pattern.strip()]
+    return emoji_filter_patterns(get_setting('emoji_filter', ''))
 
 
 def unfiltered_emoji(query):

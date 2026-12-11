@@ -51,8 +51,12 @@ The reaction picker listed every custom emoji the site knows (ours, then trusted
 ### Reactions with another server's emoji
 
 A local member who reacts with another server's emoji (one picked from search or favourites) stores only its token.
-`reaction_rows` draws it with the reactor's instance's image, then ours, then, new here, any instance's (the lowest
-id): before, such a reaction showed as text (a regression of the custom emoji change, whose fallback stopped at ours).
+`reaction_rows` draws it with the reactor's instance's image, then ours, then, new here and only for a member of a
+hosted domain, any instance's the admin's emoji filter allows (the lowest id): before, such a reaction showed as text
+(a regression of the custom emoji change, whose fallback stopped at ours). A remote reactor never gets a third
+server's image for its token (security review): a server could otherwise register a shortcode to put its own image
+on other people's reactions. The filter is read in `app/models.py` straight from `Settings` (app.utils imports
+models); a stored filter that is not text filters nothing, there and in app.utils, rather than raising.
 
 ## Limits
 

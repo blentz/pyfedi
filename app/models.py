@@ -28,7 +28,7 @@ from flask_sqlalchemy.query import Query
 from furl import furl
 from redis.exceptions import LockNotOwnedError
 from slugify import slugify
-from sqlalchemy import or_, text, desc, Index, func, and_, event, inspect, select
+from sqlalchemy import or_, text, desc, Index, func, and_, event, inspect, select, case
 from sqlalchemy.orm import Session, validates, with_loader_criteria
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
@@ -7772,19 +7772,39 @@ class Reminder(db.Model):
     reminder_destination = db.Column(db.Integer)
 
 
+def emoji_filter_patterns(value) -> list[str]:
+    """The admin's emoji filter, stored as text: one URL fragment (SQL LIKE syntax) a line, blank lines ignored."""
+    if not isinstance(value, str):   # a stored value of another JSON type filters nothing, rather than raising
+        return []
+    return [pattern.strip() for pattern in value.split('\n') if pattern.strip()]
+
+
+def _stored_emoji_filter() -> list[str]:
+    """The emoji filter read here, where app.utils' get_setting cannot be imported (it imports this module)."""
+    value = db.session.query(Settings.value).filter_by(name='emoji_filter').scalar()
+    try:
+        return emoji_filter_patterns(json.loads(value) if value else '')
+    except ValueError:
+        return []
+
+
 def reaction_rows(vote_model, of_target) -> list:
     """(emoji, url, count, authors) of the reactions in `vote_model` matching `of_target`, most first. A custom
-    emoji's image is the reactor's instance's first, then ours (spec 2026-12-10-mastodon-custom-emoji), then any
-    instance's, for a local member who picked another server's (spec 2026-12-10-favourite-emoji); a Unicode
-    one has none. Scalar subqueries, so a token several instances share never multiplies the votes."""
-    def image_of(instance_id):   # None: any instance's, the lowest id (favourite-emoji spec: a remote pick)
+    emoji's image is the reactor's instance's first, then ours (spec 2026-12-10-mastodon-custom-emoji); for a member
+    of a hosted domain only, who may pick another server's from search or favourites, then any instance's the admin's
+    emoji filter allows (spec 2026-12-10-favourite-emoji). A remote reactor never gets a third server's image. A
+    Unicode one has none. Scalar subqueries, so a token several instances share never multiplies the votes."""
+    def image_of(instance_id):   # None: any instance's, the lowest id, unfiltered only
         query = select(Emoji.url).where(Emoji.token == vote_model.emoji, Emoji.url.isnot(None))
         if instance_id is not None:
             query = query.where(Emoji.instance_id == instance_id)
+        else:
+            query = query.where(*[~Emoji.url.like(f'%{pattern}%') for pattern in _stored_emoji_filter()])
         return query.order_by(Emoji.instance_id, Emoji.id).limit(1).scalar_subquery()
+    local_pick = case((User.instance_id.in_(storefront.hosted_instance_ids()), image_of(None)), else_=None)
     votes = db.session.query(vote_model.id.label('id'), vote_model.emoji.label('emoji'),
                              func.coalesce(image_of(User.instance_id), image_of(storefront.PRIMARY_INSTANCE_ID),
-                                           image_of(None)).label('url'),
+                                           local_pick).label('url'),
                              User.user_name.label('author')).\
         join(User, User.id == vote_model.user_id).\
         filter(of_target, vote_model.emoji.isnot(None)).subquery()
