@@ -910,9 +910,18 @@ def about_page():
     community_amount = local_communities(instance_id=current_instance_id())
     instance = db.session.get(Instance, current_instance_id())
 
+    # A search result and a link preview show the title and description: the page's own words where a CMS page gives
+    # them, else the domain's tagline and sidebar, as the home page does.
+    branding = current_branding()
+    summary = html_to_text(cms_page.body_html) if cms_page and cms_page.body_html else ''
+    facts = _('%(site_name)s is a PieFed instance with %(users)d users and %(communities)d communities.',
+              site_name=branding.name, users=user_amount, communities=community_amount)
+    description = shorten_string(summary or branding.description or html_to_text(branding.sidebar) or facts, 150)
     return render_template('about.html', user_amount=user_amount, mau=MAU, posts_amount=posts_amount,
                            domains_amount=domains_amount, community_amount=community_amount, instance=instance,
-                           admins=admins, staff=staff, cms_page=cms_page)
+                           admins=admins, staff=staff, cms_page=cms_page,
+                           title=_('About %(site_name)s', site_name=branding.name), description=description,
+                           canonical=storefront_url() + '/about')
 
 
 @bp.route('/privacy')
@@ -983,7 +992,18 @@ def sitemap():
     posts = without_local_only(posts, Post, visible=False)   # even for a logged-in crawler: one cached copy for all
     posts = posts.order_by(desc(Post.posted_at)).limit(500)
 
-    resp = make_response(render_template('sitemap.xml', posts=posts, current_app=current_app))
+    # This domain's own public communities, under the same rules as its posts: a crawler is never signed in.
+    communities = Community.query.filter(
+        Community.instance_id == current_instance_id(), Community.ap_id == None, Community.banned == False,
+        Community.private == False, Community.local_only == False)
+    communities = without_local_only_actors(communities, Community, visible=False)
+    communities = communities.order_by(Community.name).limit(500)
+
+    # The pages every visitor starts from, before any post exists to list (an empty sitemap tells a crawler nothing).
+    pages = ['/', '/about', '/communities']
+
+    resp = make_response(render_template('sitemap.xml', posts=posts, communities=communities, pages=pages,
+                                         current_app=current_app))
     resp.mimetype = 'text/xml'
     return resp
 

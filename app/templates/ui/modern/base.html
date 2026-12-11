@@ -33,7 +33,12 @@
         <link rel="manifest" href="/manifest.json">
         {% if canonical -%}<link rel="canonical" href="{{ canonical }}">{% endif %}
         {% if description -%}<meta name="description" content="{{ description }}">{% endif %}
-        <meta property="og:image" content="{{ og_image if og_image else (branding.logo if branding.logo else '/static/images/piefed_logo_full_t_300x300.svg') }}">
+        {% set og_image_url = og_image if og_image else (branding.logo if branding.logo else '/static/images/piefed_logo_full_t_300x300.svg') -%}
+        <meta property="og:image" content="{{ og_image_url if og_image_url.startswith(('https://', 'http://')) else site_url ~ og_image_url }}">
+        <meta property="og:site_name" content="{{ branding.name }}">
+        {% if title -%}<meta property="og:title" content="{{ title }}">{% endif %}
+        {% if description -%}<meta property="og:description" content="{{ description }}">{% endif %}
+        {% if canonical -%}<meta property="og:url" content="{{ canonical }}">{% endif %}
         {% if creator -%}<meta name="fediverse:creator" content="{{ creator }}">{% endif %}
         {% if ap_alternate -%}<link rel="alternate" type="application/activity+json" href="{{ ap_alternate }}">{% endif %}
         {% if rss_feed -%}

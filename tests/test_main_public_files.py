@@ -146,6 +146,38 @@ class TestWhatACrawlerIsGiven:
         assert f'/post/{post.id}<'.encode() not in \
             env.client.get('/sitemap.xml').data
 
+    def sitemap(self):
+        from app import cache
+        cache.clear()
+        from flask import current_app as app
+        return app.test_client().get('/sitemap.xml').data.decode()
+
+    def test_the_sitemap_lists_the_pages_a_visitor_starts_from(self, env):
+        """Before any post exists the sitemap was an empty urlset, which
+        tells a crawler nothing about the site."""
+        body = self.sitemap()
+        for page in ('/</loc>', '/about</loc>', '/communities</loc>'):
+            assert page in body
+
+    def test_the_sitemap_lists_this_domain_s_public_communities(self, env):
+        assert '/c/probeland</loc>' in self.sitemap()
+
+    @pytest.mark.parametrize('column', ['private', 'local_only', 'banned'])
+    def test_but_not_a_private_local_only_or_banned_one(self, env, column):
+        setattr(env.community, column, True)
+        db.session.commit()
+        assert '/c/probeland<' not in self.sitemap()
+
+    def test_nor_a_community_from_another_instance(self, env):
+        env.community.ap_id = 'probeland@elsewhere.example'
+        env.community.instance_id = env.baseline.instance_remote.id
+        db.session.commit()
+        assert 'probeland' not in self.sitemap()
+
+    def test_robots_txt_names_the_sitemap(self, env):
+        body = env.client.get('/robots.txt').data.decode()
+        assert '\nSitemap: ' in body and body.rstrip().endswith('/sitemap.xml')
+
 
 # --------------------------------------------------------------------------
 # the files a browser asks for

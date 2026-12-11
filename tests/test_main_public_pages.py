@@ -192,6 +192,31 @@ class TestTheStaticPages:
         response = env.client.get('/about')
         assert response.status_code == 200
 
+    def test_the_about_page_describes_itself_to_search_and_previews(self, env):
+        """It had no description, no canonical link, the bare site name as
+        its title and a relative og:image, which link previews ignore."""
+        import re
+        body = env.client.get('/about').data.decode()
+        title = re.search(r'<title>(.*?)</title>', body).group(1)
+        assert title.startswith('About ')
+        assert re.search(r'<link rel="canonical" href="https?://[^"]+/about"', body)
+        assert re.search(r'<meta name="description" content="[^"]*"', body)
+        assert f'<meta property="og:title" content="{title}"' in body
+        assert re.search(r'<meta property="og:url" content="https?://[^"]+/about"', body)
+        assert re.search(r'<meta property="og:image" content="https?://', body)
+
+    def test_with_no_tagline_or_sidebar_the_description_states_the_facts(self, env):
+        body = env.client.get('/about').data.decode()
+        assert 'is a PieFed instance with ' in body.split('<meta name="description" content="', 1)[1].split('"', 1)[0]
+
+    def test_a_cms_about_page_gives_its_own_words_as_the_description(self, env):
+        db.session.add(CmsPage(url='/about', title='About us',
+                               body='We host forums.', body_html='<p>We host forums.</p>'))
+        db.session.commit()
+        body = env.client.get('/about').data.decode()
+        assert '<meta name="description" content="We host forums."' in body
+        assert '<meta property="og:description" content="We host forums."' in body
+
     def test_the_privacy_page(self, env):
         response = env.client.get('/privacy')
         assert response.status_code == 200
