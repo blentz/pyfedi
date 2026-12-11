@@ -320,6 +320,10 @@ def test_a_relayed_reaction_with_a_known_emoji_fetches_nothing(app, scene, http_
 
 @pytest.mark.parametrize('changes', [
     {'id': 'https://relay.example/activities/like/1'},           # not on the reactor's server: never fetched
+    {'id': f'https://{PEER}:8443/activities/like/1'},             # the reactor's host, another port
+    {'id': f'https://{PEER}:99999/activities/like/1'},            # a port out of range
+    {'id': f'http://{PEER}/activities/like/1'},                   # not https
+    {'id': 'https://[::1/activities/like/1'},                      # does not parse
     {'id': None},                                                  # no id to fetch
     {'content': '\U0001F44D'},                                     # a Unicode reaction has no image
     {'content': ':not a token:'},                                  # not a shortcode
@@ -363,9 +367,19 @@ def test_a_relayed_reaction_from_a_banned_server_fetches_nothing(app, scene, htt
     assert learned == {} and Emoji.query.count() == 0
 
 
-def test_a_relayed_reaction_by_an_actor_without_an_id_fetches_nothing(app, scene, http_mock):
+@pytest.mark.parametrize('actor_id', [None, f'http://{PEER}/u/voter'])
+def test_a_relayed_reaction_by_an_actor_without_an_https_id_fetches_nothing(app, scene, http_mock, actor_id):
     from app.activitypub import custom_emoji
     voter = _relayed_voter(scene)
     like = _relayed_like(scene, voter)
-    voter.ap_profile_id = None
+    voter.ap_profile_id = actor_id
     assert custom_emoji.learn_relayed_reaction_emoji(like, voter, ':blobcat:') == {}
+
+
+def test_the_default_https_port_may_be_spelled_out(app, scene, http_mock, no_announce):
+    voter = _relayed_voter(scene)
+    spelled = f'https://{PEER}:443/activities/like/1'
+    http_mock.get(spelled).mock(return_value=httpx.Response(200, json=_origin_copy(voter, id=spelled)))
+    process_upvote(voter, False, {'id': 'https://relay.example/a/1',
+                                  'object': _relayed_like(scene, voter, id=spelled)}, True)
+    assert _learned(scene['peer']) == {(':blobcat:', BLOB)}

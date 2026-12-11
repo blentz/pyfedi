@@ -71,7 +71,7 @@ An incoming `EmojiReact` (or a Misskey `Like` with `content`) whose content is a
 under the reacting user's instance before the vote is recorded, but only when the reactor's server sent it; one
 relayed in an `Announce` teaches nothing, since the relay could put its own image under the reactor's instance.
 Instead, when the reactor's instance has no image for that emoji yet, the reaction is fetched by its id from the
-reactor's own server (only an id on the reactor's host) and learned from that copy, provided it is the same
+reactor's own server (only an https id on the host and port of their actor id) and learned from that copy, provided it is the same
 reaction: the same id, a `Like` or `EmojiReact` by the reactor, with that emoji as its content. A community relays
 its members' votes this way, so without the fetch a remote member's custom reaction in a community on another server
 was only ever drawn as text. A known emoji is never fetched again, and a failed fetch leaves the reaction as text.
