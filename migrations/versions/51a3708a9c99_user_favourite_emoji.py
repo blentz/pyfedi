@@ -2,7 +2,7 @@
 2026-12-10-favourite-emoji-design.md)
 
 Revision ID: 51a3708a9c99
-Revises: a7d3e9f1c5b8
+Revises: c3e8a1f5d9b2
 Create Date: 2026-12-10 23:30:00.000000
 
 """
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 
 revision = '51a3708a9c99'
-down_revision = 'a7d3e9f1c5b8'
+down_revision = 'c3e8a1f5d9b2'
 branch_labels = None
 depends_on = None
 
