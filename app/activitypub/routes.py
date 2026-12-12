@@ -3230,12 +3230,9 @@ def post_replies_ap(post_id):
     # GET only: Flask answers a HEAD itself by running this and dropping the body (D192)
     if is_activitypub_request():
         post = db.session.get(Post, post_id) or abort(404)
-        refusal = post_ap_refusal(post)
+        refusal = post_ap_refusal(post)   # a local-only or private community's post is refused there (403)
         if refusal is not None:
             return refusal
-
-        if post.community.local_only or post.community.private:
-            abort(403)
 
         replies = post_replies_for_ap(post.id)
         replies_collection = {"type": "OrderedCollection", "totalItems": len(replies), "orderedItems": replies}
@@ -3276,11 +3273,9 @@ def post_ap_context(post_id):
     # D192, as post_replies_ap above
     if is_activitypub_request():
         post = db.session.get(Post, post_id) or abort(404)
-        refusal = post_ap_refusal(post)
+        refusal = post_ap_refusal(post)   # as post_replies_ap
         if refusal is not None:
             return refusal
-        if post.community.local_only or post.community.private:
-            abort(403)
         replies = PostReply.query.filter_by(post_id=post_id, deleted=False).filter(
             PostReply.visibility.in_(OPEN_VISIBILITIES), PostReply.local_only.isnot(True)) \
             .order_by(PostReply.posted_at).limit(2000)
