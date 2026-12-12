@@ -323,6 +323,18 @@ def test_two_bounces_for_one_address_in_one_run_count_once(app, bounces):
         [('store', n, '+FLAGS', '\\Deleted') for n in (b'1', b'2', b'3')]
 
 
+def test_a_bounce_naming_the_address_in_other_case_counts_for_the_account(app, bounces):
+    """Mail systems may echo a recipient in another case (RFC 5321 §2.4: domains are case-insensitive, and receivers
+    commonly fold the local part too). Sign-in and every other address lookup compare case-insensitively; so does this."""
+    alice, bob = bounces
+    FakeIMAP.inbox = [postfix_dsn('Alice@EXAMPLE.net'), postfix_dsn('alice@example.NET')]
+
+    run(app)
+
+    assert state(alice) == (1, True, True)   # the two spellings are one address: one bounce this run
+    assert state(bob) == (0, True, True)
+
+
 def test_email_is_turned_off_at_the_fourth_bounce(app, bounces):
     """Runs 1-3 count 1, 2, 3; the 4th finds 3 > 2 and turns newsletter and digest email off, leaving the count at 3
     (owner decision, 2026-12-12)."""
@@ -391,17 +403,6 @@ def test_a_refused_login_fails_the_job_and_changes_no_account(app, bounces):
     assert state(alice) == (0, True, True)
     assert CronJobLog.query.filter_by(name='process_email_bounces').count() == 0
     assert [call[0] for call in FakeIMAP.instances[0].calls] == ['login']
-
-
-def test_an_address_is_matched_exactly_as_the_bounce_writes_it(app, bounces):
-    """The lookup is case-sensitive: a report that upper-cases the address counts for no account (noted in the
-    audit report; not changed here)."""
-    alice, bob = bounces
-    FakeIMAP.inbox = [postfix_dsn(alice.email.upper())]
-
-    run(app)
-
-    assert state(alice) == (0, True, True)
 
 
 def test_a_stored_count_carries_on_from_where_it_was(app, bounces):

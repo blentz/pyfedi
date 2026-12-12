@@ -2001,8 +2001,10 @@ def register(app):
 
                         # Keep track of how many times email to an account has bounced. Each run counts a bounce until 3 are counted;
                         # the 4th bounce turns off email to them (newsletter and unread-notification digests)
-                        for bounced_email in emails:
-                            bounced_accounts = session.query(User).filter_by(email=bounced_email.strip()).all()
+                        # compared case-insensitively, as sign-in looks addresses up; one bounce per address per run
+                        for bounced_email in {address.strip().lower() for address in emails}:
+                            bounced_accounts = session.query(User).filter(
+                                db.func.lower(User.email) == bounced_email).all()
                             for account in bounced_accounts:
                                 if account.bounces is None:
                                     account.bounces = 0
