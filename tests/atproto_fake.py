@@ -1,6 +1,7 @@
 """A stand-in Bluesky PDS for tests, on respx: accounts, sessions, invites, records, as the P0 spike found the real
 one answering (interop/spike_atproto/report.json). interop/ runs the same code against a real PDS."""
 import base64
+import hashlib
 import itertools
 import json
 import time
@@ -23,6 +24,22 @@ def new_did() -> str:
         number, digit = divmod(number, 32)
         chars.append(BASE32[digit])
     return 'did:plc:' + ''.join(reversed(chars))
+
+
+def plc(name: str) -> str:
+    """A did:plc of the real shape (24 characters of base32), the same for the same name: tests name a peer by it."""
+    return 'did:plc:' + base64.b32encode(hashlib.sha256(name.encode()).digest()).decode().lower()[:24]
+
+
+def cid(name: str) -> str:
+    """A CID of the real shape, as a PDS answers for a record: CIDv1, dag-cbor, a sha2-256 multihash (of `name`, not
+    of a record), in multibase base32 ('bafyrei...')."""
+    multihash = bytes([0x12, 0x20]) + hashlib.sha256(name.encode()).digest()
+    return 'b' + base64.b32encode(bytes([0x01, 0x71]) + multihash).decode().lower().rstrip('=')
+
+
+# The CIDs the fake PDS answers: for a record created, put, listed and got
+CREATED_CID, PUT_CID, LISTED_CID, GOT_CID = cid('created'), cid('put'), cid('listed'), cid('got')
 
 
 class FakePDS:
@@ -214,14 +231,14 @@ class FakePDS:
         if refused:
             return refused
         self.records[uri] = body['record']
-        return httpx.Response(200, json={'uri': uri, 'cid': 'bafyc'})
+        return httpx.Response(200, json={'uri': uri, 'cid': CREATED_CID})
 
     def _com_atproto_repo_putRecord(self, request, body):
         uri, refused = self._write(request, body, body['rkey'])
         if refused:
             return refused
         self.records[uri] = body['record']
-        return httpx.Response(200, json={'uri': uri, 'cid': 'bafyp'})
+        return httpx.Response(200, json={'uri': uri, 'cid': PUT_CID})
 
     def _com_atproto_repo_deleteRecord(self, request, body):
         uri, refused = self._write(request, body, body['rkey'])
@@ -233,7 +250,7 @@ class FakePDS:
     def _com_atproto_repo_listRecords(self, request, body):
         params = request.url.params
         prefix = f"at://{params['repo']}/{params['collection']}/"
-        found = [{'uri': uri, 'cid': 'bafyl', 'value': value} for uri, value in sorted(self.records.items(), reverse=True)
+        found = [{'uri': uri, 'cid': LISTED_CID, 'value': value} for uri, value in sorted(self.records.items(), reverse=True)
                  if uri.startswith(prefix)][:int(params.get('limit', 50))]
         return httpx.Response(200, json={'records': found})
 
@@ -252,7 +269,7 @@ class FakePDS:
         uri = f"at://{params['repo']}/{params['collection']}/{params['rkey']}"
         if uri not in self.records:
             return self._error(400, 'RecordNotFound')
-        return httpx.Response(200, json={'uri': uri, 'cid': 'bafyg', 'value': self.records[uri]})
+        return httpx.Response(200, json={'uri': uri, 'cid': GOT_CID, 'value': self.records[uri]})
 
     def _app_bsky_notification_listNotifications(self, request, body):
         """The caller's notifications (`self.notifications[did]`, newest first), a page at a time: the cursor is

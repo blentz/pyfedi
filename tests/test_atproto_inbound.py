@@ -14,6 +14,10 @@ from app.connections import Permanent
 from app.connections.tokens import seal_tokens
 from app.models import AtprotoRecord, Instance, Post, PostBoost, PostReply, SocialConnection, SocialCrosspost, User, \
     UserFollower
+from tests.atproto_fake import cid, plc
+
+QUOTED = f"at://{plc('q')}/app.bsky.feed.post/3kq"   # a post another account quotes
+INGESTED_CID = cid('ingested')
 
 POST = 'app.bsky.feed.post'
 
@@ -56,10 +60,10 @@ def test_is_atproto_and_did_of():
 
 def test_blob_addresses():
     blob = {'$type': 'blob', 'ref': {'$link': 'bafk1'}}
-    assert actors.blob_url('https://pds.example', 'did:plc:x', blob) == \
-        'https://pds.example/xrpc/com.atproto.sync.getBlob?did=did%3Aplc%3Ax&cid=bafk1'
+    assert actors.blob_url('https://pds.example', plc('x'), blob) == \
+        f"https://pds.example/xrpc/com.atproto.sync.getBlob?did=did%3Aplc%3A{plc('x')[len('did:plc:'):]}&cid=bafk1"
     for bad in (None, 'x', {}, {'ref': {}}, {'ref': {'$link': ''}}):
-        assert actors.blob_url('https://pds.example', 'did:plc:x', bad) is None
+        assert actors.blob_url('https://pds.example', plc('x'), bad) is None
 
 
 def test_self_labels():
@@ -254,7 +258,7 @@ def test_text_and_facets_as_html():
     facets = [{'index': {'byteStart': link, 'byteEnd': link + 19},
                'features': [{'$type': 'app.bsky.richtext.facet#link', 'uri': 'https://x.example/a'}]},
               {'index': {'byteStart': mention, 'byteEnd': mention + 17},
-               'features': [{'$type': 'app.bsky.richtext.facet#mention', 'did': 'did:plc:b'}]},
+               'features': [{'$type': 'app.bsky.richtext.facet#mention', 'did': plc('b')}]},
               {'index': {'byteStart': link + 2, 'byteEnd': link + 5},   # overlaps the link: left as text
                'features': [{'$type': 'app.bsky.richtext.facet#link', 'uri': 'https://y.example'}]},
               {'index': {'byteStart': 0, 'byteEnd': 999}, 'features': [{'$type': 'app.bsky.richtext.facet#link',
@@ -265,7 +269,7 @@ def test_text_and_facets_as_html():
               {'index': 'x', 'features': []}, {'features': ['x']}, 'nonsense']
     assert ingest.html_of(text, facets) == (
         '<p>héllo <a href="https://x.example/a" rel="nofollow ugc">https://x.example/a</a> and '
-        '<a href="https://bsky.app/profile/did:plc:b" rel="nofollow ugc">@bob.bsky.example</a><br>bye &lt;b&gt;</p>')
+        f'<a href="https://bsky.app/profile/{plc("b")}" rel="nofollow ugc">@bob.bsky.example</a><br>bye &lt;b&gt;</p>')
     assert ingest.html_of(None, None) == '<p></p>'
 
 
@@ -282,25 +286,25 @@ def test_tags_and_times():
 def test_attachments_and_embedded_links():
     image = {'image': {'ref': {'$link': 'bafkimg'}}, 'alt': 'a cat'}
     images = {'$type': 'app.bsky.embed.images', 'images': [image, 'odd', {'image': {}}]}
-    found = ingest.attachments_of(images, 'https://pds.example', 'did:plc:b')
+    found = ingest.attachments_of(images, 'https://pds.example', plc('b'))
     assert [(item['type'], item['name']) for item in found] == [('Image', 'a cat')]
     assert ingest.attachments_of({'$type': 'app.bsky.embed.recordWithMedia', 'media': images}, 'p', 'd')[0]['type'] == 'Image'
     video = {'$type': 'app.bsky.embed.video', 'video': {'ref': {'$link': 'bafkvid'}}}
     assert ingest.attachments_of(video, 'p', 'd')[0]['mediaType'] == 'video/mp4'
     assert ingest.attachments_of({'$type': 'app.bsky.embed.video'}, 'p', 'd') == []
     assert ingest.attachments_of(None, 'p', 'd') == [] and ingest.attachments_of({'$type': 'x'}, 'p', 'd') == []
-    quote = {'$type': 'app.bsky.embed.record', 'record': {'uri': 'at://did:plc:q/app.bsky.feed.post/3kq'}}
+    quote = {'$type': 'app.bsky.embed.record', 'record': {'uri': QUOTED}}
     assert ingest.links_of(quote) == ''   # a quoted post is the Note's `quote` (P4), not a link
-    assert ingest.quoted_of(quote) == 'at://did:plc:q/app.bsky.feed.post/3kq'
+    assert ingest.quoted_of(quote) == QUOTED
     nested = {'$type': 'app.bsky.embed.recordWithMedia', 'record': {'record': quote['record']}}
-    assert ingest.quoted_of(nested) == 'at://did:plc:q/app.bsky.feed.post/3kq'
+    assert ingest.quoted_of(nested) == QUOTED
     for not_a_post in (None, {'$type': 'app.bsky.embed.images'}, {'$type': 'app.bsky.embed.record', 'record': 'x'},
-                       {'$type': 'app.bsky.embed.record', 'record': {'uri': 'at://did:plc:q/app.bsky.graph.list/l'}}):
+                       {'$type': 'app.bsky.embed.record', 'record': {'uri': f"at://{plc('q')}/app.bsky.graph.list/l"}}):
         assert ingest.quoted_of(not_a_post) is None
     external = {'$type': 'app.bsky.embed.external', 'external': {'uri': 'https://news.example/a'}}
     assert 'https://news.example/a' in ingest.links_of(external)
     for nothing in (None, {'$type': 'app.bsky.embed.external', 'external': {'uri': 'javascript:x'}},
-                    {'$type': 'app.bsky.embed.record', 'record': {'uri': 'at://did:plc:q/app.bsky.graph.list/l'}}):
+                    {'$type': 'app.bsky.embed.record', 'record': {'uri': f"at://{plc('q')}/app.bsky.graph.list/l"}}):
         assert ingest.links_of(nothing) == ''
 
 
@@ -313,13 +317,13 @@ def test_a_post_goes_to_the_microblogs_with_its_labels(inbound):
     made = ingest.post(inbound.bob, '3kone', note('a #tagged post', langs=['en'], labels={'values': [
         {'val': 'sexual'}, {'val': 'graphic-media'}, {'val': '!no-unauthenticated'}]}, facets=[
         {'index': {'byteStart': 2, 'byteEnd': 9}, 'features': [{'$type': 'app.bsky.richtext.facet#tag',
-                                                                 'tag': 'tagged'}]}]), cid='bafyc')
+                                                                 'tag': 'tagged'}]}]), cid=INGESTED_CID)
     assert isinstance(made, Post) and made.user_id == user.id
     assert made.community_id == find_microblogging_community().id
     assert made.ap_id == f'https://bsky.app/profile/{inbound.bob}/post/3kone'
     assert (made.nsfw, made.nsfl, made.requires_login, made.local_only) == (True, True, True, True)
     row = AtprotoRecord.query.filter_by(uri=f'at://{inbound.bob}/{POST}/3kone').one()
-    assert (row.direction, row.post_id, row.cid, row.collection) == ('in', made.id, 'bafyc', POST)
+    assert (row.direction, row.post_id, row.cid, row.collection) == ('in', made.id, INGESTED_CID, POST)
     assert ingest.post(inbound.bob, '3kone', note()).id == made.id   # delivered twice: made once
     assert Post.query.filter_by(user_id=user.id).count() == 1
 

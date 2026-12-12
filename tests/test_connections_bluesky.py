@@ -29,13 +29,14 @@ from app.connections.content import image_bytes, plain_text
 from app.constants import COMMUNITY_KIND_MICROBLOGS, POST_TYPE_ARTICLE, POST_TYPE_LINK
 from app.sealing import generate_key
 from app.utils import set_setting
+from tests.atproto_fake import plc
 
 pytestmark = pytest.mark.usefixtures('site')
 
 PDS = 'https://pds.example'
 PLC = 'https://plc.example'
 RESOLVER = 'https://resolver.example'
-DID = 'did:plc:alice123'
+DID = plc('alice')
 AS_METADATA = {'issuer': PDS, 'pushed_authorization_request_endpoint': f'{PDS}/oauth/par',
                'authorization_endpoint': f'{PDS}/oauth/authorize', 'token_endpoint': f'{PDS}/oauth/token',
                'revocation_endpoint': f'{PDS}/oauth/revoke'}
@@ -302,7 +303,7 @@ def test_a_callback_that_is_refused(app, bsky, http_mock, case):
     args = {'iss': 'https://evil.example' if case == 'wrong-iss' else PDS, 'code': 'c'}
     if case != 'wrong-iss':
         answer = {'bearer': _token_answer(token_type='Bearer'), 'no-atproto': _token_answer(scope='other'),
-                  'other-account': _token_answer(sub='did:plc:mallory')}.get(case, _token_answer())
+                  'other-account': _token_answer(sub=plc('mallory'))}.get(case, _token_answer())
         http_mock.post(f'{PDS}/oauth/token').respond(200, json=answer)
     if case == 'other-server':
         serve_identity(http_mock)
@@ -330,7 +331,7 @@ def test_a_refresh_that_ends_the_connection(app, bsky, http_mock, case):
     if case == 'invalid-grant':
         http_mock.post(f'{PDS}/oauth/token').respond(400, json={'error': 'invalid_grant'})
     elif case == 'other-account':
-        http_mock.post(f'{PDS}/oauth/token').respond(200, json=_token_answer(sub='did:plc:other'))
+        http_mock.post(f'{PDS}/oauth/token').respond(200, json=_token_answer(sub=plc('other')))
     with app.test_request_context(), pytest.raises(AuthFailed):
         bsky.service.refresh(tokens(refresh_token=None) if case == 'no-refresh-token' else tokens())
 

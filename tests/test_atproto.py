@@ -4,6 +4,7 @@ The protocol layer both Bluesky variants share (app.atproto): the Session interf
 microblogs, deleting a record by its URI; the post form's rule that a microblog post ticks Bluesky (A5); and the
 migration that gives connections their variant and identity, records and the cursor their tables.
 """
+import base64
 import importlib.util
 import json
 import re
@@ -15,7 +16,7 @@ import pytest
 from sqlalchemy import inspect, text
 
 from app import db
-from app.atproto import Session, records
+from app.atproto import Session, names, records
 from app.atproto.records import build_card, delete_record, goes_whole, web_url
 from app.connections import Progress, Service, setting_name
 from app.connections import bluesky
@@ -26,12 +27,13 @@ from app.constants import COMMUNITY_KIND_MICROBLOGS, POST_TYPE_ARTICLE
 from app.models import AtprotoCursor, AtprotoRecord, SocialConnection, SocialCrosspost
 from app.sealing import generate_key
 from app.utils import set_setting
+from tests.atproto_fake import CREATED_CID, GOT_CID, cid, plc
 from tests.connections_fake import BASE
 from tests.test_community_add_post import url
 from tests.test_connections import a_post as a_db_post
 
 PDS = 'https://pds.example'
-DID = 'did:plc:alice123'
+DID = plc('alice')
 MIGRATION = Path(__file__).resolve().parent.parent / 'migrations' / 'versions' / 'a95a82e17b01_atproto_groundwork.py'
 BLOB = {'$type': 'blob', 'ref': {'$link': 'bafk'}, 'mimeType': 'image/jpeg', 'size': 99}
 MICROBLOGS = SimpleNamespace(kind=COMMUNITY_KIND_MICROBLOGS, is_local=lambda: True)
@@ -332,3 +334,14 @@ def test_the_migration_reverses_and_reapplies(connections_world):
             .scalar() is False
         connection.rollback()
 
+
+
+def test_the_identifiers_these_tests_use_have_the_real_shapes():
+    """A did:plc is 24 characters of base32 ([a-z2-7]), as app.atproto.names.DID reads it; a record's CID is CIDv1,
+    dag-cbor, a sha2-256 multihash, in multibase base32. A made-up one (`did:plc:alice123`, `bafyc`) would hide a
+    check that a real one has to pass."""
+    assert names.DID.fullmatch(DID) and names.DID.fullmatch(plc('x')) and plc('x') != plc('y')
+    for made in (cid('x'), CREATED_CID, GOT_CID):
+        assert made.startswith('bafyrei')
+        raw = base64.b32decode(made[1:].upper() + '=' * (-len(made[1:]) % 8))
+        assert raw[:4] == bytes([0x01, 0x71, 0x12, 0x20]) and len(raw) == 36

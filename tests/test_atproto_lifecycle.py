@@ -15,6 +15,7 @@ from app.connections.tokens import REAUTH, seal_tokens
 from app.constants import POST_TYPE_ARTICLE, POST_TYPE_GALLERY, POST_TYPE_IMAGE, POST_TYPE_LINK
 from app.models import AtprotoRecord, Notification, Post, PostReply, SocialConnection, SocialCrosspost, User, \
     UserFollower
+from tests.atproto_fake import plc
 from tests.factories import make_site
 from tests.shared_fixtures.atproto import a_hosted, a_microblog
 
@@ -98,7 +99,7 @@ def test_a_deleted_account_goes(world, monkeypatch):
     bob.deleted = True
     db.session.commit()
     lifecycle.account(world.bob, False, 'deleted')   # gone already
-    lifecycle.account('did:plc:nobodyknowsthisoneatall', False, 'takendown')
+    lifecycle.account(plc('nobody'), False, 'takendown')
     lifecycle.account(world.bob, 'odd', None)
     assert purged == [bob.id]
 
@@ -108,7 +109,7 @@ def test_an_identity_event_reads_the_account_again(world):
     world.pds.accounts[world.bob]['handle'] = 'robert.bsky.example'
     lifecycle.identity(world.bob)
     assert bob.ap_id == 'robert.bsky.example'
-    lifecycle.identity('did:plc:nobodyknowsthisoneatall')   # nobody here: nothing
+    lifecycle.identity(plc('nobody'))   # nobody here: nothing
 
 
 # --------------------------------------------------------------------------

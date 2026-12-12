@@ -10,6 +10,7 @@ from app.connections import bluesky_hosted as hosted
 from app.connections.apps import domain_switch
 from app.models import SiteDomain, SocialConnection
 from app.utils import get_setting, set_setting
+from tests.atproto_fake import plc
 from tests.shared_fixtures.atproto import a_hosted, a_member, follow
 from tests.test_connections_domains import SHOP
 
@@ -196,7 +197,7 @@ def test_an_inactive_account_refuses_changes(hosted_world, action):
 def test_someone_elses_or_an_oauth_connection_is_not_found(hosted_world):
     other = a_hosted(hosted_world, a_member('other'))
     assert post(hosted_world, f'/user/settings/connections/{other.id}/turn-off').status_code == 404
-    own = SocialConnection(user_id=hosted_world.author.id, service='bluesky', variant='oauth', remote_id='did:plc:own',
+    own = SocialConnection(user_id=hosted_world.author.id, service='bluesky', variant='oauth', remote_id=plc('own'),
                            remote_name='me', sealed_tokens='x')
     db.session.add(own)
     db.session.commit()
