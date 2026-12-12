@@ -1,7 +1,6 @@
 """Step 3, Task 6: purging a media post removes its file, locally or in S3 (A13.8); a soft delete keeps it."""
 import os
 
-from types import SimpleNamespace
 
 import pytest
 
@@ -56,7 +55,7 @@ def test_purging_an_s3_media_post_removes_the_object(media_probe_env, media_prob
 
 
 def test_a_soft_delete_keeps_the_files(media_probe_env, monkeypatch):
-    monkeypatch.setattr(post_module, 'current_user', SimpleNamespace(id=media_probe_env.mod.id))
+    monkeypatch.setattr(post_module, 'current_user', media_probe_env.mod)
     post = run(stored_post(media_probe_env))
     before = files_on_disk()
     delete_post(post.id, False, None, None)
