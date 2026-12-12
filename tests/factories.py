@@ -1486,8 +1486,10 @@ def make_visibility_world():
     follower = make_user(local, 'fran', local=True)
     pending = make_user(local, 'pat', local=True)
     stranger = make_user(local, 'sam', local=True)
+    followed = make_user(local, 'fay', local=True)   # the author follows her; she does not follow back
     make_follow(follower, author)
     make_follow(pending, author, is_accepted=None)
+    make_follow(followed, author, is_inward=True)
     community = make_community()
     post = make_post(community, author, 'https://m.example/s/1', title='', microblog=True)
     post.visibility = 'followers'
@@ -1499,7 +1501,7 @@ def make_visibility_world():
     public_child.parent_id = reply.id
     public_child.depth = 1
     db.session.commit()
-    return SimpleNamespace(author=author, follower=follower, pending=pending, stranger=stranger,
+    return SimpleNamespace(author=author, follower=follower, pending=pending, stranger=stranger, followed=followed,
                            community=community, post=post, reply=reply,
                            public_post=public_post, public_child=public_child)
 

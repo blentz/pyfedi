@@ -88,6 +88,22 @@ def test_sql_matches_python_predicate(db_session):
             assert (post.id in ids) == can_view(post, viewer), viewer
 
 
+def test_an_inward_follow_opens_nothing_in_any_form(db_session):
+    """Audit M1: the remote author following the viewer (an inward follow, accepted) is not the viewer following the
+    author. The parity tests compare the three forms with each other, so dropping `is_inward IS FALSE` from all three
+    at once passed them; this asks each form on its own."""
+    w = make_visibility_world()
+    viewer = w.followed.id
+    assert can_view(w.post, w.follower.id) and can_view(w.reply, w.follower.id)   # the control: an outward follow does
+    for model, obj in ((Post, w.post), (PostReply, w.reply)):
+        assert not can_view(obj, viewer), model.__name__
+        assert obj.id not in {o.id for o in model.query.filter(visible_to_clause(model, viewer))}, model.__name__
+        table = 'post' if model is Post else 'post_reply'
+        query = text(f"SELECT p.id FROM {table} p WHERE {visible_to_sql('p', reply=model is PostReply)}")
+        assert obj.id not in {row[0] for row in db.session.execute(query, {'visibility_viewer_id': viewer})}, \
+            model.__name__
+
+
 def test_sql_treats_null_visibility_as_public(db_session):
     # post.visibility is NOT NULL, so feed the predicate a derived table that yields NULL.
     w = make_visibility_world()
