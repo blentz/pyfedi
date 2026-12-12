@@ -471,11 +471,11 @@ class TestTheAnnounceItself:
         assert payloads
         return payloads[0]
 
-    def test_the_inner_object_loses_its_context(self, env):
-        """The inner object of an Announce must not carry its own context -- the
-        envelope supplies one. D138, fixed: it used to be deleted from the caller's
-        dict in place; the caller's activity is now left as it was."""
-        activity = {'@context': ['https://www.w3.org/ns/activitystreams'],
+    def test_an_inner_context_the_envelope_repeats_is_dropped(self, env):
+        """D138, fixed: the context used to be deleted from the caller's dict in
+        place; the caller's activity is now left as it was."""
+        from app.activitypub.signature import default_context
+        activity = {'@context': default_context(),
                     'id': 'https://creator-host.test/activities/3',
                     'type': 'Create', 'actor': 'https://creator-host.test/u/acreator',
                     'object': {'id': 'https://creator-host.test/p/2', 'type': 'Page'}}
@@ -483,8 +483,31 @@ class TestTheAnnounceItself:
         announce = self._captured(env, activity)
 
         assert '@context' not in announce['object']
-        assert '@context' in announce
-        assert activity['@context'] == ['https://www.w3.org/ns/activitystreams']
+        assert announce['@context'] == default_context()
+        assert activity['@context'] == default_context()
+
+    @pytest.mark.parametrize('context', [
+        ['https://www.w3.org/ns/activitystreams'],
+        # Mastodon's extension terms, as its own documents define them inline (the shape of
+        # tests/fixtures/mastodon_note_v4_5.json's context)
+        ['https://www.w3.org/ns/activitystreams',
+         {'toot': 'http://joinmastodon.org/ns#', 'sensitive': 'as:sensitive', 'Hashtag': 'as:Hashtag'}],
+    ])
+    def test_an_inner_context_of_its_own_is_kept(self, env, context):
+        """Audit F6. 'Must not carry its own context' is no JSON-LD rule: an
+        embedded context is legal (JSON-LD 1.1 §4.1) and may define the relayed
+        activity's extension terms, which the envelope's minimal context does
+        not. Stripping it lost them for a JSON-LD consumer; plain-JSON peers
+        (Lemmy, Mbin) ignore the key."""
+        from app.activitypub.signature import default_context
+        activity = {'@context': context, 'id': 'https://creator-host.test/activities/3',
+                    'type': 'Create', 'actor': 'https://creator-host.test/u/acreator',
+                    'object': {'id': 'https://creator-host.test/p/2', 'type': 'Note', 'sensitive': False}}
+
+        announce = self._captured(env, activity)
+
+        assert announce['object']['@context'] == context
+        assert announce['@context'] == default_context()
 
     def test_an_activity_with_no_context_is_announced_unchanged(self, env):
         """The `if '@context' in activity` guard: a peer that sent none is not a

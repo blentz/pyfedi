@@ -2737,12 +2737,16 @@ def announce_activity_to_followers(community: Community, creator: User, activity
     if creator.banned:
         return
 
-    # remove context from what will be inner object, on a copy so the caller's dict is untouched (D138), and a peer's
-    # bto and bcc with it: AS2 §7 removes them before delivery, or every follower instance reads them
-    activity = {key: value for key, value in without_blind_addressing(activity).items() if key != '@context'}
+    # a copy, so the caller's dict is untouched (D138), without a peer's bto and bcc: AS2 §7 removes them before
+    # delivery, or every follower instance reads them. The inner object keeps a context of its own only when it differs
+    # from the envelope's (audit F6): an embedded context is legal JSON-LD (1.1 §4.1) and may define a peer's extension
+    # terms the envelope's does not; one the envelope repeats is dropped, as before. Plain-JSON peers ignore the key.
+    envelope_context = default_context()
+    activity = {key: value for key, value in without_blind_addressing(activity).items()
+                if key != '@context' or value != envelope_context}
 
     announce_activity = {
-        '@context': default_context(),
+        '@context': envelope_context,
         "actor": community.public_url(),
         "to": [
             "https://www.w3.org/ns/activitystreams#Public"
