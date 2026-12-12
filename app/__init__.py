@@ -6,6 +6,7 @@ import hashlib
 import logging
 import os
 import warnings
+import weakref
 from PIL import Image
 from flask import json as flask_json, Flask, Request, request, current_app, session, g, has_app_context
 from flask_sqlalchemy import SQLAlchemy
@@ -193,6 +194,22 @@ def _forget_the_connections_the_child_inherited(**kwargs):
     db.engine.dispose(close=False)
 
 
+# Every app's engines, held weakly so this list never keeps an app alive
+_engines_to_forget_in_a_child = weakref.WeakSet()
+
+
+def _forget_inherited_connections():
+    # Any forked child (gunicorn's workers under --preload, which it forks again as each retires after max_requests;
+    # Celery's prefork pool) gets a copy of its parent's pool, and two processes using one pooled connection share its
+    # socket and read each other's answers ("lost synchronization with server", rows of the wrong shape). close=False
+    # leaves the parent's sockets alone: they are the parent's to close.
+    for engine in list(_engines_to_forget_in_a_child):
+        engine.dispose(close=False)
+
+
+os.register_at_fork(after_in_child=_forget_inherited_connections)
+
+
 @task_prerun.connect
 def _forget_the_previous_tasks_site(**kwargs):
     # A worker pushes one app context for its whole life (celery_worker_docker.py), so g outlives each task. A Site a
@@ -356,6 +373,8 @@ def create_app(config_class=Config):
     rest_api.DEFAULT_ERROR_RESPONSE_NAME = None  # Don't include default errors, define them ourselves
 
     db.init_app(app)
+    with app.app_context():
+        _engines_to_forget_in_a_child.update(db.engines.values())
     migrate.init_app(app, db, render_as_batch=True)
     login.init_app(app)
     mail.init_app(app)

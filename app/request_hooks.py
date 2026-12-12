@@ -135,6 +135,10 @@ def load_site_globals() -> None:
 def register_request_hooks(app):
     with app.app_context():
         check_primary_domain()
+        # gunicorn --preload builds the app in its master and forks the workers from it: a connection left in the
+        # pool here would be every worker's, one socket shared by all (app._forget_inherited_connections)
+        db.session.remove()
+        db.engine.dispose()
 
     @app.context_processor
     def app_context_processor():
