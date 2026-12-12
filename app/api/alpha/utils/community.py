@@ -5,6 +5,7 @@ from flask import current_app
 from sqlalchemy import desc, or_, text, asc
 from sqlalchemy.orm.exc import NoResultFound
 
+from app.rfc3339 import utc_z
 from app import db, cache
 from app.api.alpha.views import community_view, user_view, post_view, cached_modlist_for_community, flair_view, \
     shown_community_modlist
@@ -428,10 +429,10 @@ def get_community_moderate_bans(auth, data):
             ban_json['expired_at'] = None
         elif cb.ban_until < utcnow():
             ban_json['expired'] = True
-            ban_json['expired_at'] = cb.ban_until.isoformat(timespec="microseconds") + "Z"
+            ban_json['expired_at'] = utc_z(cb.ban_until, 'microseconds')
         else:
             ban_json['expired'] = False
-            ban_json['expires_at'] = cb.ban_until.isoformat(timespec="microseconds") + "Z"
+            ban_json['expires_at'] = utc_z(cb.ban_until, 'microseconds')
 
         items.append(ban_json)
 
@@ -470,7 +471,7 @@ def put_community_moderate_unban(auth, data):
     expired_at = utcnow()
     res = {}
     res['reason'] = cb.reason
-    res['expired_at'] = expired_at.isoformat(timespec="microseconds") + "Z"
+    res['expired_at'] = utc_z(expired_at, 'microseconds')
     res['community'] = community_view(community, variant=1)
     res['banned_user'] = user_view(user=cb.user_id, variant=1)
     res['banned_by'] = user_view(user=cb.banned_by, variant=1)
@@ -540,8 +541,8 @@ def post_community_moderate_ban(auth, data):
         ban_until = a_ban_expiry(data['expires_at'])
         if ban_until < utcnow():
             raise Exception("expires_at must be a time in the future. - "
-                            f"Current time: {utcnow().isoformat(timespec='microseconds') +  'Z'} - "
-                            f"Time provided: {ban_until.isoformat(timespec='microseconds') + 'Z'}")
+                            f"Current time: {utc_z(utcnow(), 'microseconds')} - "
+                            f"Time provided: {utc_z(ban_until, 'microseconds')}")
     else:
         ban_until = utcnow() + relativedelta(years=1)
 
@@ -590,7 +591,7 @@ def post_community_moderate_ban(auth, data):
     # build the response
     res = {}
     res['reason'] = cb.reason
-    res['expires_at'] = cb.ban_until.isoformat(timespec="microseconds") + "Z" if cb.ban_until else None
+    res['expires_at'] = utc_z(cb.ban_until, 'microseconds') if cb.ban_until else None
     res['community'] = community_view(community, variant=1)
     res['banned_user'] = user_view(user=cb.user_id, variant=1)
     res['banned_by'] = user_view(user=cb.banned_by, variant=1)

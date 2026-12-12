@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 from flask import current_app, g
 from sqlalchemy import and_, desc, not_, or_
 
+from app.rfc3339 import utc_z
 from app.activitypub.util import find_actor_or_create, remote_object_to_json, actor_json_to_model, is_user_actor, \
     find_community, create_resolved_object, normalise_actor_string, host_of, find_microblogging_community, NEW_CONTENT_TYPES
 from app.api.alpha.utils.community import get_community_list
@@ -748,7 +749,7 @@ def get_modlog(auth, data):
                     'post_id': entry.post_id,
                     'reason': entry.reason,
                     'removed': entry.action == 'delete_post',
-                    'when_': entry.created_at.isoformat(timespec="microseconds") + 'Z',
+                    'when_': utc_z(entry.created_at, 'microseconds'),
                 },
                 'moderator': user_view(entry.author, variant=1) if entry.author else None,
                 'post': post_view(entry.post, variant=1, user_id=viewer_id) if entry.post else None,
@@ -765,7 +766,7 @@ def get_modlog(auth, data):
                     'mod_person_id': entry.user_id,
                     'post_id': entry.post_id,
                     'locked': entry.action == 'lock_post',
-                    'when_': entry.created_at.isoformat(timespec="microseconds") + 'Z',
+                    'when_': utc_z(entry.created_at, 'microseconds'),
                 },
                 'moderator': user_view(entry.author, variant=1) if entry.author else None,
                 'post': post_view(entry.post, variant=1, user_id=viewer_id) if entry.post else None,
@@ -783,7 +784,7 @@ def get_modlog(auth, data):
                     'post_id': entry.post_id,
                     'featured': entry.action == 'featured_post',
                     'is_featured_community': True,
-                    'when_': entry.created_at.isoformat(timespec="microseconds") + 'Z',
+                    'when_': utc_z(entry.created_at, 'microseconds'),
                 },
                 'moderator': user_view(entry.author, variant=1) if entry.author else None,
                 'post': post_view(entry.post, variant=1, user_id=viewer_id) if entry.post else None,
@@ -801,7 +802,7 @@ def get_modlog(auth, data):
                     'comment_id': entry.reply_id,
                     'reason': entry.reason,
                     'removed': entry.action == 'delete_post_reply',
-                    'when_': entry.created_at.isoformat(timespec="microseconds") + 'Z',
+                    'when_': utc_z(entry.created_at, 'microseconds'),
                 },
                 'moderator': user_view(entry.author, variant=1) if entry.author else None,
                 'comment': (reply_view(entry.reply, variant=1) if can_view(entry.reply, viewer_id)
@@ -825,7 +826,7 @@ def get_modlog(auth, data):
                     'community_id': entry.community_id,
                     'reason': entry.reason,
                     'removed': True,
-                    'when_': entry.created_at.isoformat(timespec="microseconds") + 'Z',
+                    'when_': utc_z(entry.created_at, 'microseconds'),
                 },
                 'moderator': user_view(entry.author, variant=1) if entry.author else None,
                 'community': community_view(entry.community, variant=1) if entry.community else None,
@@ -843,7 +844,7 @@ def get_modlog(auth, data):
                     'community_id': entry.community_id,
                     'reason': entry.reason,
                     'banned': entry.action == 'ban_user',
-                    'when_': entry.created_at.isoformat(timespec="microseconds") + 'Z',
+                    'when_': utc_z(entry.created_at, 'microseconds'),
                 },
                 'moderator': user_view(entry.author, variant=1) if entry.author else None,
                 'community': community_view(entry.community, variant=1) if entry.community else None,
@@ -861,7 +862,7 @@ def get_modlog(auth, data):
                     'other_person_id': entry.target_user_id,
                     'reason': entry.reason,
                     'banned': entry.action == 'ban_user',
-                    'when_': entry.created_at.isoformat(timespec="microseconds") + 'Z',
+                    'when_': utc_z(entry.created_at, 'microseconds'),
                 },
                 'moderator': user_view(entry.author, variant=1) if entry.author else None,
                 'banned_person': user_view(entry.target_user, variant=1) if entry.target_user else None,
@@ -878,7 +879,7 @@ def get_modlog(auth, data):
                     'other_person_id': entry.target_user_id,
                     'community_id': entry.community_id,
                     'removed': entry.action == 'remove_mod',
-                    'when_': entry.created_at.isoformat(timespec="microseconds") + 'Z',
+                    'when_': utc_z(entry.created_at, 'microseconds'),
                 },
                 'moderator': user_view(entry.author, variant=1) if entry.author else None,
                 'community': community_view(entry.community, variant=1) if entry.community else None,
@@ -895,7 +896,7 @@ def get_modlog(auth, data):
                     'mod_person_id': entry.user_id,
                     'other_person_id': entry.target_user_id,
                     'removed': entry.action == 'remove_mod',
-                    'when_': entry.created_at.isoformat(timespec="microseconds") + 'Z',
+                    'when_': utc_z(entry.created_at, 'microseconds'),
                 },
                 'moderator': user_view(entry.author, variant=1) if entry.author else None,
                 'modded_person': user_view(entry.target_user, variant=1) if entry.target_user else None,

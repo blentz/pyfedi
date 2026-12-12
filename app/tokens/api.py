@@ -11,6 +11,7 @@ import json
 
 from flask import abort, g, jsonify, request
 
+from app.rfc3339 import utc_z
 from app import db
 import app.models as models
 import app.storefront as storefront
@@ -44,7 +45,7 @@ def _owner(kind: str, owner_id: int) -> tuple[str, int]:
 
 
 def _time(value) -> str | None:
-    return value.isoformat() + 'Z' if value is not None else None
+    return utc_z(value) if value is not None else None
 
 
 def describe(kind: str, owner_id: int) -> dict:

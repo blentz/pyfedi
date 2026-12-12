@@ -2,6 +2,7 @@ from flask import flash, json
 from flask_babel import _
 from flask_login import current_user
 
+from app.rfc3339 import utc_z
 from app import db
 from app.chat import membership
 from app.activitypub.serializers.microblog import image_document
@@ -124,7 +125,7 @@ def send_message(message: str, conversation_id: int, user: User = current_user, 
                         "id": reply.ap_id,
                         "inReplyTo": conversation.last_ap_id(recipient.id),
                         "mediaType": "text/html",
-                        "published": utcnow().isoformat() + 'Z',  # Lemmy is inconsistent with the date format they use
+                        "published": utc_z(utcnow()),  # Lemmy is inconsistent with the date format they use
                         "to": [
                             recipient.public_url()
                         ],
@@ -162,7 +163,7 @@ def chat_message_ap_object(reply: ChatMessage, recipient: User) -> dict:
         "content": reply.body_html,
         "id": reply.ap_id,
         "mediaType": "text/html",
-        "published": reply.created_at.isoformat() + 'Z',
+        "published": utc_z(reply.created_at),
         "to": [recipient.public_url()],
         "type": ap_type
     }
@@ -205,7 +206,7 @@ def update_message(reply: ChatMessage):
         reply_json = {
             "actor": user.public_url(),
             "id": activity_id('update', user),
-            "object": {**chat_message_ap_object(reply, recipient), "updated": reply.edited_at.isoformat() + 'Z'},
+            "object": {**chat_message_ap_object(reply, recipient), "updated": utc_z(reply.edited_at)},
             "to": [recipient.public_url()],
             # an edit is an Update, as app/shared/tasks/notes.py:187 and
             # app/shared/tasks/pages.py:252 both have it
