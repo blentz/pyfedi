@@ -22,7 +22,7 @@ import httpx
 import pytest
 
 from app import httpx_client
-from app.pinned_http import PinnedNetworkBackend, fetch_deadline, remaining_time
+from app.pinned_http import PinnedNetworkBackend, fetch_deadline, pinned_transport, remaining_time
 from app.utils import _capped_get, get_request, get_request_capped, is_invalid_get_request_uri
 
 PUBLIC = '93.184.216.34'
@@ -348,3 +348,45 @@ def test_capped_fetches_run_under_the_deadline_and_clear_it(app, http_mock):
 
     assert 19 < seen[0] <= 20 and 11 < seen[1] <= 12
     assert remaining_time() is None
+
+
+@pytest.mark.parametrize('unparsable', ['999.1.2.3', 'not-an-address'])
+def test_an_address_that_does_not_parse_is_refused(app, monkeypatch, unparsable):
+    """Audit L8: fail closed. An answer from the resolver that is no IP address (a broken or hostile resolver, or a
+    socket family the guard cannot judge) cannot be checked, so the name is refused before any connection, even
+    beside a public address."""
+    monkeypatch.setattr(socket, 'getaddrinfo', lambda *args, **kwargs: [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, '', (PUBLIC, 443)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, '', (unparsable, 443))])
+    backend = RecordingBackend()
+
+    with pytest.raises(httpcore.ConnectError, match=f'resolves to {unparsable}'):
+        PinnedNetworkBackend(backend).connect_tcp('odd.example', 443)
+    assert backend.record['connected'] == []
+
+
+def test_a_unix_socket_and_a_sleep_pass_through_to_the_wrapped_backend(app):
+    """Nothing to pin on either: they are the wrapped backend's own."""
+    calls = []
+
+    class Wrapped:
+        def connect_unix_socket(self, path, timeout=None, socket_options=None):
+            calls.append(('unix', path, timeout, socket_options))
+            return 'stream'
+
+        def sleep(self, seconds):
+            calls.append(('sleep', seconds))
+
+    pinned = PinnedNetworkBackend(Wrapped())
+    assert pinned.connect_unix_socket('/run/peer.sock', timeout=3, socket_options=[]) == 'stream'
+    pinned.sleep(0)
+    assert calls == [('unix', '/run/peer.sock', 3, []), ('sleep', 0)]
+
+
+def test_a_transport_through_a_proxy_is_left_as_httpx_built_it(app):
+    """Through a proxy the connection is to the proxy, which resolves the name itself: nothing here to pin."""
+    direct = pinned_transport()
+    proxied = pinned_transport(proxy='http://proxy.example:3128')
+    assert isinstance(direct._pool._network_backend, PinnedNetworkBackend)
+    assert type(proxied._pool) is not httpcore.ConnectionPool
+    assert not isinstance(proxied._pool._network_backend, PinnedNetworkBackend)

@@ -63,14 +63,17 @@ fixed).** It now logs success for a new UserBlock and ignored for one that
 already exists; `test_mastodon_no_target_creates_a_block_and_logs_success`
 and `test_mastodon_no_target_skips_a_duplicate_and_logs_ignored` assert both.
 
-A Block whose `object` is not a string never reaches the Mastodon branch:
-it is refused at the top of the arm (finding 2, D87, fixed).
+A Block whose `object` names no actor by id never reaches the Mastodon
+branch: it is refused at the top of the arm (finding 2, D87, fixed). Since
+audit L5 an embedded actor (a dict with a string `id`, which AS2 allows) is
+read by its id, so the branch's own `isinstance(..., str)` guard, dead since
+D87 (D96), is gone.
 
 **2. `core_activity['object'].lower()` used to run before any `isinstance`
 check (D87, fixed).** A dict-shaped `object` raised `AttributeError: 'dict'
 object has no attribute 'lower'` three lines into the arm, with no log row.
-`test_a_dict_shaped_object_is_refused_before_any_lookup` below now asserts a
-logged refusal instead.
+`test_an_object_that_names_no_actor_is_refused_before_any_lookup` below now
+asserts a logged refusal instead.
 
 **3. `blocked.ban_until = core_activity['expires']` (or `['endTime']`),
 :1645/:1647 -- established, not assumed. In plain words: a remote
@@ -245,21 +248,43 @@ def test_cc_is_emptied_when_not_announced_and_storing_json_and_unknown_blocked_i
     assert stored['cc'] == []
 
 
-def test_a_dict_shaped_object_is_refused_before_any_lookup(app, db_session, monkeypatch):
-    """D87, fixed. The arm called `core_activity['object'].lower()` before
-    looking at 'target' or at the Mastodon path's own `isinstance(..., str)`
-    guard, so a dict-shaped object raised AttributeError with no log row. A
-    Block's object must be the blocked actor's ID; anything else is now
-    refused and logged, and no ban or UserBlock is recorded.
-    """
+def test_an_embedded_object_is_read_by_its_id(app, db_session, monkeypatch):
+    """Audit L5. AS2's `object` may embed the blocked actor (an Object with an id) rather than name it by URI. Every
+    peer we know names it by URI (Mastodon's BlockSerializer, Lemmy, Misskey, Pleroma/Akkoma, GoToSocial), but an
+    embedded one was refused as 'not an actor ID' (D87 refused it to stop an AttributeError). Only its id is read,
+    as for a URI: the actor is looked up here, nothing the embedding claims about it is trusted."""
+    monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
+    instance = make_instance('peer.example')
+    blocker = make_user(instance, 'blocker')
+    blocker.ap_fetched_at = utcnow()
+    victim = make_user(instance, 'victim')
+    db.session.commit()
+
+    activity = inbox_activity(blocker, activity_type='Block',
+                              object={'id': victim.ap_profile_id.upper(), 'type': 'Person', 'name': 'not read'})
+
+    dispatch(activity)
+
+    UserBlock.query.filter_by(blocker_id=blocker.id, blocked_id=victim.id).one()
+    log = ActivityPubLog.query.one()
+    assert (log.activity_type, log.result) == ('User Block', 'success')
+
+
+@pytest.mark.parametrize('blocked', [{'type': 'Person'}, {'id': 7}, ['https://peer.example/users/victim'], None, 7],
+                         ids=['a dict without an id', 'a dict whose id is no string', 'a list', 'null', 'a number'])
+def test_an_object_that_names_no_actor_is_refused_before_any_lookup(app, db_session, monkeypatch, blocked):
+    """D87, fixed. The arm called `core_activity['object'].lower()` unchecked, so a dict-shaped object raised
+    AttributeError with no log row. An object that names no actor by id is refused and logged, and no ban or
+    UserBlock is recorded."""
     monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
     instance = make_instance('peer.example')
     blocker = make_user(instance, 'admin')
     blocker.ap_fetched_at = utcnow()
+    make_user(instance, 'victim')
     db.session.commit()
 
-    activity = inbox_activity(blocker, activity_type='Block',
-                              object={'id': 'https://peer.example/users/victim', 'type': 'Person'})
+    activity = inbox_activity(blocker, activity_type='Block')
+    activity['object'] = blocked
 
     dispatch(activity)
 
@@ -1063,9 +1088,10 @@ def test_mastodon_undo_of_a_block_with_no_target_lifts_the_person_block(app, db_
         ('User Block', 'success', None) if blocked_before else ('User Block', 'ignored', 'Not blocked'))
 
 
-@pytest.mark.parametrize('blocked', [{'id': 'https://peer.example/u/victim'}, ['https://peer.example/u/victim'], None])
+@pytest.mark.parametrize('blocked', [{'type': 'Person'}, ['https://peer.example/u/victim'], None])
 def test_an_undo_of_a_block_whose_object_is_not_an_actor_id_is_refused(app, db_session, monkeypatch, blocked):
-    """The undone Block's object was lowercased unchecked: a dict, a list or null failed the task."""
+    """The undone Block's object was lowercased unchecked: a dict, a list or null failed the task. One that names no
+    actor by id is refused; an embedded actor is read by its id (the next test)."""
     monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
     blocker = make_user(make_instance('peer.example'), 'blocker')
     blocker.ap_fetched_at = utcnow()
@@ -1075,3 +1101,20 @@ def test_an_undo_of_a_block_whose_object_is_not_an_actor_id_is_refused(app, db_s
 
     log = ActivityPubLog.query.one()
     assert (log.result, log.exception_message) == ('failure', 'Block object is not an actor ID')
+
+
+def test_an_undo_of_a_block_with_an_embedded_object_lifts_the_block(app, db_session, monkeypatch):
+    """Audit L5, as for the Block itself: the undone Block's embedded actor is read by its id."""
+    monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
+    instance = make_instance('peer.example')
+    blocker = make_user(instance, 'blocker')
+    blocker.ap_fetched_at = utcnow()
+    victim = make_user(instance, 'victim')
+    db.session.commit()
+    make_user_block(blocker, victim)
+
+    dispatch(_mastodon_undo_block(blocker, {'id': victim.ap_profile_id, 'type': 'Person'}))
+
+    assert UserBlock.query.filter_by(blocker_id=blocker.id, blocked_id=victim.id).count() == 0
+    log = ActivityPubLog.query.one()
+    assert (log.activity_type, log.result) == ('User Block', 'success')

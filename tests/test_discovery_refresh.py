@@ -380,3 +380,29 @@ def test_names_with_html_entities_are_stored_as_sent(app, db_session, only):
 
     assert sorted(row.name for row in DiscoveryEntry.query.all()) == [
         '&lt;script&gt;alert(1)&lt;/script&gt; Videos', 'Tom &amp; Jerry']
+
+
+def test_a_source_that_breaks_unexpectedly_is_failed_and_the_others_still_run(app, db_session, only, caplog):
+    """Audit L7: not a DiscoverySourceError but any other failure inside a fetcher (a bug, a parser crash). It is
+    logged with its traceback, the session is rolled back, and the other sources and the expiry still run."""
+    def broken(exclude):
+        raise KeyError('a field the parser expected')
+    only('sepiasearch', broken)
+    only('joinmastodon', [entry(name='Ann', host='m.example', kind='person', platform='mastodon',
+                                actor_url='https://m.example/users/ann', source='joinmastodon')])
+
+    with caplog.at_level(logging.ERROR):
+        result = refresh_discovery(now=NOW)
+
+    assert result['sepiasearch'] == 'failed'
+    assert result['joinmastodon'] == 1 and result['expired'] == 0
+    assert any(record.message == 'discovery: sepiasearch failed' and record.exc_info for record in caplog.records)
+
+
+@pytest.mark.parametrize('junk', ['a string', None, 7, ['a', 'list'], {'kind': 'instance', 'platform': 'peertube'},
+                                  {'kind': 'community', 'platform': 'gopher'}])
+def test_an_entry_that_is_no_known_kind_or_platform_is_dropped(app, junk):
+    """What a directory sends is untrusted: anything but a dict of a known kind and platform is skipped, and the
+    entries around it are kept."""
+    kept = clean_entries([entry(name='Before'), junk, entry(name='After')], nobody_excluded)
+    assert [e['name'] for e in kept] == ['Before', 'After']

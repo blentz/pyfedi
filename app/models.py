@@ -1987,14 +1987,9 @@ class Community(db.Model):
     def is_member(self, user):
         if user.is_anonymous:
             return False
-        if user is None:
-            return CommunityMember.query.filter(CommunityMember.user_id == current_user.get_id(),
-                                                CommunityMember.community_id == self.id,
-                                                CommunityMember.is_banned == False).all()
-        else:
-            return CommunityMember.query.filter(CommunityMember.user_id == user.id,
-                                                CommunityMember.community_id == self.id,
-                                                CommunityMember.is_banned == False).all()
+        return CommunityMember.query.filter(CommunityMember.user_id == user.id,
+                                            CommunityMember.community_id == self.id,
+                                            CommunityMember.is_banned == False).all()
 
     def is_moderator(self, user=None):
         if user is None:

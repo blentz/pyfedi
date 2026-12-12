@@ -10,6 +10,7 @@ from app.api.alpha.utils.post import (get_scheduled_post, get_scheduled_post_lis
                                       put_post)
 from app.constants import POST_STATUS_SCHEDULED
 from app.models import Post, utcnow
+from tests.conftest import forget_login
 from tests.factories import make_community, make_community_member
 from tests.test_api_post_actions import token
 
@@ -118,3 +119,114 @@ def test_a_time_already_past_is_refused(api_post_actions_env):
     with pytest.raises(Exception, match='must be scheduled for the future'):
         schedule(api_post_actions_env, 'too late', -1)
     assert Post.query.filter_by(title='too late').count() == 0
+
+
+# --- the five endpoints over HTTP (audit M8) ----------------------------------------------------------------------
+# The tests above call the utils functions; these go through the routes, so each response is also loaded through its
+# schema (GetScheduledPostResponse, ScheduledPostListResponse) as production does.
+
+@pytest.fixture
+def http(app, api_post_actions_env, monkeypatch):
+    monkeypatch.setitem(app.config, 'ENABLE_ALPHA_API', 'true')
+    forget_login()
+    return app.test_client()
+
+
+def on_the_wire(hours):
+    """A time as the schema takes it (validate_datetime_string: microseconds and a Z), unlike `later`."""
+    return (utcnow() + timedelta(hours=hours)).isoformat(timespec='microseconds') + 'Z'
+
+
+def call(http, method, path, user, **kwargs):
+    return getattr(http, method)(f'/api/alpha{path}', headers={'Authorization': token(user)}, **kwargs)
+
+
+def test_creating_one_over_http(http, api_post_actions_env):
+    env = api_post_actions_env
+    response = call(http, 'post', '/post/scheduled', env.author,
+                    json={'title': 'over the wire', 'community_id': env.community.id, 'scheduled_for': on_the_wire(4),
+                          'repeat': 'Weekly'})
+
+    assert response.status_code == 200, response.get_json()
+    view = response.get_json()['scheduled_post_view']['scheduled_post']
+    assert view['title'] == 'over the wire' and view['repeat'] == 'Weekly'
+    assert db.session.get(Post, view['id']).status == POST_STATUS_SCHEDULED
+
+
+def test_creating_one_without_a_time_is_a_schema_refusal(http, api_post_actions_env):
+    env = api_post_actions_env
+    response = call(http, 'post', '/post/scheduled', env.author,
+                    json={'title': 'whenever', 'community_id': env.community.id})
+    assert response.status_code == 400
+    assert Post.query.filter_by(title='whenever').count() == 0
+
+
+def test_reading_one_over_http_is_what_the_utils_answer(http, api_post_actions_env):
+    env = api_post_actions_env
+    post_id = schedule(env, 'readable', 2)
+
+    response = call(http, 'get', f'/post/scheduled?id={post_id}', env.author)
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body['scheduled_post_view']['scheduled_post']['id'] == post_id
+    assert body['scheduled_post_view']['scheduled_post'] == \
+        get_scheduled_post(token(env.author), {'id': post_id})['scheduled_post_view']['scheduled_post']
+
+
+def test_reading_someone_elses_over_http_is_refused(http, api_post_actions_env):
+    env = api_post_actions_env
+    post_id = schedule(env, 'private plans', 2)
+
+    response = call(http, 'get', f'/post/scheduled?id={post_id}', env.stranger)
+
+    assert response.status_code == 400
+    assert 'private plans' not in response.get_data(as_text=True)
+
+
+def test_listing_them_over_http(http, api_post_actions_env):
+    env = api_post_actions_env
+    schedule(env, 'second', 5)
+    schedule(env, 'first', 1)
+
+    response = call(http, 'get', '/post/scheduled/list', env.author)
+
+    assert response.status_code == 200
+    assert titles(response.get_json()) == ['first', 'second']
+    assert titles(call(http, 'get', '/post/scheduled/list?sort=Old', env.author).get_json()) == ['second', 'first']
+    assert titles(call(http, 'get', '/post/scheduled/list', env.stranger).get_json()) == []
+
+
+def test_editing_one_over_http(http, api_post_actions_env):
+    env = api_post_actions_env
+    post_id = schedule(env, 'draft', 3)
+
+    response = call(http, 'put', '/post/scheduled', env.author,
+                    json={'post_id': post_id, 'title': 'redrafted', 'repeat': 'Daily'})
+
+    assert response.status_code == 200, response.get_json()
+    view = response.get_json()['scheduled_post_view']['scheduled_post']
+    assert view['title'] == 'redrafted' and view['repeat'] == 'Daily'
+    assert db.session.get(Post, post_id).title == 'redrafted'
+
+
+def test_deleting_one_over_http(http, api_post_actions_env):
+    env = api_post_actions_env
+    post_id = schedule(env, 'withdrawn', 1)
+
+    response = call(http, 'post', '/post/scheduled/delete', env.author, json={'post_id': post_id, 'deleted': True})
+
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json()['scheduled_post_view']['scheduled_post']['id'] == post_id
+    assert db.session.get(Post, post_id).deleted is True
+    assert titles(call(http, 'get', '/post/scheduled/list', env.author).get_json()) == []
+
+
+def test_deleting_someone_elses_over_http_is_refused(http, api_post_actions_env):
+    env = api_post_actions_env
+    post_id = schedule(env, 'not yours', 1)
+
+    response = call(http, 'post', '/post/scheduled/delete', env.stranger, json={'post_id': post_id, 'deleted': True})
+
+    assert response.status_code == 400
+    assert db.session.get(Post, post_id).deleted is False

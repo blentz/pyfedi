@@ -603,6 +603,7 @@ def get_suggestion(data, auth=None):
             raise
         user_id = None
     visible = user_id is not None
+    prefix = query[1:]   # matched literally: autoescape makes LIKE's % and _ plain characters
     if query.startswith('@'):
         thread = _suggestion_thread(data.get('post_id'), user_id)
         if thread is not None:
@@ -611,16 +612,16 @@ def get_suggestion(data, auth=None):
                                                                   visible_to_clause(PostReply, user_id)),
                                           PostReply, visible).with_entities(PostReply.user_id)
             people_from_post = without_local_only_actors(User.query.filter(User.id.in_(replies)).
-                                                         filter(User.user_name.ilike(f'{query[1:]}%')), User,
-                                                         visible)
+                                                         filter(User.user_name.istartswith(prefix, autoescape=True)),
+                                                         User, visible)
 
             for person in people_from_post.all():
                 person_text = person.lemmy_link()
                 if person_text not in result:
                     result.append(person_text)
 
-        other_people = without_local_only_actors(User.query.filter(User.user_name.ilike(f'{query[1:]}%')), User,
-                                                 visible).order_by(desc(User.reputation)).limit(7).all()
+        other_people = without_local_only_actors(User.query.filter(User.user_name.istartswith(prefix, autoescape=True)),
+                                                 User, visible).order_by(desc(User.reputation)).limit(7).all()
         for other_person in other_people:
             if len(result) >= 7:
                 break
@@ -628,8 +629,8 @@ def get_suggestion(data, auth=None):
             if person_text not in result:
                 result.append(person_text)
         if len(result) < 7:
-            other_people = without_local_only_actors(User.query.filter(User.user_name.ilike(f'%{query[1:]}%')), User,
-                                                     visible).order_by(desc(User.reputation)).limit(7).all()
+            other_people = without_local_only_actors(User.query.filter(User.user_name.icontains(prefix, autoescape=True)),
+                                                     User, visible).order_by(desc(User.reputation)).limit(7).all()
             for other_person in other_people:
                 if len(result) >= 7:
                     break
@@ -637,12 +638,14 @@ def get_suggestion(data, auth=None):
                 if person_text not in result:
                     result.append(person_text)
     elif query.startswith('!'):
-        communities = without_local_only_actors(Community.query.filter(Community.name.ilike(f'{query[1:]}%')),
+        communities = without_local_only_actors(Community.query.filter(Community.name.istartswith(prefix, autoescape=True)),
                                                 Community, visible)
         for community in communities.order_by(desc(Community.active_monthly)).limit(7).all():
             result.append(community.lemmy_link()[1:])
     elif query.startswith('~'):
-        for feed in Feed.query.filter(Feed.public == True, Feed.name.ilike(f'{query[1:]}%')).order_by(desc(Feed.subscriptions_count)).limit(7).all():
+        feeds = without_hidden_here(Feed.query.filter(Feed.public.is_(True), Feed.name.istartswith(prefix, autoescape=True)),
+                                    Feed, visible)   # a local-only domain's feeds, as its accounts (audit H1, F6)
+        for feed in feeds.order_by(desc(Feed.subscriptions_count)).limit(7).all():
             result.append(feed.lemmy_link()[1:])
     return {'result': result}
 

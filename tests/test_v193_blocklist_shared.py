@@ -508,3 +508,45 @@ def test_an_account_holding_a_grant_is_listed_but_never_blocked(world):
     assert shared_blocklist.add_to_blocklist(blocklist, 1, federate=False) is True   # user 1 holds a grant
     assert shared_blocklist.existing_blocklist_item_ids(blocklist.id) == [1]
     assert blocks_of(world.bob) == {} and blocks_of(world.owner) == {}
+
+
+# --- purging a blocklist's owner (audit M6) ------------------------------------------------------------------------
+
+@pytest.mark.parametrize('owned_by', ['local owner', 'remote owner'])
+def test_purging_a_lists_owner_takes_away_the_blocks_it_gave_and_deletes_the_list(world, owned_by):
+    """User.delete_dependencies: subscribers keep no block that nobody could take away once the list is gone, a block
+    they made by hand stays, and the list's rows go with it. A local owner is purged by an admin, a remote one by an
+    inbound Delete; both run delete_dependencies."""
+    if owned_by == 'local owner':
+        blocklist, owner = local_list(world, world.troll, world.spammer), world.owner
+    else:
+        blocklist, owner = remote_list(world, world.spammer, world.remote_member), world.troll
+    blocked = {item.user_id for item in BlocklistItem.query.filter_by(blocklist_id=blocklist.id)}
+    by_hand = world.spammer
+    make_user_block(world.bob, by_hand)   # before subscribing: the list never adds a block already there
+    subscribe(world.bob, blocklist)
+    subscribe(world.carol, blocklist)
+    assert blocks_of(world.carol) == {user_id: True for user_id in blocked}
+    blocklist_id = blocklist.id
+    db.session.add(BlocklistJoinRequest(user_id=world.carol.id, blocklist_id=blocklist_id))
+    db.session.commit()
+
+    owner.delete_dependencies()
+    db.session.commit()
+
+    assert blocks_of(world.bob) == {by_hand.id: False}
+    assert blocks_of(world.carol) == {}
+    assert db.session.get(Blocklist, blocklist_id) is None
+    assert BlocklistItem.query.filter_by(blocklist_id=blocklist_id).count() == 0
+    assert BlocklistMember.query.filter_by(blocklist_id=blocklist_id).count() == 0
+    assert BlocklistJoinRequest.query.filter_by(blocklist_id=blocklist_id).count() == 0
+
+
+def test_purging_an_account_that_owns_no_list_leaves_others_lists_alone(world):
+    """The control: only the purged account's own lists go."""
+    blocklist = local_list(world, world.troll)
+    subscribe(world.bob, blocklist)
+    world.carol.delete_dependencies()
+    db.session.commit()
+    assert db.session.get(Blocklist, blocklist.id) is not None
+    assert blocks_of(world.bob) == {world.troll.id: True}

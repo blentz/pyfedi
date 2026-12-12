@@ -157,15 +157,7 @@ async function loadTagPosts(tagId, tagText) {
         }
     });
 
-    // Show loading state
-    tagPostsDiv.innerHTML = `
-        <div class="text-center p-4">
-            <div class="spinner-border" role="status">
-                <span class="visually-hidden">Loading...</span>
-            </div>
-            <p class="mt-2">Loading posts for "${tagText}"...</p>
-        </div>
-    `;
+    showLoading(tagText);
 
     try {
         // fetch posts
@@ -193,16 +185,42 @@ async function loadTagPosts(tagId, tagText) {
 
     } catch (error) {
         console.error('Failed to load tag posts:', error);
-        tagPostsDiv.innerHTML = `
-            <div class="alert alert-warning" role="alert">
-                <strong>Failed to load posts for "${tagText}"</strong><br>
-                ${error.message}
-                <button class="btn btn-sm btn-outline-secondary ms-2" onclick="loadTagPosts(${tagId}, '${tagText}')">
-                    Try Again
-                </button>
-            </div>
-        `;
+        showFailure(tagId, tagText, error);
     }
+}
+
+// A tag's name is federated text, stored as it came: these panels build it with textContent and the DOM, never
+// innerHTML or an inline handler, so a name holding markup is shown as text.
+function textElement(name, className, text) {
+    const element = document.createElement(name);
+    element.className = className;
+    if (text !== undefined) {
+        element.textContent = text;
+    }
+    return element;
+}
+
+function showLoading(tagText) {
+    const box = textElement('div', 'text-center p-4');
+    const spinner = textElement('div', 'spinner-border');
+    spinner.setAttribute('role', 'status');
+    spinner.appendChild(textElement('span', 'visually-hidden', 'Loading...'));
+    box.appendChild(spinner);
+    box.appendChild(textElement('p', 'mt-2', `Loading posts for "${tagText}"...`));
+    tagPostsDiv.replaceChildren(box);
+}
+
+function showFailure(tagId, tagText, error) {
+    const alert = textElement('div', 'alert alert-warning');
+    alert.setAttribute('role', 'alert');
+    alert.appendChild(textElement('strong', '', `Failed to load posts for "${tagText}"`));
+    alert.appendChild(document.createElement('br'));
+    alert.appendChild(document.createTextNode(error.message));
+    const retry = textElement('button', 'btn btn-sm btn-outline-secondary ms-2', 'Try Again');
+    retry.setAttribute('type', 'button');
+    retry.addEventListener('click', () => loadTagPosts(tagId, tagText));
+    alert.appendChild(retry);
+    tagPostsDiv.replaceChildren(alert);
 }
 
 // Set responsive container styles

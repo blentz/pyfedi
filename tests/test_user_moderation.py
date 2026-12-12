@@ -782,6 +782,22 @@ def test_the_first_account_cannot_be_deleted(app, user_moderation_env):
     assert founder.deleted is False
 
 
+def test_not_even_an_admin_can_delete_the_first_account(app, user_moderation_env):
+    """Audit L1: the test above stops at may_act_on_user (user 1 is an admin, and only an Admin acts on one), so the
+    route's own user-1 guard never ran. An Admin passes may_act_on_user and is stopped by the guard."""
+    client, founder, viewer, target = user_moderation_env
+    make_admin(viewer)
+    token = csrf(app, client)
+
+    with patch('app.user.routes.flash') as flashed:
+        response = client.post(f'/u/{founder.user_name}/delete?redirect=/admin/users', data={'csrf_token': token})
+
+    assert response.status_code == 302 and response.headers['Location'].endswith('/admin/users')
+    assert [call.args[0] for call in flashed.call_args_list] == ['This user cannot be deleted.']
+    db.session.refresh(founder)
+    assert founder.deleted is False and founder.banned is False
+
+
 def test_you_cannot_delete_yourself_from_here(app, user_moderation_env):
     """There is a separate route for that, and it asks for confirmation."""
     client, founder, viewer, target = user_moderation_env

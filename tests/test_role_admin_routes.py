@@ -244,6 +244,23 @@ def test_a_refused_scope_is_a_form_error(env):
     assert Role.query.filter_by(name='Helpers').first() is None
 
 
+@pytest.mark.parametrize('name, form, message', [
+    ('Others', {}, 'A role called &#34;Others&#34; already exists.'),
+    ('admin', {}, 'built-in Admin role'),
+    ('Helpers', {'scope-view modlog': 'selected'}, 'Choose at least one domain'),
+], ids=['a duplicate name', 'the Admin name', 'a scope with no domain'])
+def test_a_refused_edit_is_a_form_error_and_changes_nothing(env, name, form, message):
+    """Audit L2: update_role's RoleError on the edit page: the form again with the reason, and the role as it was
+    (the route rolls back whatever update_role had begun)."""
+    a_role('Others', 'view modlog')
+    role = a_role('Helpers', 'ban users')
+    response = post(env, f'/admin/roles/{role.id}/edit', name=name, permissions=['view modlog'], **form)
+    assert response.status_code == 200 and message in response.get_data(as_text=True)
+    db.session.expire_all()
+    assert db.session.get(Role, role.id).name == 'Helpers'
+    assert [p.permission for p in RolePermission.query.filter_by(role_id=role.id)] == ['ban users']
+
+
 def test_the_form_offers_domains_for_scopable_permissions_only(env):
     body = page(env, '/admin/roles/new')
     assert 'name="domains-ban users"' in body and 'name="domains-masquerade"' not in body

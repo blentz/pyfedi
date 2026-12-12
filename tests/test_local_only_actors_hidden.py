@@ -13,6 +13,7 @@ from sqlalchemy import event
 import app.api.alpha.utils.misc as misc_utils
 from app import db
 from app.models import CommunityMember, CommunityWikiPage, File, ModLog, Role, Topic, utcnow
+from app.storefront import domain_for_host
 from tests.conftest import forget_login
 from tests.factories import make_feed_item, make_local_feed, make_post, make_post_reply
 from tests.test_instance_visible_here import HOSTS, get
@@ -311,6 +312,50 @@ def test_suggest_completion_answers_a_token_that_fails_to_authorise_as_logged_ou
     assert response.status_code == 200
     body = response.get_data(as_text=True)
     assert FIRST in body and ONION not in body
+
+
+@pytest.fixture
+def suggested_feeds(api):
+    """A public feed on each domain, both named to match `~art`, each owned by its own domain's account."""
+    make_local_feed('artfeed', public=True, domain=domain_for_host(FIRST), user=api.first_bob)
+    make_local_feed('artonion', public=True, domain=domain_for_host(ONION), user=api.onion_bob)
+    return api
+
+
+def suggested(app, world, query, signed_in, host=FIRST):
+    response = api_get(app, f'/api/alpha/suggest_completion?q={quote(query)}', world, signed_in, host=host)
+    assert response.status_code == 200
+    return response.get_json()['result']
+
+
+@pytest.mark.parametrize('signed_in', [False, True])
+def test_feed_suggestions_name_no_local_only_feed_on_the_default_domain(app, suggested_feeds, signed_in):
+    """Audit H1: the `~` arm listed every public feed, so a logged-out or clearnet caller learned a local-only domain's
+    feeds and its host (follow-up F6), as the `@` and `!` arms never did."""
+    result = suggested(app, suggested_feeds, '~art', signed_in)
+    assert f'artfeed@{FIRST}' in result
+    assert not any(ONION in name for name in result), result
+
+
+@pytest.mark.parametrize('signed_in', [False, True])
+def test_feed_suggestions_name_a_local_only_feed_only_to_a_signed_in_caller_on_its_domain(app, suggested_feeds,
+                                                                                         signed_in):
+    result = suggested(app, suggested_feeds, '~art', signed_in, host=ONION)
+    assert any(name.startswith('artonion@') for name in result) == signed_in, result
+
+
+@pytest.mark.parametrize('query', ['@b_b', '@%', '@o_', '!a_t', '!%', '~a_t', '~%'])
+def test_suggestion_prefixes_take_like_wildcards_literally(app, suggested_feeds, query):
+    """`%` and `_` in the typed prefix are characters, not LIKE wildcards: `@o_` names nobody, though `bob` holds `ob`,
+    and `~%` names no feed. Unescaped, each of these matched the primary domain's `bob`, `art` or `artfeed`."""
+    assert suggested(app, suggested_feeds, query, True) == []
+
+
+@pytest.mark.parametrize('query, expected', [('@bo', f'bob@{FIRST}'), ('@ob', f'bob@{FIRST}'), ('!ar', f'art@{FIRST}'),
+                                             ('~ar', f'artfeed@{FIRST}')])
+def test_suggestion_prefixes_still_match_plain_text(app, suggested_feeds, query, expected):
+    """The control for the wildcard test: plain prefixes (and, for people, a fragment inside the name) still match."""
+    assert expected in suggested(app, suggested_feeds, query, True)
 
 
 @pytest.mark.parametrize('signed_in', [False, True])
