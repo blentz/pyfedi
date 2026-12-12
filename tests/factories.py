@@ -1152,6 +1152,7 @@ def note_document(attributed_to: str = PEER_ACTOR_URI, uri: str = PEER_OBJECT_UR
 # as 'public' when it appears in an object's 'to'. Its AS_PUBLIC tuple also
 # accepts the 'as:Public' and 'Public' spellings; this is the canonical one.
 AS_PUBLIC_URI = 'https://www.w3.org/ns/activitystreams#Public'
+AS_CONTEXT = 'https://www.w3.org/ns/activitystreams'
 
 
 def give_site_a_key() -> Site:
@@ -1261,8 +1262,15 @@ def inbox_activity(actor, *, activity_type: str = 'Like', object_uri: str = None
     is. `id` is unique per call because shared_inbox writes it to Redis for
     ACTIVITY_DEDUPE_SECONDS (app/activitypub/util.py) to suppress duplicates;
     a fixed id would make tests interfere through Redis rather than through anything they assert about.
+
+    `@context` is the ActivityStreams one, which every peer sends at the top level (audit F13); a test of an
+    activity without one deletes it. `to` and `cc` are left to the caller: no single default is a real shape, since
+    Lemmy's votes carry neither (tests/fixtures/ap_documents/lemmy-0.19.22/activities/voting/) while its content
+    and moderation activities name the community, and Mastodon addresses by visibility. Realism for whole documents
+    rests on the recorded and contract suites (tests/fixtures/ap_documents/).
     """
     activity = {
+        '@context': AS_CONTEXT,
         'id': f'{actor.ap_profile_id}/activities/{uuid.uuid4().hex}',
         'type': activity_type,
         'actor': actor.ap_profile_id,

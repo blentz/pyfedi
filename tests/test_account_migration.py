@@ -285,8 +285,9 @@ class TestAMoveReceived:
         assert follows(fan, elsewhere) is not None and follows(fan, old) is None
         assert (('follow_user',), {'to_follow_id': elsewhere.id, 'user_id': fan.id}) in self.sent
 
-    def test_a_lemmy_post_move_still_takes_its_own_branch(self, app, accounts):
-        """An `origin` marks Lemmy's post Move: not read as an account Move."""
+    def test_a_post_move_still_takes_its_own_branch(self, app, accounts):
+        """An `origin` marks a post Move, which PieFed itself sends (app/shared/tasks/pages.py; Lemmy 0.19's
+        activities, tests/fixtures/ap_documents/lemmy-0.19.22/, include no Move): not read as an account Move."""
         old, new, fan = accounts
         new.also_known_as = [old.ap_profile_id]
         db.session.commit()

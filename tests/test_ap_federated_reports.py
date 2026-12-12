@@ -107,8 +107,12 @@ def env(app, db_session, monkeypatch):
 
 
 def _flag(env, target_ap_id):
-    return {'id': f'https://{PEER}/activities/flag/1', 'type': 'Flag',
-            'actor': env.reporter.ap_profile_id, 'object': target_ap_id,
+    """A Flag shaped as Lemmy 0.19 sends one (lemmy-0.19.22/activities/community/report_page.json): `to` names the
+    community, which Lemmy's Report requires (audit F13), with `audience`."""
+    return {'@context': 'https://www.w3.org/ns/activitystreams',
+            'id': f'https://{PEER}/activities/flag/1', 'type': 'Flag',
+            'actor': env.reporter.ap_profile_id, 'to': [env.community.public_url()],
+            'audience': env.community.public_url(), 'object': target_ap_id,
             'summary': 'spam'}
 
 

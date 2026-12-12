@@ -2123,8 +2123,9 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                     return
 
                 if core_activity['type'] == 'Move' and 'origin' not in core_activity:
-                    # An account Move (Mastodon's migration): {actor: old, object: old, target: new}. Lemmy's post
-                    # Move, below, always names an origin community; this one never does
+                    # An account Move (Mastodon's migration): {actor: old, object: old, target: new}. PieFed's own post
+                    # Move (app/shared/tasks/pages.py; Lemmy 0.19 sends none), below, always names an origin community;
+                    # this one never does
                     if announced:   # only the account itself may say it moved
                         log_incoming_ap(id, APLOG_MOVE, APLOG_FAILURE, saved_json,
                                         'Announced account Move refused: only the account itself may send it')
