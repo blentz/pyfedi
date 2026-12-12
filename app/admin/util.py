@@ -17,7 +17,7 @@ from app.constants import POST_TYPE_IMAGE
 from app.federation_urls import activity_id
 from app.storefront import acting_as_primary, federating_base, home_storefront, hosted_instance_ids, storefront_host, \
     storefront_url
-from app.email import mail_name, send_email
+from app.email import from_header, mail_name, send_email
 from app.models import User, Community, Instance, CommunityMember, Post, Topic
 from app.utils import gibberish, topic_tree, get_request, store_files_in_s3, ensure_directory_exists, guess_mime_type, get_task_session, patch_db_session, sanitize_svg_bytes, \
     remote_instance_software, MEDIA_MAX_BYTES, MEDIA_MAX_SECONDS, PAGE_MAX_BYTES, canonical_host, sql_file
@@ -634,7 +634,7 @@ def email_old_silent_voters_report(user_id):
                 context = dict(user=user, rows=rows, domain=storefront_host(), server_url=storefront_url())
                 # named as the admin's home domain names itself (mail_name), not the shared Site row
                 send_email(_('[%(name)s] Old silent voters report', name=mail_name(user)),
-                           sender=f'{mail_name(user)} <{current_app.config["MAIL_FROM"]}>',
+                           sender=from_header(mail_name(user), current_app.config["MAIL_FROM"]),
                            recipients=[user.email],
                            text_body=render_template('email/old_silent_voters.txt', **context),
                            html_body=render_template('email/old_silent_voters.html', **context))

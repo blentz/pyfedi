@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app import celery, db
 from app.branding import branding_for
-from app.email import send_email
+from app.email import from_header, send_email
 from app.messaging.catalog import MESSAGE_PLACEHOLDERS
 from app.messaging.render import Mail, Value, compose
 from app.models import AdminMessage, AdminMessageDelivery, AdminMessagePick, MemberSubscription, RoleGrant, \
@@ -90,7 +90,7 @@ def mail_one(message: AdminMessage, user: User, to: str | None = None) -> None:
     domain = sent_from(message, user)
     with domain_storefront(domain):
         mail, unsubscribe = render_for(message, user)
-    send_email(mail.subject, sender=f'{branding_for(domain).name} <{current_app.config["MAIL_FROM"]}>',
+    send_email(mail.subject, sender=from_header(branding_for(domain).name, current_app.config["MAIL_FROM"]),
                recipients=[to or user.email], text_body=mail.text_body, html_body=mail.html_body,
                list_unsubscribe=unsubscribe)
 

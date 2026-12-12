@@ -30,7 +30,7 @@ from app.api.alpha.utils.misc import get_resolve_object
 from app.community.util import hashtags_recent
 from app.constants import COMMUNITY_KIND_MICROBLOGS, MICROBLOGS_COMMUNITY_NAME, SUBSCRIPTION_PENDING, SUBSCRIPTION_MEMBER, SUBSCRIPTION_OWNER, SUBSCRIPTION_MODERATOR, \
     POST_STATUS_REVIEWING, VERSION, POST_FORM_TYPES, POST_TYPE_ARTICLE, SRC_WEB
-from app.email import send_email, send_registration_approved_email, mail_name
+from app.email import send_email, send_registration_approved_email, mail_name, from_header
 from app.inoculation import inoculation
 from app.community import server_view_list
 from app import timeline_live
@@ -1211,7 +1211,7 @@ And if you want to add your score to the database to help your fellow Bookworms 
 
             # Send email!
             send_email(_('[PieFed] You have unread notifications'),
-                       sender=f'{g.site.name} <{current_app.config["MAIL_FROM"]}>',
+                       sender=from_header(g.site.name, current_app.config["MAIL_FROM"]),
                        recipients=[user.email],
                        text_body=flask.render_template('email/unread_notifications.txt', user=user,
                                                        notifications=notifications),
@@ -1383,7 +1383,7 @@ def test_email():
     else:
         email, account = current_user.email, current_user
     send_email(subject='This is a test email',
-               sender=f'{mail_name(account)} <{current_app.config["MAIL_FROM"]}>',
+               sender=from_header(mail_name(account), current_app.config["MAIL_FROM"]),
                recipients=[email],
                text_body='This is a test email. If you received this, email sending is working!',
                html_body='<p>This is a test email. If you received this, email sending is working!</p>',

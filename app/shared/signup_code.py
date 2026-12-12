@@ -14,7 +14,7 @@ from flask import current_app, g, render_template
 from app import limiter
 import app.api.alpha.routes as alpha_routes   # a module import, as app.shared.account's
 from app.branding import current_branding
-from app.email import send_email
+from app.email import from_header, send_email
 from app.onion import is_onion_request
 from app.onion_store import request_redis
 from app.referral import referral_mode_on
@@ -72,7 +72,7 @@ def send_code(address: str, answer: str | None = None) -> bool:
         redis.hset(key, mapping={'digest': _digest(address, code), 'attempts': 0, 'answer': answer or ''})
         redis.expire(key, CODE_SECONDS)
     name = current_branding().name
-    send_email(f'[{name}] Your sign-up code: {code}', sender=f'{name} <{current_app.config["MAIL_FROM"]}>',
+    send_email(f'[{name}] Your sign-up code: {code}', sender=from_header(name, current_app.config["MAIL_FROM"]),
                recipients=[address], text_body=render_template('email/signup_code.txt', code=code, site_name=name,
                                                                minutes=CODE_SECONDS // 60),
                html_body=render_template('email/signup_code.html', code=code, site_name=name,

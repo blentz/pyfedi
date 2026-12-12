@@ -2,7 +2,7 @@ import html
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.utils import formatdate
+from email.utils import formataddr, formatdate
 from typing import List
 
 import boto3
@@ -20,6 +20,13 @@ from app.cms import plans_page_url
 from app.messaging.render import Value, overridden
 
 CHARSET = "UTF-8"
+
+
+def from_header(name: str, address: str) -> str:
+    """A From header value for `address` under the display name `name`, as a reader parses it back: a name with a
+    comma, quote or other special quoted (RFC 5322 §3.2.5, §3.4), a non-ASCII one an RFC 2047 encoded-word of the
+    name alone, never of the address too (RFC 2047 §5), which is also what Amazon SES asks for."""
+    return formataddr((name, address), charset=CHARSET)
 
 
 def mail_name(user=None) -> str:
@@ -41,7 +48,7 @@ def send_password_reset_email(user):
         text_body = custom.text_body if custom else render_template('email/reset_password.txt', user=user, token=token)
         html_body = custom.html_body if custom else render_template('email/reset_password.html', user=user, token=token)
     send_email(custom.subject if custom else _('[PieFed] Reset Your Password'),
-               sender=f'{mail_name(user)} <{current_app.config["MAIL_FROM"]}>',
+               sender=from_header(mail_name(user), current_app.config["MAIL_FROM"]),
                recipients=[user.email],
                text_body=text_body,
                html_body=html_body)
@@ -55,7 +62,7 @@ def send_verification_email(user):
         text_body = custom.text_body if custom else render_template('email/verification.txt', user=user)
         html_body = custom.html_body if custom else render_template('email/verification.html', user=user)
     send_email(custom.subject if custom else _('[PieFed] Please verify your email address'),
-               sender=f'{mail_name(user)} <{current_app.config["MAIL_FROM"]}>',
+               sender=from_header(mail_name(user), current_app.config["MAIL_FROM"]),
                recipients=[user.email],
                text_body=text_body,
                html_body=html_body)
@@ -83,7 +90,7 @@ def send_prepaid_reminder(user, plan: str, ends, days_left: int) -> None:
     else:
         subject = _('Your subscription runs out today - renew it to keep it going')
     send_email(subject,
-               sender=f'{mail_name(user)} <{current_app.config["MAIL_FROM"]}>',
+               sender=from_header(mail_name(user), current_app.config["MAIL_FROM"]),
                recipients=[user.email],
                text_body=text_body,
                html_body=html_body)
@@ -112,7 +119,7 @@ def send_registration_approved_email(user):
     contact_email = db.session.get(Site, 1).contact_email   # read here: a Celery task has no request's site row
     mail_from = current_app.config["MAIL_FROM"] if current_app.config["MAIL_FROM"] else contact_email
     send_email(subject,
-               sender=f'{mail_name(user)} <{mail_from}>',
+               sender=from_header(mail_name(user), mail_from),
                recipients=[user.email],
                text_body=custom.text_body if custom else html_to_text(body),
                html_body=body, reply_to=contact_email, list_unsubscribe=unsubscribe if custom else None)
@@ -128,7 +135,7 @@ def send_topic_suggestion(communities_for_topic, user, recipients, subject, topi
                                     current_user_name=user.user_name, topic_name=topic_name,
                                     communities_for_topic=communities_for_topic)
     send_email(subject,
-               sender=f'{site_name} <{current_app.config["MAIL_FROM"]}>',
+               sender=from_header(site_name, current_app.config["MAIL_FROM"]),
                recipients=recipients, text_body=text_body, html_body=html_body)
 
 

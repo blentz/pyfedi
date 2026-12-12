@@ -19,7 +19,7 @@ import app.chat.util as chat_util
 from app.community.forms import EditCommunityForm
 from app.community.util import community_theme_list, save_banner_file, save_icon_file
 from app.constants import *
-from app.email import mail_name, send_email
+from app.email import from_header, mail_name, send_email
 from app.messaging.render import Value, overridden
 from app.federation_urls import object_base
 from app.local_only import community_local_only, one_here, user_local_only
@@ -238,7 +238,7 @@ def invite_with_email(community_id: int, to: str, src, auth=None):
                                         host=host, subscribe=subscribe)
 
     send_email(custom.subject if custom else f"{community.display_name()} on {current_app.config['SERVER_NAME']}",
-               f"{user.display_name()} <{current_app.config['MAIL_FROM']}>",
+               from_header(user.display_name(), current_app.config['MAIL_FROM']),
                [to], custom.text_body if custom else message,
                custom.html_body if custom else markdown_to_html(message))
     return 1
