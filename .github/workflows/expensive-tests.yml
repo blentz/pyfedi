@@ -1,0 +1,142 @@
+# Weekly: the tests the push suite (tests.yml) leaves out because they are too heavy for every push. Not a gate on any
+# commit; a failure here is a defect to fix like any other.
+#
+#   * svg-budget: the exact 256 MiB expansion budget of filter_svg, measured by materialising it (about 500 MB RSS),
+#     in tests/test_utils_security.py behind PIEFED_EXPENSIVE_SVG_TESTS.
+#   * btcpay-regtest: the BTCPay adapter end to end against a real BTCPay Server on Bitcoin regtest
+#     (compose.btcpay-regtest.yaml, tests/test_payments_btcpay_regtest.py). Regtest coins are worth nothing.
+#
+# Each job fails if its tests were skipped: a run that skipped them would otherwise pass while proving nothing.
+#
+# GitHub starts scheduled runs only from the workflow file on the repository's default branch.
+name: expensive-tests
+
+on:
+  schedule:
+    - cron: '0 5 * * 1'   # 05:00 UTC every Monday
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_COLOR: "1"
+  TEST_IMAGE: localhost/pyfedi_test-runner:latest
+  TEST_IMAGE_ARCHIVE: /tmp/test-image.tar.zst
+
+jobs:
+  svg-budget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: podman-compose
+        run: pipx install podman-compose
+
+      - name: Test image cache key
+        id: image
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      # The same cached image tests.yml builds, under the same key.
+      - name: Restore the test image
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ env.TEST_IMAGE_ARCHIVE }}
+          key: test-image-${{ hashFiles('Dockerfile', 'requirements.txt', 'requirements-test.txt') }}-${{ steps.image.outputs.week }}
+
+      - name: Load or build the test image
+        run: |
+          if [ "${{ steps.restore.outputs.cache-hit }}" = true ]; then
+            zstd -dc "$TEST_IMAGE_ARCHIVE" | podman load
+          else
+            podman-compose -f compose.test.yaml build test-runner
+          fi
+
+      # compose.test.yaml hands PIEFED_EXPENSIVE_SVG_TESTS through to the container the tests run in.
+      - name: The expansion budget, measured
+        env:
+          PIEFED_EXPENSIVE_SVG_TESTS: "1"
+        run: |
+          ./run_tests.sh tests/test_utils_security.py -q -rs -k TestFilterSvgExpansionBudgetIsExpensive \
+            | tee svg-budget.log
+          grep -Eq '[0-9]+ passed' svg-budget.log
+          if grep -Eq '[0-9]+ skipped' svg-budget.log; then
+            echo "::error::the expensive SVG tests were skipped"
+            exit 1
+          fi
+
+  btcpay-regtest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: podman-compose
+        run: pipx install podman-compose
+
+      - name: Test image cache key
+        id: image
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the test image
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ env.TEST_IMAGE_ARCHIVE }}
+          key: test-image-${{ hashFiles('Dockerfile', 'requirements.txt', 'requirements-test.txt') }}-${{ steps.image.outputs.week }}
+
+      - name: Load or build the test image
+        run: |
+          if [ "${{ steps.restore.outputs.cache-hit }}" = true ]; then
+            zstd -dc "$TEST_IMAGE_ARCHIVE" | podman load
+          else
+            podman-compose -f compose.test.yaml build test-runner
+          fi
+
+      # The steps compose.btcpay-regtest.yaml's header gives: start the stack, then give the miner wallet spendable
+      # coins (110 blocks: coinbase matures after 100).
+      - name: Start BTCPay Server on regtest
+        run: |
+          podman-compose -f compose.btcpay-regtest.yaml up -d
+          cli() { podman-compose -f compose.btcpay-regtest.yaml exec -T bitcoind \
+            bitcoin-cli -regtest -rpcuser=regtest -rpcpassword=regtest -rpcport=43782 "$@"; }
+          until cli getblockchaininfo >/dev/null 2>&1; do sleep 2; done
+          cli createwallet miner
+          cli generatetoaddress 110 "$(cli getnewaddress)"
+          until curl -fsS http://127.0.0.1:49392/api/v1/health | grep -q '"synchronized":true'; do sleep 5; done
+
+      # run_tests.sh starts and stops its own stack in one go, so the test runner could not join the regtest network in
+      # between; the same steps, by hand.
+      - name: Start the test stack on the regtest network
+        run: |
+          podman-compose -f compose.test.yaml up -d
+          until podman-compose -f compose.test.yaml exec -T test-db pg_isready -U pyfedi -d pyfedi_test >/dev/null 2>&1
+          do sleep 2; done
+          runner="$(podman ps --filter label=com.docker.compose.service=test-runner --format '{{.Names}}')"
+          test -n "$runner"
+          podman network connect pf_btcpay "$runner"
+          podman-compose -f compose.test.yaml exec -T test-runner flask db upgrade
+
+      - name: The adapter against BTCPay Server
+        run: |
+          podman-compose -f compose.test.yaml exec -T test-runner \
+            pytest tests/test_payments_btcpay_regtest.py -q -rs | tee btcpay.log
+          grep -Eq '[0-9]+ passed' btcpay.log
+          if grep -Eq '[0-9]+ skipped' btcpay.log; then
+            echo "::error::the BTCPay regtest tests were skipped: the server was not reachable from the test runner"
+            exit 1
+          fi
+
+      - name: Remove the stacks
+        if: ${{ always() }}
+        run: |
+          podman-compose -f compose.test.yaml down || true
+          podman-compose -f compose.btcpay-regtest.yaml down || true
