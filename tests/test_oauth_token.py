@@ -239,3 +239,63 @@ def test_a_refresh_refused_for_its_scope_keeps_the_old_token(world):
     response = _refresh(world, first['refresh_token'], scope='read write')
     assert response.get_json()['error'] == 'invalid_scope'
     assert tokens.token_for(first['access_token']) is not None
+
+
+# RFC 6749 §5.1 and §5.2 -------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize('grant', ['authorization_code', 'refresh_token', 'client_credentials'])
+def test_a_token_response_is_never_cached(world, grant):
+    """RFC 6749 §5.1: the response carrying a token MUST have Cache-Control: no-store and Pragma: no-cache."""
+    if grant == 'authorization_code':
+        response = _exchange(world, _code(world))
+    elif grant == 'refresh_token':
+        response = _refresh(world, _exchange(world, _code(world)).get_json()['refresh_token'])
+    else:
+        response = _app_token(world)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert response.headers['Cache-Control'] == 'no-store' and response.headers['Pragma'] == 'no-cache'
+
+
+def _basic(client_id, secret):
+    return {'Authorization': 'Basic ' + b64encode(f'{client_id}:{secret}'.encode()).decode()}
+
+
+@pytest.mark.parametrize('who', ['wrong-secret', 'unknown-app'])
+def test_a_client_failing_basic_authentication_gets_401_and_a_basic_challenge(world, who):
+    """RFC 6749 §5.2: a client that tried HTTP Basic and failed MUST get 401 with a WWW-Authenticate matching the
+    scheme it used."""
+    client_id, secret = (world['app'].client_id, 'wrong') if who == 'wrong-secret' else ('nobody', world['secret'])
+    response = world['client'].post('/oauth/token', headers=_basic(client_id, secret),
+                                    data={'grant_type': 'authorization_code', 'code': _code(world),
+                                          'redirect_uri': CALLBACK})
+    assert response.status_code == 401 and response.get_json()['error'] == 'invalid_client'
+    assert response.headers['WWW-Authenticate'].startswith('Basic ')
+    assert OAuthToken.query.count() == 0
+
+
+def test_a_wrong_secret_in_the_body_that_gets_401_carries_a_challenge(world):
+    """A 401 always carries WWW-Authenticate (RFC 9110 §15.5.2); RFC 6749 §5.2 allows the 401 here."""
+    response = _exchange(world, _code(world), client_secret='wrong')
+    assert response.status_code == 401 and response.headers['WWW-Authenticate'].startswith('Basic ')
+
+
+# RFC 7636 §4.1: a code_verifier is 43 to 128 characters of [A-Za-z0-9-._~] ----------------------------------------
+
+def _challenge(verifier):
+    return urlsafe_b64encode(sha256(verifier.encode()).digest()).rstrip(b'=').decode()
+
+
+@pytest.mark.parametrize('verifier', ['a' * 43, 'A' * 128, 'Az09-._~' * 6])
+def test_a_verifier_of_the_rfc_7636_shape_is_taken(world, verifier):
+    response = _exchange(world, _code(world, challenge=_challenge(verifier)), code_verifier=verifier)
+    assert response.status_code == 200, response.get_data(as_text=True)
+
+
+@pytest.mark.parametrize('verifier', ['a' * 42, 'a' * 129, 'a' * 42 + '!', 'a' * 42 + ' ', 'a' * 42 + 'é',
+                                      'a' * 42 + '+', 'a' * 42 + '/', 'a' * 42 + '='],
+                         ids=['42', '129', 'bang', 'space', 'non-ascii', 'plus', 'slash', 'equals'])
+def test_a_verifier_of_another_shape_is_refused_even_if_it_matches(world, verifier):
+    """The challenge is the verifier's own, so only its shape is wrong: invalid_request, and no token."""
+    response = _exchange(world, _code(world, challenge=_challenge(verifier)), code_verifier=verifier)
+    assert response.status_code == 400 and response.get_json()['error'] == 'invalid_request'
+    assert OAuthToken.query.count() == 0

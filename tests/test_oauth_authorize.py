@@ -88,7 +88,13 @@ def test_an_app_or_redirect_that_does_not_check_out_is_never_redirected_to(world
     ({'scope': 'read:statuses write:media'}, None),
     ({'response_type': 'token'}, 'unsupported_response_type'),
     ({'code_challenge': CHALLENGE, 'code_challenge_method': 'plain'}, 'invalid_request'),
-], ids=['unknown-scope', 'narrower-scopes', 'implicit-flow', 'plain-pkce'])
+    # RFC 7636 §4.2/§4.4.1: an S256 challenge is 43 base64url characters; anything else is invalid_request
+    ({'code_challenge': CHALLENGE[:42], 'code_challenge_method': 'S256'}, 'invalid_request'),
+    ({'code_challenge': 'a' * 129, 'code_challenge_method': 'S256'}, 'invalid_request'),
+    ({'code_challenge': CHALLENGE[:42] + '!', 'code_challenge_method': 'S256'}, 'invalid_request'),
+    ({'code_challenge': CHALLENGE[:42] + '=', 'code_challenge_method': 'S256'}, 'invalid_request'),
+], ids=['unknown-scope', 'narrower-scopes', 'implicit-flow', 'plain-pkce', 'short-challenge', 'long-challenge',
+        'bang-challenge', 'padded-challenge'])
 def test_a_bad_request_from_a_known_app_goes_back_to_it_with_the_error(world, overrides, error):
     response = _signed_in(world).get('/oauth/authorize', query_string=_query(world, **overrides))
     if error is None:
@@ -190,3 +196,25 @@ def test_an_error_is_shown_here_if_the_redirect_it_names_is_not_the_apps(world, 
     response = _signed_in(world).get('/oauth/authorize', query_string=_query(world))
     assert response.status_code == 400
     assert 'Location' not in response.headers
+
+
+def test_a_redirect_that_has_a_query_keeps_it(world):
+    """RFC 6749 §3.1.2: a registered redirect URI may have a query, which MUST be retained when the code and state
+    are added to it."""
+    with_query = 'https://app.example/cb?app=1&lang=en'
+    registered, _secret = tokens.register_app('Queried', [with_query], 'read', None)
+    response = _approve(world, client_id=registered.client_id, redirect_uri=with_query, scope='read')
+    assert response.status_code == 302
+    location = urlsplit(response.headers['Location'])
+    assert (location.scheme, location.netloc, location.path) == ('https', 'app.example', '/cb')
+    query = parse_qs(location.query)
+    assert query['app'] == ['1'] and query['lang'] == ['en'] and query['state'] == ['xyz'] and len(query['code']) == 1
+    assert OAuthCode.query.one().redirect_uri == with_query
+
+
+def test_an_error_for_a_redirect_that_has_a_query_keeps_it_too(world):
+    with_query = 'https://app.example/cb?app=1'
+    registered, _secret = tokens.register_app('Queried', [with_query], 'read', None)
+    response = _approve(world, approve=False, client_id=registered.client_id, redirect_uri=with_query, scope='read')
+    query = parse_qs(urlsplit(response.headers['Location']).query)
+    assert query['app'] == ['1'] and query['error'] == ['access_denied'] and query['state'] == ['xyz']
