@@ -37,3 +37,28 @@ def test_a_flush_sends_at_most_100_objects_per_announce(app, db_session, monkeyp
     assert sent[0][1]['object'][0]['id'].endswith('/like/0')
     assert sent[1][1]['object'][0]['id'].endswith('/like/100')
     assert ActivityBatch.query.count() == 0
+
+
+def test_each_community_of_one_instance_gets_its_own_announce(app, db_session, monkeypatch):
+    """Rows are grouped by (instance, community): two communities queued for one peer are two Announces, each from
+    its own community, to that peer's inbox (the instance is looked up once for both)."""
+    seed_actors()
+    peer = make_instance('batch-peer.example', 'piefed')
+    peer.inbox = 'https://batch-peer.example/inbox'
+    books, films = make_community(name='books'), make_community(name='films')
+    db.session.commit()
+    for community in (books, films):
+        db.session.add(ActivityBatch(instance_id=peer.id, community_id=community.id,
+                                     payload={'id': f'https://test.piefed.local/activities/like/{community.name}'}))
+    db.session.commit()
+    sent = []
+    monkeypatch.setattr('app.cli.send_post_request', lambda inbox, body, *args, **kwargs: sent.append((inbox, body)))
+
+    cli.register(app)
+    result = app.test_cli_runner().invoke(args=['send-batched-activities'])
+
+    assert result.exception is None
+    assert sorted((inbox, body['actor'], body['object'][0]['id'].rsplit('/', 1)[1]) for inbox, body in sent) == [
+        ('https://batch-peer.example/inbox', books.public_url(), 'books'),
+        ('https://batch-peer.example/inbox', films.public_url(), 'films')]
+    assert ActivityBatch.query.count() == 0
