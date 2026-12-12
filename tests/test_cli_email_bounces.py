@@ -352,7 +352,8 @@ def test_every_account_with_the_bounced_address_counts_it(app, bounces):
 def test_pop3_reads_counts_and_deletes_each_message(app, bounces, monkeypatch):
     alice, bob = bounces
     monkeypatch.setitem(current_app.config, 'BOUNCE_HOST_TYPE', 'POP3')   # compared case-insensitively
-    FakePOP3.inbox = [postfix_dsn(alice.email), exchange_ndr(bob.email), out_of_office('carol@example.com')]
+    FakePOP3.inbox = [postfix_dsn(alice.email), exchange_ndr(bob.email), out_of_office('carol@example.com'),
+                      deeply_nested('dave@example.com'), postfix_dsn(f'MAILER-DAEMON@{SERVER}')]
 
     result = run(app)
 
@@ -360,7 +361,7 @@ def test_pop3_reads_counts_and_deletes_each_message(app, bounces, monkeypatch):
     assert state(alice) == (1, True, True) and state(bob) == (1, True, True)
     pop, = FakePOP3.instances
     assert (pop.host, pop.port) == ('imap.example', 110)
-    assert pop.calls == [('user', 'bounces'), ('pass_', 'secret'), ('dele', '1'), ('dele', '2'), ('dele', '3'),
+    assert pop.calls == [('user', 'bounces'), ('pass_', 'secret'), *[('dele', str(n)) for n in range(1, 6)],
                          ('quit',)]
     assert FakeIMAP.instances == []
 

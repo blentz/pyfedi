@@ -317,3 +317,24 @@ def test_send_queue_runs_the_feeds_only_when_rss_feeds_is_set(app, feeds, monkey
     result = app.test_cli_runner().invoke(args=['send-queue'])
     assert result.exception is None, result.exception
     assert feeds.fetched == ['https://blog.example/feed/']
+
+
+def test_a_make_post_that_returns_the_post_alone_is_recorded_too(app, feeds, monkeypatch):
+    """make_post answers (user id, post) for the API; a bare post is accepted as well."""
+    feeds.serve(response(200, rss(OLD)), response(200, rss(NEW, OLD)))
+    run(app)
+    feed_row(feeds).next_check = utcnow() - timedelta(minutes=1)
+    db.session.commit()
+    made = []
+
+    def make_post(input, community, **kwargs):
+        post = Post(title=input['title'], community_id=community.id, user_id=1, instance_id=1)
+        db.session.add(post)
+        db.session.flush()
+        made.append(post.id)
+        return post
+    monkeypatch.setattr('app.cli.make_post', make_post)
+
+    run(app)
+
+    assert RssFeedItem.query.filter_by(guid=NEW[0]).one().post_id == made[0]
