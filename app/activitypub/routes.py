@@ -2,6 +2,7 @@ import base64
 import copy
 import io
 import re
+import uuid
 
 import werkzeug.exceptions
 from flask import request, current_app, abort, jsonify, json, g, url_for, redirect, make_response, flash
@@ -128,6 +129,8 @@ AP_CACHE_MISS = 'no-store'
 
 # D173 (owner ruling): an outbox is an OrderedCollection naming its pages, each ?page=N an OrderedCollectionPage
 OUTBOX_PAGE_SIZE = 50
+
+POSTGRES_INTEGER_MAX = 2 ** 31 - 1   # an integer primary key's range: a larger number names no row
 
 # a WebFinger resource in a URI scheme this server does not serve is a 404 (RFC 7033 4.5)
 URI_SCHEME = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*:')
@@ -1136,6 +1139,28 @@ def rerun_parked_request(parked):
                         f'Parked request re-run answered {status}')
 
 
+def _follow_request_sender(session, follow_uri: str):
+    """The member who sent the Follow an Accept or Reject names only by its id, or None when the id names no request
+    this instance holds. a.gup.pe answers a community join so: the id ends in the CommunityJoinRequest's uuid, or its
+    number in older ids. A peer may answer a member's user Follow so too, AS2 letting `object` be the activity's URI
+    (audit F3): that id ends in the UserFollowRequest's uuid (follows._send_user_follow). Who may answer is still
+    bound by the caller, which looks the request up again by the answering actor. A last segment that is neither a
+    uuid nor a number names nothing (it used to reach Postgres and raise)."""
+    token = follow_uri.split('/')[-1]
+    try:
+        request_uuid = uuid.UUID(token)
+    except ValueError:
+        request_uuid = None
+    if request_uuid is not None:
+        request = session.query(CommunityJoinRequest).filter_by(uuid=request_uuid).first() or \
+            session.query(UserFollowRequest).filter_by(uuid=request_uuid).first()
+    elif token.isascii() and token.isdigit() and int(token) <= POSTGRES_INTEGER_MAX:   # an old-style join request
+        request = session.get(CommunityJoinRequest, int(token))
+    else:
+        request = None
+    return session.get(User, request.user_id) if request else None
+
+
 def _ld_signature_verifies(request_json, actor) -> bool:
     if 'signature' not in request_json:
         return False
@@ -1600,14 +1625,7 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                         return
                     requestor_user = None   # NB we have two user variables in play - user and requestor_user! requestor_user is the one two made the follow request originally while user is the one who sent the Accept
                     if isinstance(core_activity['object'], str):  # a.gup.pe accepts using a string with the ID of the follow request
-                        join_request_parts = core_activity['object'].split('/')
-                        try:
-                            join_request = session.query(CommunityJoinRequest).filter_by(uuid=join_request_parts[-1]).first()
-                        except Exception:  # old style join requests were just a number
-                            session.rollback()
-                            join_request = session.get(CommunityJoinRequest, join_request_parts[-1])
-                        if join_request:
-                            requestor_user = session.get(User, join_request.user_id)
+                        requestor_user = _follow_request_sender(session, core_activity['object'])
                     elif not isinstance(core_activity['object'], dict) or 'type' not in core_activity['object']:
                         log_incoming_ap(id, APLOG_ACCEPT, APLOG_FAILURE, saved_json, 'Accept object is not an activity with a type')
                         return
@@ -1701,14 +1719,7 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                         return
                     requestor_user = None
                     if isinstance(core_activity['object'], str):  # a.gup.pe rejects using a string with the ID of the follow request, as it accepts
-                        join_request_parts = core_activity['object'].split('/')
-                        try:
-                            join_request = session.query(CommunityJoinRequest).filter_by(uuid=join_request_parts[-1]).first()
-                        except Exception:  # old style join requests were just a number
-                            session.rollback()
-                            join_request = session.get(CommunityJoinRequest, join_request_parts[-1])
-                        if join_request:
-                            requestor_user = session.get(User, join_request.user_id)
+                        requestor_user = _follow_request_sender(session, core_activity['object'])
                         if not requestor_user:
                             log_incoming_ap(id, APLOG_REJECT, APLOG_FAILURE, saved_json, 'Could not find recipient of Reject')
                             return
