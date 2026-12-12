@@ -1955,6 +1955,62 @@ commit each:
 
 ---
 
+### Test-audit track
+
+On 2026-12-12 the suite itself was audited for coverage gaps, spurious tests,
+unrealistic tests and tests that disagree with the specs they exercise (the
+HTTP Signatures drafts, RFC 9110, RFC 7033, NodeInfo, ActivityPub and AS2, the
+Podcast Namespace, RFC 3977 and 5536, RFC 5322, RFC 6749, 6750 and 7636,
+RFC 3339). Several tests turned out to pin a defect as the expected behaviour.
+Each fix below began with a failing test; where the behaviour was a policy
+choice, the owner ruled.
+
+- **Security and federation.** A Group vouches only for activities whose actor
+  is on its own host; before, a community server could attribute votes, blocks
+  and locks to any account anywhere (`8de20d8b`). draft-cavage verification
+  refuses expired and future-dated signatures, a listed header the request does
+  not carry, and empty header lists; it applies the draft's defaults when
+  `algorithm` or `headers` is absent, accepts hs2019 with RSASSA-PSS, reads
+  Digest per RFC 3230 and builds `(request-target)` from the raw path; the
+  outbound Host keeps a non-default port (`ca53bcc5`). Feed suggestions no
+  longer list a local-only domain's feeds, and suggestion prefixes take `%`
+  and `_` literally (`2d755291`). The tag cloud shows tag names as text
+  (`c322cd6b`).
+- **Delivery outcomes.** Any 2xx counts as delivered; an HTML error page from
+  a proxy (429 or 5xx) is retried like any other; a 410 marks only that inbox
+  gone, not the whole instance (owner ruling 2026-12-12; 418 still marks the
+  instance) (`ca53bcc5`).
+- **Federation shapes.** An Undo may name the undone activity by its id, for
+  as long as the inbox remembers activity ids (`9fca3877`); an Accept or Reject
+  may name a member's Follow by its id (`cdd207de`); embedded `moderators`
+  collections and Block objects are read by their id (`a16283dd`, `3d50c37e`);
+  GoToSocial's instance-actor keyId is recognised under secure mode
+  (`f99a1f33`); relayed activities keep their own context (`2d7a1e86`).
+- **HTTP.** NodeInfo 2.0 carries `services` and `metadata` and both versions
+  are checked against their schemas; ETags are quoted and If-None-Match is read
+  as RFC 9110 §13.1.2 says; the WebFinger subject is the stored name, a URL
+  resource must be the entity's own, and another port is another server
+  (`70290698`).
+- **Formats.** `<podcast:guid>` appears once, on the channel (`6c45c10d`).
+  NNTP OVER sends exactly the advertised fields, articles carry Path, and only
+  RFC 3977 ranges are read (`6ea00b88`). Every From header is built with
+  `formataddr` (`401c3de4`). The Bearer scheme is read in any case and a 403
+  for scope carries `insufficient_scope` (`4c99f51f`). Every hand-built RFC
+  3339 time goes through one helper, and the site document's dates now carry a
+  zone (`226e57fb`).
+- **Jobs.** A scheduled post that fails no longer stops the rest of that
+  minute's queue run, and a scheduled poll keeps the duration its author chose
+  (`336b02b2`); bounce reports match addresses case-insensitively, and email
+  still turns off at the 4th bounce (owner ruling) (`ff7695b2`); reply
+  backfill sets the real root (`50920eb1`); a failed S3 upload keeps the local
+  file (`fa62e900`).
+- **The suite.** Tests that asserted nothing, asserted only a status on a write
+  route, mocked a user that cannot exist or raced midnight now check what they
+  claim; duplicates and a committed probe are gone; branches pinned by reading
+  source text were deleted as dead code. Every module now has a coverage floor
+  (`d7def7f4`); CI fails a push that adds untested lines (`e4f9dca4`), and a
+  weekly workflow runs the expensive SVG and BTCPay tests (`c0f9c434`).
+
 ## 5. New features
 
 - **Feedback form in settings.** A new settings page, Feedback (`/user/settings/feedback`, in the classic and modern
