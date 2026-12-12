@@ -12,6 +12,24 @@ from app.oauth_server import tokens
 from tests.factories import make_community, make_post, make_user
 
 
+class _PinnedDate(date):
+    """`date` as app.mastodon.filters sees it under test: `today()` is one day for the whole test, so a filter made
+    just before midnight and checked just after is still dated from the same day."""
+    pinned = None
+
+    @classmethod
+    def today(cls):
+        return cls.pinned
+
+
+@pytest.fixture(autouse=True)
+def today(monkeypatch):
+    """The day the filters module counts expiry from, read once: the tests compare against this, not the clock."""
+    monkeypatch.setattr(_PinnedDate, 'pinned', date.today())
+    monkeypatch.setattr('app.mastodon.filters.date', _PinnedDate)
+    return _PinnedDate.pinned
+
+
 @pytest.fixture
 def world(app, api_baseline):
     registered, _secret = tokens.register_app('Phanpy', ['https://app.example/cb'], 'read write', None)
@@ -31,7 +49,7 @@ def _mine(world):
     return Filter.query.filter_by(user_id=world['me'].id).all()
 
 
-def test_a_v2_filter_is_made_as_the_sites_own(world):
+def test_a_v2_filter_is_made_as_the_sites_own(world, today):
     response = _call(world, 'post', '/api/v2/filters', json={
         'title': 'No spoilers', 'context': ['home', 'public'], 'filter_action': 'hide', 'expires_in': 86400 * 3,
         'keywords_attributes': [{'keyword': 'finale', 'whole_word': True}, {'keyword': 'Episode 9'}]})
@@ -39,12 +57,12 @@ def test_a_v2_filter_is_made_as_the_sites_own(world):
     [made] = _mine(world)
     assert (made.title, made.filter_home, made.filter_posts, made.filter_replies, made.hide_type) == (
         'No spoilers', True, True, False, 1)
-    assert made.keywords.splitlines() == ['finale', 'Episode 9'] and made.expire_after == date.today() + timedelta(3)
+    assert made.keywords.splitlines() == ['finale', 'Episode 9'] and made.expire_after == today + timedelta(3)
     body = response.get_json()
     assert body['id'] == str(made.id) and body['title'] == 'No spoilers' and body['filter_action'] == 'hide'
     assert sorted(body['context']) == ['home', 'public'] and body['statuses'] == []
     assert [k['keyword'] for k in body['keywords']] == ['finale', 'Episode 9']
-    assert body['expires_at'].startswith((date.today() + timedelta(3)).isoformat())
+    assert body['expires_at'].startswith((today + timedelta(3)).isoformat())
 
 
 def test_a_form_encoded_filter_warns_on_threads(world):
@@ -105,7 +123,7 @@ def test_a_keyword_is_at_mastodons_path_alone(world):
     assert _mine(world)[0].keywords.splitlines() == ['alpha']
 
 
-def test_v1_filters_are_one_keyword_each(world):
+def test_v1_filters_are_one_keyword_each(world, today):
     made = _call(world, 'post', '/api/v1/filters', json={'phrase': 'politics', 'context': ['home', 'thread'],
                                                           'irreversible': True, 'expires_in': 3600})
     assert made.status_code == 200, made.get_data(as_text=True)
@@ -114,7 +132,7 @@ def test_v1_filters_are_one_keyword_each(world):
     assert body['irreversible'] is True and body['whole_word'] is False
     [row] = _mine(world)
     assert row.title == 'politics' and row.hide_type == 1 and row.keywords == 'politics'
-    assert row.expire_after == date.today() + timedelta(1)
+    assert row.expire_after == today + timedelta(1)
     assert [f['phrase'] for f in _call(world, 'get', '/api/v1/filters').get_json()] == ['politics']
     changed = _call(world, 'put', f"/api/v1/filters/{body['id']}", json={'phrase': 'elections', 'context': ['public'],
                                                                          'irreversible': False}).get_json()
@@ -201,7 +219,7 @@ def test_a_change_that_cannot_be_made_changes_nothing(world, body):
     assert _mine(world)[0].keywords == 'stay'
 
 
-def test_a_v1_change_keeps_what_it_does_not_name_and_a_delete_keeps_the_other_keywords(world):
+def test_a_v1_change_keeps_what_it_does_not_name_and_a_delete_keeps_the_other_keywords(world, today):
     made = _call(world, 'post', '/api/v2/filters', json={'title': 'Pair', 'context': ['home'], 'filter_action': 'hide',
                                                           'keywords_attributes': [{'keyword': 'one'},
                                                                                   {'keyword': 'two'}]}).get_json()
@@ -210,7 +228,7 @@ def test_a_v1_change_keeps_what_it_does_not_name_and_a_delete_keeps_the_other_ke
     assert changed['phrase'] == 'two' and changed['irreversible'] is True and changed['context'] == ['home']
     assert _call(world, 'delete', f'/api/v1/filters/{first}').get_json() == {}
     [row] = _mine(world)
-    assert row.keywords == 'two' and row.expire_after == date.today() + timedelta(1)
+    assert row.keywords == 'two' and row.expire_after == today + timedelta(1)
 
 
 def test_a_v1_phrase_too_short_for_a_title_is_still_its_title(world):
@@ -248,7 +266,7 @@ def test_contexts_the_site_has_no_counterpart_of_are_left_out(world):
     assert sorted(response.get_json()['context']) == ['home', 'public', 'thread']
 
 
-def test_a_status_says_which_of_the_viewers_filters_it_matches(world):
+def test_a_status_says_which_of_the_viewers_filters_it_matches(world, today):
     """Mastodon 4.0's filters (v2) act in the app: each status carries `filtered`, the viewer's filters whose keywords
     it matches, and the app warns or hides by the filter's action and context (Tusky, Ice Cubes, Elk). Without it a
     filter made in an app filtered nothing there."""
@@ -259,7 +277,7 @@ def test_a_status_says_which_of_the_viewers_filters_it_matches(world):
     made = _call(world, 'post', '/api/v2/filters', json={
         'title': 'Spoilers', 'context': ['home'], 'filter_action': 'hide',
         'keywords_attributes': [{'keyword': 'finale'}, {'keyword': 'season'}, {'keyword': 'absent'}]}).get_json()
-    db.session.add(Filter(user_id=world['me'].id, title='Old', keywords='finale', expire_after=date.today() - timedelta(1)))
+    db.session.add(Filter(user_id=world['me'].id, title='Old', keywords='finale', expire_after=today - timedelta(1)))
     db.session.add(Filter(user_id=world['other'].id, title='Theirs', keywords='finale'))
     db.session.commit()
     status = _call(world, 'get', f'/api/v1/statuses/{ids.status_id(post)}').get_json()
