@@ -1,6 +1,7 @@
 """The bot challenge's optional classifier (app/anoobis.py, docs/anoobis-classifier.md): a verdict per signed-out
 request to a guarded page, the notes it is sent, the hidden link to the tarpit, and the counts."""
 import json
+import logging
 import re
 from unittest.mock import patch
 
@@ -403,10 +404,14 @@ def test_a_redis_failure_is_logged(app, redis):
     assert 'could not record a verdict' in warning.call_args.args[0]
 
 
-def test_without_redis_nothing_is_counted(app, monkeypatch):
+def test_without_redis_nothing_is_counted(app, monkeypatch, caplog):
+    """Returned before anything is computed or logged: a Redis that fails is logged (above); none is not a failure."""
     monkeypatch.setattr(app_pkg, 'redis_client', None)
-    verdict(app, anoobis.HUMAN)
-    passed(app)
+    monkeypatch.setattr('app.usage_stats.hour_bucket', lambda *args: pytest.fail('counted without a Redis'))
+    with caplog.at_level(logging.WARNING):
+        verdict(app, anoobis.HUMAN)
+        passed(app)
+    assert caplog.records == []
 
 
 def test_the_classes_match():

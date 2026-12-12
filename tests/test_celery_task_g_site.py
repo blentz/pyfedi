@@ -56,8 +56,13 @@ def test_a_task_run_eagerly_inside_a_request_keeps_the_requests_site(app):
 
 
 def test_a_task_outside_any_app_context_starts_without_error(monkeypatch):
-    """A process with no app context pushed has no g to clear."""
+    """A process with no app context pushed has no g to clear, and g is not touched."""
     import app as app_package
     monkeypatch.setattr(app_package, 'has_app_context', lambda: False)
 
-    app_package._forget_the_previous_tasks_site(task=None)
+    class Untouchable:
+        def pop(self, *args):
+            raise AssertionError('g was read outside an app context')
+    monkeypatch.setattr(app_package, 'g', Untouchable())
+
+    assert app_package._forget_the_previous_tasks_site(task=None) is None

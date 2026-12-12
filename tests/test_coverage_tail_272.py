@@ -210,12 +210,14 @@ class TestWhenAnAccountDeletingItselfFails:
 
     def test_a_delete_naming_an_unknown_account_is_not_an_error(self, env):
         """`if user:` -- a Delete for somebody this instance never had is nothing to do, and must
-        not be an exception a worker retries for ever."""
+        not be an exception a worker retries for ever. Nor is anyone created or deleted for it."""
         from app.activitypub.routes import process_delete_request
 
+        before = [(user.id, user.deleted) for user in User.query.order_by(User.id)]
         process_delete_request({'id': 'https://remote.piefed.test/activities/delete/2',
                                 'type': 'Delete',
                                 'actor': 'https://remote.piefed.test/u/never-seen'}, False)
+        assert [(user.id, user.deleted) for user in User.query.order_by(User.id)] == before
 
 
 class TestWhenTheBackfillFails:

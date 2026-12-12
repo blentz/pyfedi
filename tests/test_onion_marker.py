@@ -241,7 +241,7 @@ def test_onion_honeypot_ban_is_not_applied(app, site, redis_double):
         redis_double.set(f'ban:{address}', 1)
     with proxy_ip(app), onion_context(app):
         g.site = site
-        block_honey_pot()   # no abort(403)
+        assert block_honey_pot() is None   # no abort(403)
 
 
 def test_onion_honeypot_ends_session(app, site, redis_double):

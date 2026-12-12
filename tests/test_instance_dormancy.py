@@ -151,7 +151,7 @@ class TestWhatIsLeftAlone:
     def test_none_is_accepted(self, app, db_session):
         """`if instance and ...` -- the caller resolves the instance from an
         activity, and may not find one."""
-        awaken_dormant_instance(None)
+        assert awaken_dormant_instance(None) is None
 
 
 # --------------------------------------------------------------------------

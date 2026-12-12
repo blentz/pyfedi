@@ -66,10 +66,14 @@ def test_remove_boost_deletes_the_row(db_session, boosted):
 def test_remove_boost_when_absent_is_a_no_op(db_session, boosted):
     """A repeated Undo does not raise; remote instances re-send"""
     from app.activitypub.util import remove_boost
+    from app.models import PostBoost
     post, booster = boosted
 
     remove_boost(post, booster)
     remove_boost(post, booster)
+
+    assert PostBoost.query.filter_by(post_id=post.id).count() == 0
+    assert not post.post_boosts
 
 
 def test_two_boosters_both_recorded(db_session, boosted):

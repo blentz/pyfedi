@@ -708,8 +708,10 @@ class TestOddsAndEnds:
     def test_a_file_that_is_already_gone(self, env):
         """The row can be deleted between the caller reading the id and
         this running; `remove_file.delete_from_disk()` on None was an
-        AttributeError."""
+        AttributeError. No other file row is touched."""
+        before = File.query.count()
         remove_old_file(999999)
+        assert File.query.count() == before
 
 
 # --------------------------------------------------------------------------

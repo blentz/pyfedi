@@ -770,10 +770,6 @@ class TestAMalformedHrefDoesNotDestroyTheDocument:
     ]
 
     @pytest.mark.parametrize('href', MALFORMED)
-    def test_it_does_not_raise(self, href):
-        allowlist_html(f'<a href="{href}">x</a>', test_env={'fn_string': 'fn-test'})
-
-    @pytest.mark.parametrize('href', MALFORMED)
     def test_the_href_is_left_alone(self, href):
         """Left alone, not blanked. An unparseable authority is not a script
         URL, and the scheme test has already passed by the time furl is asked."""

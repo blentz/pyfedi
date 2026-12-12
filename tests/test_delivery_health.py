@@ -95,7 +95,21 @@ def test_a_uri_without_a_host_counts_nothing(app):
 def test_counting_never_raises(app, monkeypatch):
     monkeypatch.setattr(app_pkg, 'redis_client', None)
 
-    record_delivery('https://lemmy.example/inbox', '400', 'x')   # no exception
+    assert record_delivery('https://lemmy.example/inbox', '400', 'x') is None   # no exception
+
+
+def test_counting_survives_a_redis_that_is_down(app, monkeypatch):
+    """The failure is reached and swallowed, not avoided: the counter was asked for."""
+    asked = []
+
+    class Down:
+        def pipeline(self, **kwargs):
+            asked.append(kwargs)
+            raise ConnectionError('redis down')
+    monkeypatch.setattr(app_pkg, 'redis_client', Down())
+
+    assert record_delivery('https://lemmy.example/inbox', '400', 'x') is None
+    assert asked == [{'transaction': False}]
 
 
 def test_post_request_counts_a_refusal_with_its_answer(app, db_session):
@@ -193,9 +207,16 @@ def test_the_notifs_service_counts_a_transport_error(monkeypatch, notifs_redis):
 
 
 def test_the_notifs_service_counting_never_raises(monkeypatch):
-    monkeypatch.setattr(fastapi_server, 'r', None)
+    asked = []
+
+    class Down:
+        def pipeline(self, **kwargs):
+            asked.append(kwargs)
+            raise ConnectionError('redis down')
+    monkeypatch.setattr(fastapi_server, 'r', Down())
 
     asyncio.run(fastapi_server.record_delivery('https://lemmy.example/inbox', '400', 'x'))   # no exception
+    assert asked == [{'transaction': False}]   # reached the counter, and its failure was swallowed
 
 
 def test_the_notifs_service_skips_a_url_without_a_host(notifs_redis):

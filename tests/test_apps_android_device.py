@@ -120,4 +120,5 @@ def test_it_is_put_on_adbutils_device_once(monkeypatch):
 
 def test_without_adbutils_there_is_nothing_to_put_it_on(monkeypatch):
     monkeypatch.setattr(android_device, '_AdbDevice', None)
-    android_device.install_read_retry()   # the unit suite's stand-in module: nothing to do, and no error
+    assert android_device.install_read_retry() is None   # the unit suite's stand-in module: nothing to do, no error
+    assert android_device._AdbDevice is None

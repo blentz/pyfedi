@@ -916,9 +916,12 @@ def test_no_honeypot_hits_count_none(app, redis):
     assert (usage.trap_hits, usage.trap_addresses) == (0, 0)
 
 
-def test_without_redis_a_honeypot_hit_records_nothing(app, monkeypatch):
+def test_without_redis_a_honeypot_hit_records_nothing(app, monkeypatch, caplog):
     monkeypatch.setattr(app_pkg, 'redis_client', None)
-    trap_hit(app)   # no error
+    monkeypatch.setattr(usage_stats, 'address_digest', lambda *args: pytest.fail('counted without a Redis'))
+    with caplog.at_level(logging.WARNING):
+        trap_hit(app)   # no error
+    assert caplog.records == []
 
 
 def test_a_redis_failure_on_a_honeypot_hit_is_logged(app, monkeypatch, caplog):

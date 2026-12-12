@@ -138,8 +138,10 @@ class TestDeletingAnAccount:
 
     def test_an_account_that_is_already_gone(self, env):
         """Two admins pressing Delete, or a retry: the task is queued with an
-        id and the row may not be there when it runs."""
+        id and the row may not be there when it runs. Nobody else is touched."""
+        before = [(user.id, user.deleted) for user in User.query.order_by(User.id)]
         unsubscribe_from_everything_then_delete_task(999999)
+        assert [(user.id, user.deleted) for user in User.query.order_by(User.id)] == before
 
     def test_a_failure_is_rolled_back_and_raised(self, env):
         with patch('app.admin.util.unsubscribe_from_community',
@@ -709,7 +711,10 @@ class TestMovingAPostOntoThisInstance:
         assert get.call_count == 0
 
     def test_a_community_with_nothing_in_it(self, env):
-        move_community_images_to_here(env.community.id)
+        with patch('app.admin.util.get_request') as download:
+            move_community_images_to_here(env.community.id)
+        assert download.call_args is None
+        assert Post.query.filter_by(community_id=env.community.id).count() == 0
 
 
 class TestMovingThemIntoS3:

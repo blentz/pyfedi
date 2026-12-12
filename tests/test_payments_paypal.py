@@ -408,8 +408,9 @@ class TestCancelling:
 
     def test_already_gone_is_what_was_asked_for(self, env, adapter, paypal):
         connect()
-        paypal.post(f'{SANDBOX}/v1/billing/subscriptions/I-1/cancel').mock(return_value=httpx.Response(422))
-        adapter.cancel('I-1')
+        route = paypal.post(f'{SANDBOX}/v1/billing/subscriptions/I-1/cancel').mock(return_value=httpx.Response(422))
+        assert adapter.cancel('I-1') is None   # no ProviderError, as a 500 is (below)
+        assert route.call_count == 1
 
     def test_refused(self, env, adapter, paypal):
         connect()

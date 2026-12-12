@@ -753,7 +753,9 @@ class TestDeletingACommunity:
 
     def test_a_community_gone_another_way_is_skipped(self, env):
         from app.admin.routes import unsubscribe_everyone_then_delete_task
+        before = Community.query.count()
         unsubscribe_everyone_then_delete_task(999999)   # nothing to delete, and nothing raised
+        assert Community.query.count() == before
 
     def test_the_daily_jobs_run_it(self):
         from pathlib import Path
