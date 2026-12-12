@@ -254,7 +254,29 @@ Found and kept, each pinned by a test: Lemmy takes no `Reject` (our answer to a 
 `Announce` from a person (a member's boost, sent to the author's server), so both are refused there, harmlessly.
 Poll votes and answers are PieFed's own: Lemmy has neither polls nor answers, and is never sent them.
 
-Next: what we relay from other servers.
+### §5.1 What we relay (done)
+
+A member on another server who posts, comments, votes, deletes or moderates in one of our communities sends it to the
+community, which Announces it to every server that follows it (`announce_activity_to_followers`), the member's own
+server excepted. `tests/test_ap_contract_relayed.py` drives it with real peers' activities and checks every relayed
+delivery by the follower's rules:
+- Lemmy 0.19.22's own samples, as a Lemmy member sends them to our community, relayed to a Lemmy, an Mbin and a
+  Mastodon follower;
+- Mastodon 4.5.19's recorded reply, edit, like and delete in our microblogs community, relayed to a Lemmy and an Mbin
+  follower;
+- Mbin 1.11.2's snapshots of what a member or a moderator sends a magazine's server, our community being the
+  magazine, relayed to a Lemmy and another Mbin follower.
+
+All taken, save, pinned: Mastodon fetches the activity an Announce names and takes only a Create there, so a relayed
+edit, vote or deletion is of no use to it (a member's reaches it from the member's own server); Mbin routes no Undo of
+a Delete; and Mbin names a link post's URL as `source`, which Lemmy drops while keeping the post.
+
+Found and fixed: a moderator on another server who locked or unlocked a post or comment, pinned or unpinned a post,
+added or removed a moderator, or banned or unbanned someone in one of our communities had it applied here and relayed
+to nobody, while a local moderator's is announced (shared/tasks: locks, adds, bans), so followers never saw it. Each
+is now relayed when it succeeds (`relay_moderation`), an Undo as the Undo.
+
+Next: keeping the contracts current (§7).
 
 ## §6 What peers send us (done for Lemmy's samples)
 

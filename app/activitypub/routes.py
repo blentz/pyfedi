@@ -2091,6 +2091,7 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                           community=post.community, post=post,
                                           link_text=shorten_string(post.title), link=f'post/{post.id}')
                             log_incoming_ap(id, APLOG_LOCK, APLOG_SUCCESS, saved_json)
+                            relay_moderation(post.community, mod, core_activity, announced)
                         else:
                             log_incoming_ap(id, APLOG_LOCK, APLOG_FAILURE, saved_json, 'Lock: Does not have permission')
                     elif post_reply:
@@ -2106,6 +2107,7 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                           community=post_reply.community, reply=post_reply,
                                           link_text=shorten_string(post_reply.body), link=f'post/{post_reply.post_id}#comment_{post_reply.id}')
                             log_incoming_ap(id, APLOG_LOCK, APLOG_SUCCESS, saved_json)
+                            relay_moderation(post_reply.community, mod, core_activity, announced)
                         else:
                             log_incoming_ap(id, APLOG_LOCK, APLOG_FAILURE, saved_json, 'Lock: Does not have permission')
                     else:
@@ -2265,6 +2267,7 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                             if not already_banned:
                                 ban_user(blocker, blocked, community, core_activity)
                             log_incoming_ap(id, APLOG_USERBAN, APLOG_SUCCESS, saved_json)
+                            relay_moderation(community, blocker, core_activity, announced)
                     else:  # Mastodon does not have a target when blocking, only object
                         if 'object' in core_activity and isinstance(core_activity['object'], str):
                             if not blocker.has_blocked_user(blocked.id):
@@ -2455,6 +2458,7 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                               community=post.community, post=post,
                                               link_text=shorten_string(post.title), link=f'post/{post.id}')
                                 log_incoming_ap(id, APLOG_LOCK, APLOG_SUCCESS, saved_json)
+                                relay_moderation(post.community, mod, core_activity, announced)
                             else:
                                 log_incoming_ap(id, APLOG_LOCK, APLOG_FAILURE, saved_json, 'Unlock: Does not have permission')
                         elif post_reply:
@@ -2470,6 +2474,7 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                                               community=post_reply.community, reply=post_reply,
                                               link_text=shorten_string(post_reply.body), link=f'post/{post_reply.post_id}#comment_{post_reply.id}')
                                 log_incoming_ap(id, APLOG_LOCK, APLOG_SUCCESS, saved_json)
+                                relay_moderation(post_reply.community, mod, core_activity, announced)
                             else:
                                 log_incoming_ap(id, APLOG_LOCK, APLOG_FAILURE, saved_json, 'Unlock: Does not have permission')
                         if not post and not post_reply:
@@ -2555,6 +2560,7 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
 
                             unban_user(unblocker, unblocked, community, core_activity)
                             log_incoming_ap(id, APLOG_USERBAN, APLOG_SUCCESS, saved_json)
+                            relay_moderation(community, unblocker, core_activity, announced)
                         return
 
                     if core_activity['object']['type'] == 'ChooseAnswer':
@@ -2571,12 +2577,12 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                     # original handlers' authority checks. `user` is the signed Undo's actor, never the inner one's.
                     if core_activity['object']['type'] == 'Add':
                         process_remove(core_activity['object'], user, community, feed, announced, id, saved_json,
-                                       session, undo=True)
+                                       session, undo=True, relay=core_activity)
                         return
 
                     if core_activity['object']['type'] == 'Remove':
                         process_add(core_activity['object'], user, community, feed, announced, id, saved_json,
-                                    session, undo=True)
+                                    session, undo=True, relay=core_activity)
                         return
 
                     if core_activity['object']['type'] == 'Flag':  # Withdraw a report (interop C1 item 3)
@@ -2703,6 +2709,14 @@ def process_delete_request(request_json, store_ap_json, ld_signed=False):
 
 # Announces incoming activity back out to subscribers
 # if is_flag is set, the report is just sent to any remote mods and the reported user's instance
+def relay_moderation(community: Community, mod: User, activity: dict, announced: bool):
+    """A moderator's action in a community, taken here: when it came straight from the moderator's server (a
+    moderator on another server), and the community is ours, the community announces it to its followers, as it
+    announces a local moderator's (shared/tasks: locks, adds, bans). An Announced one is the community's own already."""
+    if not announced:
+        announce_activity_to_followers(community, mod, activity)
+
+
 def announce_activity_to_followers(community: Community, creator: User, activity, can_batch=False,
                                    is_flag=False, admin_instance_id=None):
 
@@ -3741,11 +3755,12 @@ def collection_ids(community: Community, collection: str) -> set[str]:
     return ids
 
 
-def process_add(core_activity, user, community, feed, announced, id, saved_json, session, undo=False):
+def process_add(core_activity, user, community, feed, announced, id, saved_json, session, undo=False, relay=None):
     """An Add: make a moderator, sticky a post, or add a community to a feed.
 
     `undo` is set when this runs for an Undo of a Remove (interop C1 item 3). A target that is already in the
-    added state is then a logged no-op, not a second write."""
+    added state is then a logged no-op, not a second write. `relay` is the activity a community of ours announces
+    when this is done (relay_moderation): the Undo, for an Undo; the Add itself otherwise."""
     if not announced and not feed:
         community = find_community(core_activity)
     if feed and isinstance(core_activity.get('object'), dict) and 'id' in core_activity['object']:
@@ -3797,6 +3812,7 @@ def process_add(core_activity, user, community, feed, announced, id, saved_json,
                 post.sticky = True
                 session.commit()
                 log_incoming_ap(id, APLOG_ADD, APLOG_SUCCESS, saved_json)
+                relay_moderation(community, user, relay or core_activity, announced)
             else:
                 log_incoming_ap(id, APLOG_ADD, APLOG_FAILURE, saved_json,
                                 'Cannot find: ' + core_activity['object'])
@@ -3825,6 +3841,7 @@ def process_add(core_activity, user, community, feed, announced, id, saved_json,
                 cache.delete_memoized(moderating_communities_ids_all_users)
                 cache.delete_memoized(Community.moderators, community)
                 log_incoming_ap(id, APLOG_ADD, APLOG_SUCCESS, saved_json)
+                relay_moderation(community, user, relay or core_activity, announced)
             else:
                 log_incoming_ap(id, APLOG_ADD, APLOG_FAILURE, saved_json,
                                 'Cannot find: ' + core_activity['object'])
@@ -3834,12 +3851,12 @@ def process_add(core_activity, user, community, feed, announced, id, saved_json,
         log_incoming_ap(id, APLOG_ADD, APLOG_FAILURE, saved_json, 'Add: cannot find community or feed')
 
 
-def process_remove(core_activity, user, community, feed, announced, id, saved_json, session, undo=False):
+def process_remove(core_activity, user, community, feed, announced, id, saved_json, session, undo=False, relay=None):
     """A Remove: demote a moderator, unsticky a post, or take a community out of a feed.
 
     `undo` is set when this runs for an Undo of an Add (interop C1 item 3). A target that is already in the
     removed state is then a logged no-op. A feed's Remove (Undo or not) of a community it does not list is a
-    logged no-op too: its auto-unsubscribe loop does not run for it."""
+    logged no-op too: its auto-unsubscribe loop does not run for it. `relay` is as process_add's."""
     if not announced and not feed:
         community = find_community(core_activity)
     if feed and isinstance(core_activity.get('object'), dict) and 'id' in core_activity['object']:
@@ -3930,6 +3947,7 @@ def process_remove(core_activity, user, community, feed, announced, id, saved_js
                 post.sticky = False
                 session.commit()
                 log_incoming_ap(id, APLOG_REMOVE, APLOG_SUCCESS, saved_json)
+                relay_moderation(community, user, relay or core_activity, announced)
             else:
                 log_incoming_ap(id, APLOG_REMOVE, APLOG_FAILURE, saved_json,
                                 'Cannot find: ' + core_activity['object'])
@@ -3969,6 +3987,7 @@ def process_remove(core_activity, user, community, feed, announced, id, saved_js
                     log_incoming_ap(id, APLOG_REMOVE, APLOG_SUCCESS, saved_json)
                     add_to_modlog('remove_mod', actor=user, target_user=old_mod, community=community,
                                   link_text=old_mod.display_name(), link=old_mod.link())
+                    relay_moderation(community, user, relay or core_activity, announced)
             else:
                 log_incoming_ap(id, APLOG_REMOVE, APLOG_FAILURE, saved_json,
                                 'Cannot find: ' + core_activity['object'])
