@@ -20,8 +20,8 @@ def world(app, api_baseline):
     return {'app': registered, 'user': user, 'flask': app}
 
 
-def _call(world, view, token):
-    headers = {'Authorization': f'Bearer {token}'} if token is not None else {}
+def _call(world, view, token, scheme='Bearer '):
+    headers = {'Authorization': f'{scheme}{token}'} if token is not None else {}
     with world['flask'].test_request_context('/api/v1/test', headers=headers):
         world['flask'].preprocess_request()   # the before_request hooks: the site and the storefront
         result = view()
@@ -53,24 +53,43 @@ def test_a_token_with_the_scope_gets_in_as_its_person(world):
     assert status == 200 and body['user'] == world['user'].id
 
 
+@pytest.mark.parametrize('scheme', ['bearer ', 'BEARER ', 'BeArEr ', 'Bearer   '])
+def test_the_scheme_is_read_in_any_case_after_any_number_of_spaces(world, scheme):
+    """RFC 9110 §11.1: the auth-scheme is case-insensitive (Mastodon's Doorkeeper reads /^Bearer /i)."""
+    body, status = _call(world, _reader, _person_token(world), scheme=scheme)
+    assert status == 200 and body['user'] == world['user'].id
+
+
 def test_a_token_without_the_scope_is_refused(world):
+    """RFC 6750 §3.1: insufficient_scope is a 403 with the challenge naming the error and the scope needed."""
     body, status = _call(world, _writer, _person_token(world, scope='read'))
     assert status == 403
     assert body.get_json()['error'] == 'This action is outside the authorized scopes'
+    assert body.headers['WWW-Authenticate'] == 'Bearer error="insufficient_scope", scope="write:statuses"'
 
 
-@pytest.mark.parametrize('token', [None, '', 'not-a-token'], ids=['no-header', 'empty', 'unknown'])
+@pytest.mark.parametrize('token', ['not-a-token'], ids=['unknown'])
 def test_no_valid_token_is_refused(world, token):
     body, status = _call(world, _reader, token)
     assert status == 401
     assert body.get_json()['error'] == 'The access token is invalid'
-    assert 'Bearer' in body.headers['WWW-Authenticate']
+    assert body.headers['WWW-Authenticate'] == 'Bearer error="invalid_token"'
+
+
+@pytest.mark.parametrize('token', [None, ''], ids=['no-header', 'empty'])
+def test_a_request_without_credentials_is_challenged_without_an_error_code(world, token):
+    """RFC 6750 §3.1: a request that lacks any authentication information gets no error code in the challenge."""
+    body, status = _call(world, _reader, token)
+    assert status == 401
+    assert body.get_json()['error'] == 'The access token is invalid'
+    assert body.headers['WWW-Authenticate'] == 'Bearer'
 
 
 def test_a_header_that_is_not_bearer_is_refused(world):
     with world['flask'].test_request_context('/api/v1/test', headers={'Authorization': 'Basic abc'}):
         response, status = _reader()
     assert status == 401
+    assert response.headers['WWW-Authenticate'] == 'Bearer'   # an unsupported method: no error code (RFC 6750 §3.1)
 
 
 def test_a_revoked_token_is_refused(world):

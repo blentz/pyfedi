@@ -150,9 +150,9 @@ def test_a_private_instance_offers_it_as_it_offers_its_sign_up_form(world):
 def test_someone_signed_in_does_not_sign_up_again(world, api_baseline):
     registered, _secret = tokens.register_app('Pixelfed', ['pixelfed://login'], 'read', None)
     access, _refresh = tokens.issue_token(registered, api_baseline.user1, 'read')
-    headers = {'Authorization': f'Bearer {access}'}
-    assert world['client'].post('/api/auth/app-code-verify', json={}, headers=headers).status_code == 404
-    assert world['client'].post('/api/auth/onboarding', json={}, headers=headers).status_code == 404
+    for headers in ({'Authorization': f'Bearer {access}'}, {'Authorization': f'bearer {access}'}):
+        assert world['client'].post('/api/auth/app-code-verify', json={}, headers=headers).status_code == 404
+        assert world['client'].post('/api/auth/onboarding', json={}, headers=headers).status_code == 404
 
 
 # checking the code ---------------------------------------------------------------------------------------------------

@@ -157,12 +157,14 @@ def test_a_socket_subscribes_and_is_sent_updates_in_mastodons_shape():
     run(scenario())
 
 
-@pytest.mark.parametrize('where', ['header', 'query', 'protocol'])
+@pytest.mark.parametrize('where', ['header', 'lowercase-header', 'query', 'protocol'])
 def test_the_token_comes_as_mastodon_takes_it(where):
     async def scenario():
         app = _app()
         if where == 'header':
             peer, accepted = await _open_socket(app, b'', headers=[(b'authorization', b'Bearer good')])
+        elif where == 'lowercase-header':   # RFC 9110 §11.1: the scheme in any case
+            peer, accepted = await _open_socket(app, b'', headers=[(b'authorization', b'bearer  good')])
         elif where == 'query':
             peer, accepted = await _open_socket(app, b'access_token=good')
         else:

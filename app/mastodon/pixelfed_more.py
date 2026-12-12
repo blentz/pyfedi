@@ -23,7 +23,7 @@ from app.mastodon.statuses import Page
 from app.models import OAuthApp, OAuthToken, User, UserTotpSecret
 from app.oauth_server import tokens
 from app.oauth_scopes import covers
-from app.oauth_server.protect import require_oauth
+from app.oauth_server.protect import insufficient_scope, require_oauth
 from app.reads.users import directory_people
 from app.storefront import current_storefront, domain_base_url
 from app.user.profile_images import replace_avatar
@@ -263,7 +263,7 @@ def remove_account():
     """ApiV2Dot1Controller::accountPermanentDelete: `current_password` (and `code`, see above), with `write` and
     `security:write`, as Pixelfed asks both; deleted as the web's settings page deletes it, never the first account."""
     if not covers(g.oauth_token.scope, 'write'):
-        return _refused('This action is outside the authorized scopes', 403)
+        return insufficient_scope('write')
     fields = _pixelfed_fields()
     try:
         shared_account.delete_account(g.oauth_user, fields.get('current_password'), fields.get('code'))

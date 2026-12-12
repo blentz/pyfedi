@@ -94,7 +94,8 @@ def test_a_report_needs_a_token_that_may_write(world, app):
     registered, _secret = tokens.register_app('Reader', ['https://app.example/cb'], 'read', None)
     reader, _refresh = tokens.issue_token(registered, world['me'], 'read')
     response = _send(world, '/api/v1/reports', {'account_id': str(world['author'].id)}, token=reader)
-    assert response.status_code in (401, 403) and _reports(world) == []
+    assert response.status_code == 403 and _reports(world) == []   # RFC 6750 §3.1: insufficient_scope
+    assert response.headers['WWW-Authenticate'] == 'Bearer error="insufficient_scope", scope="write:reports"'
 
 
 
