@@ -1,7 +1,7 @@
 """Federation interop contracts §6.2 (docs/superpowers/specs/2026-12-11-federation-interop-contracts-design.md): what
 a PeerTube server sends us.
 
-PeerTube 8.3.1's activities, recorded in the interop harness (interop/capture_peer_activities.py), go through our
+PeerTube 9.0.0's activities, recorded in the interop harness (interop/capture_peer_activities.py), go through our
 inbox in the order it sent them (tests/ap_recorded_replay.py). `carol` subscribes to alice's video channel
 `vc_media`, likes and dislikes alice's video and takes it back, comments on it and deletes the comment, and
 unsubscribes; then, alice following carol's channel, carol uploads a video, renames it, comments on it, edits her
@@ -23,14 +23,15 @@ from tests.ap_recorded_replay import PeerServer, deliver, embedded_objects, hold
 from tests.factories import make_community, make_post, make_user
 from tests.test_actor_profiles import seed_actors
 
-RECORDING = recorded('peertube-8.3.1.recorded.json')
+RECORDING = recorded('peertube-9.0.0.recorded.json')
 PT = 'https://peertube.test'
 CAROL = f'{PT}/accounts/carol'
 CHANNEL = f'{PT}/video-channels/carol_channel'
 INSTANCE_ACTOR = f'{PT}/accounts/peertube'
-VIDEO = f'{PT}/videos/watch/327b58d7-06c6-41e8-8d5e-1d82db4f1b6b'
-COMMENT = f'{PT}/videos/watch/509afd2c-33f6-4749-9f80-c68ad03f1745/comments/3'
-OWN_COMMENT = f'{VIDEO}/comments/4'
+# as recorded: carol's video, her comment on our post, her comment on her own video
+VIDEO = RECORDING['steps']['UpdateVideo'][0]['document']['object']['id']
+COMMENT = RECORDING['steps']['CreateNoteComment'][0]['document']['object']['id']
+OWN_COMMENT = RECORDING['steps']['CreateNoteOwnVideo'][0]['document']['object']['id']
 
 
 @pytest.fixture

@@ -232,14 +232,14 @@ services:
 
   mastodon-web:
     <<: *trust
-    image: ghcr.io/mastodon/mastodon:v4.5@sha256:c64a30678a0e6591d7dbcb0924b4aa98eb1fe54ced5b8fe558449d00915bdb42
+    image: ghcr.io/mastodon/mastodon:v5.0.1@sha256:2e0ed71321396391fe80e64d82aac38e83ab731a5c2408d8465c1bde5f2f0119
     entrypoint: ["/trust_ca.sh"]
     command: ["bash", "-c", "bundle exec rails db:prepare && exec bundle exec puma -C config/puma.rb"]
     depends_on: [caddy, mastodon-db, mastodon-redis]
 
   mastodon-sidekiq:
     <<: *trust
-    image: ghcr.io/mastodon/mastodon:v4.5@sha256:c64a30678a0e6591d7dbcb0924b4aa98eb1fe54ced5b8fe558449d00915bdb42
+    image: ghcr.io/mastodon/mastodon:v5.0.1@sha256:2e0ed71321396391fe80e64d82aac38e83ab731a5c2408d8465c1bde5f2f0119
     entrypoint: ["/trust_ca.sh"]
     # depends_on only orders the starts: wait (at most 180s) until mastodon-web has finished db:prepare and serves
     # /health, or sidekiq boots against a half-migrated database and exits
@@ -264,8 +264,8 @@ services:
 
   peertube-web:
     <<: *trust
-    # v8.3.1 (production-trixie), the newest stable release on 2026-10-15
-    image: docker.io/chocobozzz/peertube:v8.3.1-trixie@sha256:1f161d08b113d77410b8051f764d16a05267692f3b0a3a7b2f0cf887f80ed082
+    # v9.0.0 (production-trixie), the newest stable release on 2026-12-12
+    image: docker.io/chocobozzz/peertube:v9.0.0-trixie@sha256:dfe4cfa6604ff73ccbf1ed1c20cbf18e9eb997881f906f350ad9b820b0a5e45b
     environment:
       PEERTUBE_WEBSERVER_HOSTNAME: peertube.test
       PEERTUBE_WEBSERVER_PORT: "443"

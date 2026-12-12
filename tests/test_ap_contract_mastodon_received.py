@@ -1,7 +1,7 @@
 """Federation interop contracts §6.2 (docs/superpowers/specs/2026-12-11-federation-interop-contracts-design.md): what
 a Mastodon server sends us.
 
-Mastodon 4.5.19's activities, recorded in the interop harness (interop/capture_peer_activities.py), go through our
+Mastodon 5.0.1's activities, recorded in the interop harness (interop/capture_peer_activities.py), go through our
 inbox in the order it sent them (tests/ap_recorded_replay.py): `bob` follows alice and the microblogs community,
 replies to alice's post and edits and deletes the reply, likes and boosts it and takes both back, mentions alice and
 writes to her directly, posts a public status and a poll (alice follows him), edits his profile, removes alice from
@@ -22,8 +22,8 @@ from tests.ap_recorded_replay import PeerServer, deliver, embedded_objects, hold
 from tests.factories import make_post, make_user
 from tests.test_actor_profiles import seed_actors
 
-RECORDING = recorded('mastodon-4.5.19.recorded.json')
-BOB = 'https://mastodon.test/ap/users/117766414854701753'
+RECORDING = recorded('mastodon-5.0.1.recorded.json')
+BOB = next(actor['id'] for actor in RECORDING['actors'] if actor['type'] == 'Person')   # bob, as recorded
 STATUSES = f'{BOB}/statuses'
 
 
@@ -77,8 +77,8 @@ def _created(document):
     return document['object']['id']
 
 
-REPLY = f'{STATUSES}/117766486008175730'
-MENTION = f'{STATUSES}/117766487204033215'
+REPLY = RECORDING['steps']['CreateNoteReply'][0]['document']['object']['id']
+MENTION = RECORDING['steps']['CreateNoteMention'][0]['document']['object']['id']
 EFFECTS = {
     'FollowPerson': lambda w, d: _follows_alice(w),
     'UndoFollowPerson': lambda w, d: not _follows_alice(w),

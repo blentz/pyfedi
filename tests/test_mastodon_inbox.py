@@ -1,6 +1,6 @@
 """The Mastodon contract (tests/fixtures/ap_contracts/mastodon.json, interop/mastodon_rules.py) and its inbox routing
 (tests/mastodon_inbox.py) against Mastodon's own verdicts (spec 2026-12-11-federation-interop-contracts-design.md
-§3.3, §3.6): what Mastodon 4.5.19 sent in the interop harness (tests/fixtures/ap_documents/mastodon-4.5.19.recorded
+§3.3, §3.6): what Mastodon 5.0.1 sent in the interop harness (tests/fixtures/ap_documents/mastodon-5.0.1.recorded
 .json) is what another Mastodon takes, so each must pass, read as the server it was sent to would be by Mastodon.
 Then each rule read by hand refuses what Mastodon refuses."""
 import json
@@ -13,8 +13,8 @@ from tests.ap_peer_contract import check, contract
 from tests.mastodon_inbox import Mastodon, fetched, key_verifies, mastodon_inbox, mastodon_reads, visibility, \
     webfinger_loops_back
 
-RECORDING = json.loads((Path(__file__).parent / 'fixtures' / 'ap_documents' / 'mastodon-4.5.19.recorded.json').read_text())
-BOB = 'https://mastodon.test/ap/users/117766414854701753'
+RECORDING = json.loads((Path(__file__).parent / 'fixtures' / 'ap_documents' / 'mastodon-5.0.1.recorded.json').read_text())
+BOB = next(actor['id'] for actor in RECORDING['actors'] if actor['type'] == 'Person')   # bob, as recorded
 P = 'https://piefed.test'
 
 

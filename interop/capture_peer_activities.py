@@ -5,12 +5,19 @@
 Run in the harness, after `interop/run.sh up`:
 
     podman-compose -f compose.interop.yaml --profile runner run --rm interop-runner python -m interop.capture_peer_activities > out.json
+    python3 -m interop.capture_peer_activities --split out.json tests/fixtures/ap_documents
 
 Each step drives a real Mastodon (bob) or PeerTube (carol) through its API and waits for the activity it sends to
 land in PieFed's incoming-activity log, which keeps the whole document while `site.log_activitypub_json` is on (this
 turns it on). Prints a JSON object: step name -> the documents logged for it, in order, each with the outcome PieFed
 gave it. A step whose activity never arrived maps to an empty list, so a gap shows in the output rather than
-stopping the run."""
+stopping the run.
+
+Per peer, the output is a whole recording: the peer's name and version (from its NodeInfo), the actor documents it
+served (its instance actor and every actor of a recorded document, with a Video's attributedTo), and the steps.
+`--split` writes each to tests/fixtures/ap_documents/<peer>-<version>.recorded.json, where the tests read them."""
+import base64
+import email.utils
 import json
 import os
 import ssl
@@ -19,17 +26,21 @@ import time
 import uuid
 
 import httpx
-import psycopg2
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
 
 from interop.clients import CA, Mastodon, PeerTube, PieFed, PieFedWeb, tokens, wait_for
-from interop.test_media_pipeline import _upload
 
 PIEFED_DB = dict(host='piefed-db', dbname='piefed', user='piefed', password='piefed')
 PEERS = ('https://mastodon.test/', 'https://peertube.test/')
+INSTANCE_ACTORS = {'mastodon': 'https://mastodon.test/actor', 'peertube': 'https://peertube.test/accounts/peertube'}
+AP_ACCEPT = 'application/activity+json'
+PIEFED_ACTOR_KEY = 'https://piefed.test/actor#main-key'   # the instance actor: Site row 1's key (app/federation_urls.py)
 FIXTURES = os.path.join(os.path.dirname(__file__), '..', 'tests', 'fixtures', 'media')
 
 
 def _db(sql, *args):
+    import psycopg2   # here: --split runs outside the harness, without the database driver
     with psycopg2.connect(**PIEFED_DB) as conn, conn.cursor() as cur:
         cur.execute(sql, args)
         return cur.fetchall() if cur.description else None
@@ -157,6 +168,7 @@ def capture_peertube(record: Recorder, piefed: PieFed):
     time.sleep(3)
     record.step('FollowGroup', lambda: carol.subscribe('vc_media@piefed.test'), _typed('Follow'))
 
+    from interop.test_media_pipeline import _upload   # here: importing a test module at the top registers its marks
     alice_web = PieFedWeb('alice', 'interop-alice-pw')
     _url, post_id, _media = _upload(alice_web, 'vc_media', 'video', 'video_h264.mp4', 'video/mp4',
                                     title=f'capture video {marker}')
@@ -199,14 +211,83 @@ def capture_peertube(record: Recorder, piefed: PieFed):
     record.step('DeleteVideo', lambda: api.delete(f'/videos/{uploaded["uuid"]}').raise_for_status(), _typed('Delete'))
 
 
-def main():
+def actor_ids(name: str, steps: dict) -> list[str]:
+    """The instance actor, then each actor of a recorded document and the attributedTo of a Video, in order."""
+    ids = [INSTANCE_ACTORS[name]]
+    for entries in steps.values():
+        for entry in entries:
+            document = entry['document']
+            found = [document.get('actor')]
+            inner = document.get('object')
+            if isinstance(inner, dict) and inner.get('type') == 'Video':
+                found += inner.get('attributedTo') or []
+            for actor in found:
+                actor = actor.get('id') if isinstance(actor, dict) else actor
+                if isinstance(actor, str) and actor not in ids:
+                    ids.append(actor)
+    return ids
+
+
+def signature_headers(url: str, private_key_pem: str, key_id: str, date: str | None = None) -> dict:
+    """An HTTP signature (draft-cavage, rsa-sha256) over a GET's request target, host and date."""
+    _scheme, _, host, path = url.split('/', 3)
+    date = date or email.utils.formatdate(usegmt=True)
+    signed = f'(request-target): get /{path}\nhost: {host}\ndate: {date}'
+    key = serialization.load_pem_private_key(private_key_pem.encode(), password=None)
+    signature = base64.b64encode(key.sign(signed.encode(), padding.PKCS1v15(), hashes.SHA256())).decode()
+    return {'Host': host, 'Date': date, 'Signature': f'keyId="{key_id}",algorithm="rsa-sha256",'
+                                                     f'headers="(request-target) host date",signature="{signature}"'}
+
+
+def signed_get():
+    """A GET signed as PieFed's instance actor, as PieFed fetches: Mastodon 5 serves an account only to a signed
+    fetch unless its admin turned that off (authorized_fetch_helper.rb:4-21)."""
+    client = httpx.Client(verify=ssl.create_default_context(cafile=CA), timeout=30)
+    private_key = _db('SELECT private_key FROM site WHERE id = 1')[0][0]
+
+    def get(url, headers=None):
+        return client.get(url, headers=dict(headers or {}, **signature_headers(url, private_key, PIEFED_ACTOR_KEY)))
+    return get
+
+
+def recording(name: str, steps: dict, get=None) -> dict:
+    get = get or signed_get()
+    base = INSTANCE_ACTORS[name].split('/', 3)[:3]
+    links = get('/'.join(base) + '/.well-known/nodeinfo').raise_for_status().json()['links']
+    schema = next(link['href'] for link in links if 'nodeinfo.diaspora.software/ns/schema/' in link.get('rel', ''))
+    version = get(schema).raise_for_status().json()['software']['version']
+    actors = [get(url, headers={'Accept': AP_ACCEPT}).raise_for_status().json() for url in actor_ids(name, steps)]
+    return {'recorded_by': 'interop/capture_peer_activities.py', 'peer': f'{name} {version}', 'actors': actors,
+            'steps': steps}
+
+
+def split(out_path: str, directory: str) -> list[str]:
+    """Write each peer's recording to <directory>/<peer>-<version>.recorded.json; answer the paths written."""
+    with open(out_path) as handle:
+        recordings = json.load(handle)
+    written = []
+    for recorded in recordings.values():
+        path = os.path.join(directory, recorded['peer'].replace(' ', '-') + '.recorded.json')
+        with open(path, 'w') as handle:
+            json.dump(recorded, handle, indent=1)
+            handle.write('\n')
+        written.append(path)
+    return written
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ['--split']:
+        for path in split(*argv[1:3]):
+            print(path)
+        return
     _db('UPDATE site SET log_activitypub_json = true')
     piefed = PieFed('alice', 'interop-alice-pw')
     out = {}
     for name, capture in (('mastodon', capture_mastodon), ('peertube', capture_peertube)):
         record = Recorder()
         capture(record, piefed)
-        out[name] = record.steps
+        out[name] = recording(name, record.steps)
     json.dump(out, sys.stdout, indent=1)
 
 

@@ -69,7 +69,10 @@ interop.mbin_rules > tests/fixtures/ap_contracts/mbin.json`), `interop/mastodon_
 `interop/peertube_rules.py` (PeerTube), written the same way, each rule naming its source line (spec §3.5 to §3.7).
 
 `python3 -m interop.contract_versions` says which contracts were read from an older release than the peer's newest
-(it lists the peers' release tags with `git ls-remote`) and exits 1 when one is behind (spec §7).
+(it lists the peers' release tags with `git ls-remote`) and exits 1 when one is behind (spec §7). `.github/workflows/contract-versions.yml` runs it monthly.
+
+`interop/capture_peer_activities.py` records what the harness's Mastodon and PeerTube send PieFed (its docstring has
+the commands); `--split` writes each peer's recording to `tests/fixtures/ap_documents/<peer>-<version>.recorded.json`.
 
 ## Conformance suites
 

@@ -263,7 +263,7 @@ server excepted. `tests/test_ap_contract_relayed.py` drives it with real peers' 
 delivery by the follower's rules:
 - Lemmy 0.19.22's own samples, as a Lemmy member sends them to our community, relayed to a Lemmy, an Mbin and a
   Mastodon follower;
-- Mastodon 4.5.19's recorded reply, edit, like and delete in our microblogs community, relayed to a Lemmy and an Mbin
+- Mastodon's recorded reply (4.5.19 when written; 5.0.1 since §7), edit, like and delete in our microblogs community, relayed to a Lemmy and an Mbin
   follower;
 - Mbin 1.11.2's snapshots of what a member or a moderator sends a magazine's server, our community being the
   magazine, relayed to a Lemmy and another Mbin follower.
@@ -335,7 +335,7 @@ its actor, interop C1 item 2); a boost of a comment is fetched and left (PieFed 
 
 ### §6.2 Mastodon and PeerTube (done for what the harness drives)
 
-`interop/capture_peer_activities.py` drives a real Mastodon 4.5.19 (`bob`) and PeerTube 8.3.1 (`carol`) in the
+`interop/capture_peer_activities.py` drives a real Mastodon 5.0.1 (`bob`) and PeerTube 9.0.0 (`carol`; 4.5.19 and 8.3.1 until §7) in the
 interop harness through each thing they do to a PieFed member, a community or a post, and records what PieFed's
 inbox got for each step, in order (`tests/fixtures/ap_documents/<peer>-<version>.recorded.json`). Mastodon: follow
 and unfollow alice and a community, reply and edit and delete the reply, like and boost and take both back, mention,
@@ -367,7 +367,8 @@ send three posts and no private message (the harness's `bob` was that new).
 
 Mastodon's and PeerTube's inbox rules by hand: done (§3.6, §3.7).
 
-Checked live (§8, `interop/test_contract_fixes.py`): against Mastodon 4.5.19 and PeerTube 8.3.1 in the harness, a
+Checked live (§8, `interop/test_contract_fixes.py`): against Mastodon 4.5.19 and PeerTube 8.3.1 in the harness (and
+again on 5.0.1 and 9.0.0, §7), a
 comment in our community reaches Mastodon through the community, its edit, its author's delete and a moderator's
 removal follow, and our reports file a Mastodon report against the author and a PeerTube abuse report, each with the
 reason. The same full run found `interop/test_loops.py`'s upload never reaching alice's Loops follower: since the
@@ -386,7 +387,7 @@ that release refuse us.
 the newest stable release tagged in the peer's repository (`git ls-remote`, no clone) and exits 1 when one is behind.
 Whether it runs on a schedule, and how often, is the owner's to set.
 
-Its first run (2026-12-12): Lemmy 0.19.22 and Mbin 1.11.2 current; Mastodon behind (4.5.19, newest 5.0.1) and
+Its first run (2026-12-11): Lemmy 0.19.22 and Mbin 1.11.2 current; Mastodon behind (4.5.19, newest 5.0.1) and
 PeerTube behind (8.3.1, newest 9.0.0). Both were brought current. A hand-read contract is brought to a new release by
 reading the diff of the files its rules cite (and the signature and fetch code around them) and changing each rule
 that moved; every citation of an unchanged line is mapped to its new line from the diff's hunks, a line in changed
@@ -423,8 +424,22 @@ PeerTube 9.0.0:
   (test_peertube_takes_what_we_serve_as_an_activitypub_type);
 - comments are cut to 100000 characters.
 
-Nothing we send or serve is refused by either release. The harness (§8) still runs Mastodon 4.5 and PeerTube 8.3.1:
-running it on the new releases is next.
+Nothing we send or serve is refused by either release.
+
+`.github/workflows/contract-versions.yml` runs the checker monthly (the owner's choice, 2026-12-11) and on demand;
+a run fails when a contract is behind. GitHub starts scheduled runs only from the default branch's copy of the file.
+
+The harness (§8) was moved to Mastodon 5.0.1 and PeerTube 9.0.0 (images pinned by digest). Every live test passed
+(43). `interop/capture_peer_activities.py` now writes whole recordings (`--split`): the peer's version from its
+NodeInfo, the actors it served, fetched signed as our instance actor, and the steps. The recordings were captured
+again on the new releases and replace the old ones; PieFed's outcome for every step is the same as before. The tests
+take bob's and carol's ids from the recording instead of naming them.
+
+Found by the new recording: Mastodon 5 serves an actor document only to a signed fetch unless its admin turns that
+off (`authorized_fetch` unset now means `actors`: app/helpers/authorized_fetch_helper.rb:4-21). Our first fetch of an
+actor already asked again signed on a 401, but the scheduled refresh of a user, community or feed signed only when
+the plain fetch raised, and a 401 does not raise, so such a profile was never refreshed. It now asks again signed on a
+401 (`_signed_after_401`, tests/test_ap_refresh_signed_fetch.py).
 
 ## §8 Live runs
 

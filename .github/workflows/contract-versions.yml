@@ -1,0 +1,27 @@
+# Monthly: says whether a peer server released a version newer than the one its contract (tests/fixtures/ap_contracts/)
+# was read from (interop/contract_versions.py, spec 2026-12-11-federation-interop-contracts-design.md §7). The run fails
+# when a contract is behind; its log names the server, the version read and the newest release. Bringing a contract
+# current is a person's work: read the release diff, change the rules, rerun the contract suites.
+#
+# GitHub starts scheduled runs only from the workflow file on the repository's default branch.
+name: contract-versions
+
+on:
+  schedule:
+    - cron: '0 6 1 * *'   # 06:00 UTC on the 1st of each month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contract-versions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare each contract's release with the peer's newest
+        run: python3 -m interop.contract_versions

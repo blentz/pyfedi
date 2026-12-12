@@ -1,6 +1,6 @@
 """The PeerTube contract (tests/fixtures/ap_contracts/peertube.json, interop/peertube_rules.py) and its inbox routing
 (tests/peertube_inbox.py) against PeerTube's own verdicts (spec 2026-12-11-federation-interop-contracts-design.md
-§3.3, §3.7): what PeerTube 8.3.1 sent in the interop harness (tests/fixtures/ap_documents/peertube-8.3.1.recorded
+§3.3, §3.7): what PeerTube 9.0.0 sent in the interop harness (tests/fixtures/ap_documents/peertube-9.0.0.recorded
 .json) is what another PeerTube takes, so each must pass, read as the server it was sent to would be by PeerTube.
 Then each rule read by hand refuses what PeerTube refuses."""
 import json
@@ -12,7 +12,7 @@ from interop import peertube_rules
 from tests.ap_peer_contract import check, contract
 from tests.peertube_inbox import activitypub_content_type, PeerTube, peertube_inbox, peertube_reads, thread, url_valid
 
-RECORDING = json.loads((Path(__file__).parent / 'fixtures' / 'ap_documents' / 'peertube-8.3.1.recorded.json')
+RECORDING = json.loads((Path(__file__).parent / 'fixtures' / 'ap_documents' / 'peertube-9.0.0.recorded.json')
                        .read_text())
 P, T = 'https://piefed.test', 'https://peertube.test'
 CAROL = f'{T}/accounts/carol'

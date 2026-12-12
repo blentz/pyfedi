@@ -16,7 +16,7 @@ Real documents from other ActivityPub implementations, for the contract tests (s
   Note's `url`, a string `object`, `published`, `updated` and `publicKey`; the tests that read them fill these back
   in.
 
-- `mastodon-4.5.19.recorded.json`, `peertube-8.3.1.recorded.json`: what a real Mastodon 4.5.19 and PeerTube 8.3.1
+- `mastodon-5.0.1.recorded.json`, `peertube-9.0.0.recorded.json`: what a real Mastodon 5.0.1 and PeerTube 9.0.0
   sent PieFed's inbox in the interop harness, recorded by `interop/capture_peer_activities.py` (each step: the
   documents PieFed logged for it, in order, with the outcome it gave them there), and the actor documents involved,
   fetched from the harness afterwards. Every host is the harness's (`mastodon.test`, `peertube.test`,

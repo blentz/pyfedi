@@ -75,7 +75,7 @@ up() {
     ensure_loops_image
     if ! grep -q '^VAPID_PRIVATE_KEY=' interop/.env.interop; then
         # plain podman run: podman-compose cannot clear the service entrypoint, and no CA exists yet at this point
-        podman run --rm --entrypoint '' --env-file interop/.env.interop ghcr.io/mastodon/mastodon:v4.5@sha256:c64a30678a0e6591d7dbcb0924b4aa98eb1fe54ced5b8fe558449d00915bdb42 \
+        podman run --rm --entrypoint '' --env-file interop/.env.interop ghcr.io/mastodon/mastodon:v5.0.1@sha256:2e0ed71321396391fe80e64d82aac38e83ab731a5c2408d8465c1bde5f2f0119 \
             bundle exec rails mastodon:webpush:generate_vapid_key | grep '^VAPID_' >> interop/.env.interop
     fi
     up_piefed

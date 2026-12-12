@@ -1,0 +1,1732 @@
+{
+ "recorded_by": "interop/capture_peer_activities.py",
+ "peer": "peertube 9.0.0",
+ "actors": [
+  {
+   "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://w3id.org/security/v1",
+    {
+     "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+    },
+    {
+     "pt": "https://joinpeertube.org/ns#",
+     "sc": "http://schema.org/",
+     "playerSettings": "pt:playerSettings",
+     "playlists": {
+      "@id": "pt:playlists",
+      "@type": "@id"
+     },
+     "support": {
+      "@type": "sc:Text",
+      "@id": "pt:support"
+     },
+     "lemmy": "https://join-lemmy.org/ns#",
+     "postingRestrictedToMods": "lemmy:postingRestrictedToMods",
+     "toot": "http://joinmastodon.org/ns#",
+     "indexable": "toot:indexable",
+     "discoverable": "toot:discoverable",
+     "email": "sc:email"
+    }
+   ],
+   "type": "Application",
+   "id": "https://peertube.test/accounts/peertube",
+   "following": "https://peertube.test/accounts/peertube/following",
+   "followers": "https://peertube.test/accounts/peertube/followers",
+   "playlists": "https://peertube.test/accounts/peertube/playlists",
+   "inbox": "https://peertube.test/accounts/peertube/inbox",
+   "outbox": "https://peertube.test/accounts/peertube/outbox",
+   "preferredUsername": "peertube",
+   "name": "peertube",
+   "endpoints": {
+    "sharedInbox": "https://peertube.test/inbox"
+   },
+   "publicKey": {
+    "id": "https://peertube.test/accounts/peertube#main-key",
+    "owner": "https://peertube.test/accounts/peertube",
+    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3d2VB/oNsD/NiVSqa5bj\nRRgJ6J1lGkO37MxnGHJ6x4fQBco7jzKftx2yNnL52Dm9RESW3V3PscxQotKpXiOC\n1TX6I3IOQ6lSfPzmV2GTIcbSutSLMdwvpQo546VZuW+JLfLUSreCabdsBobN84Zp\np6DqrXFu4WTLdLv6QlsBAG2fyET5x1NGio/k2vbHRn8zLxCK07Pswj6/iyQ1tIp8\nHoLeh+FG9xYDqVVFIdIHVtPLmiNJmK9ZN8HyFthUM97fNveTcycneR73mEydxZVr\nkA8sgYjA4ciOTVWt/mLP4jDn5vo7Z+xBjk8uDAstihXH56s+dx9pI+2b/mdNeqBu\ndwIDAQAB\n-----END PUBLIC KEY-----\n"
+   },
+   "published": "2026-12-12T03:33:14.178Z",
+   "indexable": true,
+   "discoverable": true,
+   "url": [
+    {
+     "type": "Link",
+     "mediaType": "text/html",
+     "href": "https://peertube.test/a/peertube/video-channels"
+    },
+    {
+     "type": "Link",
+     "mediaType": "text/html",
+     "href": "https://peertube.test/a/peertube"
+    },
+    {
+     "type": "Link",
+     "mediaType": "text/html",
+     "href": "https://peertube.test/accounts/peertube"
+    }
+   ],
+   "summary": null
+  },
+  {
+   "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://w3id.org/security/v1",
+    {
+     "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+    },
+    {
+     "pt": "https://joinpeertube.org/ns#",
+     "sc": "http://schema.org/",
+     "playerSettings": "pt:playerSettings",
+     "playlists": {
+      "@id": "pt:playlists",
+      "@type": "@id"
+     },
+     "support": {
+      "@type": "sc:Text",
+      "@id": "pt:support"
+     },
+     "lemmy": "https://join-lemmy.org/ns#",
+     "postingRestrictedToMods": "lemmy:postingRestrictedToMods",
+     "toot": "http://joinmastodon.org/ns#",
+     "indexable": "toot:indexable",
+     "discoverable": "toot:discoverable",
+     "email": "sc:email"
+    }
+   ],
+   "type": "Person",
+   "id": "https://peertube.test/accounts/carol",
+   "following": "https://peertube.test/accounts/carol/following",
+   "followers": "https://peertube.test/accounts/carol/followers",
+   "playlists": "https://peertube.test/accounts/carol/playlists",
+   "inbox": "https://peertube.test/accounts/carol/inbox",
+   "outbox": "https://peertube.test/accounts/carol/outbox",
+   "preferredUsername": "carol",
+   "name": "carol",
+   "endpoints": {
+    "sharedInbox": "https://peertube.test/inbox"
+   },
+   "publicKey": {
+    "id": "https://peertube.test/accounts/carol#main-key",
+    "owner": "https://peertube.test/accounts/carol",
+    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArJe5zaux6vjJABluAcee\nt5cFyar6k2xquawpjRY/NEFVqtzHDE1bA0eKUogapPbIaIbRqwBpY5l0uw0pWCGL\niSKxjA1gSwkd/nO34mpWASuwQunUYqYZevC09UrT5RBU2fw70q/7Nr5HTmMwFK0O\nZQ8+Va0gNCUvu9ShdIdWM+U5t99zByLcfYf+wsLCtZbecJNhx89woqW2GyEQa72l\n3QGitmK6PiqMDmR/CCi3F/Grw0PrCCa8NFSYsFy24r41Oye5hFmToEynDBWe8B2P\nw4P+by1WN87NLQBeP02UF5VHuMiXCZf+Tg2Vfba1O3ZMih6ty21glkG1o62ufC9L\nKQIDAQAB\n-----END PUBLIC KEY-----\n"
+   },
+   "published": "2026-12-12T03:33:47.596Z",
+   "indexable": true,
+   "discoverable": true,
+   "url": [
+    {
+     "type": "Link",
+     "mediaType": "text/html",
+     "href": "https://peertube.test/a/carol/video-channels"
+    },
+    {
+     "type": "Link",
+     "mediaType": "text/html",
+     "href": "https://peertube.test/a/carol"
+    },
+    {
+     "type": "Link",
+     "mediaType": "text/html",
+     "href": "https://peertube.test/accounts/carol"
+    }
+   ],
+   "summary": "Account 1fed8dd6"
+  },
+  {
+   "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://w3id.org/security/v1",
+    {
+     "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+    },
+    {
+     "pt": "https://joinpeertube.org/ns#",
+     "sc": "http://schema.org/",
+     "playerSettings": "pt:playerSettings",
+     "playlists": {
+      "@id": "pt:playlists",
+      "@type": "@id"
+     },
+     "support": {
+      "@type": "sc:Text",
+      "@id": "pt:support"
+     },
+     "lemmy": "https://join-lemmy.org/ns#",
+     "postingRestrictedToMods": "lemmy:postingRestrictedToMods",
+     "toot": "http://joinmastodon.org/ns#",
+     "indexable": "toot:indexable",
+     "discoverable": "toot:discoverable",
+     "email": "sc:email"
+    }
+   ],
+   "type": "Group",
+   "id": "https://peertube.test/video-channels/carol_channel",
+   "following": "https://peertube.test/video-channels/carol_channel/following",
+   "followers": "https://peertube.test/video-channels/carol_channel/followers",
+   "playlists": "https://peertube.test/video-channels/carol_channel/playlists",
+   "inbox": "https://peertube.test/video-channels/carol_channel/inbox",
+   "outbox": "https://peertube.test/video-channels/carol_channel/outbox",
+   "preferredUsername": "carol_channel",
+   "name": "Main carol channel",
+   "endpoints": {
+    "sharedInbox": "https://peertube.test/inbox"
+   },
+   "publicKey": {
+    "id": "https://peertube.test/video-channels/carol_channel#main-key",
+    "owner": "https://peertube.test/video-channels/carol_channel",
+    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA76wXOK47D1hrV8zynctW\nyrAukceSIQXl89FhnavozCwPpx082Sr8U08b6uN3F+iMkyY0Cr3PCTWRRhJa8Wf3\nyiuUYJRl55321jX+mM1F6AlL4Gx/gxQ/mP6/nszy0mpLFQG5j/XiLTKDJLZ7joEq\nuKPBLtb6n/qtXwhpG/6eX5JrbmeXcFDd57Ph3A2dBFLTsBcg18WH4wo0vr7LAhhH\nCGbH1mMbuU1ktCrsYDEBjCbiMPWCnSqcQkx8NsfmQbWkg7uIAjBnP2Rgnm22skpb\ndoUtx8mOYLf2tSDfV5ETPF/Bg1zY2iYgidGang/SA6DLe3VT8hsTgFO/4FsG/297\nvwIDAQAB\n-----END PUBLIC KEY-----\n"
+   },
+   "published": "2026-12-12T03:33:47.606Z",
+   "indexable": true,
+   "discoverable": true,
+   "url": [
+    {
+     "type": "Link",
+     "mediaType": "text/html",
+     "href": "https://peertube.test/c/carol_channel/videos"
+    },
+    {
+     "type": "Link",
+     "mediaType": "text/html",
+     "href": "https://peertube.test/c/carol_channel"
+    },
+    {
+     "type": "Link",
+     "mediaType": "text/html",
+     "href": "https://peertube.test/video-channels/carol_channel"
+    }
+   ],
+   "playerSettings": "https://peertube.test/video-channels/carol_channel/player-settings",
+   "summary": "Channel 1fed8dd6",
+   "support": null,
+   "postingRestrictedToMods": true,
+   "email": null,
+   "attributedTo": [
+    "https://peertube.test/accounts/carol"
+   ]
+  }
+ ],
+ "steps": {
+  "FollowGroup": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      }
+     ],
+     "actor": "https://peertube.test/accounts/carol",
+     "id": "https://peertube.test/accounts/carol/follows/9",
+     "object": "https://piefed.test/c/vc_media",
+     "signature": {
+      "created": "2026-12-12T03:54:43.325Z",
+      "creator": "https://peertube.test/accounts/carol",
+      "signatureValue": "lBppF6piVE34FhFBVjIgOZCpm4mTaqCt/okmEZegjAcUxJjBo4ASHOfeJZyqZfk8iPxeKiokn7C4zUTSV1NEftCqlN7AGsKWc1G1A1Vyo40HHcet8qM4NMJKdGiR3nY2OJoFolBSwkOmNjCUTV0RhErsA30OlNNCGp8IVCtDKUAafGWFN/DrJhsrwnQnviujJ8MvdRmG8g/jD0IMHvm4qKyakltJTxPFUm+FcGYp9jcdA2DxzhJD9t9AoA8egnonAVAxnI472bdV/eYUhf4MGwXaxwC5YnhLK0+cRAd4gRo/kXBYABFXqs8UbMH6M6oLECahZmeKJtVxqN3o9+oj6g==",
+      "type": "RsaSignature2017"
+     },
+     "type": "Follow"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "LikeVideo": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      }
+     ],
+     "actor": "https://peertube.test/accounts/carol",
+     "cc": [],
+     "id": "https://peertube.test/accounts/carol/likes/7",
+     "object": "https://piefed.test/c/vc_media@piefed.test/p/47/capture-video-1fed8dd6",
+     "signature": {
+      "created": "2026-12-12T03:54:47.525Z",
+      "creator": "https://peertube.test/accounts/carol",
+      "signatureValue": "GyUZAfzzCqVYG1SL3kur9mavybCleGNRIqUvKg0AdF4FA9nGjIT+vW+N8FRrQ0z4hrgiM/b3o4SD6slrsxK0y6kA5lz9BKM4B9zbz1QQb97QgKjXRgAxwm8H+DukR0cSnIs4XbsSoL9PwyFd9lv3w2UgIe9uXcfIhXQdHlvC4yMfCRjk0PD7SFo0z7YcPs/nUkL0n9MtRL3xG0DxachHLK/UCZ3X/m6zT5u5AypLud8YphSTOpVMcMm/5/T06h/IfLUSZtODuVsmSJs1qFsreyGcXKFqNqVlJbHVGe7QYym3BJ4NEPruv5B7BJcv0c3TwSRuSXgp6MMuCR97wk5+Aw==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://piefed.test/u/alice"
+     ],
+     "type": "Like"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "DislikeVideo": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      }
+     ],
+     "actor": "https://peertube.test/accounts/carol",
+     "cc": [],
+     "id": "https://peertube.test/accounts/carol/dislikes/7",
+     "object": "https://piefed.test/c/vc_media@piefed.test/p/47/capture-video-1fed8dd6",
+     "signature": {
+      "created": "2026-12-12T03:54:50.079Z",
+      "creator": "https://peertube.test/accounts/carol",
+      "signatureValue": "jmNa5F56pD3LhJJMJ3SfT7dzkWpwRAt8Io5ac7WkR6d0lKux0jwT9hLBPSrCJBtZG91Rh5UsYHjQAJ/Qo3W6IJcuAHedGIaKapnV6XK+HeQAbvOVXeuZWDd3BajfHIZFnsNs+YptsGBxhVY8wxNRLPWC+HlmaVFkWjNqzJRFb96iQYVuWwYLPI4oYjqzUkrPerw5hIZsHTB6HaL6ccJ3DuHzQucD/GH/VOAwyukkiDYsRr3hhydeSy4W+dOlIYfrkhezvNOtQbAU3lrMXY/j2JhUDyLn+101hCwTkddJgnd5Hl6LadH9xkrwwehpfAzsmnOdM5w0CZIapsI8R53lRQ==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://piefed.test/u/alice"
+     ],
+     "type": "Dislike"
+    },
+    "result": "success",
+    "message": null
+   },
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      }
+     ],
+     "actor": "https://peertube.test/accounts/carol",
+     "cc": [],
+     "id": "https://peertube.test/accounts/carol/likes/7/undo",
+     "object": {
+      "actor": "https://peertube.test/accounts/carol",
+      "cc": [
+       "https://peertube.test/accounts/carol/followers"
+      ],
+      "id": "https://peertube.test/accounts/carol/likes/7",
+      "object": "https://piefed.test/c/vc_media@piefed.test/p/47/capture-video-1fed8dd6",
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public"
+      ],
+      "type": "Like"
+     },
+     "signature": {
+      "created": "2026-12-12T03:54:50.076Z",
+      "creator": "https://peertube.test/accounts/carol",
+      "signatureValue": "eUFu7M4/jRNBPqhe2lQ4MTR7bLLAUX/VSBihU8iqtfA07gTKNUFIwea7o1ttU7Su3n6PNjgzLpOIsfRE0ClvSovsn8m5l3zCRG9IGWytQIK9QlohIM4vV8Yml7JRG+RQzum88Lvr+94yY4C5HPSQQv3DX5Rn6/XQP8DyW2WA0Onkf3aXQCry+MLdZBOahk+uA/hbpl0KCl8z48R5fz5dTGnp/Slrz7gHGHT5xiAwvObbhFSzlX7eV8YHt57d9DbRejDnOhpyUTONAFxYmZYYD/DfQveCAKVmqT7LKBiuF1hcWY6hJuhtJCypZZ5IpGuxNc83Tyg3drIeM+XcCbnLcg==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://piefed.test/u/alice"
+     ],
+     "type": "Undo"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "UndoDislikeVideo": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      }
+     ],
+     "actor": "https://peertube.test/accounts/carol",
+     "cc": [],
+     "id": "https://peertube.test/accounts/carol/dislikes/7/undo",
+     "object": {
+      "actor": "https://peertube.test/accounts/carol",
+      "cc": [
+       "https://peertube.test/accounts/carol/followers"
+      ],
+      "id": "https://peertube.test/accounts/carol/dislikes/7",
+      "object": "https://piefed.test/c/vc_media@piefed.test/p/47/capture-video-1fed8dd6",
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public"
+      ],
+      "type": "Dislike"
+     },
+     "signature": {
+      "created": "2026-12-12T03:54:52.628Z",
+      "creator": "https://peertube.test/accounts/carol",
+      "signatureValue": "QOwL+5Y0c9LpomjhSfFTMM+ZdMUE5xHgp1bpegYtylhwgl5M2oRwJvma7zOcMXexK0u3tJWZNtpQ8/jnanJXdVkBu6P2lXHsgXsCtozr/0y/sX+DJwnFddNKoJgeC0nxjIBmOmq9S/v7AUjU6apTGkQA2mKax+Y9IWOnVeez7Da8hfQnJilMVe2SqFa/nzOCRQBUbP2uz2SxXoiyBYaqdvJDhqe+HJdOjEvJk0Fomhb6141e067ydrFbNzIJoVp5Rj10SXWeRaZRe6+lUaqYwnzMm8bgY5Rik4BQDrKWLPTUq8J/HzKhj1aCstA9Js0K5+xcGRUp/1NRxh6IXvk6+A==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://piefed.test/u/alice"
+     ],
+     "type": "Undo"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "CreateNoteComment": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      },
+      {
+       "pt": "https://joinpeertube.org/ns#",
+       "replyApproval": "pt:replyApproval",
+       "sc": "http://schema.org/"
+      }
+     ],
+     "actor": "https://peertube.test/accounts/carol",
+     "cc": [
+      "https://peertube.test/accounts/carol/followers",
+      "https://piefed.test/u/alice",
+      "https://piefed.test/c/vc_media"
+     ],
+     "id": "https://peertube.test/videos/watch/c3b3c01e-5326-4237-9432-124b1d250fe4/comments/3/activity",
+     "object": {
+      "attributedTo": "https://peertube.test/accounts/carol",
+      "audience": "https://piefed.test/c/vc_media",
+      "cc": [
+       "https://peertube.test/accounts/carol/followers",
+       "https://piefed.test/u/alice",
+       "https://piefed.test/c/vc_media"
+      ],
+      "content": "A comment 1fed8dd6",
+      "id": "https://peertube.test/videos/watch/c3b3c01e-5326-4237-9432-124b1d250fe4/comments/3",
+      "inReplyTo": "https://piefed.test/c/vc_media@piefed.test/p/47/capture-video-1fed8dd6",
+      "mediaType": "text/markdown",
+      "published": "2026-12-12T03:54:55.176Z",
+      "replyApproval": null,
+      "tag": [],
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public"
+      ],
+      "type": "Note",
+      "updated": "2026-12-12T03:54:55.178Z",
+      "url": "https://peertube.test/videos/watch/c3b3c01e-5326-4237-9432-124b1d250fe4/comments/3"
+     },
+     "signature": {
+      "created": "2026-12-12T03:54:55.207Z",
+      "creator": "https://peertube.test/accounts/carol",
+      "signatureValue": "XzxwS2387FeZLkEFp86Hrwc4DB4YJWHgA6scnJTjM5T1EJEdY9p27doVM5bYj0+K7V+8iY4XOpa4YgsGd48Z9iwYOb1wWJWG6XOKbh0kaWhQYXhG76JB8zVJji+bEd27HC4aIdashF6Sb5Ww+L2YL2ij/xiA7lGXISkcZM1ALuUWDQld3Hw1Dz2CLZjWfo3KEtdSBWtztlTIJ6Civz2+8RmMna5j8q0zQmmAJJljHZIbq9gBKXH4XaEtWJ6GjiuxxiSA2Gw/yJD1E5wX7HK2m+Jql0gsZI1+T3uhW7HaMtDYIlQu5O1cr3X+os6ZmgbTG+fQ6dBtDVVRYkHCDy24IA==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Create"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "DeleteNoteComment": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      }
+     ],
+     "actor": "https://peertube.test/accounts/carol",
+     "cc": [
+      "https://peertube.test/accounts/carol/followers",
+      "https://piefed.test/u/alice",
+      "https://piefed.test/c/vc_media"
+     ],
+     "id": "https://peertube.test/videos/watch/c3b3c01e-5326-4237-9432-124b1d250fe4/comments/3/delete",
+     "object": "https://peertube.test/videos/watch/c3b3c01e-5326-4237-9432-124b1d250fe4/comments/3",
+     "signature": {
+      "created": "2026-12-12T03:54:57.775Z",
+      "creator": "https://peertube.test/accounts/carol",
+      "signatureValue": "DUtABLPDUJ1npBavHUkLXpANgVzfMNzHHgr45l8h2Iiog6uX7wyansN4UIvau60C9NmDbTEdzc+E0059u4mRkZQYxfgl6k2B/YSLPPwPtv5+rS0PvGQJ+bFIIAxoCpT+MiFIVpL56ll8//uqApoPTheWXX6wsJUNwvzlKbp912M5l29RMu9m1uBPyJYH1xra6PbnnETfBqsHTxA1CDR9dPrZEQRFkBzOLh94qsGO2p3uez0I3tSnoGzAN0SstJW0T68JfJbjfwcpxiOGF1RexfGJEjn+5STV9t1fPhtYfNf9lsrUIxhPTq2l3fpeaSyA4NmE5qYbv1FV8Z6lAy48XQ==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Delete"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "UndoFollowGroup": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      }
+     ],
+     "actor": "https://peertube.test/accounts/carol",
+     "cc": [
+      "https://peertube.test/accounts/carol/followers"
+     ],
+     "id": "https://peertube.test/accounts/carol/follows/9/undo",
+     "object": {
+      "actor": "https://peertube.test/accounts/carol",
+      "id": "https://peertube.test/accounts/carol/follows/9",
+      "object": "https://piefed.test/c/vc_media",
+      "type": "Follow"
+     },
+     "signature": {
+      "created": "2026-12-12T03:55:00.328Z",
+      "creator": "https://peertube.test/accounts/carol",
+      "signatureValue": "nbTc1kzKxMmOlr6cFxQz7kFqG3QvdnHz5CekfVTNmIJTKBiUCa4LBQAX0GZjr8rQ47te4uLRuu2TB/SpN8X8k9iyl+M9peMY4jihTf8F6RRxKKEKGB6NlMJDHDLVJ2ONKZOfFNZCreXEd9x0G5grol2moMGfP6kFr/UZJYR20sV0b2oJGh/jDmvKcRu3z0eZs8GJGFdt7Y2H74I65T16MQ7yACo9UcrE1yiOa2I094g+0ts1vTZrngMNNQGslczC6RyTsJkzdH9GYxmhM1MxYAi62G0poDRmB0KtG5VeNvpLsNo9iXyrkU44Vq7VgYg3RFfho1Sp1z7rXCqfeffszA==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Undo"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "CreateVideo": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      }
+     ],
+     "actor": "https://peertube.test/video-channels/carol_channel",
+     "id": "https://peertube.test/accepts/follows/1",
+     "object": {
+      "actor": "https://piefed.test/u/alice",
+      "id": "https://piefed.test/activities/follow/69e164cf-d5b8-4838-8633-b24bbc96bf38",
+      "object": "https://peertube.test/video-channels/carol_channel",
+      "type": "Follow"
+     },
+     "signature": {
+      "created": "2026-12-12T03:55:03.113Z",
+      "creator": "https://peertube.test/video-channels/carol_channel",
+      "signatureValue": "N+itSh/v7kn3mCCBug4ki7qeH+hZt3bUHa7+cFbUvmR7SB6YHLJs9FUifW07PvwywvBqLneBbllGXq7+rrOqULeNMV3isY8X/tKHtNcVP3KbUMiRzJwPnwiU5FI4jeQopkKzsdwgHHfrwv7VBwGBH4M9aCC0V/JydcW0KPGXB945wAoZSoYarCMWLCxj4LoHT8Y8kF7VfE4s0VhrabunlZN7rF7N/a8VeKtdp21ObAuctvusSzo56G4uvmtukvwMw8VFkCUfF4lobvj3WBoiKLw9Wx+pE98LTUnGvUDC4MSZpqGmJ74mORNf168Atup0P5huHonIWQLBNw881Zmmxw==",
+      "type": "RsaSignature2017"
+     },
+     "type": "Accept"
+    },
+    "result": "ignored",
+    "message": "Already aware of this activity (before any signature check)"
+   },
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      }
+     ],
+     "actor": "https://peertube.test/accounts/peertube",
+     "cc": [
+      "https://peertube.test/accounts/peertube/followers"
+     ],
+     "id": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/announces/1",
+     "object": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8",
+     "signature": {
+      "created": "2026-12-12T03:55:06.408Z",
+      "creator": "https://peertube.test/accounts/peertube",
+      "signatureValue": "3Pg0zl2jRHY7K2BN1CvFZi6wY7fZtrmyi2JR38ciYrDkZ0arjIAaBpON6Du4XLjzz3pdinnHYBlO9HYS90ZDscG+Of+Q3yL0nm/RoGsI/mp7TyOCzSZRThSI2Ijx+j36ttCFjCNegKTomNdYEn0WzEPp+PlaemygCJSncUFpT39ihMvcFJ/1qYGMy0meq6AFN4tOyFPipSxBWtLMUtLxnJu/SrlPLNxwJzq4zgW4QrYPjNnEtWEk3vQny2SwfNafenn6BeXJgXnMw7gwU1J+vaClHhs6S2CO4jsplriaTSyQ1WgLI5iLCJyv3A9UmURr1f/b/VhCaADgFMkWrjPDlQ==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Announce"
+    },
+    "result": "ignored",
+    "message": "PeerTube View or CacheFile activity"
+   },
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      }
+     ],
+     "actor": "https://peertube.test/video-channels/carol_channel",
+     "cc": [
+      "https://peertube.test/video-channels/carol_channel/followers"
+     ],
+     "id": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/announces/5",
+     "object": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8",
+     "signature": {
+      "created": "2026-12-12T03:55:06.328Z",
+      "creator": "https://peertube.test/video-channels/carol_channel",
+      "signatureValue": "yB8O5g+ab7y8LpTaDYoTfWnrm9q1yW56O8DYEtVxdth/1Hdz8o09ZBn0f3UvtXM5VSGsrLKvS4/7oUgEvuNzt8atdHhTHNw06IJnAcuYf5mN5sy3PtiwoX+KPUonYo6d8X4WBSU2USUDqBooYboLZ2aPafK5NUT6EDSlK4NGZ63XCSenFHWcuma2QD5zbDt4dAin/3fO21oCmRtF9fyzkEzI616U9Y5EWtLExe2HMWmx4ehvZ9BtFSzCbLUw9NWqFuiznmPsWYkyACzkjvarTb/q+r2q9sDvRFW+kKNDUAz+sHOYZzCl4vfs/Qhc2sPOXPLtHbfE2m/456MadeZN6g==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Announce"
+    },
+    "result": "success",
+    "message": null
+   },
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      },
+      {
+       "Hashtag": "as:Hashtag",
+       "Infohash": "pt:Infohash",
+       "PropertyValue": "sc:PropertyValue",
+       "SensitiveTag": "pt:SensitiveTag",
+       "aiUsage": {
+        "@id": "pt:aiUsage",
+        "@type": "sc:Number"
+       },
+       "aspectRatio": {
+        "@id": "pt:aspectRatio",
+        "@type": "sc:Float"
+       },
+       "automaticallyGenerated": "pt:automaticallyGenerated",
+       "canReply": "pt:canReply",
+       "category": "sc:category",
+       "comments": {
+        "@id": "as:comments",
+        "@type": "@id"
+       },
+       "commentsPolicy": {
+        "@id": "pt:commentsPolicy",
+        "@type": "sc:Number"
+       },
+       "commercialContent": {
+        "@id": "pt:commercialContent",
+        "@type": "sc:Number"
+       },
+       "dislikes": {
+        "@id": "as:dislikes",
+        "@type": "@id"
+       },
+       "downloadEnabled": {
+        "@id": "pt:downloadEnabled",
+        "@type": "sc:Boolean"
+       },
+       "downloads": {
+        "@id": "pt:downloads",
+        "@type": "sc:Number"
+       },
+       "dvrWindow": {
+        "@id": "pt:dvrWindow",
+        "@type": "sc:Duration"
+       },
+       "embedUrl": "sc:embedUrl",
+       "fps": {
+        "@id": "pt:fps",
+        "@type": "sc:Number"
+       },
+       "hasParts": "sc:hasParts",
+       "identifier": "sc:identifier",
+       "isLiveBroadcast": "sc:isLiveBroadcast",
+       "language": "sc:inLanguage",
+       "latencyMode": {
+        "@id": "pt:latencyMode",
+        "@type": "sc:Number"
+       },
+       "licence": "sc:license",
+       "likes": {
+        "@id": "as:likes",
+        "@type": "@id"
+       },
+       "liveSaveReplay": {
+        "@id": "pt:liveSaveReplay",
+        "@type": "sc:Boolean"
+       },
+       "originallyPublishedAt": "sc:datePublished",
+       "permanentLive": {
+        "@id": "pt:permanentLive",
+        "@type": "sc:Boolean"
+       },
+       "playerSettings": "pt:playerSettings",
+       "pt": "https://joinpeertube.org/ns#",
+       "recommendationScope": {
+        "@id": "pt:recommendationScope",
+        "@type": "sc:Number"
+       },
+       "sc": "http://schema.org/",
+       "schedules": "sc:eventSchedule",
+       "sensitive": "as:sensitive",
+       "shares": {
+        "@id": "as:shares",
+        "@type": "@id"
+       },
+       "size": {
+        "@id": "pt:size",
+        "@type": "sc:Number"
+       },
+       "startDate": "sc:startDate",
+       "state": {
+        "@id": "pt:state",
+        "@type": "sc:Number"
+       },
+       "subtitleLanguage": "sc:subtitleLanguage",
+       "support": {
+        "@id": "pt:support",
+        "@type": "sc:Text"
+       },
+       "tileDuration": {
+        "@id": "pt:tileDuration",
+        "@type": "sc:Duration"
+       },
+       "tileHeight": {
+        "@id": "pt:tileHeight",
+        "@type": "sc:Number"
+       },
+       "tileWidth": {
+        "@id": "pt:tileWidth",
+        "@type": "sc:Number"
+       },
+       "uploadDate": "sc:uploadDate",
+       "uuid": {
+        "@id": "pt:uuid",
+        "@type": "sc:identifier"
+       },
+       "value": "sc:value",
+       "views": {
+        "@id": "pt:views",
+        "@type": "sc:Number"
+       },
+       "waitTranscoding": {
+        "@id": "pt:waitTranscoding",
+        "@type": "sc:Boolean"
+       }
+      }
+     ],
+     "actor": "https://peertube.test/accounts/carol",
+     "cc": [
+      "https://peertube.test/accounts/carol/followers"
+     ],
+     "id": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/updates/2026-12-12T03:55:06.256Z",
+     "object": {
+      "aiUsage": 1,
+      "aspectRatio": 1,
+      "attributedTo": [
+       {
+        "id": "https://peertube.test/accounts/carol",
+        "type": "Person"
+       },
+       {
+        "id": "https://peertube.test/video-channels/carol_channel",
+        "type": "Group"
+       }
+      ],
+      "audience": "https://peertube.test/video-channels/carol_channel",
+      "canReply": null,
+      "cc": [
+       "https://peertube.test/accounts/carol/followers"
+      ],
+      "comments": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/comments",
+      "commentsPolicy": 1,
+      "commercialContent": 1,
+      "content": null,
+      "dislikes": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/dislikes",
+      "downloadEnabled": true,
+      "downloads": 0,
+      "duration": "PT1S",
+      "dvrWindow": null,
+      "embedUrl": "https://peertube.test/videos/embed/sVubkraoKCgPAV1PvaCY9q",
+      "hasParts": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/chapters",
+      "icon": [
+       {
+        "height": 157,
+        "mediaType": "image/jpeg",
+        "type": "Image",
+        "url": "https://peertube.test/lazy-static/thumbnails/18e6f152-2e2c-4220-9e6e-6ace2353da27.jpg",
+        "width": 280
+       },
+       {
+        "height": 480,
+        "mediaType": "image/jpeg",
+        "type": "Image",
+        "url": "https://peertube.test/lazy-static/thumbnails/1ec599c5-6278-41d1-9d97-2bb6dcaaa294.jpg",
+        "width": 850
+       },
+       {
+        "height": 720,
+        "mediaType": "image/jpeg",
+        "type": "Image",
+        "url": "https://peertube.test/lazy-static/thumbnails/ff2749ae-919b-4174-a665-0ae86a419aa1.jpg",
+        "width": 1280
+       },
+       {
+        "height": 1400,
+        "mediaType": "image/jpeg",
+        "type": "Image",
+        "url": "https://peertube.test/lazy-static/thumbnails/7eec5d10-ccd5-49e0-a58d-074273faee88.jpg",
+        "width": 1400
+       },
+       {
+        "height": 1080,
+        "mediaType": "image/jpeg",
+        "type": "Image",
+        "url": "https://peertube.test/lazy-static/thumbnails/7cd36b5e-1da2-4f00-80c0-8562befd5b72.jpg",
+        "width": 1920
+       }
+      ],
+      "id": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8",
+      "isLiveBroadcast": false,
+      "latencyMode": null,
+      "likes": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/likes",
+      "liveSaveReplay": null,
+      "mediaType": "text/markdown",
+      "name": "PeerTube video 1fed8dd6",
+      "originallyPublishedAt": null,
+      "permanentLive": null,
+      "playerSettings": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/player-settings",
+      "published": "2026-12-12T03:55:06.256Z",
+      "recommendationScope": 1,
+      "schedules": [],
+      "sensitive": false,
+      "shares": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/announces",
+      "state": 1,
+      "subtitleLanguage": [],
+      "summary": null,
+      "support": null,
+      "tag": [],
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public",
+       "https://peertube.test/video-channels/carol_channel"
+      ],
+      "type": "Video",
+      "updated": "2026-12-12T03:55:06.256Z",
+      "url": [
+       {
+        "href": "https://peertube.test/w/sVubkraoKCgPAV1PvaCY9q",
+        "mediaType": "text/html",
+        "type": "Link"
+       },
+       {
+        "href": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8",
+        "mediaType": "text/html",
+        "type": "Link"
+       },
+       {
+        "attachment": [
+         {
+          "name": "ffprobe_codec_type",
+          "type": "PropertyValue",
+          "value": "audio"
+         },
+         {
+          "name": "peertube_format_flag",
+          "type": "PropertyValue",
+          "value": "web-video"
+         }
+        ],
+        "fps": 0,
+        "height": 0,
+        "href": "https://peertube.test/static/web-videos/13a44832-9749-414b-b48e-cfa6755d4c33-0.mp4",
+        "mediaType": "video/mp4",
+        "size": 9981,
+        "type": "Link",
+        "width": 0
+       },
+       {
+        "fps": 0,
+        "height": 0,
+        "href": "https://peertube.test/api/v1/videos/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/metadata/17",
+        "mediaType": "application/json",
+        "rel": [
+         "metadata",
+         "video/mp4"
+        ],
+        "type": "Link",
+        "width": 0
+       },
+       {
+        "fps": 0,
+        "height": 0,
+        "href": "https://peertube.test/lazy-static/torrents/096ef736-b235-46eb-a9f9-78c422f16d77-0.torrent",
+        "mediaType": "application/x-bittorrent",
+        "type": "Link",
+        "width": 0
+       },
+       {
+        "fps": 0,
+        "height": 0,
+        "href": "magnet:?xs=https%3A%2F%2Fpeertube.test%2Flazy-static%2Ftorrents%2F096ef736-b235-46eb-a9f9-78c422f16d77-0.torrent&xt=urn:btih:b1174e5e7a03e7773139a0d9898bd306cbcaf976&dn=PeerTube+video+1fed8dd6&tr=https%3A%2F%2Fpeertube.test%2Ftracker%2Fannounce&tr=wss%3A%2F%2Fpeertube.test%3A443%2Ftracker%2Fsocket&ws=https%3A%2F%2Fpeertube.test%2Fstatic%2Fweb-videos%2F13a44832-9749-414b-b48e-cfa6755d4c33-0.mp4",
+        "mediaType": "application/x-bittorrent;x-scheme-handler/magnet",
+        "type": "Link",
+        "width": 0
+       },
+       {
+        "href": "https://peertube.test/static/streaming-playlists/hls/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/a0243bc3-f081-4412-b575-5ad2935d3379-master.m3u8",
+        "mediaType": "application/x-mpegURL",
+        "tag": [
+         {
+          "name": "zshpwIKcqEvZPDzQPBzS",
+          "type": "Infohash"
+         },
+         {
+          "href": "https://peertube.test/static/streaming-playlists/hls/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/947e5620-09bd-4b5c-bb85-1e0f148b4a09-segments-sha256.json",
+          "mediaType": "application/json",
+          "name": "sha256",
+          "type": "Link"
+         },
+         {
+          "attachment": [
+           {
+            "name": "ffprobe_codec_type",
+            "type": "PropertyValue",
+            "value": "audio"
+           },
+           {
+            "name": "ffprobe_codec_type",
+            "type": "PropertyValue",
+            "value": "video"
+           },
+           {
+            "name": "peertube_format_flag",
+            "type": "PropertyValue",
+            "value": "fragmented"
+           }
+          ],
+          "fps": 10,
+          "height": 64,
+          "href": "https://peertube.test/static/streaming-playlists/hls/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/699d1acc-4908-4bcd-a215-a4c23a124152-64-fragmented.mp4",
+          "mediaType": "video/mp4",
+          "size": 12955,
+          "type": "Link",
+          "width": 64
+         },
+         {
+          "fps": 10,
+          "height": 64,
+          "href": "https://peertube.test/api/v1/videos/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/metadata/16",
+          "mediaType": "application/json",
+          "rel": [
+           "metadata",
+           "video/mp4"
+          ],
+          "type": "Link",
+          "width": 64
+         },
+         {
+          "fps": 10,
+          "height": 64,
+          "href": "https://peertube.test/lazy-static/torrents/e52b7bf5-6bda-48c3-b094-79dfb847f346-64-hls.torrent",
+          "mediaType": "application/x-bittorrent",
+          "type": "Link",
+          "width": 64
+         },
+         {
+          "fps": 10,
+          "height": 64,
+          "href": "magnet:?xs=https%3A%2F%2Fpeertube.test%2Flazy-static%2Ftorrents%2Fe52b7bf5-6bda-48c3-b094-79dfb847f346-64-hls.torrent&xt=urn:btih:cc6f75b3ab5133548e66400f3558893970471b0f&dn=PeerTube+video+1fed8dd6&tr=https%3A%2F%2Fpeertube.test%2Ftracker%2Fannounce&tr=wss%3A%2F%2Fpeertube.test%3A443%2Ftracker%2Fsocket&ws=https%3A%2F%2Fpeertube.test%2Fstatic%2Fstreaming-playlists%2Fhls%2Fda0563f1-0b49-4168-b0cf-9eb0c45b5ad8%2F699d1acc-4908-4bcd-a215-a4c23a124152-64-fragmented.mp4",
+          "mediaType": "application/x-bittorrent;x-scheme-handler/magnet",
+          "type": "Link",
+          "width": 64
+         }
+        ],
+        "type": "Link"
+       },
+       {
+        "href": "https://peertube.test/tracker/announce",
+        "name": "tracker-http",
+        "rel": [
+         "tracker",
+         "http"
+        ],
+        "type": "Link"
+       },
+       {
+        "href": "wss://peertube.test:443/tracker/socket",
+        "name": "tracker-websocket",
+        "rel": [
+         "tracker",
+         "websocket"
+        ],
+        "type": "Link"
+       }
+      ],
+      "uuid": "da0563f1-0b49-4168-b0cf-9eb0c45b5ad8",
+      "views": 0,
+      "waitTranscoding": false
+     },
+     "signature": {
+      "created": "2026-12-12T03:55:07.734Z",
+      "creator": "https://peertube.test/accounts/carol",
+      "signatureValue": "X8grvC6N+8YBlfqemiUeJEsk8RwIfphZmJClAXijf8VhoAGMUhFqyOBDc8Y/bNAZVLnoLu3ZsubhAn0F9f3yCuqMCM4iwFiQ/bPjxpqBzhAsjbmKiKejemWDKvO7wiRma7tK8Lmek7qcY04sQM/ap9VbsBoR8J1kZDzOWHC45DB1jPDK2lJjkmWAJjh5oKe9mXjFJM4Bk+nMuI0oyrHMFeixEIHDtyVZN/lHmIRQtRghUs26uOY9Rc2dwqIOkXuIjuVAJZ8LJ+++X2vjJVE+UIF2SAJI+slwomVRTp8ckLk9+Z78ZFFRsuTaCsw9xzNl3lLaGnDjyFaxIJHzB21SZw==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public",
+      "https://peertube.test/video-channels/carol_channel"
+     ],
+     "type": "Update"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "UpdateVideo": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      },
+      {
+       "Hashtag": "as:Hashtag",
+       "Infohash": "pt:Infohash",
+       "PropertyValue": "sc:PropertyValue",
+       "SensitiveTag": "pt:SensitiveTag",
+       "aiUsage": {
+        "@id": "pt:aiUsage",
+        "@type": "sc:Number"
+       },
+       "aspectRatio": {
+        "@id": "pt:aspectRatio",
+        "@type": "sc:Float"
+       },
+       "automaticallyGenerated": "pt:automaticallyGenerated",
+       "canReply": "pt:canReply",
+       "category": "sc:category",
+       "comments": {
+        "@id": "as:comments",
+        "@type": "@id"
+       },
+       "commentsPolicy": {
+        "@id": "pt:commentsPolicy",
+        "@type": "sc:Number"
+       },
+       "commercialContent": {
+        "@id": "pt:commercialContent",
+        "@type": "sc:Number"
+       },
+       "dislikes": {
+        "@id": "as:dislikes",
+        "@type": "@id"
+       },
+       "downloadEnabled": {
+        "@id": "pt:downloadEnabled",
+        "@type": "sc:Boolean"
+       },
+       "downloads": {
+        "@id": "pt:downloads",
+        "@type": "sc:Number"
+       },
+       "dvrWindow": {
+        "@id": "pt:dvrWindow",
+        "@type": "sc:Duration"
+       },
+       "embedUrl": "sc:embedUrl",
+       "fps": {
+        "@id": "pt:fps",
+        "@type": "sc:Number"
+       },
+       "hasParts": "sc:hasParts",
+       "identifier": "sc:identifier",
+       "isLiveBroadcast": "sc:isLiveBroadcast",
+       "language": "sc:inLanguage",
+       "latencyMode": {
+        "@id": "pt:latencyMode",
+        "@type": "sc:Number"
+       },
+       "licence": "sc:license",
+       "likes": {
+        "@id": "as:likes",
+        "@type": "@id"
+       },
+       "liveSaveReplay": {
+        "@id": "pt:liveSaveReplay",
+        "@type": "sc:Boolean"
+       },
+       "originallyPublishedAt": "sc:datePublished",
+       "permanentLive": {
+        "@id": "pt:permanentLive",
+        "@type": "sc:Boolean"
+       },
+       "playerSettings": "pt:playerSettings",
+       "pt": "https://joinpeertube.org/ns#",
+       "recommendationScope": {
+        "@id": "pt:recommendationScope",
+        "@type": "sc:Number"
+       },
+       "sc": "http://schema.org/",
+       "schedules": "sc:eventSchedule",
+       "sensitive": "as:sensitive",
+       "shares": {
+        "@id": "as:shares",
+        "@type": "@id"
+       },
+       "size": {
+        "@id": "pt:size",
+        "@type": "sc:Number"
+       },
+       "startDate": "sc:startDate",
+       "state": {
+        "@id": "pt:state",
+        "@type": "sc:Number"
+       },
+       "subtitleLanguage": "sc:subtitleLanguage",
+       "support": {
+        "@id": "pt:support",
+        "@type": "sc:Text"
+       },
+       "tileDuration": {
+        "@id": "pt:tileDuration",
+        "@type": "sc:Duration"
+       },
+       "tileHeight": {
+        "@id": "pt:tileHeight",
+        "@type": "sc:Number"
+       },
+       "tileWidth": {
+        "@id": "pt:tileWidth",
+        "@type": "sc:Number"
+       },
+       "uploadDate": "sc:uploadDate",
+       "uuid": {
+        "@id": "pt:uuid",
+        "@type": "sc:identifier"
+       },
+       "value": "sc:value",
+       "views": {
+        "@id": "pt:views",
+        "@type": "sc:Number"
+       },
+       "waitTranscoding": {
+        "@id": "pt:waitTranscoding",
+        "@type": "sc:Boolean"
+       }
+      }
+     ],
+     "actor": "https://peertube.test/accounts/carol",
+     "cc": [
+      "https://peertube.test/accounts/carol/followers"
+     ],
+     "id": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/updates/2026-12-12T03:55:08.739Z",
+     "object": {
+      "aiUsage": 1,
+      "aspectRatio": 1,
+      "attributedTo": [
+       {
+        "id": "https://peertube.test/accounts/carol",
+        "type": "Person"
+       },
+       {
+        "id": "https://peertube.test/video-channels/carol_channel",
+        "type": "Group"
+       }
+      ],
+      "audience": "https://peertube.test/video-channels/carol_channel",
+      "canReply": null,
+      "cc": [
+       "https://peertube.test/accounts/carol/followers"
+      ],
+      "comments": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/comments",
+      "commentsPolicy": 1,
+      "commercialContent": 1,
+      "content": null,
+      "dislikes": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/dislikes",
+      "downloadEnabled": true,
+      "downloads": 0,
+      "duration": "PT1S",
+      "dvrWindow": null,
+      "embedUrl": "https://peertube.test/videos/embed/sVubkraoKCgPAV1PvaCY9q",
+      "hasParts": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/chapters",
+      "icon": [
+       {
+        "height": 157,
+        "mediaType": "image/jpeg",
+        "type": "Image",
+        "url": "https://peertube.test/lazy-static/thumbnails/18e6f152-2e2c-4220-9e6e-6ace2353da27.jpg",
+        "width": 280
+       },
+       {
+        "height": 480,
+        "mediaType": "image/jpeg",
+        "type": "Image",
+        "url": "https://peertube.test/lazy-static/thumbnails/1ec599c5-6278-41d1-9d97-2bb6dcaaa294.jpg",
+        "width": 850
+       },
+       {
+        "height": 720,
+        "mediaType": "image/jpeg",
+        "type": "Image",
+        "url": "https://peertube.test/lazy-static/thumbnails/ff2749ae-919b-4174-a665-0ae86a419aa1.jpg",
+        "width": 1280
+       },
+       {
+        "height": 1400,
+        "mediaType": "image/jpeg",
+        "type": "Image",
+        "url": "https://peertube.test/lazy-static/thumbnails/7eec5d10-ccd5-49e0-a58d-074273faee88.jpg",
+        "width": 1400
+       },
+       {
+        "height": 1080,
+        "mediaType": "image/jpeg",
+        "type": "Image",
+        "url": "https://peertube.test/lazy-static/thumbnails/7cd36b5e-1da2-4f00-80c0-8562befd5b72.jpg",
+        "width": 1920
+       }
+      ],
+      "id": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8",
+      "isLiveBroadcast": false,
+      "latencyMode": null,
+      "likes": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/likes",
+      "liveSaveReplay": null,
+      "mediaType": "text/markdown",
+      "name": "PeerTube video renamed 1fed8dd6",
+      "originallyPublishedAt": null,
+      "permanentLive": null,
+      "playerSettings": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/player-settings",
+      "published": "2026-12-12T03:55:06.256Z",
+      "recommendationScope": 1,
+      "schedules": [],
+      "sensitive": false,
+      "shares": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/announces",
+      "state": 1,
+      "subtitleLanguage": [],
+      "summary": null,
+      "support": null,
+      "tag": [],
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public",
+       "https://peertube.test/video-channels/carol_channel"
+      ],
+      "type": "Video",
+      "updated": "2026-12-12T03:55:08.739Z",
+      "url": [
+       {
+        "href": "https://peertube.test/w/sVubkraoKCgPAV1PvaCY9q",
+        "mediaType": "text/html",
+        "type": "Link"
+       },
+       {
+        "href": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8",
+        "mediaType": "text/html",
+        "type": "Link"
+       },
+       {
+        "attachment": [
+         {
+          "name": "ffprobe_codec_type",
+          "type": "PropertyValue",
+          "value": "audio"
+         },
+         {
+          "name": "peertube_format_flag",
+          "type": "PropertyValue",
+          "value": "web-video"
+         }
+        ],
+        "fps": 0,
+        "height": 0,
+        "href": "https://peertube.test/static/web-videos/13a44832-9749-414b-b48e-cfa6755d4c33-0.mp4",
+        "mediaType": "video/mp4",
+        "size": 9981,
+        "type": "Link",
+        "width": 0
+       },
+       {
+        "fps": 0,
+        "height": 0,
+        "href": "https://peertube.test/api/v1/videos/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/metadata/17",
+        "mediaType": "application/json",
+        "rel": [
+         "metadata",
+         "video/mp4"
+        ],
+        "type": "Link",
+        "width": 0
+       },
+       {
+        "fps": 0,
+        "height": 0,
+        "href": "https://peertube.test/lazy-static/torrents/50e1071c-238a-460f-9809-73cffa94764e-0.torrent",
+        "mediaType": "application/x-bittorrent",
+        "type": "Link",
+        "width": 0
+       },
+       {
+        "fps": 0,
+        "height": 0,
+        "href": "magnet:?xs=https%3A%2F%2Fpeertube.test%2Flazy-static%2Ftorrents%2F50e1071c-238a-460f-9809-73cffa94764e-0.torrent&xt=urn:btih:f84f6293af5a0727ce6eafc1eca029d5ea81fae5&dn=PeerTube+video+renamed+1fed8dd6&tr=https%3A%2F%2Fpeertube.test%2Ftracker%2Fannounce&tr=wss%3A%2F%2Fpeertube.test%3A443%2Ftracker%2Fsocket&ws=https%3A%2F%2Fpeertube.test%2Fstatic%2Fweb-videos%2F13a44832-9749-414b-b48e-cfa6755d4c33-0.mp4",
+        "mediaType": "application/x-bittorrent;x-scheme-handler/magnet",
+        "type": "Link",
+        "width": 0
+       },
+       {
+        "href": "https://peertube.test/static/streaming-playlists/hls/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/a0243bc3-f081-4412-b575-5ad2935d3379-master.m3u8",
+        "mediaType": "application/x-mpegURL",
+        "tag": [
+         {
+          "name": "zshpwIKcqEvZPDzQPBzS",
+          "type": "Infohash"
+         },
+         {
+          "href": "https://peertube.test/static/streaming-playlists/hls/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/947e5620-09bd-4b5c-bb85-1e0f148b4a09-segments-sha256.json",
+          "mediaType": "application/json",
+          "name": "sha256",
+          "type": "Link"
+         },
+         {
+          "attachment": [
+           {
+            "name": "ffprobe_codec_type",
+            "type": "PropertyValue",
+            "value": "audio"
+           },
+           {
+            "name": "ffprobe_codec_type",
+            "type": "PropertyValue",
+            "value": "video"
+           },
+           {
+            "name": "peertube_format_flag",
+            "type": "PropertyValue",
+            "value": "fragmented"
+           }
+          ],
+          "fps": 10,
+          "height": 64,
+          "href": "https://peertube.test/static/streaming-playlists/hls/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/699d1acc-4908-4bcd-a215-a4c23a124152-64-fragmented.mp4",
+          "mediaType": "video/mp4",
+          "size": 12955,
+          "type": "Link",
+          "width": 64
+         },
+         {
+          "fps": 10,
+          "height": 64,
+          "href": "https://peertube.test/api/v1/videos/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/metadata/16",
+          "mediaType": "application/json",
+          "rel": [
+           "metadata",
+           "video/mp4"
+          ],
+          "type": "Link",
+          "width": 64
+         },
+         {
+          "fps": 10,
+          "height": 64,
+          "href": "https://peertube.test/lazy-static/torrents/9d2cc6db-2d91-4511-86ee-4e13e87adde7-64-hls.torrent",
+          "mediaType": "application/x-bittorrent",
+          "type": "Link",
+          "width": 64
+         },
+         {
+          "fps": 10,
+          "height": 64,
+          "href": "magnet:?xs=https%3A%2F%2Fpeertube.test%2Flazy-static%2Ftorrents%2F9d2cc6db-2d91-4511-86ee-4e13e87adde7-64-hls.torrent&xt=urn:btih:af5fcb7d0484df9c76c834aae1b738935b8ea333&dn=PeerTube+video+renamed+1fed8dd6&tr=https%3A%2F%2Fpeertube.test%2Ftracker%2Fannounce&tr=wss%3A%2F%2Fpeertube.test%3A443%2Ftracker%2Fsocket&ws=https%3A%2F%2Fpeertube.test%2Fstatic%2Fstreaming-playlists%2Fhls%2Fda0563f1-0b49-4168-b0cf-9eb0c45b5ad8%2F699d1acc-4908-4bcd-a215-a4c23a124152-64-fragmented.mp4",
+          "mediaType": "application/x-bittorrent;x-scheme-handler/magnet",
+          "type": "Link",
+          "width": 64
+         }
+        ],
+        "type": "Link"
+       },
+       {
+        "href": "https://peertube.test/tracker/announce",
+        "name": "tracker-http",
+        "rel": [
+         "tracker",
+         "http"
+        ],
+        "type": "Link"
+       },
+       {
+        "href": "wss://peertube.test:443/tracker/socket",
+        "name": "tracker-websocket",
+        "rel": [
+         "tracker",
+         "websocket"
+        ],
+        "type": "Link"
+       }
+      ],
+      "uuid": "da0563f1-0b49-4168-b0cf-9eb0c45b5ad8",
+      "views": 0,
+      "waitTranscoding": false
+     },
+     "signature": {
+      "created": "2026-12-12T03:55:08.789Z",
+      "creator": "https://peertube.test/accounts/carol",
+      "signatureValue": "ODkyaemjVtseMyotd3wsZWZQg7x4W77LK5Lb9ogQvDCs0PjoHF9OLLMk2Sz4eiTthmkkNeT2TtWEMYOd3v9ZT3euei2wVCy3/vGMX2ZC4KMTrY74+sKaB0t+ffY3j+18lVUQPztc6uLg+QEfZrr3qOw6SUHu4/CxmneNBsrfuTp6tw2U0ycNohiJ2ZT4RdOMSSyTfAiXBZWCJLAEJzlBTO9ho40XzkhSCgArOOcWpMwjo8gyDEavkiFSidzIqM42MnT1xZOsJIsBJKIlrmrabbBl5BBhIe0KWd9zBjRunJUUsseTGBHK4w4elziXGJZyQql7DmXR6oqTjSQb51fmfQ==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public",
+      "https://peertube.test/video-channels/carol_channel"
+     ],
+     "type": "Update"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "CreateNoteOwnVideo": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      },
+      {
+       "pt": "https://joinpeertube.org/ns#",
+       "replyApproval": "pt:replyApproval",
+       "sc": "http://schema.org/"
+      }
+     ],
+     "actor": "https://peertube.test/accounts/carol",
+     "cc": [
+      "https://peertube.test/accounts/carol/followers",
+      "https://peertube.test/accounts/carol",
+      "https://peertube.test/video-channels/carol_channel"
+     ],
+     "id": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/comments/4/activity",
+     "object": {
+      "attributedTo": "https://peertube.test/accounts/carol",
+      "audience": "https://peertube.test/video-channels/carol_channel",
+      "cc": [
+       "https://peertube.test/accounts/carol/followers",
+       "https://peertube.test/accounts/carol",
+       "https://peertube.test/video-channels/carol_channel"
+      ],
+      "content": "On my video 1fed8dd6",
+      "id": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/comments/4",
+      "inReplyTo": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8",
+      "mediaType": "text/markdown",
+      "published": "2026-12-12T03:55:11.297Z",
+      "replyApproval": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/comments/4/approve-reply",
+      "tag": [],
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public"
+      ],
+      "type": "Note",
+      "updated": "2026-12-12T03:55:11.299Z",
+      "url": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/comments/4"
+     },
+     "signature": {
+      "created": "2026-12-12T03:55:11.346Z",
+      "creator": "https://peertube.test/accounts/carol",
+      "signatureValue": "cgC2y/RavvAVozckARNaYiJsCImhgCQ5Pjt7txauwZwDgbGe/Wd+QjTbKMxYe9zC2lLyfsm+mGNO5kkIkXY4B22Kru52dNE8Yd4JuTCplGdxfRZe0ew0rfzdb+KnzVTlHFaemGZp5YOToy35paPsgD/o+GMaO95fZ9bs+eDJv133BX7OBj15JgEVnMI4x/IYebCg1NBRaRwKMtnF7hV95KMkxzkILSwTdhSCdxPfzR486mp5a6YmVF5VO1r4RcRCoTWh9pZUOG3kwpcGnwq2nLEmO0xI9TBmasaS1F1/pcb/VTn1sNmV159VSCOJry3f77ZfWNxSUhbsZMh0W1C0gw==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Create"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "UpdateGroup": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      },
+      {
+       "discoverable": "toot:discoverable",
+       "email": "sc:email",
+       "indexable": "toot:indexable",
+       "lemmy": "https://join-lemmy.org/ns#",
+       "playerSettings": "pt:playerSettings",
+       "playlists": {
+        "@id": "pt:playlists",
+        "@type": "@id"
+       },
+       "postingRestrictedToMods": "lemmy:postingRestrictedToMods",
+       "pt": "https://joinpeertube.org/ns#",
+       "sc": "http://schema.org/",
+       "support": {
+        "@id": "pt:support",
+        "@type": "sc:Text"
+       },
+       "toot": "http://joinmastodon.org/ns#"
+      }
+     ],
+     "actor": "https://peertube.test/video-channels/carol_channel",
+     "cc": [
+      "https://peertube.test/video-channels/carol_channel/followers"
+     ],
+     "id": "https://peertube.test/video-channels/carol_channel/updates/2026-12-12T03:34:46.667Z",
+     "object": {
+      "@context": [
+       "https://www.w3.org/ns/activitystreams",
+       "https://w3id.org/security/v1",
+       {
+        "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+       },
+       {
+        "discoverable": "toot:discoverable",
+        "email": "sc:email",
+        "indexable": "toot:indexable",
+        "lemmy": "https://join-lemmy.org/ns#",
+        "playerSettings": "pt:playerSettings",
+        "playlists": {
+         "@id": "pt:playlists",
+         "@type": "@id"
+        },
+        "postingRestrictedToMods": "lemmy:postingRestrictedToMods",
+        "pt": "https://joinpeertube.org/ns#",
+        "sc": "http://schema.org/",
+        "support": {
+         "@id": "pt:support",
+         "@type": "sc:Text"
+        },
+        "toot": "http://joinmastodon.org/ns#"
+       }
+      ],
+      "attributedTo": [
+       "https://peertube.test/accounts/carol"
+      ],
+      "cc": [
+       "https://peertube.test/video-channels/carol_channel/followers"
+      ],
+      "discoverable": true,
+      "email": null,
+      "endpoints": {
+       "sharedInbox": "https://peertube.test/inbox"
+      },
+      "followers": "https://peertube.test/video-channels/carol_channel/followers",
+      "following": "https://peertube.test/video-channels/carol_channel/following",
+      "id": "https://peertube.test/video-channels/carol_channel",
+      "inbox": "https://peertube.test/video-channels/carol_channel/inbox",
+      "indexable": true,
+      "name": "Main carol channel",
+      "outbox": "https://peertube.test/video-channels/carol_channel/outbox",
+      "playerSettings": "https://peertube.test/video-channels/carol_channel/player-settings",
+      "playlists": "https://peertube.test/video-channels/carol_channel/playlists",
+      "postingRestrictedToMods": true,
+      "preferredUsername": "carol_channel",
+      "publicKey": {
+       "id": "https://peertube.test/video-channels/carol_channel#main-key",
+       "owner": "https://peertube.test/video-channels/carol_channel",
+       "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA76wXOK47D1hrV8zynctW\nyrAukceSIQXl89FhnavozCwPpx082Sr8U08b6uN3F+iMkyY0Cr3PCTWRRhJa8Wf3\nyiuUYJRl55321jX+mM1F6AlL4Gx/gxQ/mP6/nszy0mpLFQG5j/XiLTKDJLZ7joEq\nuKPBLtb6n/qtXwhpG/6eX5JrbmeXcFDd57Ph3A2dBFLTsBcg18WH4wo0vr7LAhhH\nCGbH1mMbuU1ktCrsYDEBjCbiMPWCnSqcQkx8NsfmQbWkg7uIAjBnP2Rgnm22skpb\ndoUtx8mOYLf2tSDfV5ETPF/Bg1zY2iYgidGang/SA6DLe3VT8hsTgFO/4FsG/297\nvwIDAQAB\n-----END PUBLIC KEY-----\n"
+      },
+      "published": "2026-12-12T03:33:47.606Z",
+      "summary": "Channel 1fed8dd6",
+      "support": null,
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public"
+      ],
+      "type": "Group",
+      "url": [
+       {
+        "href": "https://peertube.test/c/carol_channel/videos",
+        "mediaType": "text/html",
+        "type": "Link"
+       },
+       {
+        "href": "https://peertube.test/c/carol_channel",
+        "mediaType": "text/html",
+        "type": "Link"
+       },
+       {
+        "href": "https://peertube.test/video-channels/carol_channel",
+        "mediaType": "text/html",
+        "type": "Link"
+       }
+      ]
+     },
+     "signature": {
+      "created": "2026-12-12T03:55:13.876Z",
+      "creator": "https://peertube.test/video-channels/carol_channel",
+      "signatureValue": "PI43/MX99PRWURQZ6rYrAdPLV6UR/5zju50AyQLPDP7BhNbkEr2bh+TlCrCP9LbCDZDZpQISzfj7uwk8zwuvKb6kW89Qo+5OO1v9e4t1EAoWXicDYQCbIUOHtwXMipPHIC+HX6HXSd03KOj+bV00NlUBSVSzlb48xyY3Zizr67NrK/sa7+5fauqbN/o7cBtsOWU/7sFTngfdAysRS7xxyefI6+5GTr3x+YJtbVqvQfzZxSxULRMM7jnnCUT0/AhpfOF3b6LaVfUC2nGs2z/PQbq33hoC206Ob2D+7rfSDTtQSPp7Y/LA+MhE6APrj3x0BUwUJ/fcKwAI7lRxoiRwmg==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Update"
+    },
+    "result": "ignored",
+    "message": "Already aware of this activity (before any signature check)"
+   }
+  ],
+  "UpdatePerson": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      },
+      {
+       "discoverable": "toot:discoverable",
+       "email": "sc:email",
+       "indexable": "toot:indexable",
+       "lemmy": "https://join-lemmy.org/ns#",
+       "playerSettings": "pt:playerSettings",
+       "playlists": {
+        "@id": "pt:playlists",
+        "@type": "@id"
+       },
+       "postingRestrictedToMods": "lemmy:postingRestrictedToMods",
+       "pt": "https://joinpeertube.org/ns#",
+       "sc": "http://schema.org/",
+       "support": {
+        "@id": "pt:support",
+        "@type": "sc:Text"
+       },
+       "toot": "http://joinmastodon.org/ns#"
+      }
+     ],
+     "actor": "https://peertube.test/accounts/carol",
+     "cc": [
+      "https://peertube.test/accounts/carol/followers"
+     ],
+     "id": "https://peertube.test/accounts/carol/updates/2026-12-12T03:55:00.324Z",
+     "object": {
+      "@context": [
+       "https://www.w3.org/ns/activitystreams",
+       "https://w3id.org/security/v1",
+       {
+        "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+       },
+       {
+        "discoverable": "toot:discoverable",
+        "email": "sc:email",
+        "indexable": "toot:indexable",
+        "lemmy": "https://join-lemmy.org/ns#",
+        "playerSettings": "pt:playerSettings",
+        "playlists": {
+         "@id": "pt:playlists",
+         "@type": "@id"
+        },
+        "postingRestrictedToMods": "lemmy:postingRestrictedToMods",
+        "pt": "https://joinpeertube.org/ns#",
+        "sc": "http://schema.org/",
+        "support": {
+         "@id": "pt:support",
+         "@type": "sc:Text"
+        },
+        "toot": "http://joinmastodon.org/ns#"
+       }
+      ],
+      "cc": [
+       "https://peertube.test/accounts/carol/followers"
+      ],
+      "discoverable": true,
+      "endpoints": {
+       "sharedInbox": "https://peertube.test/inbox"
+      },
+      "followers": "https://peertube.test/accounts/carol/followers",
+      "following": "https://peertube.test/accounts/carol/following",
+      "id": "https://peertube.test/accounts/carol",
+      "inbox": "https://peertube.test/accounts/carol/inbox",
+      "indexable": true,
+      "name": "carol",
+      "outbox": "https://peertube.test/accounts/carol/outbox",
+      "playlists": "https://peertube.test/accounts/carol/playlists",
+      "preferredUsername": "carol",
+      "publicKey": {
+       "id": "https://peertube.test/accounts/carol#main-key",
+       "owner": "https://peertube.test/accounts/carol",
+       "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArJe5zaux6vjJABluAcee\nt5cFyar6k2xquawpjRY/NEFVqtzHDE1bA0eKUogapPbIaIbRqwBpY5l0uw0pWCGL\niSKxjA1gSwkd/nO34mpWASuwQunUYqYZevC09UrT5RBU2fw70q/7Nr5HTmMwFK0O\nZQ8+Va0gNCUvu9ShdIdWM+U5t99zByLcfYf+wsLCtZbecJNhx89woqW2GyEQa72l\n3QGitmK6PiqMDmR/CCi3F/Grw0PrCCa8NFSYsFy24r41Oye5hFmToEynDBWe8B2P\nw4P+by1WN87NLQBeP02UF5VHuMiXCZf+Tg2Vfba1O3ZMih6ty21glkG1o62ufC9L\nKQIDAQAB\n-----END PUBLIC KEY-----\n"
+      },
+      "published": "2026-12-12T03:33:47.596Z",
+      "summary": "Account 1fed8dd6",
+      "to": [
+       "https://www.w3.org/ns/activitystreams#Public"
+      ],
+      "type": "Person",
+      "url": [
+       {
+        "href": "https://peertube.test/a/carol/video-channels",
+        "mediaType": "text/html",
+        "type": "Link"
+       },
+       {
+        "href": "https://peertube.test/a/carol",
+        "mediaType": "text/html",
+        "type": "Link"
+       },
+       {
+        "href": "https://peertube.test/accounts/carol",
+        "mediaType": "text/html",
+        "type": "Link"
+       }
+      ]
+     },
+     "signature": {
+      "created": "2026-12-12T03:55:16.432Z",
+      "creator": "https://peertube.test/accounts/carol",
+      "signatureValue": "TLGlCuDyLoI1vWx2au/JQGHeYoeAEoDma9N08LXi9+idYlP/IjdY8rbHJ+06Of7k3JbmETaixXSoFg4a5hbIZ3g41685JjxHDFQRLUtCRH9LP1rPWTN0H/1pWQNVRzN5jOwyax1GLLR/9W8r8T3E8y3+qKO5H8+KOpRhVVsqbdeeckbdEIQX/ZM3Iwh0DW8cYd6OQCTEJVac11rnr5/2WrFURDmFS0MvjA5VKr/YAE64kLql1xxAy/AdzZNF+nTgwTj+hg3hqryDb+WBpy2yHmDc9ec/ANJcO8YkuX0hXq6FAiPBOW3MdYrUG7r9tGvNFrCv8VucO91S0d85wN7u9Q==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public"
+     ],
+     "type": "Update"
+    },
+    "result": "success",
+    "message": null
+   }
+  ],
+  "DeleteVideo": [
+   {
+    "document": {
+     "@context": [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1",
+      {
+       "RsaSignature2017": "https://w3id.org/security#RsaSignature2017"
+      }
+     ],
+     "actor": "https://peertube.test/accounts/carol",
+     "cc": [
+      "https://peertube.test/accounts/carol/followers"
+     ],
+     "id": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8/delete",
+     "object": "https://peertube.test/videos/watch/da0563f1-0b49-4168-b0cf-9eb0c45b5ad8",
+     "signature": {
+      "created": "2026-12-12T03:55:19.002Z",
+      "creator": "https://peertube.test/accounts/carol",
+      "signatureValue": "nTTIj9zRef4I4IxJ6/2cOH1uj4ZcDSpJUDSGffAX+YtUK/IB2dz3Xq6iF1YvNygf1iW9q95B7tuM7c9ytrbDlEv1pkapmc+WJY2MCWdQyresXldK/VajvYTZjsBPidqI264X8MTtdAwd3EtxPbQiTgz88O1uUsXckzoCeyoSkjSulwkcPDvn8/SUAGQKNTVRLz9YTPois1T0TFkl3eP/KmcX5UjB6hRubfJm2I6pWZ4XM31Tthf2Ybjpx9s4PV1aQxRDa3/LuD0c5ZLH1kuVOM+QFGMETfiiKz9YMwBDOlQAg0O+xEiidY9OMER6X9CMqnuS7erVkZam0EVnY+64Yw==",
+      "type": "RsaSignature2017"
+     },
+     "to": [
+      "https://www.w3.org/ns/activitystreams#Public",
+      "https://peertube.test/video-channels/carol_channel"
+     ],
+     "type": "Delete"
+    },
+    "result": "success",
+    "message": null
+   }
+  ]
+ }
+}
