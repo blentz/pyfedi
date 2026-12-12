@@ -295,6 +295,9 @@ def test_unbanning_someone_who_is_not_banned_is_harmless(
         response = client.post(target, data={'csrf_token': token})
 
     assert response.status_code == 302
+    assert CommunityBan.query.filter_by(community_id=community.id, user_id=member.id).count() == 0
+    membership = CommunityMember.query.filter_by(community_id=community.id, user_id=member.id).one()
+    assert membership.is_banned is False
 
 
 def test_a_moderator_cannot_be_unbanned_through_this_route(

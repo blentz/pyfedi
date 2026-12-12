@@ -1113,7 +1113,9 @@ class TestJoinAll:
         remote_community('memes', 'a.example')
         remote_community('memes', 'b.example')
 
-        assert client.post('/community/memes/join_all').status_code == 302
+        response = client.post('/community/memes/join_all')
+        assert response.status_code == 302 and '/auth/login' in response.headers['Location']
+        assert CommunityMember.query.count() == 0
 
     def test_once_in_one_the_others_are_offered(self, client, world):
         first = remote_community('memes', 'a.example', subscribers=2)

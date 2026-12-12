@@ -916,6 +916,7 @@ def test_the_suggestions_need_an_account(app, env):
                          data={'which_community': 'gene'})
 
     assert response.status_code == 302
+    assert '/auth/login' in response.headers['Location']
 
 
 def test_a_community_you_have_not_joined_is_still_suggested(app, env):

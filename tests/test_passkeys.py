@@ -661,6 +661,7 @@ def test_deleting_a_passkey_that_is_not_there_is_not_an_error(app, db_session):
     rather than raising.
     """
     instance, alice = _seed()
+    kept = _passkey(alice)
     client = app.test_client()
     login(client, alice)
 
@@ -670,6 +671,8 @@ def test_deleting_a_passkey_that_is_not_there_is_not_an_error(app, db_session):
                            data={'csrf_token': token})
 
     assert response.status_code == 302
+    assert response.headers['Location'].endswith('/user/passkeys')
+    assert Passkey.query.filter_by(user_id=alice.id).all() == [kept]
 
 
 def test_the_registration_options_carry_the_site_and_the_user(app, db_session):

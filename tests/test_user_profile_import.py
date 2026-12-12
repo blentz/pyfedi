@@ -500,9 +500,14 @@ def test_removing_an_image_you_do_not_have(app, env, path):
     client, viewer, other = env
     token = csrf(app, client)
 
-    response = client.post(f'/user/{path}', data={'csrf_token': token})
+    response = client.post(f'/user/{path}', data={'csrf_token': token},
+                           headers={'HX-Request': 'true'})
 
     assert response.status_code == 200
+    assert {'remove_avatar': 'Avatar removed!', 'remove_cover': 'Banner removed!'}[path] in \
+        response.get_data(as_text=True)
+    viewer = db.session.get(User, viewer.id)
+    assert (viewer.avatar_id, viewer.cover_id) == (None, None)
 
 
 # --------------------------------------------------------------------------

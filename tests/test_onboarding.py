@@ -338,13 +338,23 @@ def test_a_topic_id_that_is_not_a_number_is_dropped(app, env):
     """D1153. Measured: `PROBE ay3 outcome: ValueError: invalid literal for
     int() with base 10: 'nonsense'`."""
     client, person = env
-    a_topic()
+    topic = a_topic()
+    community = in_topic(topic)
 
     with patch('app.auth.onboarding.flash'):
         response = client.post('/auth/choose_topics',
                                data={'chosen_topics': 'nonsense'})
 
     assert response.status_code == 302
+    assert response.headers['Location'].endswith('/communities')   # nothing joined
+    assert CommunityMember.query.filter_by(user_id=person.id).count() == 0
+
+    with patch('app.auth.onboarding.flash'):   # beside a real id, only the junk is dropped
+        response = client.post('/auth/choose_topics',
+                               data={'chosen_topics': ['nonsense', str(topic.id)]})
+
+    assert response.status_code == 302
+    assert CommunityMember.query.filter_by(user_id=person.id, community_id=community.id).count() == 1
 
 
 def test_joining_nothing_is_not_reported_as_joining_something(app, env):
