@@ -344,7 +344,14 @@ send three posts and no private message (the harness's `bob` was that new).
 
 Mastodon's and PeerTube's inbox rules by hand: done (§3.6, §3.7).
 
-Next: checking the fixes of §3.7 in the harness against real Mastodon and PeerTube (§8).
+Checked live (§8, `interop/test_contract_fixes.py`): against Mastodon 4.5.19 and PeerTube 8.3.1 in the harness, a
+comment in our community reaches Mastodon through the community, its edit, its author's delete and a moderator's
+removal follow, and our reports file a Mastodon report against the author and a PeerTube abuse report, each with the
+reason. The same full run found `interop/test_loops.py`'s upload never reaching alice's Loops follower: since the
+microblog feed setting (2026-11-22) a member's community posts go to the member's followers only when the setting
+carries them, and the test predated it; it now sets alice's for its module, and waits for her own follower.
+
+Next: what we relay from other servers (§5).
 
 ## §7 Keeping contracts current
 

@@ -51,6 +51,10 @@ remote account under a day old may send PieFed three posts, and a repeated run r
 - `test_pixelfed.py`: a PieFed album (one picture a WebP, sent as its JPEG) shows whole in Pixelfed erin's home feed,
   with each alt text; an edit and a delete reach Pixelfed; Pixelfed's reply, like and boost come back; a Pixelfed album
   arrives whole, a sensitive one behind its warning, and Pixelfed's edit and delete reach PieFed.
+- `test_contract_fixes.py`: what the Mastodon and PeerTube contracts found, against the real servers: a comment in
+  the local microblogs community reaches Mastodon through the community, and its edit, its author's delete and a
+  moderator's removal follow; a report of a Mastodon status files a Mastodon report against its author, and one of a
+  PeerTube video a PeerTube abuse report, each with the reason.
 - `test_video_channel.py`: a video uploaded to `vc_media` plays on PeerTube under the subscribed channel (duration,
   file URL, thumbnail), a PeerTube like comes back as an upvote, an edit renames it, a delete removes it, and a
   restore creates it again.

@@ -100,13 +100,29 @@ def test_a_video_nobody_here_follows_arrives_through_the_relay(db):
     assert post[1] == 4 and post[7] is not None   # a video post, stored with the relay it came through
 
 
+def _set_alices_feed(db, feed):
+    with db.cursor() as cursor:
+        cursor.execute('UPDATE "user" SET microblog_feed = %s WHERE user_name = %s AND ap_id IS NULL', (feed, 'alice'))
+
+
 @pytest.fixture(scope='module')
-def alice_video(db, loops):
+def alices_feed_carries_community_posts(db):
+    """A member's followers get the member's community posts only when the member's microblog feed setting carries
+    them (app/microblog_feed.py post_in_feed); the default carries only microblogs. alice's is set for this module."""
+    _set_alices_feed(db, 'community')
+    yield
+    _set_alices_feed(db, 'microblog')
+
+
+@pytest.fixture(scope='module')
+def alice_video(db, loops, alices_feed_carries_community_posts):
     """alice's upload to vc_media, once lucy follows her: (PieFed post id, title, the Loops video lucy sees)."""
     alice = loops.resolve('@alice@piefed.test')
     loops.follow(alice['id'])
     wait_for(lambda: query(db, 'SELECT 1 FROM user_follower f JOIN "user" u ON u.id = f.remote_user_id '
-                               "WHERE u.ap_profile_id LIKE 'https://loops.test/%%' AND f.is_inward"),
+                               'JOIN "user" a ON a.id = f.local_user_id '
+                               "WHERE u.ap_profile_id LIKE 'https://loops.test/%%' AND f.is_inward "
+                               "AND a.user_name = 'alice' AND a.ap_id IS NULL"),
              timeout=ARRIVAL, interval=2)
     title = f'Alice for Loops {uuid.uuid4().hex[:8]}'
     response = PieFedWeb('alice', 'interop-alice-pw').submit_media('vc_media', 'video', title, CLIP, 'video/mp4')
