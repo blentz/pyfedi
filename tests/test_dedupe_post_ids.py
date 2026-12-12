@@ -165,16 +165,16 @@ class TestDudupePostIds(unittest.TestCase):
 
     @patch('app.utils.low_value_reposters')
     def test_low_value_reposter_ignored_not_all_view(self, mock_low_value):
-        """Test that low-value reposter logic still works when limit_to_visible=True if alternatives are visible"""
+        """The low-value reposter's copy loses to a visible alternative even with the most replies of the group"""
         mock_low_value.return_value = {100}  # User 100 is low-value
-        
+
         params = [
-            (1, [2, 3], 100, 5),  # Low-value reposter post (would normally be deprioritized)
-            (2, [1, 3], 101, 10), # Cross-post 1 (10 replies)
-            (3, [1, 2], 102, 15)  # Cross-post 2 (15 replies) - should win since it's visible and has most replies
+            (1, [2, 3], 100, 50),  # Low-value reposter post: the most replies, and still passed over
+            (2, [1, 3], 101, 10),  # Cross-post 1 (10 replies)
+            (3, [1, 2], 102, 15)   # Cross-post 2 (15 replies): the most replies of the others
         ]
         result = dedupe_post_ids(params, limit_to_visible=True)
-        self.assertEqual(result, [3])  # Post 3 should win because alternatives are visible and it has most replies
+        self.assertEqual(result, [3])
 
     @patch('app.utils.low_value_reposters')
     def test_mixed_scenarios_not_all_view(self, mock_low_value):

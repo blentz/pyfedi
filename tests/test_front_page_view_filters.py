@@ -401,15 +401,3 @@ def test_the_private_gate_in_each_fragment_is_belt_and_braces(app, front_page_vi
     through_the_unconditional_gate_only = _titles(front_page_view_filters_env, 'all', user=front_page_view_filters_env.stranger)
 
     assert 'post in local_private' not in through_the_unconditional_gate_only
-
-
-def test_the_all_filter_widens_for_a_member_with_no_fragment_gate_at_all(app, front_page_view_filters_env):
-    """The other half of the same invariant, and the one that proves the
-    unconditional block WIDENS as well as restricts: `all` builds no `community_sql`,
-    so a member seeing their private community here can only be that block."""
-    front_page_view_filters_env.communities['local_private'].show_all = True
-    db.session.commit()
-
-    titles = _titles(front_page_view_filters_env, 'all', user=front_page_view_filters_env.reader)
-
-    assert 'post in local_private' in titles

@@ -240,6 +240,11 @@ class TestWhatTheCountIsFor:
         import app.shared.post as shared_post
 
         post = a_link_post(env)
+        with env.client.session_transaction() as session:   # signed in: the page is behind the challenge
+            session['_user_id'] = str(env.baseline.user3.id)
+            session['_fresh'] = True
+        feed = f'/d/{env.domain.id}/feed'
+        assert feed in env.client.get(f'/d/{env.domain.id}').text
         monkeypatch.setattr(shared_post, 'current_user', env.baseline.user2,
                             raising=False)
 
@@ -247,6 +252,9 @@ class TestWhatTheCountIsFor:
                                 auth=None)
 
         assert count(env) == 0
+        page = env.client.get(f'/d/{env.domain.id}')
+        assert page.status_code == 200
+        assert feed not in page.text
 
     def test_the_feeds_etag_changes_when_a_post_is_deleted(self, env, monkeypatch):
         """The one with teeth. The ETag is `f"{domain.id}_{hash(post_count)}"`, so
