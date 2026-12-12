@@ -10,8 +10,9 @@ raising one to make a run pass defeats the point exactly as lowering a coverage
 floor would.
 
 Counted by reading the source rather than by catching warnings at runtime,
-because a deprecated call on a line no test reaches still ships -- app/nntp's
-two are exactly that shape, and a runtime count would score them zero.
+because a deprecated call on a line no test reaches still ships -- the one in
+app/nntp/nntpserver.py has exactly that shape, and a runtime count would score
+it zero.
 """
 import ast
 import re
@@ -69,12 +70,10 @@ def _count(pattern, *roots, skip=()):
 # the naive datetimes in the database.
 UTCNOW = re.compile(r'\bdatetime\.utcnow\(\)')
 
-# app/nntp is exempt at 2, not 0: neither module is imported by the suite (both
-# measure 0.0% coverage), so neither contributes a warning to the run, and
-# nntpserver.py is a generic NNTP implementation with no app imports that
-# should not be coupled to app.models for this. They belong to the app/nntp
-# sub-project. See sub-project 70's R1.
-UTCNOW_EXEMPT = {'app/nntp/nntpserver.py', 'app/nntp/server.py'}
+# app/nntp/nntpserver.py is exempt: it is a generic NNTP implementation with no app imports that should not be
+# coupled to app.models for this. It belongs to the app/nntp sub-project. See sub-project 70's R1. app/nntp/server.py's
+# call came off on 2026-12-12, when its tests first reached that line and it warned (it uses app.models.utcnow now).
+UTCNOW_EXEMPT = {'app/nntp/nntpserver.py'}
 
 # SQLAlchemy's legacy Query.get(), and Flask-SQLAlchemy's get_or_404 which
 # calls it internally. Sub-project 71 migrated all 830 call sites, so the
@@ -132,8 +131,8 @@ def _legacy_calls(path, text):
 
 
 def test_no_new_uses_of_deprecated_utcnow():
-    """Zero everywhere the suite can reach. The two exemptions are named
-    individually so adding a third fails this row rather than widening a glob.
+    """Zero everywhere the suite can reach. The exemption is named
+    individually so adding another fails this row rather than widening a glob.
     """
     hits = _count(UTCNOW, 'app', 'tests', skip=UTCNOW_EXEMPT)
 
@@ -142,15 +141,14 @@ def test_no_new_uses_of_deprecated_utcnow():
         f'returns the same naive UTC value. Found: {hits}')
 
 
-def test_the_two_nntp_exemptions_are_still_the_only_ones():
+def test_the_nntp_exemption_is_still_the_only_one():
     """The exemption list is itself asserted, so it cannot quietly outlive the
-    reason for it: if either call is fixed, this row fails and the exemption
+    reason for it: if the call is fixed, this row fails and the exemption
     comes off.
     """
     hits = _count(UTCNOW, 'app', 'tests')
 
-    assert sorted(hit.rsplit(':', 1)[0] for hit in hits) == [
-        'app/nntp/nntpserver.py', 'app/nntp/server.py']
+    assert sorted(hit.rsplit(':', 1)[0] for hit in hits) == ['app/nntp/nntpserver.py']
 
 
 def test_no_legacy_query_get_calls_remain():

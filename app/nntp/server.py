@@ -746,7 +746,7 @@ class PieFedNNTPServer(NNTPServer):
                     community_id=community.id,
                     community_name=f'{community.name}.{community.ap_domain}',
                     community_title=community.title or '',
-                    created_at=community.created_at or datetime.datetime.utcnow(),
+                    created_at=community.created_at or utcnow(),
                     count=count,
                     nsfw=bool(community.nsfw),
                     nsfl=bool(community.nsfl),
