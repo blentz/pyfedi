@@ -18,7 +18,7 @@ from app.federation_urls import domain_site_name
 from app.storefront import current_storefront, host_hidden_here, host_not_hidden_clause, is_local_host, storefront_link, storefront_url
 from app.local_only import local_only_visible_rss, without_local_only
 from app.visibility import listable_clause
-from app.utils import render_template, safe_redirect_target, permission_required, user_filters_posts, blocked_domains, \
+from app.utils import quoted_etag, render_template, safe_redirect_target, permission_required, user_filters_posts, blocked_domains, \
     blocked_or_banned_instances, \
     recently_upvoted_posts, recently_downvoted_posts, request_etag_matches, feed_entry_body, \
     return_304, joined_or_modding_communities, login_required_if_private_instance, reported_posts, \
@@ -168,7 +168,7 @@ def show_domain_rss(domain_id):
 
             response = make_response(feed.create_feed(posts, server_url))
             response.headers.set('Content-Type', 'application/rss+xml')
-            response.headers.add_header('ETag', f"{domain.id}_{hash(domain.post_count)}")
+            response.headers.add_header('ETag', quoted_etag(f"{domain.id}_{hash(domain.post_count)}"))
             response.headers.add_header('Cache-Control', f'public, max-age={calculate_rss_cache_timeout(posts)}')
             return response
         else:

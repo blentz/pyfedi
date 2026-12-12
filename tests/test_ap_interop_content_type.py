@@ -53,7 +53,24 @@ def test_accepted_media_ranges_keeps_a_quoted_comma_or_semicolon_inside_its_para
 
 
 def test_accepted_media_ranges_reads_an_escaped_quote_as_part_of_the_value():
-    assert accepted_media_ranges(r'a/b; x="p\"q,r", c/d') == [('a/b', {'x': r'p\"q,r'}, 1.0), ('c/d', {}, 1.0)]
+    """RFC 9110 section 5.6.4: a quoted-pair is unescaped, so `"p\\"q,r"` is `p"q,r` (audit L5); it kept the
+    backslash."""
+    assert accepted_media_ranges(r'a/b; x="p\"q,r", c/d') == [('a/b', {'x': 'p"q,r'}, 1.0), ('c/d', {}, 1.0)]
+
+
+@pytest.mark.parametrize('value, read', [
+    ('"plain"', 'plain'),
+    ('token', 'token'),
+    ('""', ''),
+    (r'"a\\b"', 'a\\b'),
+    (r'"a\\"', 'a\\'),
+    ('"unclosed', 'unclosed'),
+    (r'"escaped close\"', 'escaped close\\'),
+])
+def test_accepted_media_ranges_reads_each_parameter_value_form(value, read):
+    """A quoted-string loses its quotes and each backslash escape; a token, or a value whose quotes do not close
+    it, only has its quotes stripped, as before."""
+    assert accepted_media_ranges(f'a/b; x={value}') == [('a/b', {'x': read}, 1.0)]
 
 
 def test_secure_mode_and_the_vary_hook_recognise_the_same_answer_types():

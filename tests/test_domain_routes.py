@@ -616,7 +616,7 @@ def test_the_feed_carries_the_domains_posts(app, db_session):
 
     assert response.status_code == 200
     assert response.headers['Content-Type'] == 'application/rss+xml'
-    assert response.headers['ETag'] == f'{domain.id}_{hash(domain.post_count)}'
+    assert response.headers['ETag'] == f'"{domain.id}_{hash(domain.post_count)}"'   # quoted (RFC 9110 8.8.3)
     assert response.headers['Cache-Control'].startswith('public, max-age=')   # v1.8.10: cached by post rate
     assert '<title>an article</title>' in body
     assert 'example.test on ' in body

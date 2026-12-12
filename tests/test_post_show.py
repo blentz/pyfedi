@@ -481,8 +481,15 @@ def test_an_unchanged_page_answers_304_to_an_anonymous_visitor(app, env):
 
     assert second.status_code == 304
     # The same string the logged-in row builds by hand, so a typo there cannot
-    # make that row pass by never matching.
-    assert etag == f'{post.id}hot_{etag_stamp(post.last_active)}'
+    # make that row pass by never matching; sent quoted, as RFC 9110 section
+    # 8.8.3 requires of an entity-tag (audit H6).
+    assert etag == f'"{post.id}hot_{etag_stamp(post.last_active)}"'
+    # and If-None-Match is a list compared weakly (section 13.1.2): a proxy's
+    # weakened copy, the tag among others, and `*` all answer 304
+    for validator in (f'W/{etag}', f'"other", {etag}', '*'):
+        again = anon.get(f'/post/{post.id}', headers={'If-None-Match': validator})
+        assert (again.status_code, again.headers['ETag']) == (304, etag)
+    assert anon.get(f'/post/{post.id}', headers={'If-None-Match': '"other"'}).status_code == 200
 
 
 def test_a_logged_in_reader_gets_no_304(app, env):

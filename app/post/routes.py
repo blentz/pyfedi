@@ -73,7 +73,7 @@ import app.variants as variants
 from app.storefront import current_storefront, storefront_url
 from app.ui_actions import fragment_or_back, to_comment, to_post, to_reply
 from app.emoji_favourites import favourite_emoji
-from app.utils import can_moderate_at_all, etag_stamp, max_album_images, may_see_removed, post_labels, record_label_change
+from app.utils import can_moderate_at_all, etag_stamp, max_album_images, may_see_removed, post_labels, record_label_change, quoted_etag
 from app.utils import clean_ap_url, can_moderate, is_local_microblogs, render_template, markdown_to_html, validation_required, \
     shorten_string, markdown_to_text, ap_datetime, return_304, \
     request_etag_matches, ip_address, instance_banned, \
@@ -500,7 +500,7 @@ def show_post(post_id: int, sort, low_bandwidth, autoplay):
         oembed_url = url_for('post.post_oembed', post_id=post.id, _external=True)
         response.headers.add('Link', f'<{oembed_url}>; rel="alternate"; type="application/json+oembed"')
         if current_user.is_anonymous:
-            response.headers.set('ETag', f"{post.id}{sort}_{etag_stamp(post.last_active)}")
+            response.headers.set('ETag', quoted_etag(f"{post.id}{sort}_{etag_stamp(post.last_active)}"))
             response.headers.set('Vary', 'Accept, Accept-Language')
             response.headers.set('Cache-Control', 'public, max-age=30')
         else:

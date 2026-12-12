@@ -67,7 +67,7 @@ from app.utils import recipients_for
 from app.utils import instance_allowed, instance_banned, actor_contains_blocked_words
 from app.storefront import is_hosted_server
 from urllib.parse import urlsplit
-from app.utils import etag_stamp, feed_open_to_clause
+from app.utils import etag_stamp, feed_open_to_clause, quoted_etag
 from app.utils import render_template, markdown_to_html, user_access, markdown_to_text, shorten_string, back, user_banned_from_community, \
     gibberish, community_membership, user_filters_home, \
     user_filters_posts, user_filters_replies, theme_choices, \
@@ -2845,7 +2845,7 @@ def show_profile_rss(actor):
 
     response = make_response(feed.create_feed(posts, server_url))
     response.headers.set('Content-Type', 'application/rss+xml')
-    response.headers.add_header('ETag', f"{user.id}_{etag_stamp(user.last_seen)}")
+    response.headers.add_header('ETag', quoted_etag(f"{user.id}_{etag_stamp(user.last_seen)}"))
     response.headers.add_header('Cache-Control', f'public, max-age={calculate_rss_cache_timeout(posts)}')
     return response
 

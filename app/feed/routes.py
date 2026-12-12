@@ -46,7 +46,7 @@ from app.utils import site_last_active, back, show_ban_message, piefed_markdown_
     communities_banned_from, reported_posts, user_notes, login_required, moderating_communities_ids, approval_required, \
     blocked_or_banned_instances, blocked_communities, block_honey_pot, user_pronouns, \
     community_membership_private, check_anoobis, calculate_rss_cache_timeout, feed_readable_by, refuse_if_private_instance, feed_entry_body, as_rss_reader
-from app.utils import ap_alternate_url
+from app.utils import ap_alternate_url, quoted_etag
 from app.rss_extras import RSSFeed
 import app.community.routes as community_routes
 from app.form_choices import select_choices
@@ -905,7 +905,7 @@ def show_feed_rss(feed_path):
 
         response = make_response(rss_feed.create_feed(posts, server_url))
         response.headers.set('Content-Type', 'application/rss+xml')
-        response.headers.add_header('ETag', f"{feed.id}_{site_last_active()}")
+        response.headers.add_header('ETag', quoted_etag(f"{feed.id}_{site_last_active()}"))
         response.headers.add_header('Cache-Control', f'public, max-age={calculate_rss_cache_timeout(posts)}')
         return response
     else:

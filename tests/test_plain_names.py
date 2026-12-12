@@ -1013,7 +1013,7 @@ class TestMergedPage:
 
         response = client.get('/c/memes')
 
-        assert response.headers['ETag'].startswith(f'{first.id}+{second.id}')
+        assert response.headers['ETag'].startswith(f'"{first.id}+{second.id}')
 
 
 def csrf(app, client):

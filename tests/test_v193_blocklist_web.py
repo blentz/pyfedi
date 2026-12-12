@@ -163,8 +163,9 @@ def test_a_blocklists_collections(app, world):
 
 
 def test_webfinger_finds_a_blocklist_by_its_percent_name(app, world):
-    response = Visitor(app).get('/.well-known/webfinger?resource=acct:%25mylist@test.piefed.local')
+    response = Visitor(app).get('/.well-known/webfinger?resource=acct:%25MyList@test.piefed.local')
     assert response.status_code == 200, response.get_data(as_text=True)
+    assert response.json['subject'] == 'acct:mylist@test.piefed.local'   # its stored machine name, not the case asked
     links = response.json['links']
     assert any(link.get('href') == f'{BASE}/b/mylist' for link in links)
     missing = Visitor(app).get('/.well-known/webfinger?resource=acct:%25nosuchlist@test.piefed.local')

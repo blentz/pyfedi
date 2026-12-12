@@ -62,7 +62,7 @@ from app.federation_urls import admins_shown_on, domain_site_name, federating_st
 from app.storefront import current_instance_id, current_storefront, primary_domain, domain_authority, \
     domain_base_url, hidden_instance_ids, hosted_instance_ids, local_feed_instance_ids, local_feed_instances_sql, \
     local_feed_sql, on_domain, storefront_host, storefront_cache_key, storefront_link, storefront_url
-from app.utils import can_create_post, validation_required, approval_required, show_ban_message, user_ip_banned
+from app.utils import can_create_post, validation_required, approval_required, show_ban_message, user_ip_banned, quoted_etag
 from app.utils import render_template, ensure_rss_token, get_setting, request_etag_matches, return_304, blocked_domains, \
     site_last_active, \
     ap_datetime, shorten_string, user_filters_home, \
@@ -385,7 +385,7 @@ def home_page(sort, view_filter, page, result_id, low_bandwidth, tag, live=False
                                tags=hashtags_recent(content_filters),
                                ))
     if current_user.is_anonymous:
-        resp.headers.set('ETag', current_etag)
+        resp.headers.set('ETag', quoted_etag(current_etag))
         resp.headers.set('Vary', 'Accept, Accept-Language')
         resp.headers.set('Cache-Control', 'public, max-age=60')
     else:
@@ -1824,7 +1824,7 @@ def index_rss(feed_type=None):
 
     response = make_response(feed.create_feed(posts, server_url))
     response.headers.set('Content-Type', 'application/rss+xml')
-    response.headers.add_header('ETag', current_etag)
+    response.headers.add_header('ETag', quoted_etag(current_etag))
     response.headers.add_header('Cache-Control', f'public, max-age={calculate_rss_cache_timeout(posts)}')
     return response
 

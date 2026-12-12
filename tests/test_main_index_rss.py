@@ -79,7 +79,7 @@ class TestTheFeedAnyoneCanRead:
     def test_the_etag_is_offered(self, env):
         response = env.client.get('/index/feed')
 
-        assert response.headers['ETag'] == f"home_local_{current_app.config['SERVER_NAME']}_1_{site_last_active()}"
+        assert response.headers['ETag'] == f"\"home_local_{current_app.config['SERVER_NAME']}_1_{site_last_active()}\""
 
     def test_a_matching_etag_gets_a_304(self, env):
         etag = env.client.get('/index/feed').headers['ETag']

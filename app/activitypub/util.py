@@ -1240,6 +1240,26 @@ def authority_of(url_string: str) -> str:
     return f'{host}:{port}' if port is not None else host
 
 
+def comparable_authority(url_string: str) -> str:
+    """The authority of a URL as an origin compares it (RFC 6454): authority_of's `host[:port]` with the scheme's
+    default port dropped, so `https://h:443` is `https://h`, while `h:8443` stays another server, and an
+    internationalised host in its A-label form (RFC 5891), so `bücher.example` and `xn--bcher-kva.example` are one
+    host. '' as authority_of's. The scheme itself is not compared, as host_of never compared it."""
+    authority = authority_of(url_string)
+    if not authority:
+        return ''
+    host, port = authority, None
+    if not authority.endswith(']') and ':' in authority:
+        host, _, port = authority.rpartition(':')
+    if port is not None and (urlparse(url_string).scheme.lower(), port) in (('https', '443'), ('http', '80')):
+        port = None
+    try:
+        host = host.encode('idna').decode('ascii')
+    except UnicodeError:   # a label the IDNA codec refuses (too long, empty) stays as the peer wrote it
+        pass
+    return f'{host}:{port}' if port is not None else host
+
+
 def shared_inbox_of(actor_json: dict) -> str | None:
     """The actor's shared inbox, or None when `endpoints` does not carry a usable one.
 
@@ -2251,9 +2271,22 @@ def webfinger_self_href(address: str, server: str) -> str | None:
         return None
     links = document.get('links') if isinstance(document, dict) else None
     for link in links if isinstance(links, list) else ():
-        if isinstance(link, dict) and link.get('rel') == 'self' and isinstance(link.get('href'), str):
+        if isinstance(link, dict) and link.get('rel') == 'self' and isinstance(link.get('href'), str) and \
+                is_activitypub_link_type(link.get('type')):
             return link['href']
     return None
+
+
+def is_activitypub_link_type(value) -> bool:
+    """Whether a JRD link's `type` names an ActivityPub document: `application/activity+json`, or
+    `application/ld+json` with the ActivityStreams profile, as Mastodon requires of the `self` link it follows. A
+    `self` link of another type (an HTML or Atom one) or none is not the actor."""
+    if not isinstance(value, str):
+        return False
+    media_type, _, parameters = value.partition(';')
+    media_type = media_type.strip().lower()
+    return media_type == AP_MEDIA_TYPE or \
+        (media_type == 'application/ld+json' and 'https://www.w3.org/ns/activitystreams' in parameters)
 
 
 def _federates_with(host: str) -> bool:

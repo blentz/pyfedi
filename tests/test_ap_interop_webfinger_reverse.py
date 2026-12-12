@@ -38,7 +38,8 @@ from flask import g
 from app import cache, db
 from app.activitypub import routes as activitypub_routes
 from app.activitypub.actor import create_actor_from_remote, fetch_actor_from_webfinger
-from app.activitypub.util import authority_of, canonical_handle, host_of, webfinger_self_href
+from app.activitypub.util import authority_of, canonical_handle, host_of, is_activitypub_link_type, \
+    webfinger_self_href
 from app.community.util import search_for_community
 from app.feed.util import search_for_feed
 from app.models import User
@@ -587,12 +588,40 @@ def test_search_for_feed_refuses_an_alias_the_reverse_lookup_does_not_confirm(st
 
 
 def test_the_first_usable_self_link_is_the_href(app, db_session, http_mock):
+    """Usable: a `self` link with an href AND an ActivityPub type (audit L3). Mastodon follows only a self link of
+    `application/activity+json` or the ActivityStreams ld+json type, so a typeless one, or an HTML or Atom one listed
+    first, is passed over rather than taken for the actor."""
     http_mock.get('https://social.example/.well-known/webfinger').respond(200, json={'links': [
         {'rel': 'http://webfinger.net/rel/profile-page', 'href': 'https://social.example/@alice'},
         {'rel': 'self'},
-        {'rel': 'self', 'href': ALICE}]})
+        {'rel': 'self', 'href': 'https://social.example/alice.html'},
+        {'rel': 'self', 'type': 'text/html', 'href': 'https://social.example/@alice'},
+        {'rel': 'self', 'type': 'application/atom+xml', 'href': 'https://social.example/alice.atom'},
+        {'rel': 'self', 'type': 'application/activity+json', 'href': ALICE}]})
 
     assert webfinger_self_href('alice', 'social.example') == ALICE
+
+
+@pytest.mark.parametrize('link_type, usable', [
+    ('application/activity+json', True),
+    ('Application/Activity+JSON', True),
+    ('application/ld+json; profile="https://www.w3.org/ns/activitystreams"', True),
+    ('application/ld+json;profile="https://www.w3.org/ns/activitystreams"', True),
+    ('application/ld+json', False),
+    ('application/json', False),
+    ('text/html', False),
+    (None, False),
+    (7, False),
+])
+def test_a_self_link_type_must_name_activitypub(link_type, usable):
+    assert is_activitypub_link_type(link_type) is usable
+
+
+def test_a_document_whose_only_self_link_is_untyped_has_no_href(app, db_session, http_mock):
+    http_mock.get('https://social.example/.well-known/webfinger').respond(200, json={'links': [
+        {'rel': 'self', 'href': ALICE}]})
+
+    assert webfinger_self_href('alice', 'social.example') is None
 
 
 def test_a_document_without_a_self_link_has_no_href(app, db_session, http_mock):

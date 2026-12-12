@@ -59,7 +59,8 @@ def test_pixeldroid_is_told_pixelfed_on_nodeinfo_21_too(client):
 def test_only_pixeldroid_by_name_is_told_pixelfed(client, agent):
     client.get('/nodeinfo/2.0', headers=PIXELDROID)
     body = client.get('/nodeinfo/2.0', headers={'User-Agent': agent}).get_json()
-    assert body['software']['name'] == 'piefed' and 'metadata' not in body
+    # metadata is always present now (the NodeInfo 2.0 schema requires it); only PixelDroid's carries the config
+    assert body['software']['name'] == 'piefed' and body['metadata'] == {}
 
 
 def test_pixeldroids_answer_is_kept_apart_from_everyone_elses(client):

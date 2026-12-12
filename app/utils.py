@@ -24,7 +24,7 @@ from functools import wraps, lru_cache
 from json import JSONDecodeError
 from time import sleep
 from typing import List, Tuple, Optional
-from urllib.parse import urlparse, parse_qs, urlencode
+from urllib.parse import urlparse, parse_qs, quote, urlencode
 from zoneinfo import available_timezones
 import socket
 import os
@@ -128,7 +128,7 @@ def render_template(template_name: str, skip_protocol_replacement: bool = False,
     resp = make_response(content)
     if current_user.is_anonymous:
         if 'etag' in context:
-            resp.headers.add_header('ETag', context['etag'])
+            resp.headers.add_header('ETag', quoted_etag(context['etag']))
         resp.headers.add_header('Cache-Control', 'no-cache, must-revalidate')
 
     # Early Hints-compatible Link headers (for Cloudflare or supporting proxies)
@@ -175,18 +175,38 @@ def site_last_active() -> str:
     return app_pkg.redis_client.get('site_last_active') or '0'
 
 
-def request_etag_matches(etag):
-    if 'If-None-Match' in request.headers:
-        old_etag = request.headers['If-None-Match']
-        return old_etag == etag
-    return False
+# The characters an entity-tag may hold unescaped (RFC 9110 section 8.8.3: etagc is %x21 / %x23-7E / obs-text) that
+# quote() would otherwise escape; space, DQUOTE, backslash, controls and '%' itself are percent-encoded instead.
+_ETAGC_SAFE = "!#$&'()*+,-./:;<=>?@[]^_`{|}~"
+
+
+def etag_opaque(value) -> str:
+    """The opaque part of the entity-tag for `value` (a view's state string): only etagc characters, the rest
+    percent-encoded, so a sort or a host taken from the request can never break the header."""
+    return quote(str(value), safe=_ETAGC_SAFE)
+
+
+def quoted_etag(value) -> str:
+    """The ETag header value for `value`: a strong entity-tag, quoted as RFC 9110 section 8.8.3 requires."""
+    return f'"{etag_opaque(value)}"'
+
+
+def request_etag_matches(etag) -> bool:
+    """Whether the request's If-None-Match matches the current state `etag` (unquoted, as views build it), by RFC
+    9110 section 13.1.2: the field is a list, compared weakly (`W/"x"` matches `"x"`, as a proxy that compresses
+    weakens it), and `*` matches any current representation. An unquoted validator, as this app sent before it
+    quoted them, still matches its own value."""
+    if 'If-None-Match' not in request.headers:
+        return False
+    return request.if_none_match.contains_weak(etag_opaque(etag))
 
 
 def return_304(etag, content_type=None):
+    """A 304 for the current state `etag`: anonymous visitors get its ETag, quoted, whatever list or `*` they sent."""
     resp = make_response('', 304)
     resp.headers.add_header('Cache-Control', 'no-cache, must-revalidate')
     if current_user.is_anonymous:
-        resp.headers.add_header('ETag', request.headers['If-None-Match'])
+        resp.headers.add_header('ETag', quoted_etag(etag))
         resp.headers.add_header('Vary', 'Accept, Accept-Language')
     else:
         resp.headers.add_header('Vary', 'Accept, Cookie, Accept-Language')
@@ -3639,9 +3659,20 @@ def _split_outside_quotes(text: str, separator: str) -> list:
     return pieces
 
 
+def _parameter_value(value: str) -> str:
+    """A parameter value as RFC 9110 section 5.6.6 reads it: a quoted-string loses its quotes and each quoted-pair
+    its backslash (section 5.6.4, `\\"` is `"`); a token, or a value whose quotes do not close it, only has its
+    quotes stripped, as before."""
+    inner = value[1:-1]
+    escaped_close = (len(inner) - len(inner.rstrip('\\'))) % 2 == 1   # an odd run of backslashes escapes the last "
+    if len(value) >= 2 and value[0] == '"' and value[-1] == '"' and not escaped_close:
+        return re.sub(r'\\(.)', r'\1', inner)
+    return value.strip('"')
+
+
 def accepted_media_ranges(accept_header: str) -> list:
     """(media type, parameters, q) for each media range of an Accept header, in order. The media type and the
-    parameter names are lowercased and quotes are stripped from values; an absent or unreadable q is 1, and q is
+    parameter names are lowercased and a quoted value is unquoted (_parameter_value); an absent or unreadable q is 1, and q is
     clamped to 0..1 (RFC 9110 section 12.4.2)."""
     ranges = []
     for part in _split_outside_quotes(accept_header, ','):
@@ -3652,7 +3683,7 @@ def accepted_media_ranges(accept_header: str) -> list:
         params, quality = {}, 1.0
         for piece in pieces[1:]:
             name, _, value = piece.partition('=')
-            name, value = name.strip().lower(), value.strip().strip('"')
+            name, value = name.strip().lower(), _parameter_value(value.strip())
             if name == 'q':
                 try:
                     quality = float(value)

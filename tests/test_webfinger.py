@@ -224,16 +224,50 @@ def test_a_url_resource_resolves_by_its_last_path_segment(app, db_session):
 
 def test_a_url_resource_containing_acct_is_still_parsed_as_a_url(app, db_session):
     """D146, fixed. `'acct:' in query` was a substring test, so a URL with
-    'acct:' anywhere in it was split as an acct resource and 404'd. Only a
-    resource that starts with 'acct:' takes that branch now.
+    'acct:' anywhere in it was split as an acct resource. Only a resource that
+    starts with 'acct:' takes that branch now. Parsed as a URL, this one names
+    no entity, only a path ending in alice's name, so it is the 404 any URL
+    that is not alice's own gets (RFC 7033 section 4.4.1; audit L4).
     """
     site, instance = seed_local_actors()
     make_user(instance, 'alice', local=True)
 
     response = webfinger_get(app, resource='https://test.piefed.local/acct:x/alice')
 
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize('resource', ['https://test.piefed.local/c/alice', 'https://test.piefed.local/alice',
+                                      'https://test.piefed.local/u/bob/alice', 'https://test.piefed.local/f/alice'])
+def test_a_url_that_only_ends_in_a_name_is_404(app, db_session, resource):
+    """The resource must identify the entity: its public URL or its actor id, not any URL whose last segment is
+    the name (RFC 7033 section 4.4.1; audit L4)."""
+    site, instance = seed_local_actors()
+    make_user(instance, 'alice', local=True)
+
+    assert webfinger_get(app, resource=resource).status_code == 404
+
+
+@pytest.mark.parametrize('resource', ['https://TEST.piefed.local/u/Alice', 'http://test.piefed.local/u/alice'])
+def test_an_entitys_own_url_is_read_with_case_and_scheme_ignored(app, db_session, resource):
+    site, instance = seed_local_actors()
+    make_user(instance, 'alice', local=True)
+
+    response = webfinger_get(app, resource=resource)
+
     assert response.status_code == 200
     assert response.json['subject'] == 'acct:alice@test.piefed.local'
+
+
+def test_a_community_and_a_feed_resolve_by_their_own_urls(app, db_session):
+    seed_local_actors()
+    make_community('goldart')
+    make_local_feed('news', public=True)
+
+    assert webfinger_get(app, resource='https://test.piefed.local/c/goldart').json['subject'] == \
+        'acct:goldart@test.piefed.local'
+    assert webfinger_get(app, resource='https://test.piefed.local/f/news').json['subject'] == \
+        'acct:news@test.piefed.local'
 
 
 def test_a_plain_http_url_resource_also_resolves(app, db_session):
@@ -336,7 +370,9 @@ def test_the_instance_actor_links_name_the_profile_page_and_the_actor(app, db_se
 def test_a_user_is_matched_case_insensitively(app, db_session):
     """`func.lower(User.user_name) == actor.strip().lower()`. The stored name is
     lowercase and the query is mixed case, so a case-sensitive comparison would
-    fail this.
+    fail this. The subject names the account as stored, not as asked (RFC 7033
+    section 4.4.1; audit M8): it echoed `acct:ALICE@...`, which a peer comparing
+    it with `preferredUsername@host` saw as another account.
     """
     site, instance = seed_local_actors()
     make_user(instance, 'alice', local=True)
@@ -346,6 +382,84 @@ def test_a_user_is_matched_case_insensitively(app, db_session):
     assert response.status_code == 200
     assert response.json['links'][1]['properties'][
         'https://www.w3.org/ns/activitystreams#type'] == 'Person'
+    assert response.json['subject'] == 'acct:alice@test.piefed.local'
+
+
+def test_the_subject_keeps_a_stored_names_capitals(app, db_session):
+    site, instance = seed_local_actors()
+    make_user(instance, 'Alice', local=True)
+
+    assert webfinger_get(app, resource='acct:alice@test.piefed.local').json['subject'] == \
+        'acct:Alice@test.piefed.local'
+
+
+@pytest.mark.parametrize('resource', ['acct:GOLDART@test.piefed.local', 'acct:~NEWS@test.piefed.local'])
+def test_a_community_or_feed_subject_is_its_stored_name(app, db_session, resource):
+    seed_local_actors()
+    make_community('goldart')
+    make_local_feed('news', public=True)
+
+    subject = webfinger_get(app, resource=resource).json['subject']
+
+    assert subject == f"acct:{resource.split(':')[1].split('@')[0].lstrip('~').lower()}@test.piefed.local"
+
+
+def test_an_acct_resource_naming_another_port_is_404(app, db_session, monkeypatch):
+    """The port was cut off before the comparison, so `acct:alice@host:9999` was answered by the instance on
+    :8443 (and by one on the default port) as if it named it. Another port is another server (audit L2)."""
+    monkeypatch.setitem(app.config, 'SERVER_NAME', 'test.piefed.local:8443')
+    site, instance = seed_local_actors()
+    make_user(instance, 'alice', local=True)
+
+    with app.test_client() as client:
+        response = client.get('/.well-known/webfinger?resource=acct:alice@test.piefed.local:9999')
+
+    assert response.status_code == 404
+
+
+def test_an_acct_resource_on_a_server_name_with_a_port_resolves(app, db_session, monkeypatch):
+    """`acct:alice@host:8443`, the form this app's own lookups send for a ported server, as Mastodon's do (audit
+    L2). Everything after `acct:` is read now, port included, and the subject keeps it."""
+    monkeypatch.setitem(app.config, 'SERVER_NAME', 'test.piefed.local:8443')
+    site, instance = seed_local_actors()
+    make_user(instance, 'alice', local=True)
+
+    with app.test_client() as client:
+        response = client.get('/.well-known/webfinger?resource=acct:alice@test.piefed.local:8443')
+
+    assert response.status_code == 200
+    assert response.json['subject'] == 'acct:alice@test.piefed.local:8443'
+
+
+@pytest.mark.parametrize('resource, status', [(None, 400), ('acct:nobody@test.piefed.local', 404),
+                                              ('acct:alice@test.piefed.local', 200),
+                                              ('acct:goldart@test.piefed.local', 200),
+                                              ('acct:~news@test.piefed.local', 200)])
+def test_every_answer_allows_any_origin(app, db_session, resource, status):
+    """RFC 7033 section 5: a WebFinger server MUST include Access-Control-Allow-Origin, so a browser can read the
+    answer, a 4xx included (audit L7: only the instance actor's JRD was checked). The app-wide after_request hook
+    sets it on every answer (CORS_ALLOW_ORIGIN, default `*`), once, not twice."""
+    site, instance = seed_local_actors()
+    make_user(instance, 'alice', local=True)
+    make_community('goldart')
+    make_local_feed('news', public=True)
+
+    response = webfinger_get(app, resource=resource)
+
+    assert response.status_code == status
+    assert response.headers.getlist('Access-Control-Allow-Origin') == ['*']
+
+
+def test_a_refused_requester_is_told_so_with_any_origin_allowed(app, db_session, monkeypatch):
+    seed_local_actors()
+    monkeypatch.setattr(activitypub_routes, 'get_setting', lambda name, default=None: False)
+    monkeypatch.setattr(activitypub_routes, 'instance_banned', lambda domain: True)
+
+    response = webfinger_get(app, resource='acct:alice@test.piefed.local',
+                             user_agent='Mastodon/4.2 (+https://blocked.example)')
+
+    assert response.status_code == 403
+    assert response.headers.getlist('Access-Control-Allow-Origin') == ['*']
 
 
 def test_a_user_is_not_matched_by_alt_user_name(app, db_session):

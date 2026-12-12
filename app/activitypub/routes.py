@@ -2,6 +2,7 @@ import base64
 import copy
 import io
 import re
+from urllib.parse import urlsplit
 
 import werkzeug.exceptions
 from flask import request, current_app, abort, jsonify, json, g, url_for, redirect, make_response, flash
@@ -34,7 +35,7 @@ from app.activitypub.signature import POST_REQUIRED, HttpSignature, publish_asyn
     send_post_request, verify_with_key_refresh, request_key_id
 from app.activitypub.custom_emoji import learn_emoji, remote_emoji
 from app.activitypub.util import learn_relayed_reaction_emoji
-from app.activitypub.util import MEDIA_OBJECT_TYPES, NEW_CONTENT_TYPES, follow_answer_inbox, MEDIA_URL_KIND, media_url_from, activity_dedupe_key, community_actor_data, refresh_community_profile_task, claim_activity, release_activity, host_of, users_total, active_half_year, active_month, local_posts, local_comments, \
+from app.activitypub.util import MEDIA_OBJECT_TYPES, NEW_CONTENT_TYPES, follow_answer_inbox, MEDIA_URL_KIND, media_url_from, activity_dedupe_key, community_actor_data, refresh_community_profile_task, claim_activity, release_activity, host_of, comparable_authority, users_total, active_half_year, active_month, local_posts, local_comments, \
     post_to_activity, post_count_collections, comment_count_collections, find_actor_or_create_cached, find_liked_object, \
     is_activitypub_request, delete_post_or_comment, community_members, \
     create_post, create_post_reply, update_post_reply_from_activity, \
@@ -167,6 +168,7 @@ def ap_miss_is_not_cached(response):
     return response
 
 
+
 @bp.route('/testredis')
 def testredis_get():
     # over the onion, the store the onion's state goes to (app/onion_store.py): nothing is written to the main Redis
@@ -207,6 +209,31 @@ def _federating_feed_named(actor: str, domain: str):
         public=True, banned=False, ap_deleted_at=None).filter(federating_feed_clause()).first()
 
 
+def _canonical_name(row) -> str:
+    """The name `row` (a local User, Community, Feed or Blocklist) is stored under: WebFinger's subject names the
+    entity, so it carries this case whatever case the resource asked in."""
+    if isinstance(row, User):
+        return row.user_name
+    if isinstance(row, Blocklist):
+        return row.machine_name
+    return row.name
+
+
+def _comparable_url(url) -> str:
+    """`url` reduced to what names a resource for _url_names: host and path, lowercased. The
+    scheme is left out, as an http: resource has always named the https: entity. Only a URL whose host has already
+    been read (url_host) or one of our own reaches this, so it parses."""
+    parts = urlsplit(url)
+    return f'{(parts.hostname or "").lower()}{parts.path.lower()}'
+
+
+def _url_names(resource: str, row) -> bool:
+    """Whether the URL `resource` is `row`'s own URL (its public URL or its actor id), so that a URL which merely ends
+    in a name, `https://host/acct:x/alice`, does not resolve to alice."""
+    wanted = _comparable_url(resource)
+    return wanted in (_comparable_url(row.public_url()), _comparable_url(row.ap_profile_id or ''))
+
+
 @cache.memoize(timeout=60)
 def process_webfinger_request(resource, host):
     """WebFinger's answer to `resource` asked of `host`, one of our domains. Each federating domain answers only for
@@ -215,10 +242,11 @@ def process_webfinger_request(resource, host):
 
     feed = False
     blocklist = False
+    url_resource = False
     query = resource  # acct:alice@tada.club
     if query.startswith('acct:'):
-        actor = query.split(':')[1].split('@')[0]  # alice
-        domain = query.split(':')[1].partition('@')[2]  # tada.club
+        # everything after the scheme: a host with a port (`acct:alice@host:8443`) keeps it, as SERVER_NAME does
+        actor, _, domain = query[len('acct:'):].partition('@')  # alice, tada.club
         if actor.startswith('~'):
             feed = True
             actor = actor[1:]
@@ -226,6 +254,7 @@ def process_webfinger_request(resource, host):
             blocklist = True
             actor = actor[1:]
     elif 'https:' in query or 'http:' in query:
+        url_resource = True
         actor = query.split('/')[-1]
         # url_host, not furl(...).host: furl raises ValueError on a resource it cannot read ('https://[x'), which
         # was a 500. Such a URL names no host, so it is not on this instance.
@@ -297,9 +326,11 @@ def process_webfinger_request(resource, host):
 
     if object is None:
         abort(404)
+    if url_resource and not _url_names(query, object):
+        abort(404)   # RFC 7033 4.4.1: a URL resource must identify the entity, not merely end in its name
 
     webfinger_data = {
-        "subject": f"acct:{actor.strip()}@{authority}",
+        "subject": f"acct:{_canonical_name(object)}@{authority}",   # the stored name, not the case asked (RFC 7033 4.4.1)
         "aliases": [object.public_url()],
         "links": [
             {
@@ -384,6 +415,14 @@ def nodeinfo_usage(domain) -> dict:
     }
 
 
+def nodeinfo_response(document: dict):
+    """A NodeInfo document as JSON whose media type names its schema, as the NodeInfo protocol asks:
+    `application/json; profile="http://nodeinfo.diaspora.software/ns/schema/<version>#"`."""
+    response = jsonify(document)
+    response.content_type = f'application/json; profile="http://nodeinfo.diaspora.software/ns/schema/{document["version"]}#"'
+    return response
+
+
 # Jerboa is told Lemmy, and Pixelfed's app and PixelDroid Pixelfed (app.client_identity), so each document is cached
 # per agent class and path, and says it varies by agent.
 @bp.route('/nodeinfo/2.0')
@@ -402,14 +441,20 @@ def nodeinfo2():
             "activitypub"
         ],
         "usage": nodeinfo_usage(domain),
-        "openRegistrations": open_registrations(domain, g.site)
+        "openRegistrations": open_registrations(domain, g.site),
+        # services and metadata are required by the NodeInfo 2.0 schema, as by 2.1's (metadata may be empty)
+        "services": {
+            "inbound": [],
+            "outbound": []
+        },
+        "metadata": {}
     }
     if client_identity.is_pixeldroid():   # its config, without which it stops (ruling S6); the repository is ours
         nodeinfo_data["metadata"] = {"nodeName": g.site.name,
                                      "software": {"homepage": "https://join.piefed.social",
                                                   "repo": project_links().source_url},
                                      "config": pixelfed_configuration()}
-    return client_identity.varying(jsonify(nodeinfo_data))
+    return client_identity.varying(nodeinfo_response(nodeinfo_data))
 
 
 @bp.route('/nodeinfo/2.1')
@@ -444,7 +489,7 @@ def nodeinfo21():
             ]
         }
     }
-    return client_identity.varying(jsonify(nodeinfo_data))
+    return client_identity.varying(nodeinfo_response(nodeinfo_data))
 
 
 @bp.route('/api/v1/instance')
@@ -977,9 +1022,11 @@ def shared_inbox():
     relay = relay_inbound.relay_for_forwarded(request) if bounced else None   # relays: a Mastodon-style relay signs forwards
     # S2.2: the HTTP signature verified with the actor's key, but a keyId on another host is accepted only when the
     # body carries the actor's LD signature or an accepted relay made the HTTP signature
-    key_host = host_of(request_key_id(request) or '')
-    if not bounced and key_host != host_of(actor.ap_profile_id):
-        current_app.logger.info(f'Signature keyId host {key_host} differs from actor host {host_of(actor.ap_profile_id)}')
+    # compared as origins: a port other than the default is another server, an IDN host one in either spelling
+    key_host = comparable_authority(request_key_id(request) or '')
+    if not bounced and key_host != comparable_authority(actor.ap_profile_id):
+        current_app.logger.info(f'Signature keyId host {key_host} differs from actor host '
+                                f'{comparable_authority(actor.ap_profile_id)}')
         ld_signed = _ld_signature_verifies(request_json, actor)
         if not ld_signed:
             relay = relay_inbound.relay_for_forwarded(request)
