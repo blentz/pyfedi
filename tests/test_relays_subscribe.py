@@ -283,9 +283,16 @@ class TestRefusal:
         assert relay.state == RELAY_ACCEPTED
 
     @pytest.mark.parametrize('body', [None, {'type': 'Create'}, {'type': 'Follow', 'id': 'https://elsewhere/x'}])
-    def test_other_bodies_are_ignored(self, app, body):
+    def test_other_bodies_are_ignored(self, app, net, body):
+        """A relay waiting on its Accept is left waiting: none of these bodies is its Follow."""
+        net['documents']['https://relay.example/actor'] = ACTOR
         with app.test_request_context():
+            relay = subscribe.add_relay('https://relay.example/inbox')
+            state, error = relay.state, relay.last_error
             record_relay_refusal(db.session, body, 403)
+        db.session.refresh(relay)
+        assert (relay.state, relay.last_error) == (state, error)
+        assert relay.state == RELAY_PENDING
 
 
 class TestFollowersListing:

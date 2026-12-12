@@ -4,6 +4,7 @@ to any signed-in person. A direction none of upvote, downvote or reversal names 
 import pytest
 
 from app import db
+from app.models import PostVote, User
 from tests.factories import make_community, make_instance, make_post, make_post_reply, make_user
 from tests.test_admin_site_profile import csrf, login
 
@@ -35,3 +36,7 @@ def test_a_comment_vote_in_no_direction_is_not_found(voter):
 def test_a_vote_in_a_direction_still_counts(voter):
     client, post, _reply = voter
     assert client.post(f'/post/{post.id}/upvote/public').status_code == 200
+    votes = PostVote.query.filter_by(post_id=post.id).all()
+    assert [(vote.user_id, vote.effect > 0) for vote in votes] == [(User.query.filter_by(user_name='votevoter').one().id, True)]
+    db.session.refresh(post)
+    assert post.up_votes == 1

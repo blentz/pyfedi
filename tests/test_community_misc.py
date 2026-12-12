@@ -423,35 +423,53 @@ def test_a_stranger_cannot_remove_the_communitys_images(app, env, what,
     assert deleted.call_args is None
 
 
-@pytest.mark.parametrize('what', ['remove_icon', 'remove_header'])
-def test_an_admin_can_remove_any_communitys_images(app, env, what):
+@pytest.mark.parametrize('what,column,kept,answer', [
+    ('remove_icon', 'icon_id', 'image_id', 'Icon removed!'),
+    ('remove_header', 'image_id', 'icon_id', 'Banner removed!'),
+])
+def test_an_admin_can_remove_any_communitys_images(app, env, what, column, kept, answer):
     """`or current_user.is_admin()` -- an admin moderates nothing and still
-    has to be able to take down an image."""
+    has to be able to take down an image. Only the image asked for goes: its
+    column is cleared, its File row deleted and its file removed from disk."""
     client, community, mod, member, outsider = env
     community.icon_id = an_image('icon.png').id
     community.image_id = an_image('header.png').id
     db.session.commit()
+    removed, other = getattr(community, column), getattr(community, kept)
     admin = as_user(app, db.session.get(User, 1))
     token = csrf(app, admin)
 
-    with patch('app.models.File.delete_from_disk'):
+    with patch('app.models.File.delete_from_disk') as deleted:
         response = admin.post(f'/community/community/{community.id}/{what}',
                               data={'csrf_token': token})
 
     assert response.status_code == 200
+    assert answer in response.get_data(as_text=True)
+    db.session.refresh(community)
+    assert getattr(community, column) is None
+    assert getattr(community, kept) == other
+    assert db.session.get(File, removed) is None
+    assert db.session.get(File, other) is not None
+    assert deleted.called
 
 
-@pytest.mark.parametrize('what', ['remove_icon', 'remove_header'])
-def test_removing_an_image_a_community_does_not_have(app, env, what):
+@pytest.mark.parametrize('what,answer', [('remove_icon', 'Icon removed!'),
+                                         ('remove_header', 'Banner removed!')])
+def test_removing_an_image_a_community_does_not_have(app, env, what, answer):
     """`if community.icon_id:` -- the button is idempotent, and the second
     press must not be an AttributeError on a None relationship."""
     client, community, mod, member, outsider = env
     token = csrf(app, client)
 
-    response = client.post(f'/community/community/{community.id}/{what}',
-                           data={'csrf_token': token})
+    with patch('app.models.File.delete_from_disk') as deleted:
+        response = client.post(f'/community/community/{community.id}/{what}',
+                               data={'csrf_token': token})
 
     assert response.status_code == 200
+    assert answer in response.get_data(as_text=True)
+    db.session.refresh(community)
+    assert (community.icon_id, community.image_id) == (None, None)
+    assert deleted.call_args is None
 
 
 @pytest.mark.parametrize('what', ['remove_icon', 'remove_header'])
