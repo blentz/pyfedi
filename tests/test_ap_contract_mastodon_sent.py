@@ -179,3 +179,33 @@ def test_a_communitys_deletion_still_goes_to_mastodon_announced(app, world, sent
     assert (announce['type'], announce['object']['object'], signer) == ('Announce', world.local.public_url(),
                                                                          world.local.public_url())
 
+
+
+def _capitalised(world):
+    """alice as registration leaves a member who signed up as 'Alice' (app/utils.py finalize_user_setup): her
+    profile id lowercased, her public URL as she typed it."""
+    world.alice.user_name = 'Alice'
+    world.alice.ap_public_url = world.alice.ap_public_url.replace('/u/alice', '/u/Alice')
+    db.session.commit()
+    assert world.alice.public_url() != world.alice.profile_id()
+
+
+@pytest.mark.parametrize('scenario', [name for name in SCENARIOS if 'banned' not in name])
+def test_a_member_whose_name_has_capitals_reaches_mastodon(app, world, sent, scenario):
+    """Mastodon 5.0 matches ids exactly: the signer must be the activity's actor (PActS:42-77), the keyId a key the
+    signer publishes, and the signer's document served at its own id."""
+    _capitalised(world)
+    drive, expected_sequence = SCENARIOS[scenario]
+    drive(world)
+    fetch = fetcher(app)
+    deliveries = signed(sent, MASTODON)
+    assert len(deliveries) == len(expected_sequence)
+    for inbox, body, signer in deliveries:
+        problems = [p for p in mastodon_inbox(body, receiver(app, world, inbox), signer)
+                    if not any(pinned in p for pinned in NOT_TAKEN.get(
+                        (body['type'], body['object'].get('type') if isinstance(body['object'], dict) else None), ()))]
+        assert problems == [], (body['type'], problems)
+        assert mastodon_reads(fetch(signer), 'Actor', signer) == [], signer
+    for (uri, _body), key_id in zip(sent, sent.signers):
+        if uri.startswith(f'https://{MASTODON}/'):
+            assert key_verifies(key_id, fetch(key_id.split('#')[0])) == [], key_id
