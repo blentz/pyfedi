@@ -3355,11 +3355,8 @@ def post_reply_choose_answer(post_reply_id):
     # `current_user.is_authenticated` short-circuits first.
     post_reply = db.session.get(PostReply, post_reply_id) or abort(404)
     refuse_invisible(post_reply)
-    if current_user.is_authenticated:
-        choose_answer(post_reply_id, src=SRC_WEB)
-        return _('Done')
-    else:
-        abort(403)
+    choose_answer(post_reply_id, src=SRC_WEB)   # signed in: login_required refused anyone else
+    return _('Done')
 
 
 @bp.route('/post_reply/<int:post_reply_id>/unchoose_answer', methods=['POST'])
@@ -3367,11 +3364,8 @@ def post_reply_choose_answer(post_reply_id):
 def post_reply_unchoose_answer(post_reply_id):
     post_reply = db.session.get(PostReply, post_reply_id) or abort(404)  # D1357
     refuse_invisible(post_reply)
-    if current_user.is_authenticated:
-        unchoose_answer(post_reply_id, src=SRC_WEB)
-        return _('Done')
-    else:
-        abort(403)
+    unchoose_answer(post_reply_id, src=SRC_WEB)   # signed in: login_required refused anyone else
+    return _('Done')
 
 
 @bp.route('/post/<int:post_id>/share_mastodon', methods=['GET', 'POST'])
