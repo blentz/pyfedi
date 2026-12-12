@@ -1014,25 +1014,32 @@ def test_deleting_an_ordinary_account_says_nothing_extra(app, user_moderation_en
 # --------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize('path, extra', [
-    ('ban', {'reason': 'spam', 'submit': 'Ban'}),
-    ('block', {}),
-    ('unblock', {}),
+@pytest.mark.parametrize('path, extra, blocked_before, blocked_after', [
+    ('ban', {'reason': 'spam', 'submit': 'Ban'}, False, False),
+    ('block', {}, False, True),
+    ('unblock', {}, True, False),
 ])
-def test_a_remote_handle_resolves_for_every_action(app, user_moderation_env, path, extra):
+def test_a_remote_handle_resolves_for_every_action(app, user_moderation_env, path, extra,
+                                                   blocked_before, blocked_after):
     """Each of these routes has two lookup arms -- `'@' in actor` and the
-    local URL -- and the handle arm is a separate line in each function."""
+    local URL -- and the handle arm is a separate line in each function. The
+    handle resolves to the remote account, and the action reaches it."""
     client, founder, viewer, target = user_moderation_env
     moderator_of_users(viewer)
-    a_remote_user()
+    remote = a_remote_user()
+    if blocked_before:
+        db.session.add(UserBlock(blocker_id=viewer.id, blocked_id=remote.id))
+        db.session.commit()
     token = csrf(app, client)
     data = {'csrf_token': token}
     data.update(extra)
 
-    with patch('app.shared.user.ban_user'):
+    with patch('app.shared.user.ban_user') as banned:
         response = client.post(f'/u/remote@other.example/{path}', data=data)
 
     assert response.status_code == 302
+    assert UserBlock.query.filter_by(blocker_id=viewer.id, blocked_id=remote.id).count() == int(blocked_after)
+    assert [call.args[0].person_id for call in banned.call_args_list] == ([remote.id] if path == 'ban' else [])
 
 
 def test_unbanning_a_remote_account_by_handle(app, user_moderation_env):

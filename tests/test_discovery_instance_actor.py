@@ -139,7 +139,7 @@ def test_an_undo_transport_failure_is_logged_not_raised(synced, monkeypatch, cap
 
     send_instance_undo(row, community)
 
-    assert 'undo' in caplog.text.lower()
+    assert f'discovery sync: undo to {community.ap_inbox_url} failed: OSError' in caplog.messages
 
 
 def test_an_undo_that_cannot_be_signed_is_logged_not_raised(synced, monkeypatch, caplog):
@@ -152,4 +152,4 @@ def test_an_undo_that_cannot_be_signed_is_logged_not_raised(synced, monkeypatch,
 
     send_instance_undo(row, community)
 
-    assert 'undo' in caplog.text.lower()
+    assert f'discovery sync: undo to {community.ap_inbox_url} failed: AttributeError' in caplog.messages
