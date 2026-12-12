@@ -417,28 +417,8 @@ def _teardown_sql(db):
     return _TEARDOWN_SQL_CACHE[0]
 
 
-@pytest.fixture
-def db_session(app, request):
-    """Give each test a clean database (and a clean flask.g).
-
-    Deletes every row rather than rolling back a nested transaction: the code
-    under test calls db.session.commit() in several places, which a
-    rollback-based fixture would have to fight.
-
-    The `app` fixture pushes one app context for the whole test session (see
-    above), so flask.g is not reset between tests the way it would be for
-    separate requests -- anything a test stashes on g (g.site, g.user,
-    g.admin_ids, ...) is otherwise still there for the next test. Combined
-    with objects becoming genuinely detached once this fixture closes the
-    session below, a leftover g.user/g.site from an earlier test raises
-    DetachedInstanceError in a later one the moment code touches one of its
-    attributes. Clearing g before each test removes that cross-test coupling.
-    """
-    from app import db
-    from flask import g
-
-    g.__dict__.clear()
-
+def clear_stale_redis_keys():
+    """Delete the Redis keys one test can leave for the next (db_session runs this before each test)."""
     # Three kinds of Redis state outlive the database, because truncating
     # tables does not touch Redis at all.
     #
@@ -468,6 +448,31 @@ def db_session(app, request):
             stale.extend(redis_client.keys(pattern))
         if stale:
             redis_client.delete(*stale)
+
+
+@pytest.fixture
+def db_session(app, request):
+    """Give each test a clean database (and a clean flask.g).
+
+    Deletes every row rather than rolling back a nested transaction: the code
+    under test calls db.session.commit() in several places, which a
+    rollback-based fixture would have to fight.
+
+    The `app` fixture pushes one app context for the whole test session (see
+    above), so flask.g is not reset between tests the way it would be for
+    separate requests -- anything a test stashes on g (g.site, g.user,
+    g.admin_ids, ...) is otherwise still there for the next test. Combined
+    with objects becoming genuinely detached once this fixture closes the
+    session below, a leftover g.user/g.site from an earlier test raises
+    DetachedInstanceError in a later one the moment code touches one of its
+    attributes. Clearing g before each test removes that cross-test coupling.
+    """
+    from app import db
+    from flask import g
+
+    g.__dict__.clear()
+
+    clear_stale_redis_keys()
 
     yield db.session
 
