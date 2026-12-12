@@ -250,6 +250,8 @@ def process_webfinger_request(resource, host):
     if query.startswith('acct:'):
         # everything after the scheme: a host with a port (`acct:alice@host:8443`) keeps it, as SERVER_NAME does
         actor, _, domain = query[len('acct:'):].partition('@')  # alice, tada.club
+        # WebFinger is served over HTTPS only (RFC 7033 4), so an explicit :443 names the same server as none
+        domain = domain.removesuffix(':443')
         if actor.startswith('~'):
             feed = True
             actor = actor[1:]

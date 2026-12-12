@@ -122,7 +122,7 @@ def test_webfinger_answers_only_for_a_domain_we_answer_on_as_written(app, onion,
 
 
 @pytest.mark.parametrize('resource', ['acct:alice@Test.Piefed.Local',
-                                      # the acct: split stops at the second ':', so a port is never read (as before)
+                                      # WebFinger is HTTPS only (RFC 7033 4): an explicit :443 is the default port, the same server
                                       'acct:alice@test.piefed.local:443'])
 def test_webfinger_domain_ignores_case(app, onion, resource):
     make_site()
