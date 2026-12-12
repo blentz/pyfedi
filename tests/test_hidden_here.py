@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import not_, text
 
 from app import db
-from app.local_only import content_local_only, hidden_here, hidden_here_clause, hidden_here_sql, \
+from app.local_only import content_local_only, federating_clause, federating_sql, hidden_here, hidden_here_clause, hidden_here_sql, \
     without_hidden_here, without_local_only, without_local_only_actors
 from app.models import Community, Feed, Post, PostReply, SiteDomain, User
 from app.storefront import clear_domain_cache, domain_for_host
@@ -303,3 +303,26 @@ def test_a_local_only_reply_whose_ancestor_was_purged_is_hidden_off_the_onion(ap
     assert hidden(app, FIRST, True, rows) == {'reply', 'deeper'}
     assert hidden(app, ONION, True, rows) == set()
     assert_parity(app, (FIRST, ONION, SHOP))
+
+
+def federating_ids():
+    """The accounts federating_clause and federating_sql keep, which must agree."""
+    by_clause = set(db.session.scalars(db.select(User.id).where(federating_clause(User))))
+    by_sql = set(db.session.execute(text(f'SELECT u.id FROM "user" u WHERE {federating_sql("u")}')).scalars())
+    assert by_clause == by_sql
+    return by_clause
+
+
+def test_the_federating_filters_drop_a_local_only_domains_accounts_only(app, world):
+    kept = federating_ids()
+    assert {world.remote.id, world.first_bob.id, world.legacy.id} <= kept
+    assert world.onion_bob.id not in kept
+
+
+def test_a_closed_primary_domains_accounts_do_not_federate_with_its_legacy_rows(app, closed_primary):
+    """The primary domain owns the local rows no domain was stamped on (legacy), so when it does not federate those
+    are dropped too, by the arm for an unstamped row; a remote account never is."""
+    assert closed_primary.legacy.site_domain_id is None and closed_primary.legacy.ap_id is None
+    kept = federating_ids()
+    assert closed_primary.remote.id in kept
+    assert not {closed_primary.legacy.id, closed_primary.first_bob.id, closed_primary.onion_bob.id} & kept
