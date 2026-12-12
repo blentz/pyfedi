@@ -490,17 +490,20 @@ def test_an_undo_of_an_unrecognised_type_falls_through_to_monitor(app, db_sessio
     assert log.exception_message == 'Unmatched activity'
 
 
-@pytest.mark.parametrize('inner_object', ['https://peer.example/comment/1', {'id': 'https://peer.example/like/1'}],
-                         ids=['bare-string', 'dict-without-type'])
-def test_an_undo_of_an_untyped_object_is_refused(app, db_session, monkeypatch, inner_object):
+@pytest.mark.parametrize('inner_object, message', [
+    ('https://peer.example/comment/1', 'Undo names by id an activity of its actor this instance does not know'),
+    ({'id': 'https://peer.example/like/1'}, 'Undo object is not an activity with a type'),
+], ids=['bare-string-unknown', 'dict-without-type'])
+def test_an_undo_of_an_untyped_object_is_refused(app, db_session, monkeypatch, inner_object, message):
     """D112, fixed. The arm chooses its sub-type by reading
-    `core_activity['object']['type']`, so a bare-string inner object (a
-    legal AS2 shape, the URI of the activity being undone) raised TypeError
-    and a dict without 'type' raised KeyError, uncaught, with no log row.
-    Acting on a bare URI would mean resolving what it refers to, which this
-    arm has never done; it is now refused and logged instead. This is also
-    why the `isinstance(..., str)` branch inside ChooseAnswer is unreachable
-    (FIX 4).
+    `core_activity['object']['type']`, so a bare-string inner object raised
+    TypeError and a dict without 'type' raised KeyError, uncaught, with no log
+    row. A bare string is a legal AS2 shape, the URI of the activity being
+    undone: it is now resolved to an activity this instance took from the
+    Undo's own actor (audit F3, tests/test_ap_security_undo_release.py), and
+    refused and logged when there is none, as here. A dict without a type is
+    refused and logged. This is also why the `isinstance(..., str)` branch
+    inside ChooseAnswer is unreachable (FIX 4).
     """
     monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
     instance = make_instance('peer.example')
@@ -512,5 +515,5 @@ def test_an_undo_of_an_untyped_object_is_refused(app, db_session, monkeypatch, i
 
     log = ActivityPubLog.query.one()
     assert log.result == 'failure'
-    assert log.exception_message == 'Undo object is not an activity with a type'
+    assert log.exception_message == message
 

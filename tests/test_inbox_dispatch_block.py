@@ -962,7 +962,7 @@ def test_community_ban_when_announced_short_circuits_target_resolution(app, db_s
     calls = record_moderation(monkeypatch, 'ban_user')
 
     inner_block = {
-        'id': f'https://announcer.example/activities/block-{victim.id}',
+        'id': f'https://blocker.example/activities/block-{victim.id}',   # on its actor's host (audit F1)
         'type': 'Block',
         'actor': blocker.ap_profile_id,
         'object': victim.ap_profile_id,

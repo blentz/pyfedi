@@ -1003,6 +1003,52 @@ def undo_of_key(activity_id, actor_url) -> str:
     return 'ap-undo-of:' + activity_dedupe_key(activity_id, actor_url).removeprefix('ap-dedupe:')
 
 
+def activity_undoable_key(activity_id, actor_url) -> str:
+    """The Redis key holding what an accepted Follow, vote or boost named (remember_undoable): scoped like the
+    dedupe key, so one host can never name another host's activity."""
+    return 'ap-undoable:' + activity_dedupe_key(activity_id, actor_url).removeprefix('ap-dedupe:')
+
+
+def remember_undoable(activity: dict) -> None:
+    """Remember what a top-level Follow, vote or boost PieFed took named, so that an Undo naming it only by its id can
+    be resolved (resolve_undone, audit F3). AS2 lets an Undo's `object` be the URI of the activity undone rather than
+    the activity itself, and AP §6.10/§7.12 define Undo over a previous activity in either form; votes carry no
+    activity id in the database, so the record is kept in Redis for ACTIVITY_DEDUPE_SECONDS, the window this inbox
+    already remembers an inbound activity id for. Kept: the id, type, actor, the object's id and an EmojiReact's
+    content -- what the Undo arm reads. Only an id on its own actor's host is kept: the key is scoped to that host."""
+    actor = _id_of(activity.get('actor'))
+    activity_id = activity.get('id')
+    object_id = _id_of(activity.get('object'))
+    if not actor or not isinstance(activity_id, str) or not object_id or not host_of(actor) or \
+            host_of(activity_id) != host_of(actor) or not isinstance(activity.get('type'), str):
+        return
+    record = {'id': activity_id, 'type': activity['type'], 'actor': actor, 'object': object_id}
+    if isinstance(activity.get('content'), str):
+        record['content'] = activity['content']
+    app_pkg.redis_client.set(activity_undoable_key(activity_id, actor), json.dumps(record), ex=ACTIVITY_DEDUPE_SECONDS)
+
+
+def resolve_undone(object_id, actor) -> dict | None:
+    """The activity an Undo names only by its id: the record remember_undoable kept of an activity with that id sent by
+    `actor` (the Undo's own actor), or None when there is none -- unknown, expired, or another actor's. The record is
+    consumed, so one acceptance is undone by id once; the delete decides between two Undos that read it at once."""
+    if not isinstance(object_id, str) or not object_id or not isinstance(actor, str) or not actor:
+        return None
+    key = activity_undoable_key(object_id, actor)
+    raw = app_pkg.redis_client.get(key)
+    if raw is None:
+        return None
+    try:
+        record = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    # checked before the delete, so another actor on the same host cannot consume this actor's record
+    if not isinstance(record, dict) or record.get('actor') != actor or record.get('id') != object_id or \
+            app_pkg.redis_client.delete(key) != 1:
+        return None
+    return record
+
+
 def mark_accepted(activity: dict, announced: bool) -> None:
     """Remember, for ACTIVITY_DEDUPE_SECONDS, that the top-level `activity` (a Follow or a vote) made a membership,
     follower or vote here: `<type>|<actor>`. Only such an id can later have its claim released by an Undo
@@ -1013,6 +1059,7 @@ def mark_accepted(activity: dict, announced: bool) -> None:
         return
     app_pkg.redis_client.set(activity_accepted_key(activity['id'], actor), f"{activity['type']}|{actor}",
                              ex=ACTIVITY_DEDUPE_SECONDS)
+    remember_undoable(activity)   # audit F3: an Undo may name it by its id alone
     # R-UNDORELEASE, repeated cycles: PeerTube reuses the Undo's id as well (`<id>/undo`). This activity was undone
     # before and now really took effect again, so the Undo that undid it is released too: the next one is processed.
     recorded = app_pkg.redis_client.get(undo_of_key(activity['id'], actor))
@@ -1792,8 +1839,8 @@ def refresh_community_profile_task(community_id, activity_json=None):
                     remote = not community.is_local()
                     if 'attributedTo' in activity_json and isinstance(activity_json['attributedTo'], str):  # lemmy and mbin
                         mods_url = activity_json['attributedTo']
-                    elif 'moderators' in activity_json and isinstance(activity_json['moderators'], str):  # kbin
-                        mods_url = activity_json['moderators']
+                    elif _id_of(activity_json.get('moderators')):  # kbin
+                        mods_url = _id_of(activity_json['moderators'])   # a URI or an embedded collection (AS2 §4.1)
                     else:
                         mods_url = None
 
@@ -2098,8 +2145,8 @@ def refresh_feed_profile_task(feed_id, activity_json=None):
                 if activity_json:
                     if 'attributedTo' in activity_json and isinstance(activity_json['attributedTo'], str):  # lemmy, mbin, and our feeds
                         owners_url = activity_json['attributedTo']
-                    elif 'moderators' in activity_json and isinstance(activity_json['moderators'], str):  # kbin, and our feeds
-                        owners_url = activity_json['moderators']
+                    elif _id_of(activity_json.get('moderators')):  # kbin, and our feeds
+                        owners_url = _id_of(activity_json['moderators'])   # a URI or an embedded collection (AS2 §4.1)
                     else:
                         owners_url = None
 
@@ -2588,8 +2635,8 @@ def actor_json_to_model(activity_json, address, server):
             return community
         if 'attributedTo' in activity_json and isinstance(activity_json['attributedTo'], str):  # lemmy and mbin
             mods_url = activity_json['attributedTo']
-        elif 'moderators' in activity_json and isinstance(activity_json['moderators'], str):  # kbin
-            mods_url = activity_json['moderators']
+        elif _id_of(activity_json.get('moderators')):  # kbin
+            mods_url = _id_of(activity_json['moderators'])   # a URI or an embedded collection (AS2 §4.1)
         else:
             mods_url = None
 
@@ -2801,8 +2848,8 @@ def actor_json_to_model(activity_json, address, server):
             return feed
         if 'attributedTo' in activity_json and isinstance(activity_json['attributedTo'], str):  # lemmy, mbin, and our feeds
             owners_url = activity_json['attributedTo']
-        elif 'moderators' in activity_json and isinstance(activity_json['moderators'], str):  # kbin, and our feeds
-            owners_url = activity_json['moderators']
+        elif _id_of(activity_json.get('moderators')):  # kbin, and our feeds
+            owners_url = _id_of(activity_json['moderators'])   # a URI or an embedded collection (AS2 §4.1)
         else:
             owners_url = None
 
@@ -2817,7 +2864,8 @@ def actor_json_to_model(activity_json, address, server):
         # these users will be added to feedmember db entries at the bottom of this function
         if owners_url is None:
             # The third arm of the owners_url choice above, taken also by a
-            # 'moderators' key that is not a string (D233), leaves owners_url
+            # 'moderators' key that is neither a string nor an embedded object
+            # with a string id (D233, audit F4), leaves owners_url
             # as None. Passing
             # that to get_request used to be the only way this branch reported
             # the problem, and it reported it inconsistently: with DEBUG off
@@ -2829,7 +2877,7 @@ def actor_json_to_model(activity_json, address, server):
             current_app.logger.error(
                 f"actor_json_to_model: {activity_json['id']} names no owners "
                 f"collection -- it has neither a string attributedTo nor a "
-                f"moderators url, so the feed has no owner to belong to")
+                f"moderators url or object, so the feed has no owner to belong to")
             return None
         owner_users = []
         owners_data = get_request(owners_url, headers={'Accept': AP_FETCH_ACCEPT})
@@ -3043,9 +3091,9 @@ def actor_json_to_model(activity_json, address, server):
         owner = None
         if isinstance(activity_json.get('attributedTo'), str):
             owner = find_actor_or_create(activity_json['attributedTo'])
-        elif activity_json.get('moderators'):
+        elif _id_of(activity_json.get('moderators')):
             try:
-                owners_data = get_request(activity_json['moderators'], headers={'Accept': 'application/activity+json'})
+                owners_data = get_request(_id_of(activity_json['moderators']), headers={'Accept': 'application/activity+json'})
                 if owners_data.status_code == 200:
                     owners_json = owners_data.json()
                     if owners_json.get('orderedItems'):
@@ -3071,7 +3119,7 @@ def actor_json_to_model(activity_json, address, server):
                               ap_following_url=activity_json.get('following'),
                               ap_inbox_url=activity_json['endpoints']['sharedInbox'] if 'endpoints' in activity_json else activity_json['inbox'],
                               ap_outbox_url=activity_json.get('outbox'),
-                              ap_moderators_url=activity_json.get('moderators'),
+                              ap_moderators_url=_id_of(activity_json.get('moderators')) or None,
                               ap_fetched_at=utcnow(),
                               ap_domain=server.lower(),
                               public_key=activity_json['publicKey']['publicKeyPem'],
@@ -6462,6 +6510,7 @@ def process_microblog_announce(request_json, id, store_ap_json) -> Union[Post, N
                             'Boosted post author has blocked the announcer or its instance')
             return None
         record_boost(post, announcer)
+        remember_undoable(request_json)   # audit F3: an Undo may name the boost by its id alone
         log_incoming_ap(id, APLOG_ANNOUNCE, APLOG_SUCCESS, saved_json)
         return post
     if hosted:
@@ -6490,6 +6539,7 @@ def process_microblog_announce(request_json, id, store_ap_json) -> Union[Post, N
         return None
 
     record_boost(resolved, announcer)
+    remember_undoable(request_json)   # audit F3
     return resolved
 
 
@@ -7534,8 +7584,8 @@ def verify_announced_inner(announce: dict, community=None,
     `(None, reason)` to drop.
 
     The Group's HTTP signature proves only that the Group sent the Announce. An inner activity published on the
-    Group's own host is the Group's to vouch for; one from any other host must at least name an actor on that
-    same host. Returns `(inner, None)` to process -- `inner` may be replaced by what its origin serves -- or
+    Group's own host by an actor on that host (or naming no actor) is the Group's to vouch for; any inner activity
+    that names an actor must name one on the inner id's own host. Returns `(inner, None)` to process -- `inner` may be replaced by what its origin serves -- or
     `(None, reason)` to drop, the reason going into the incoming-activity log.
 
     An inner activity without a usable id is refused here, before its actor is looked up (ruling R-INNERID): the
@@ -7557,8 +7607,13 @@ def verify_announced_inner(announce: dict, community=None,
     if not inner_host:
         return None, 'Announced activity id has no host'
     content_activity = inner.get('type') in ('Create', 'Update', 'Delete')
-    if inner_host == host_of(_id_of(announce['actor'])) and not (ld_signed and content_activity):
-        return inner, None
+    if inner_host == host_of(_id_of(announce['actor'])):
+        # the Group's host vouches only for its own actors' activities (audit F1): no peer gives an activity an id on
+        # the Group's host and an actor elsewhere, so that shape is a Group speaking for an account it does not host
+        if 'actor' in inner and host_of(_id_of(inner['actor'])) != inner_host:
+            return None, 'Announced activity host does not match its actor'
+        if not (ld_signed and content_activity):
+            return inner, None
     if 'actor' not in inner:
         return None, 'Announced activity from another host has no actor'
     # inner_host is non-empty here, so an actor whose host cannot be parsed ('') can only compare unequal

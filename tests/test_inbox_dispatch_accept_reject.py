@@ -153,13 +153,11 @@ def test_an_agupe_numeric_style_accept_retries_by_primary_key(app, db_session, m
     """routes.py:1081-1083. Old-style a.gup.pe join requests were identified
     by a bare integer rather than a uuid -- the string object's last path
     segment is the join request's integer `id`, which is not a valid uuid.
-    The `.filter_by(uuid=...)` lookup at :1080 raises (Postgres rejects the
-    non-uuid literal for a uuid column), :1081's `except Exception:` catches
-    it, :1082 rolls back the aborted transaction, and :1083 retries with
-    `.get()` against the primary key instead -- finding the SAME row by a
-    different column. This test gives the activity a string object ending in
-    the join request's `id`, killing that retry path specifically (a uuid
-    would never reach it).
+    _follow_request_sender looks such a number up with `.get()` against the
+    primary key (it used to try the uuid column first and let Postgres raise,
+    then roll back and retry) -- finding the SAME row by a different column.
+    This test gives the activity a string object ending in the join request's
+    `id`, killing that path specifically (a uuid would never reach it).
     """
     monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
     community, instance = _seed_agupe_community()
@@ -1061,10 +1059,9 @@ def test_an_agupe_string_reject_cancels_the_join_request(app, db_session, monkey
 
 def test_an_agupe_numeric_style_reject_retries_by_primary_key(app, db_session, monkeypatch):
     """Old-style a.gup.pe join requests were identified by a bare integer, not
-    a uuid. The Reject arm's `filter_by(uuid=...)` lookup raises on Postgres
-    for that non-uuid literal, the `except Exception` rolls back the aborted
-    transaction, and the retry by primary key finds the same row, so the
-    Reject still cancels the request and the membership. Without the retry an
+    a uuid. _follow_request_sender looks a number up by primary key (it used
+    to try the uuid column first, let Postgres raise, roll back and retry), so
+    the Reject still cancels the request and the membership. Without that an
     old-style Reject would be refused and the joiner left a member.
     """
     monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
@@ -1124,3 +1121,82 @@ def test_a_reject_is_logged_as_a_reject(app, db_session, monkeypatch):
     logs = ActivityPubLog.query.order_by(ActivityPubLog.id).all()
     assert [log.result for log in logs] == ['success', 'failure']
     assert all(log.activity_type == APLOG_REJECT[1] for log in logs)
+
+
+# --- audit F3: an Accept or Reject naming a member's user Follow by its id ---
+# PieFed's user Follow id ends in the UserFollowRequest's uuid (app/shared/tasks/follows.py, _send_user_follow), and
+# AS2 lets an Accept's or Reject's object be that activity's URI, as a.gup.pe answers a community join.
+
+
+def _user_follow_id(request):
+    return f'https://test.piefed.local/activities/follow_user/{request.uuid}'
+
+
+def test_an_accept_naming_a_user_follow_by_its_id_accepts_it(app, db_session, monkeypatch):
+    monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
+    instance = make_instance('peer.example')
+    target = _stamp_remote_user(instance, 'target')
+    joiner = _stamp_remote_user(instance, 'joiner')
+    request = make_user_follow_request(joiner, target)
+
+    dispatch(inbox_activity(target, activity_type='Accept', object=_user_follow_id(request)))
+
+    db.session.expire_all()
+    follow = db.session.query(UserFollower).filter_by(local_user_id=joiner.id, remote_user_id=target.id,
+                                                      is_inward=False).first()
+    assert follow is not None and follow.is_accepted is True
+    assert ActivityPubLog.query.one().result == 'success'
+
+
+def test_a_reject_naming_a_user_follow_by_its_id_rejects_it(app, db_session, monkeypatch):
+    monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
+    instance = make_instance('peer.example')
+    target = _stamp_remote_user(instance, 'target')
+    joiner = _stamp_remote_user(instance, 'joiner')
+    request = make_user_follow_request(joiner, target)
+    make_follow(joiner, target, is_accepted=True, is_inward=False)
+
+    dispatch(inbox_activity(target, activity_type='Reject', object=_user_follow_id(request)))
+
+    db.session.expire_all()
+    assert db.session.query(UserFollower).filter_by(local_user_id=joiner.id, remote_user_id=target.id).one() \
+        .is_accepted is False
+    assert db.session.query(UserFollowRequest).filter_by(user_id=joiner.id).first() is None
+
+
+@pytest.mark.parametrize('activity_type', ['Accept', 'Reject'])
+def test_only_the_followed_account_can_answer_a_user_follow_by_its_id(app, db_session, monkeypatch, activity_type):
+    """The id names the request; who may answer it is still the account it asked to follow."""
+    monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
+    instance = make_instance('peer.example')
+    target = _stamp_remote_user(instance, 'target')
+    joiner = _stamp_remote_user(instance, 'joiner')
+    mallory = _stamp_remote_user(instance, 'mallory')
+    request = make_user_follow_request(joiner, target)
+
+    dispatch(inbox_activity(mallory, activity_type=activity_type, object=_user_follow_id(request)))
+
+    db.session.expire_all()
+    assert db.session.query(UserFollower).filter_by(local_user_id=joiner.id).first() is None
+    assert db.session.query(UserFollowRequest).filter_by(user_id=joiner.id).count() == 1
+    assert ActivityPubLog.query.one().result == 'ignored'
+
+
+@pytest.mark.parametrize('activity_type', ['Accept', 'Reject'])
+@pytest.mark.parametrize('object_uri', ['https://test.piefed.local/activities/follow_user/not-a-uuid',
+                                        'https://test.piefed.local/activities/follow_user/'
+                                        '00000000-0000-4000-8000-000000000000',
+                                        'https://peer.example/activities/follow/2147483648',
+                                        'https://peer.example/activities/follow/999'],
+                         ids=['not-a-uuid', 'unknown-uuid', 'past-an-integer-key', 'unknown-number'])
+def test_an_answer_naming_no_follow_request_this_instance_holds_is_refused(app, db_session, monkeypatch,
+                                                                          activity_type, object_uri):
+    """A last segment that is neither a uuid nor a number used to reach Postgres and raise, unlogged."""
+    monkeypatch.setitem(app.config, 'LOG_ACTIVITYPUB_TO_DB', True)
+    target = _stamp_remote_user(make_instance('peer.example'), 'target')
+
+    dispatch(inbox_activity(target, activity_type=activity_type, object=object_uri))
+
+    log = ActivityPubLog.query.one()
+    assert log.result == 'failure'
+    assert log.exception_message == f'Could not find recipient of {activity_type}'

@@ -100,6 +100,26 @@ def test_the_owner_may_come_from_the_moderators_collection(app, world, monkeypat
     assert blocklist.user_id == world.owner.id
 
 
+def test_a_moderators_object_is_read_by_its_id(app, world, monkeypatch):
+    """Audit F4 (AS2 Core §4.1): an embedded collection's `id` is fetched, and stored as the moderators url."""
+    fetched = []
+    monkeypatch.setattr(ap_util, 'get_request', lambda url, headers=None: fetched.append(url) or
+                        _Response(200, {'orderedItems': [world.owner.ap_profile_id]}))
+    with app.test_request_context():
+        blocklist = ap_util.actor_json_to_model(
+            document(world, attributedTo=None, moderators={'type': 'OrderedCollection', 'id': f'{BASE}/moderators'}),
+            'theirs', PEER)
+    assert blocklist.user_id == world.owner.id
+    assert fetched == [f'{BASE}/moderators'] and blocklist.ap_moderators_url == f'{BASE}/moderators'
+
+
+def test_a_moderators_object_with_no_id_names_no_owner(app, world, monkeypatch):
+    monkeypatch.setattr(ap_util, 'get_request', lambda url, headers=None: pytest.fail('nothing to fetch'))
+    with app.test_request_context():
+        assert ap_util.actor_json_to_model(document(world, attributedTo=None, moderators={'type': 'Collection'}),
+                                           'theirs', PEER) is None
+
+
 @pytest.mark.parametrize('answer', [_Response(404), _Response(200, {'orderedItems': []}), RuntimeError('down')],
                          ids=['gone', 'empty', 'unreachable'])
 def test_no_blocklist_without_an_owner_from_the_moderators_collection(app, world, monkeypatch, answer):
