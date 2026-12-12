@@ -23,6 +23,9 @@ def test_a_blocklists_documents_are_served_on_the_primary_domain_alone(app, site
     client = app.test_client()
     assert client.get(f'/b/samlist{suffix}', headers=AP, base_url=FIRST_BASE).status_code == 200
     assert client.get(f'/b/samlist{suffix}', headers=AP, base_url=SHOP_BASE).status_code == 404
+    # audit F12: every document served names the ActivityStreams context
+    assert 'https://www.w3.org/ns/activitystreams' in \
+        client.get(f'/b/samlist{suffix}', headers=AP, base_url=FIRST_BASE).json['@context']
 
 
 @pytest.fixture

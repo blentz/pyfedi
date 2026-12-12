@@ -541,11 +541,13 @@ def test_the_community_followers_collection_counts_its_members(app, db_session):
 
 
 def test_the_community_followers_items_list_is_always_empty(app, db_session):
-    """PINS a defect, and it is the SECOND of three followers collections to
-    have it. `totalItems` is a real count (`community_members`, a genuine SQL
-    COUNT of persisted rows) while `items` is hardcoded `[]` in the route
-    itself (app/activitypub/routes.py), so the document says "one follower"
-    and lists none.
+    """Count-only by design, as Lemmy's own GroupFollowers is
+    (`{type: Collection, totalItems: N, items: []}`). `totalItems` is a real
+    count (`community_members`, a genuine SQL COUNT of persisted rows) while
+    `items` is `[]` in the route itself (app/activitypub/routes.py). AS2 Core
+    allows this: totalItems "might not reflect the actual number of items
+    serialized within the Collection object instance" (audit F8; an earlier
+    docstring here called it a defect).
 
     `feed_followers` does the same -- pinned by
     `test_the_feed_followers_items_list_is_always_empty`. `user_followers` --
@@ -795,16 +797,13 @@ def test_a_feed_followers_collection_counts_its_members(app, db_session):
 
 
 def test_the_feed_followers_items_list_is_always_empty(app, db_session):
-    """PINS a defect. `totalItems` is a real count but `items` is hardcoded
-    `[]` in the route itself, so the document says "one follower" and lists
-    none.
-
-    Hiding follower lists is a defensible privacy choice, but reporting a
-    non-zero count beside an empty list is self-contradictory: a consumer
-    cannot tell "hidden" from "none". `community_followers` (covered in this
-    file) does the same. `user_followers` (also covered in this file), by
-    contrast, populates its items and filters blocked and unaccepted follows.
-    Two of the three contradict themselves; one does not.
+    """Count-only by design: `totalItems` is a real count and `items` is `[]`
+    in the route itself, so follower lists stay hidden. AS2 Core allows a
+    totalItems that does not match the items serialised, and Lemmy's
+    GroupFollowers has exactly this shape (audit F8; an earlier docstring
+    here called it a defect). `community_followers` and `user_followers`
+    (both covered in this file) are count-only too, the latter since interop
+    C1 item 6 (`test_a_users_followers_are_counted_not_listed`).
     """
     site, instance = seed_actors()
     feed = _seed_local_feed('news', public=True)
@@ -1527,3 +1526,49 @@ def test_a_feed_outbox_is_paged_too(app, db_session, monkeypatch):
     assert second.json['type'] == 'OrderedCollectionPage'
     assert second.json['orderedItems'] == [communities[0].public_url()]  # newest item first
     assert second.json['prev'] == f'{outbox}?page=1'
+
+
+@pytest.mark.parametrize('page', ['3', '4', '9' * 15])
+def test_a_page_past_the_end_of_a_non_empty_outbox_points_back_at_its_real_last_page(app, db_session, monkeypatch,
+                                                                                     page):
+    """Audit F9. AS2 `prev` is the page before; for a page past the end the nearest page with items is the last one,
+    page 2 here (three items, two to a page): not page N-1, and not page 1."""
+    monkeypatch.setattr(activitypub_routes, 'OUTBOX_PAGE_SIZE', 2)
+    seed_actors()
+    feed = _seed_local_feed('news', public=True)
+    for name in ('books', 'films', 'games'):
+        _feed_item(feed, seed_local_community(name))
+    outbox = 'https://test.piefed.local/f/news/outbox'
+
+    response = collection_get(app, f'/f/news/outbox?page={page}')
+
+    assert response.status_code == 200
+    assert (response.json['totalItems'], response.json['orderedItems']) == (3, [])
+    assert response.json['prev'] == f'{outbox}?page=2'
+    assert 'next' not in response.json
+
+
+SERVED_COLLECTIONS = ['/c/books/outbox', '/c/books/outbox?page=1', '/c/books/outbox?page=9', '/c/books/featured',
+                      '/c/books/moderators', '/c/books/followers', '/c/books/following',
+                      '/u/alice/outbox', '/u/alice/outbox?page=1', '/u/alice/featured', '/u/alice/followers',
+                      '/u/alice/following', '/u/alice/liked', '/u/alice/endorsements',
+                      '/f/news/outbox', '/f/news/outbox?page=1', '/f/news/following', '/f/news/moderators',
+                      '/f/news/followers']
+
+
+@pytest.mark.parametrize('path', SERVED_COLLECTIONS)
+def test_every_served_collection_names_its_context(app, db_session, path):
+    """Audit F12. AS2 Core: producers SHOULD include @context, and Mastodon drops a fetched document without the
+    ActivityStreams one (tests/mastodon_inbox.py, supported_context). Nothing here would notice a route losing it."""
+    site, instance = seed_actors()
+    seed_local_community('books')
+    make_user(instance, 'alice', local=True)
+    feed = _seed_local_feed('news', public=True)
+    feed.user_id = make_user(instance, 'feedowner', local=True).id
+    db.session.commit()
+
+    response = collection_get(app, path)
+
+    assert response.status_code == 200, path
+    context = response.json['@context']
+    assert 'https://www.w3.org/ns/activitystreams' in (context if isinstance(context, list) else [context])
