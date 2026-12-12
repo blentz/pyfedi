@@ -13,8 +13,10 @@ import pytest
 import respx
 
 from app import db
+from app.activitypub import routes
 from app.activitypub.routes import process_inbox_request
 from app.models import Community, Instance
+from app.relays import current_relay_id
 from tests.factories import make_community_member, make_instance, make_user
 from tests.ap_recorded_replay import deliver, steps
 from tests.mastodon_inbox import Mastodon, mastodon_inbox
@@ -264,3 +266,19 @@ def test_another_mbin_takes_an_mbin_members_activity_we_relay(app, mbin_world, s
         problems = mbin_inbox(body, lambda url, path: kinds.get(url), collections.get)
         reason = MBIN_NOT_TAKEN.get(_key(body))
         assert (problems and all(reason in p for p in problems)) if reason else problems == [], (name, problems, body)
+
+
+def test_a_moderators_action_a_relay_forwarded_is_not_relayed_again(monkeypatch):
+    """Relayed content is never re-broadcast (the Create and Update paths): nor is a moderator's action."""
+    announced = []
+    monkeypatch.setattr(routes, 'announce_activity_to_followers', lambda *args: announced.append(args))
+    token = current_relay_id.set(7)
+    try:
+        routes.relay_moderation('community', 'mod', {'type': 'Lock'}, announced=False)
+    finally:
+        current_relay_id.reset(token)
+    assert announced == []
+    routes.relay_moderation('community', 'mod', {'type': 'Lock'}, announced=True)
+    assert announced == []
+    routes.relay_moderation('community', 'mod', {'type': 'Lock'}, announced=False)
+    assert announced == [('community', 'mod', {'type': 'Lock'})]

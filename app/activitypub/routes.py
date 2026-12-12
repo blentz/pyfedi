@@ -2712,8 +2712,9 @@ def process_delete_request(request_json, store_ap_json, ld_signed=False):
 def relay_moderation(community: Community, mod: User, activity: dict, announced: bool):
     """A moderator's action in a community, taken here: when it came straight from the moderator's server (a
     moderator on another server), and the community is ours, the community announces it to its followers, as it
-    announces a local moderator's (shared/tasks: locks, adds, bans). An Announced one is the community's own already."""
-    if not announced:
+    announces a local moderator's (shared/tasks: locks, adds, bans). An Announced one is the community's own already,
+    and one a relay forwarded is not broadcast again, as relayed content never is (the Create and Update paths)."""
+    if not announced and current_relay_id.get() is None:
         announce_activity_to_followers(community, mod, activity)
 
 
