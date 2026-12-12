@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from app import db
-from app.activitypub.util import process_microblog_announce
+from app.activitypub.util import process_microblog_announce, resolve_undone
 from app.constants import POST_STATUS_PUBLISHED, POST_STATUS_REVIEWING
 from app.models import PostBoost
 from app.visibility import post_served_to_any_peer, post_withheld_from_peers
@@ -660,3 +660,42 @@ def test_the_boost_gate_is_the_shared_peer_visibility_helper(db_session, fetch_s
 
     assert process_microblog_announce(announce(booster.ap_public_url, post.ap_id), 'g1', False) is None
     assert PostBoost.query.filter_by(post_id=post.id).count() == 0
+
+
+def test_a_recorded_boost_is_remembered_for_an_undo_naming_it_by_id(db_session, fetch_spy, followed_booster,
+                                                                    redis_double):
+    """Audit F3: an Undo may name the boost by its id alone (resolve_undone)."""
+    author = make_user(make_instance('other.example'), 'bob')
+    post = make_post(make_community(), author, 'https://other.example/notes/7')
+    activity = announce(followed_booster.ap_public_url, post.ap_id)
+
+    process_microblog_announce(activity, 'a8', False)
+
+    assert resolve_undone(activity['id'], followed_booster.ap_public_url) == {
+        'id': activity['id'], 'type': 'Announce', 'actor': followed_booster.ap_public_url, 'object': post.ap_id}
+
+
+def test_a_fetched_and_recorded_boost_is_remembered_too(db_session, fetch_spy, followed_booster, redis_double):
+    fake_fetch, _ = fetch_spy
+    make_site()
+    author = make_user(make_instance('other.example'), 'alice')
+    note_uri = 'https://other.example/notes/43'
+    fake_fetch.result = {'id': note_uri, 'type': 'Note', 'attributedTo': author.ap_profile_id,
+                         'content': '<p>hello</p>', 'published': '2026-08-20T12:00:00Z',
+                         'to': ['https://www.w3.org/ns/activitystreams#Public']}
+    activity = announce(followed_booster.ap_public_url, note_uri)
+
+    process_microblog_announce(activity, 'a9', False)
+
+    assert resolve_undone(activity['id'], followed_booster.ap_public_url)['object'] == note_uri
+
+
+def test_a_refused_boost_is_not_remembered(db_session, fetch_spy, redis_double):
+    author = make_user(make_instance('other.example'), 'bob')
+    post = make_post(make_community(), author, 'https://other.example/notes/7')
+    stranger = make_user(make_instance('m.example'), 'stranger')   # nobody here follows them
+    activity = announce(stranger.ap_public_url, post.ap_id)
+
+    process_microblog_announce(activity, 'a10', False)
+
+    assert resolve_undone(activity['id'], stranger.ap_public_url) is None

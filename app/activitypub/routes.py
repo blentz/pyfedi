@@ -33,7 +33,7 @@ from app.activitypub.entitlement import PRIVATE_HEADERS, actor_document, address
 from app.activitypub.signature import POST_REQUIRED, HttpSignature, publish_async_posts, signed_at, VerificationError, VerificationFormatError, default_context, LDSignature, \
     send_post_request, verify_with_key_refresh, request_key_id
 from app.activitypub.custom_emoji import learn_emoji, remote_emoji
-from app.activitypub.util import learn_relayed_reaction_emoji
+from app.activitypub.util import learn_relayed_reaction_emoji, resolve_undone
 from app.activitypub.util import MEDIA_OBJECT_TYPES, NEW_CONTENT_TYPES, follow_answer_inbox, MEDIA_URL_KIND, media_url_from, activity_dedupe_key, community_actor_data, refresh_community_profile_task, claim_activity, release_activity, host_of, users_total, active_half_year, active_month, local_posts, local_comments, \
     post_to_activity, post_count_collections, comment_count_collections, find_actor_or_create_cached, find_liked_object, \
     is_activitypub_request, delete_post_or_comment, community_members, \
@@ -2280,6 +2280,15 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                     return
 
                 if core_activity['type'] == 'Undo':
+                    if isinstance(core_activity['object'], str):
+                        # AS2: the object may be the URI of the activity undone (audit F3). Resolved only to an
+                        # activity this instance took from the Undo's own actor; anything else is refused below.
+                        undone = resolve_undone(core_activity['object'], _id_of(core_activity.get('actor')))
+                        if undone is None:
+                            log_incoming_ap(id, APLOG_NOTYPE, APLOG_FAILURE, saved_json,
+                                            'Undo names by id an activity of its actor this instance does not know')
+                            return
+                        core_activity['object'] = undone
                     if not isinstance(core_activity['object'], dict) or 'type' not in core_activity['object']:
                         log_incoming_ap(id, APLOG_NOTYPE, APLOG_FAILURE, saved_json, 'Undo object is not an activity with a type')
                         return

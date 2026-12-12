@@ -21,8 +21,8 @@ from app import db
 from app.activitypub import routes as activitypub_routes
 from app.activitypub.signature import RsaKeys
 from app.activitypub.util import DEFERRED_HEADERS, DEFERRED_MAX_BYTES, DEFERRED_PER_HOST, DEFERRED_SECONDS, \
-    activity_accepted_key, activity_dedupe_key, deferred_count_key, deferred_key, mark_accepted, \
-    current_signed_at, parked_request, release_undone_activity, undo_of_key
+    activity_accepted_key, activity_dedupe_key, activity_undoable_key, deferred_count_key, deferred_key, mark_accepted, \
+    current_signed_at, parked_request, release_undone_activity, remember_undoable, resolve_undone, undo_of_key
 from app.models import ActivityPubLog, CommunityMember, FeedMember, PostVote, UserFollower, utcnow
 from app.activitypub import signature_rfc9421
 from app.activitypub.signature import http_date_seconds
@@ -1009,3 +1009,193 @@ def test_the_parked_request_is_run_in_line_in_debug_and_queued_otherwise(app, re
         current_signed_at.reset(token)
 
     assert task.calls == [(how, parked)]
+
+
+# --- audit F3: an Undo naming the undone activity by its id alone ---
+# AS2 Vocabulary lets an activity's `object` be a URI, and AP §6.10/§7.12 define Undo over "a previous activity" in
+# either form. No recording of such an Undo from a real peer is in this repo, so these bodies are the AS2 shape:
+# the embedded Undo PieFed's other tests send, with the inner activity replaced by its id.
+
+
+def _undo_by_id(sender, undone, suffix='/undo'):
+    return {'id': undone['id'] + suffix, 'type': 'Undo', 'actor': sender.ap_profile_id, 'object': undone['id']}
+
+
+UNKNOWN_UNDONE = 'Undo names by id an activity of its actor this instance does not know'
+
+
+@pytest.mark.parametrize('kind', ['Like', 'Dislike'])
+def test_an_undo_naming_a_vote_by_its_id_takes_the_vote_back(app, inline, scene, kind):
+    _, _, post, carol, _ = scene
+    vote = _like(carol, post, kind)
+    _post(app, vote, carol)
+    assert PostVote.query.filter_by(user_id=carol.id, post_id=post.id).count() == 1
+
+    _post(app, _undo_by_id(carol, vote), carol)
+
+    assert PostVote.query.filter_by(user_id=carol.id, post_id=post.id).count() == 0
+    assert _last_log().result == 'success'
+
+
+def test_an_undo_naming_a_follow_by_its_id_unsubscribes(app, inline, scene):
+    community, _, _, carol, _ = scene
+    follow = _follow(carol, community.ap_profile_id)
+    _post(app, follow, carol)
+    assert _member(community, carol) is not None
+
+    _post(app, _undo_by_id(carol, follow), carol)
+
+    assert _member(community, carol) is None
+
+
+def test_an_undo_naming_a_user_follow_by_its_id_unfollows(app, inline, scene):
+    _, local_user, _, carol, _ = scene
+    follow = _follow(carol, local_user.ap_profile_id)
+    _post(app, follow, carol)
+    assert UserFollower.query.filter_by(local_user_id=local_user.id, remote_user_id=carol.id).count() == 1
+
+    _post(app, _undo_by_id(carol, follow), carol)
+
+    assert UserFollower.query.filter_by(local_user_id=local_user.id, remote_user_id=carol.id).count() == 0
+
+
+def test_an_undo_naming_a_reaction_by_its_id_takes_back_that_reaction(app, inline, scene):
+    _, _, post, carol, _ = scene
+    react = _react(carol, post)
+    _post(app, react, carol)
+    assert _reaction(post, carol) == '🎉'
+
+    _post(app, _undo_by_id(carol, react), carol)
+
+    assert _reaction(post, carol) is None
+
+
+def test_an_undo_by_id_releases_the_claim_so_the_id_can_be_reused(app, inline, scene):
+    """The resolved activity goes through the arm as if embedded, R-UNDORELEASE included."""
+    _, _, post, carol, _ = scene
+    vote = _like(carol, post)
+    _post(app, vote, carol)
+    _post(app, _undo_by_id(carol, vote), carol)
+
+    _post(app, vote, carol)
+
+    assert not (_last_log().exception_message or '').startswith(DUPLICATE)
+    assert PostVote.query.filter_by(user_id=carol.id, post_id=post.id).count() == 1
+
+
+def test_an_undo_naming_another_actors_vote_by_its_id_is_refused_and_keeps_their_record(app, inline, scene,
+                                                                                       redis_double):
+    """The Undo's actor must be the undone activity's: mallory, on carol's host, cannot take back carol's vote, nor
+    use up the record carol's own Undo needs."""
+    _, _, post, carol, mallory = scene
+    vote = _like(carol, post)
+    _post(app, vote, carol)
+
+    _post(app, {'id': f'{mallory.ap_profile_id}/undo/1', 'type': 'Undo', 'actor': mallory.ap_profile_id,
+                'object': vote['id']}, mallory)
+
+    assert _last_log().result == 'failure' and _last_log().exception_message == UNKNOWN_UNDONE
+    assert PostVote.query.filter_by(user_id=carol.id, post_id=post.id).count() == 1
+    _post(app, _undo_by_id(carol, vote), carol)
+    assert PostVote.query.filter_by(user_id=carol.id, post_id=post.id).count() == 0
+
+
+def test_an_undo_naming_an_unknown_activity_by_its_id_is_refused(app, inline, scene):
+    _, _, post, carol, _ = scene
+    vote = _like(carol, post)   # never sent
+
+    _post(app, _undo_by_id(carol, vote), carol)
+
+    assert _last_log().result == 'failure' and _last_log().exception_message == UNKNOWN_UNDONE
+
+
+def test_an_activity_is_undone_by_its_id_once(app, inline, scene):
+    _, _, post, carol, _ = scene
+    vote = _like(carol, post)
+    _post(app, vote, carol)
+    _post(app, _undo_by_id(carol, vote), carol)
+
+    _post(app, _undo_by_id(carol, vote, suffix='/undo-again'), carol)
+
+    assert _last_log().exception_message == UNKNOWN_UNDONE
+
+
+def test_a_vote_that_changed_nothing_is_not_remembered_for_an_undo_by_id(app, inline, scene, redis_double):
+    """Only what mark_accepted marks is remembered: a second Like with a new id changed nothing."""
+    _, _, post, carol, _ = scene
+    _post(app, _like(carol, post), carol)
+    second = dict(_like(carol, post), id=f'{carol.ap_profile_id}/likes/second')
+    _post(app, second, carol)
+
+    assert redis_double.get(activity_undoable_key(second['id'], carol.ap_profile_id)) is None
+
+
+@pytest.mark.parametrize('activity, kept', [
+    ({'id': FOLLOW_ID, 'type': 'Follow', 'actor': ACTOR, 'object': 'https://piefed.example/c/x'},
+     {'id': FOLLOW_ID, 'type': 'Follow', 'actor': ACTOR, 'object': 'https://piefed.example/c/x'}),
+    ({'id': FOLLOW_ID, 'type': 'Follow', 'actor': {'id': ACTOR}, 'object': {'id': 'https://piefed.example/c/x'}},
+     {'id': FOLLOW_ID, 'type': 'Follow', 'actor': ACTOR, 'object': 'https://piefed.example/c/x'}),
+    ({'id': FOLLOW_ID, 'type': 'EmojiReact', 'actor': ACTOR, 'object': 'https://piefed.example/post/1',
+      'content': ':x:'},
+     {'id': FOLLOW_ID, 'type': 'EmojiReact', 'actor': ACTOR, 'object': 'https://piefed.example/post/1',
+      'content': ':x:'}),
+    ({'id': FOLLOW_ID, 'type': 'Like', 'actor': ACTOR, 'object': 'https://piefed.example/post/1', 'content': 7},
+     {'id': FOLLOW_ID, 'type': 'Like', 'actor': ACTOR, 'object': 'https://piefed.example/post/1'}),
+    ({'id': 'https://other.example/likes/1', 'type': 'Like', 'actor': ACTOR, 'object': 'https://p.example/1'}, None),
+    ({'id': FOLLOW_ID, 'type': 'Like', 'actor': ACTOR}, None),
+    ({'id': FOLLOW_ID, 'type': ['Like'], 'actor': ACTOR, 'object': 'https://p.example/1'}, None),
+    ({'id': 7, 'type': 'Like', 'actor': ACTOR, 'object': 'https://p.example/1'}, None),
+    ({'id': FOLLOW_ID, 'type': 'Like', 'actor': 'not a url', 'object': 'https://p.example/1'}, None),
+    ({'id': FOLLOW_ID, 'type': 'Like', 'object': 'https://p.example/1'}, None),
+], ids=['follow', 'embedded-actor-and-object', 'reaction-content', 'non-string-content', 'id-on-another-host',
+        'no-object', 'array-type', 'non-string-id', 'actor-without-host', 'no-actor'])
+def test_remember_undoable(app, redis_double, activity, kept):
+    remember_undoable(activity)
+
+    key = activity_undoable_key(activity['id'], ACTOR) if isinstance(activity['id'], str) else None
+    stored = redis_double.get(key) if key else None
+    assert (json.loads(stored) if stored else None) == kept
+
+
+def test_an_announced_activity_is_not_remembered_for_an_undo_by_id(app, redis_double):
+    mark_accepted({'id': FOLLOW_ID, 'type': 'Follow', 'actor': ACTOR, 'object': 'https://piefed.example/c/x'},
+                  announced=True)
+
+    assert redis_double.get(activity_undoable_key(FOLLOW_ID, ACTOR)) is None
+
+
+@pytest.mark.parametrize('object_id, actor, stored', [
+    (None, ACTOR, None),
+    ('', ACTOR, None),
+    (FOLLOW_ID, None, None),
+    (FOLLOW_ID, '', None),
+    (FOLLOW_ID, ACTOR, 'not json'),
+    (FOLLOW_ID, ACTOR, json.dumps(['a list'])),
+    (FOLLOW_ID, ACTOR, json.dumps({'id': f'{ACTOR}/other', 'type': 'Like', 'actor': ACTOR, 'object': 'x'})),
+], ids=['no-id', 'empty-id', 'no-actor', 'empty-actor', 'corrupt', 'not-a-record', 'another-id'])
+def test_resolve_undone_refuses(app, redis_double, object_id, actor, stored):
+    if stored is not None:
+        redis_double.set(activity_undoable_key(FOLLOW_ID, ACTOR), stored)
+
+    assert resolve_undone(object_id, actor) is None
+
+
+def test_resolve_undone_lets_one_of_two_concurrent_undos_have_the_record(app, redis_double, monkeypatch):
+    """The delete decides: an Undo that read the record but lost the delete gets nothing."""
+    remember_undoable({'id': FOLLOW_ID, 'type': 'Like', 'actor': ACTOR, 'object': 'https://p.example/1'})
+    monkeypatch.setattr(redis_double, 'delete', lambda *keys: 0)
+
+    assert resolve_undone(FOLLOW_ID, ACTOR) is None
+
+
+def test_an_undo_naming_a_boost_by_its_id_takes_the_boost_back(app, inline, scene, monkeypatch):
+    """The boost arm reads the remembered Announce's object as it reads an embedded one's."""
+    _, _, post, carol, _ = scene
+    boost_id = f'{carol.ap_profile_id}/statuses/1/activity'
+    remember_undoable({'id': boost_id, 'type': 'Announce', 'actor': carol.ap_profile_id, 'object': post.ap_id})
+    undone = []
+    monkeypatch.setattr(activitypub_routes, 'undo_boost', lambda uri, user: undone.append((uri, user.id)) or post)
+
+    _post(app, {'id': f'{boost_id}/undo', 'type': 'Undo', 'actor': carol.ap_profile_id, 'object': boost_id}, carol)
+
+    assert undone == [(post.ap_id, carol.id)]
