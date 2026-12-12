@@ -1,6 +1,8 @@
 """A local podcast community's RSS feed is a Podcasting 2.0 feed of its episodes (spec §4.5, §10 A17.6)."""
+import re
 import uuid
 import xml.etree.ElementTree as ET
+from datetime import datetime
 
 import pytest
 from feedgen.util import xml_elem
@@ -8,7 +10,7 @@ from feedgen.util import xml_elem
 from app import cache, db
 from app.constants import COMMUNITY_KIND_PODCAST, POST_STATUS_PROCESSING, POST_TYPE_LINK, POST_TYPE_ARTICLE, VISIBILITY_FOLLOWERS
 from app.models import Community, Language, Site, Tag, User
-from app.rss_extras import PodcastIndexEntryExtension, RSSFeed
+from app.rss_extras import PodcastChannel, PodcastIndexExtension, RSSFeed, podcast_guid
 from app.shared.media import with_episode, with_media
 from app.shared.tasks import media as media_tasks
 from app.shared.tasks.media import publish_ready_post
@@ -121,7 +123,10 @@ def test_item_has_enclosure_and_tags(app, pod, episode_post):
     assert item.findtext('itunes:episode', namespaces=NS) == '4'
     assert item.findtext('itunes:season', namespaces=NS) == '2'
     assert item.findtext('itunes:explicit', namespaces=NS) == 'no'
-    assert item.findtext('podcast:guid', namespaces=NS) == episode_post.extensions['media']['uuid']
+    # Podcast Namespace 1.0: <podcast:guid> is the show's (parent <channel>, count single); an episode is told apart
+    # by its RSS <guid>, which stays what it was so no reader sees its episodes again
+    assert item.find('podcast:guid', NS) is None
+    assert item.find('guid').get('isPermaLink') == 'false' and item.findtext('guid') == episode_post.profile_id()
 
 
 def test_item_without_episode_numbers_has_none(app, pod, episode_post):
@@ -240,12 +245,64 @@ def test_self_link_is_a_url_that_resolves(app, pod, episode_post, kind):
     assert client.get(href.removeprefix(SERVER)).status_code == 200
 
 
-def test_entry_extension_without_a_guid_writes_no_podcast_guid():
-    entry = xml_elem('item', xml_elem('channel'))
+PODCAST_GUID_NAMESPACE = uuid.UUID('ead4c236-bf58-58c6-a2c6-a6b28d128cb6')   # the Podcast Namespace's own
 
-    PodcastIndexEntryExtension().extend_rss(entry)
 
-    assert list(entry) == []
+# RSS 2.0: dates are RFC 822 date-times, and the RSS Board's profile asks for a four-digit year
+RFC_822_DATE = re.compile(r'(Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) '
+                          r'[0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} [+-][0-9]{4}')
+
+
+@pytest.mark.parametrize('kind', ['discussion', COMMUNITY_KIND_PODCAST])
+def test_dates_are_rfc_822_and_the_guid_is_no_permalink(app, pod, episode_post, kind):
+    pod.kind = kind
+    episode_post.created_at = datetime(2026, 1, 2, 3, 4, 5)   # stored naive, in UTC
+    db.session.commit()
+
+    channel = channel_of(app.test_client())
+    item = items_of(channel)['Episode one']
+
+    assert RFC_822_DATE.fullmatch(item.findtext('pubDate')), item.findtext('pubDate')
+    assert item.findtext('pubDate') == 'Fri, 02 Jan 2026 03:04:05 +0000'
+    assert RFC_822_DATE.fullmatch(channel.findtext('lastBuildDate')), channel.findtext('lastBuildDate')
+    guid = item.find('guid')
+    assert guid.get('isPermaLink') == 'false' and guid.text == episode_post.profile_id()
+
+
+def test_the_channel_has_one_podcast_guid_made_from_its_feed_url(app, pod, episode_post):
+    channel = channel_of(app.test_client())
+
+    assert channel.findtext('podcast:guid', namespaces=NS) == \
+        str(uuid.uuid5(PODCAST_GUID_NAMESPACE, 'test.piefed.local/community/pod/feed'))
+    assert len(channel.findall('.//podcast:guid', NS)) == 1
+
+
+@pytest.mark.parametrize('url', ['https://feeds.example/show/rss', 'http://feeds.example/show/rss',
+                                 'https://feeds.example/show/rss/', 'https://feeds.example/show/rss//'])
+def test_podcast_guid_strips_the_scheme_and_trailing_slashes(url):
+    """The spec: a UUIDv5 of the feed URL with its protocol scheme and trailing slashes stripped off, in the
+    namespace ead4c236-bf58-58c6-a2c6-a6b28d128cb6 (the value was checked against the spec's own worked example)."""
+    assert podcast_guid(url) == '187fcfe9-07fb-5ed3-bf87-f84b4e6e4a96' == \
+        str(uuid.uuid5(PODCAST_GUID_NAMESPACE, 'feeds.example/show/rss'))
+
+
+def test_a_feed_without_a_self_link_writes_no_podcast_guid():
+    feed = RSSFeed(title='Show', link='https://piefed.example/c/show', description='A show',
+                   podcast=PodcastChannel(category=None, image='https://piefed.example/i.png', author='Al',
+                                          explicit=False))
+
+    channel = ET.fromstring(feed.create_feed([], 'https://piefed.example')).find('channel')
+
+    assert channel.find('podcast:guid', NS) is None
+    assert channel.findtext('podcast:locked', namespaces=NS) == 'no'
+
+
+def test_channel_extension_without_a_guid_writes_no_podcast_guid():
+    channel = xml_elem('channel', xml_elem('rss'))
+
+    PodcastIndexExtension().extend_rss([channel])
+
+    assert list(channel) == []
 
 
 @pytest.mark.parametrize('media', [{'mime': 'audio/\u0013'}, {'uuid': 'a\u0013b'}])

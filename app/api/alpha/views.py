@@ -9,6 +9,7 @@ from flask import current_app, g
 from sqlalchemy import text, func, or_, inspect, select
 from sqlalchemy.orm.exc import NoResultFound
 
+from app.rfc3339 import utc_z
 from app import cache, db
 from app.branding import own_value
 from app.activitypub.util import active_month, normalise_actor_string
@@ -80,7 +81,7 @@ def post_view(post: Post | int, variant, stub=False, user_id=None, my_vote=0, co
         include = ['id', 'title', 'user_id', 'community_id', 'deleted', 'sticky', 'instance_sticky', 'emoji_reactions']
         v1 = {column.name: getattr(post, column.name) for column in post.__table__.columns if column.name in include}
 
-        v1.update({'published': post.posted_at.isoformat(timespec="microseconds") + 'Z',
+        v1.update({'published': utc_z(post.posted_at, 'microseconds'),
                    'ap_id': post.profile_id(),
                    'local': post.is_local(),
                    'language_id': post.language_id if post.language_id else 0,
@@ -97,7 +98,7 @@ def post_view(post: Post | int, variant, stub=False, user_id=None, my_vote=0, co
             v1['quote_ap_id'] = None
             v1['language_variants'] = None
         if post.edited_at:
-            v1['updated'] = post.edited_at.isoformat(timespec="microseconds") + 'Z'
+            v1['updated'] = utc_z(post.edited_at, 'microseconds')
         if post.deleted == True:
             if post.deleted_by and post.user_id != post.deleted_by:
                 v1['removed'] = True
@@ -178,8 +179,8 @@ def post_view(post: Post | int, variant, stub=False, user_id=None, my_vote=0, co
         # counts - models/post/post_aggregates.dart
         counts = {'post_id': post.id, 'comments': post.reply_count, 'score': post.up_votes - post.down_votes, 'upvotes': post.up_votes,
                   'downvotes': post.down_votes,
-                  'published': post.posted_at.isoformat(timespec="microseconds") + 'Z',
-                  'newest_comment_time': post.last_active.isoformat(timespec="microseconds") + 'Z' if post.last_active else post.posted_at.isoformat(timespec="microseconds") + 'Z',
+                  'published': utc_z(post.posted_at, 'microseconds'),
+                  'newest_comment_time': utc_z(post.last_active, 'microseconds') if post.last_active else utc_z(post.posted_at, 'microseconds'),
                   'cross_posts': len(post.cross_posts) if post.cross_posts else 0}
         
         if user_id:
@@ -312,9 +313,9 @@ def post_view(post: Post | int, variant, stub=False, user_id=None, my_vote=0, co
                     }
                     # a federated event may lack either time
                     if event.start:
-                        event_data['start'] = event.start.isoformat(timespec="microseconds") + 'Z'
+                        event_data['start'] = utc_z(event.start, 'microseconds')
                     if event.end:
-                        event_data['end'] = event.end.isoformat(timespec="microseconds") + 'Z'
+                        event_data['end'] = utc_z(event.end, 'microseconds')
                     if event.online_link:
                         event_data['online_link'] = event.online_link
                     if event.external_participation_url:
@@ -341,9 +342,9 @@ def post_view(post: Post | int, variant, stub=False, user_id=None, my_vote=0, co
                         'choices': []
                     }
                     if poll.end_poll:
-                        poll_data['end_poll'] = poll.end_poll.isoformat(timespec="microseconds") + 'Z'
+                        poll_data['end_poll'] = utc_z(poll.end_poll, 'microseconds')
                     if poll.latest_vote:
-                        poll_data['latest_vote'] = poll.latest_vote.isoformat(timespec="microseconds") + 'Z'
+                        poll_data['latest_vote'] = utc_z(poll.latest_vote, 'microseconds')
 
                     # Get poll choices
                     choices = PollChoice.query.filter_by(post_id=post.id).order_by(PollChoice.sort_order).all()
@@ -429,7 +430,7 @@ def scheduled_post_view(post: Post | int, variant: int, user_id: int | None = No
     if variant == 1:
         v1 = post_view(post, variant=1, user_id=user_id)
         v1['created'] = v1.pop('published')
-        v1['next_scheduled_for'] = post.scheduled_for.isoformat(timespec="microseconds") + 'Z'
+        v1['next_scheduled_for'] = utc_z(post.scheduled_for, 'microseconds')
         v1['repeat'] = post.repeat.capitalize() if post.repeat else "None"
 
         return v1
@@ -478,7 +479,7 @@ def user_view(user: User | int, variant, stub=False, user_id=None, flair_communi
         include = ['id', 'user_name', 'title', 'banned', 'deleted', 'bot']
         v1 = {column.name: getattr(user, column.name) for column in user.__table__.columns if column.name in include}
         v1['bot'] = v1['bot'] or user.bot_override or False
-        v1.update({'published': user.created.isoformat(timespec="microseconds") + 'Z',
+        v1.update({'published': utc_z(user.created, 'microseconds'),
                    'actor_id': user.public_url(),
                    'local': user.is_local(),
                    'instance_id': user.instance_id if user.instance_id else 1})
@@ -635,7 +636,7 @@ def user_view(user: User | int, variant, stub=False, user_id=None, flair_communi
                     "id": user.id,
                     "user_name": user.user_name,
                     "banned": user.banned,
-                    "published": user.created.isoformat(timespec="microseconds") + 'Z',
+                    "published": utc_z(user.created, 'microseconds'),
                     "actor_id": user.public_url(),
                     "local": True,
                     "deleted": user.deleted,
@@ -703,8 +704,8 @@ def community_view(community: Community | int | str, variant, stub=False, user_i
         include = ['id', 'name', 'title', 'banned', 'nsfw', 'restricted_to_mods', 'question_answer', 'ai_generated']
         v1 = {column.name: getattr(community, column.name) for column in community.__table__.columns if
               column.name in include}
-        v1.update({'published': community.created_at.isoformat(timespec="microseconds") + 'Z',
-                   'updated': community.created_at.isoformat(timespec="microseconds") + 'Z',
+        v1.update({'published': utc_z(community.created_at, 'microseconds'),
+                   'updated': utc_z(community.created_at, 'microseconds'),
                    'deleted': community.banned,
                    'removed': False,
                    'actor_id': community.public_url(),
@@ -739,7 +740,7 @@ def community_view(community: Community | int | str, variant, stub=False, user_i
                   column.name in include}
         if counts['total_subscriptions_count'] == None or counts['total_subscriptions_count'] == 0:
             counts['total_subscriptions_count'] = counts['subscriptions_count']
-        counts.update({'published': community.created_at.isoformat(timespec="microseconds") + 'Z'})
+        counts.update({'published': utc_z(community.created_at, 'microseconds')})
         
         # Return zero if stats are None
         stats_list = ['active_daily', 'active_weekly', 'active_monthly', 'active_6monthly']
@@ -893,7 +894,7 @@ def reply_view(reply: PostReply | int, variant: int, user_id=None,
         include = ['id', 'user_id', 'post_id', 'body', 'deleted', 'answer', 'emoji_reactions']
         v1 = {column.name: getattr(reply, column.name) for column in reply.__table__.columns if column.name in include}
 
-        v1.update({'published': reply.posted_at.isoformat(timespec="microseconds") + 'Z',
+        v1.update({'published': utc_z(reply.posted_at, 'microseconds'),
                    'ap_id': reply.profile_id(),
                    'local': reply.is_local(),
                    'language_id': reply.language_id if reply.language_id else 0,
@@ -908,7 +909,7 @@ def reply_view(reply: PostReply | int, variant: int, user_id=None,
             calculate_path(reply)
         v1['path'] = '.'.join(str(id) for id in reply.path)
         if reply.edited_at:
-            v1['updated'] = reply.edited_at.isoformat(timespec="microseconds") + 'Z'
+            v1['updated'] = utc_z(reply.edited_at, 'microseconds')
         if reply.content_warning and not reply.deleted:
             v1['extensions'] = {'content_warning': reply.content_warning}  # fork extension, as on a post
         if reply.deleted == True:
@@ -925,7 +926,7 @@ def reply_view(reply: PostReply | int, variant: int, user_id=None,
     if variant == 2:
         v2 = {'comment_id': reply.id, 'score': reply.up_votes - reply.down_votes, 'upvotes': reply.up_votes,
               'downvotes': reply.down_votes,
-              'published': reply.posted_at.isoformat(timespec="microseconds") + 'Z',
+              'published': utc_z(reply.posted_at, 'microseconds'),
               'child_count': reply.child_count if reply.child_count is not None else 0}
 
         return v2
@@ -1049,7 +1050,7 @@ def reply_view(reply: PostReply | int, variant: int, user_id=None,
         v6 = {
             'id': reply.id, 'recipient_id': user_id, 'comment_id': reply.id,
             'read': reply.id in read_comment_ids,
-            'published': reply.posted_at.isoformat(timespec="microseconds") + 'Z'
+            'published': utc_z(reply.posted_at, 'microseconds')
         }
 
         return v6
@@ -1175,7 +1176,7 @@ def reply_report_view(report, reply_id, user_id, variant=1) -> dict:
         'original_comment_text': report_json['comment']['body'],
         'reason': report.reasons,
         'resolved': report.status == 3,
-        'published': report.created_at.isoformat(timespec="microseconds") + 'Z'
+        'published': utc_z(report.created_at, 'microseconds')
     }
 
     if report.description:
@@ -1206,7 +1207,7 @@ def post_report_view(report, post_id, user_id, variant=1) -> dict:
         "original_post_body": "",
         "reason": report.reasons,
         "resolved": report.status == 3,
-        "published": report.created_at.isoformat(timespec="microseconds") + "Z",
+        "published": utc_z(report.created_at, 'microseconds'),
         }
 
     if report.description:
@@ -1254,8 +1255,8 @@ def instance_view(instance: Instance | int, variant) -> dict:
         if not v1['version']:
             v1.update({'version': '0.0.1'})
         v1.update(
-            {'published': instance.created_at.isoformat(timespec="microseconds") + 'Z',
-             'updated': instance.updated_at.isoformat(timespec="microseconds") + 'Z'})
+            {'published': utc_z(instance.created_at, 'microseconds'),
+             'updated': utc_z(instance.updated_at, 'microseconds')})
 
         return v1
 
@@ -1328,8 +1329,8 @@ def feed_view(feed: Feed | int, variant: int, user_id, subscribed, include_commu
                     v1['communities'].append(community_view(community, variant=1, stub=True))
 
         v1.update(
-            {'published': feed.created_at.isoformat(timespec="microseconds") + 'Z',
-             'updated': feed.last_edit.isoformat(timespec="microseconds") + 'Z'})
+            {'published': utc_z(feed.created_at, 'microseconds'),
+             'updated': utc_z(feed.last_edit, 'microseconds')})
 
         return v1
 
@@ -1364,8 +1365,8 @@ def blocklist_view(blocklist: Blocklist | int, user_id, subscribed: list, includ
         'local': blocklist.is_local(),
         'subscriptions_count': blocklist.subscriptions_count or 0,
         'blocked_count': blocklist.num_blocked or 0,
-        'published': blocklist.created_at.isoformat(timespec="microseconds") + 'Z',
-        'updated': blocklist.last_edit.isoformat(timespec="microseconds") + 'Z',
+        'published': utc_z(blocklist.created_at, 'microseconds'),
+        'updated': utc_z(blocklist.last_edit, 'microseconds'),
         'blocked': []
     }
     if include_blocked:
@@ -1399,7 +1400,7 @@ def private_message_view(cm: ChatMessage, variant, report=None) -> dict:
             'content': cm.body if not cm.deleted else 'Deleted by author',
             'deleted': cm.deleted if cm.deleted is not None else False,
             'read': cm.read,
-            'published': cm.created_at.isoformat(timespec="microseconds") + 'Z',
+            'published': utc_z(cm.created_at, 'microseconds'),
             'ap_id': ap_id,
             'local': is_local
         },
@@ -1426,7 +1427,7 @@ def private_message_view(cm: ChatMessage, variant, report=None) -> dict:
             "original_pm_text": cm.body,
             "reason": report.reasons,
             "resolved": report.status == REPORT_STATE_RESOLVED,
-            "published": report.created_at.isoformat(timespec="microseconds") + "Z",
+            "published": utc_z(report.created_at, 'microseconds'),
         },
         "private_message": {
             "id": cm.id,
@@ -1435,7 +1436,7 @@ def private_message_view(cm: ChatMessage, variant, report=None) -> dict:
             "content": cm.body if not cm.deleted else "Deleted by author",
             "deleted": cm.deleted,
             "read": cm.read,
-            "published": cm.created_at.isoformat(timespec="microseconds") + "Z",
+            "published": utc_z(cm.created_at, 'microseconds'),
             "ap_id": ap_id,
             "local": is_local,
         },
@@ -1458,8 +1459,8 @@ def conversation_information_view(conversation: int | Conversation, variant=1) -
     for member in conversation.members:
         members.append(user_view(member, variant=1))
     creator_id = conversation.user_id
-    published = conversation.created_at.isoformat(timespec="microseconds") + "Z"
-    updated = conversation.updated_at.isoformat(timespec="microseconds") + "Z"
+    published = utc_z(conversation.created_at, 'microseconds')
+    updated = utc_z(conversation.updated_at, 'microseconds')
 
     if variant == 1:
         # ConversationInfoView schema
@@ -1487,7 +1488,7 @@ def conversation_report_view(report: int | Report, variant=1) -> dict:
     reason = report.reasons
     description = report.description
     resolved = report.status == REPORT_STATE_RESOLVED
-    published = report.created_at.isoformat(timespec="microseconds") + "Z"
+    published = utc_z(report.created_at, 'microseconds')
 
     v1 = {"id": report_id,
           "creator_id": creator_id,
@@ -1701,18 +1702,18 @@ def federated_instances_view():
     for instance in AllowedInstances.query.all():
         allowed.append({"id": instance.id,
                         "domain": instance.domain,
-                        "published": utcnow().isoformat(timespec="microseconds") + "Z",
-                        "updated": utcnow().isoformat(timespec="microseconds") + "Z"})
+                        "published": utc_z(utcnow(), 'microseconds'),
+                        "updated": utc_z(utcnow(), 'microseconds')})
     for instance in BannedInstances.query.all():
         blocked.append({"id": instance.id,
                         "domain": instance.domain,
-                        "published": utcnow().isoformat(timespec="microseconds") + "Z",
-                        "updated": utcnow().isoformat(timespec="microseconds") + "Z"})
+                        "published": utc_z(utcnow(), 'microseconds'),
+                        "updated": utc_z(utcnow(), 'microseconds')})
     for instance in instances:
         instance_data = {"id": instance.id,
                          "domain": instance.domain,
-                         "published": instance.created_at.isoformat(timespec="microseconds") + "Z",
-                         "updated": instance.updated_at.isoformat(timespec="microseconds") + "Z"}
+                         "published": utc_z(instance.created_at, 'microseconds'),
+                         "updated": utc_z(instance.updated_at, 'microseconds')}
         if instance.software:
             instance_data['software'] = instance.software
         if instance.version:
@@ -1854,7 +1855,7 @@ def registration_view(registration) -> dict:
 
     v1 = dict()
     v1["answer"] = registration.answer
-    v1["applied_at"] = registration.created_at.isoformat(timespec="microseconds") + 'Z'
+    v1["applied_at"] = utc_z(registration.created_at, 'microseconds')
     v1["email"] = registration.user.email
     v1["user_id"] = registration.user.id
     v1["user_name"] = registration.user.display_name()
@@ -1880,7 +1881,7 @@ def registration_view(registration) -> dict:
         if registration.approved_by:
             v1["approved_by"] = user_view(registration.approved_by, variant=1)
         if registration.approved_at:
-            v1["approved_at"] = registration.approved_at.isoformat(timespec="microseconds") + 'Z'
+            v1["approved_at"] = utc_z(registration.approved_at, 'microseconds')
     else:
         v1["status"] = "awaiting review"
     

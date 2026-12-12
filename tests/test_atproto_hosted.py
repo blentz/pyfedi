@@ -27,7 +27,7 @@ from app.constants import COMMUNITY_KIND_MICROBLOGS, POST_TYPE_ARTICLE
 from app.models import Notification, SocialConnection, SocialCrosspost, UserFollower
 from app.sealing import generate_key
 from app.utils import set_setting
-from tests.atproto_fake import PDS
+from tests.atproto_fake import PDS, plc
 from tests.factories import make_post
 from tests.shared_fixtures.atproto import a_hosted, a_member, a_microblog, follow
 
@@ -108,7 +108,7 @@ def test_a_lost_password_is_set_again_by_the_admin(hosted_world):
 
 def test_an_account_the_pds_lost_ends_the_connection(hosted_world):
     with pytest.raises(AuthFailed):
-        hosted.sign_in('did:plc:nobody', 'pw')
+        hosted.sign_in(plc('nobody'), 'pw')
 
 
 def test_a_refresh_when_the_pds_is_down_waits(hosted_world):
@@ -258,7 +258,7 @@ def test_a_domain_switch_for_a_domain_with_no_row(hosted_world):
 def test_creating_makes_the_account_its_identity_and_sends_profile_and_posts(hosted_world):
     old = a_microblog(hosted_world)
     elsewhere = make_post(hosted_world.community, hosted_world.author, f'https://{hosted_world.home}/post/e1', title='not a microblog')
-    oauth = SocialConnection(user_id=hosted_world.author.id, service='bluesky', variant='oauth', remote_id='did:plc:own',
+    oauth = SocialConnection(user_id=hosted_world.author.id, service='bluesky', variant='oauth', remote_id=plc('own'),
                              remote_name='me.bsky.social', sealed_tokens=seal_tokens({}), is_identity=True)
     db.session.add(oauth)
     db.session.commit()

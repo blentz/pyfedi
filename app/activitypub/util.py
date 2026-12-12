@@ -32,6 +32,7 @@ from sqlalchemy import text, Integer, update, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import object_session as sa_object_session
 
+from app.rfc3339 import utc_z
 from app import db, cache, celery, plugins
 from app.atproto import actors as atproto_actors
 from app.custom_themes import federated_theme, received_theme
@@ -6617,13 +6618,13 @@ def lemmy_site_data(domain: DomainInfo):
                 "id": 1,
                 "name": domain_site_name(domain, site),
                 "sidebar": own_value(domain, 'sidebar') or site.sidebar,
-                "published": site.created_at.isoformat(),
-                "updated": site.updated.isoformat(),
+                "published": utc_z(site.created_at, 'microseconds'),
+                "updated": utc_z(site.updated, 'microseconds'),
                 "icon": f"{base}{logo}",
                 "banner": "",
                 "description": own_value(domain, 'description') or site.description,
                 "actor_id": f"{base}/",
-                "last_refreshed_at": site.updated.isoformat(),
+                "last_refreshed_at": utc_z(site.updated, 'microseconds'),
                 "inbox_url": f"{base}/inbox",
                 "public_key": instance_actor_public_key(domain),
                 "instance_id": 1
@@ -6647,8 +6648,8 @@ def lemmy_site_data(domain: DomainInfo):
                 "federation_enabled": True,
                 "captcha_enabled": captcha_enabled(),
                 "captcha_difficulty": "medium",
-                "published": site.created_at.isoformat(),
-                "updated": site.updated.isoformat(),
+                "published": utc_z(site.created_at, 'microseconds'),
+                "updated": utc_z(site.updated, 'microseconds'),
                 "registration_mode": registration_mode,
                 "reports_email_admins": site.reports_email_admins,
                 # what Lemmy 0.19.11's model requires, which Jerboa decodes this with (spec 2026-11-10-lemmy-v3-design)
@@ -6673,7 +6674,7 @@ def lemmy_site_data(domain: DomainInfo):
                 "search_per_second": 600,
                 "import_user_settings": 1,
                 "import_user_settings_per_second": 86400,
-                "published": site.created_at.isoformat(),
+                "published": utc_z(site.created_at, 'microseconds'),
             },
             "counts": {
                 "id": 1,
@@ -6714,7 +6715,7 @@ def lemmy_site_data(domain: DomainInfo):
     # the same files, so a sister domain names ours on itself (plan C3)
     local_emojis = Emoji.query.filter_by(instance_id=1).all()
     for emoji in local_emojis:
-        data['custom_emojis'].append(custom_emoji_view(emoji, base, site.created_at.isoformat()))
+        data['custom_emojis'].append(custom_emoji_view(emoji, base, utc_z(site.created_at, 'microseconds')))
 
     # Admins, and the holders of roles listed publicly, whose accounts are on this domain: another domain's would name
     # that domain. Once each, admin first: someone may be both.
@@ -6733,8 +6734,8 @@ def lemmy_site_data(domain: DomainInfo):
             "display_name": admin.display_name(),
             "avatar": 'https://' + domain_authority(domain) + admin.avatar_image(),
             "banned": admin.banned,
-            "published": admin.created.isoformat() + 'Z',
-            "updated": admin.created.isoformat() + 'Z',
+            "published": utc_z(admin.created),
+            "updated": utc_z(admin.created),
             "actor_id": admin.public_url(),
             "local": True,
             "deleted": admin.deleted,

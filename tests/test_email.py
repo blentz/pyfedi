@@ -20,8 +20,13 @@ Also measured and left alone: a subject or a recipient carrying a newline is
 the message is serialised, so Python's own library refuses the injection
 before it reaches the wire. The tests below pin that refusal.
 """
+import re
 import ssl
+from datetime import datetime
+from email import message_from_bytes
+from email import policy as email_policy
 from email.errors import HeaderParseError
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -29,8 +34,8 @@ from botocore.exceptions import ClientError
 from flask import current_app, g
 
 from app import db
-from app.email import (SMTPEmailService, send_async_email, send_email,
-                       send_password_reset_email,
+from app.email import (SMTPEmailService, from_header, send_async_email, send_email,
+                       send_password_reset_email, send_prepaid_reminder,
                        send_registration_approved_email,
                        send_topic_suggestion, send_verification_email)
 from app.models import Site
@@ -620,3 +625,70 @@ class TestHeadersThatCarryANewline:
         service.smtpserver.send_message = lambda msg, from_addr=None: msg.as_string()
         with pytest.raises(HeaderParseError):
             service.send_all(close_connection=False)
+
+
+# --------------------------------------------------------------------------
+# the From header: RFC 5322 §3.2.5/§3.4 and RFC 2047 §5
+# --------------------------------------------------------------------------
+
+HARD_NAMES = ['Zoë Café', 'MyFedi, LLC', 'Say "hi"', 'Zoë, Café', 'a <b@c.example>', 'Probeland']
+
+
+def the_one_mailbox(header: str):
+    """The mailbox a reader parses out of a From header as it goes on the wire, which must be exactly one."""
+    parsed = message_from_bytes(f'From: {header}\r\n\r\n'.encode('ascii'), policy=email_policy.default)
+    addresses = parsed['From'].addresses
+    assert len(addresses) == 1, addresses
+    return addresses[0]
+
+
+class TestTheFromHeader:
+    @pytest.mark.parametrize('name', HARD_NAMES)
+    def test_a_display_name_reaches_the_reader_whole(self, name):
+        """A name holding a comma read as two mailboxes, and a non-ASCII one was encoded with the address inside
+        the encoded-word, which RFC 2047 §5 forbids, so the reader had no address at all."""
+        header = from_header(name, 'noreply@probeland.test')
+        assert header.isascii()
+        mailbox = the_one_mailbox(header)
+        assert (mailbox.display_name, mailbox.addr_spec) == (name, 'noreply@probeland.test')
+
+    def test_a_plain_name_stays_as_it_was(self):
+        assert from_header('Probeland', 'noreply@probeland.test') == 'Probeland <noreply@probeland.test>'
+
+    def test_no_name_is_the_bare_address(self):
+        assert from_header('', 'noreply@probeland.test') == 'noreply@probeland.test'
+
+    @pytest.mark.parametrize('name', HARD_NAMES)
+    def test_the_smtp_message_carries_it_whole(self, env, name):
+        service = a_service()
+        service.set_message('the text', 'a subject', from_header(name, 'noreply@probeland.test'), '<p>x</p>')
+        wire = message_from_bytes(service.msg.as_bytes(), policy=email_policy.default)
+        (mailbox,) = wire['From'].addresses
+        assert (mailbox.display_name, mailbox.addr_spec) == (name, 'noreply@probeland.test')
+        assert service.msg['Message-ID'].endswith('@probeland.test>')
+
+    @pytest.mark.parametrize('send', [
+        send_password_reset_email,
+        send_verification_email,
+        send_registration_approved_email,
+        lambda user: send_prepaid_reminder(user, 'Supporter', datetime(2026, 1, 2), 3),
+        lambda user: send_topic_suggestion([], user, 'admin@probeland.test', 'New topic suggestion', 'Gardening'),
+    ])
+    @pytest.mark.parametrize('name', ['Zoë, Café', 'MyFedi, LLC'])
+    def test_every_message_is_from_the_site_by_its_whole_name(self, env, send, name):
+        env.user.verification_token = 'a-token'
+        g.site.name = name
+        db.session.commit()
+        with patch('app.email.send_email') as sent:
+            send(env.user)
+        mailbox = the_one_mailbox(sent.call_args.kwargs['sender'])
+        assert mailbox.display_name == name and mailbox.addr_spec == current_app.config['MAIL_FROM']
+
+
+def test_no_from_header_is_built_by_hand():
+    """Every From goes through from_header: one written as f'{name} <{address}>' breaks on a comma or a non-ASCII
+    name, as above."""
+    hand_built = re.compile(r'''f['"][^'"\n]*\} <\{[^}\n]*(MAIL_FROM|mail_from)[^}\n]*\}>''')
+    found = [f'{path}:{number}' for path in sorted(Path('app').rglob('*.py'))
+             for number, line in enumerate(path.read_text().splitlines(), 1) if hand_built.search(line)]
+    assert found == []

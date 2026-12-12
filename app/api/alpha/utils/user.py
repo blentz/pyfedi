@@ -12,6 +12,7 @@ import jwt
 from datetime import datetime
 
 from app import db, cache
+from app.bearer import bearer_credentials
 from app.activitypub.util import make_image_sizes, normalise_actor_string
 from app.api.alpha.utils.post import get_post_list
 from app.api.alpha.utils.reply import get_reply_list
@@ -1162,10 +1163,9 @@ def post_user_logout(auth):
     if not auth:
         raise Exception('incorrect_login')
     
-    if not auth.startswith('Bearer '):
+    token = bearer_credentials(auth)
+    if token is None:
         raise Exception('incorrect_login')
-    
-    token = auth[7:]  # remove 'Bearer '
     
     try:
         decoded = jwt.decode(token, current_app.config['SECRET_KEY'], algorithms=["HS256"])

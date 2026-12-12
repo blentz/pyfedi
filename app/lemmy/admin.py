@@ -293,7 +293,7 @@ def emoji_values(fields: dict, emoji=None) -> tuple:
 def emoji_view(emoji) -> dict:
     """Lemmy 0.19's CustomEmojiView, as the site document shows the emoji (on the storefront it is read from)."""
     site = db.session.get(Site, 1)
-    published = site.created_at.isoformat() if site is not None and site.created_at else shapes.EPOCH
+    published = shapes.timestamp(site.created_at if site is not None else None)   # RFC 3339 in UTC, as Lemmy's
     return custom_emoji_view(emoji, domain_base_url(federating_storefront()), published)
 
 

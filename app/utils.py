@@ -59,6 +59,7 @@ from wtforms.validators import ValidationError
 from markupsafe import Markup, escape as markup_escape
 import boto3
 from app import db, cache, httpx_client, celery, get_ip_address, plugins, shaped_memo_name
+from app.bearer import bearer_credentials
 from app.anoobis import CHALLENGE as ANOOBIS_CHALLENGE, TARPIT as ANOOBIS_TARPIT, decision as anoobis_decision, \
     tarpit_url as anoobis_tarpit_url
 from app.onion import is_onion_request, stamp_activity
@@ -6144,10 +6145,9 @@ def authorise_api_user(auth, return_type=None, id_match=None) -> User | dict | i
         return _authorised_answer(user, return_type, id_match)
     if not auth:
         raise Exception('incorrect_login')
-    if not auth.startswith('Bearer '):
+    token = bearer_credentials(auth)
+    if token is None:
         raise Exception('incorrect_login')
-
-    token = auth[7:]  # remove 'Bearer '
 
     try:
         decoded = jwt.decode(token, current_app.config['SECRET_KEY'], algorithms=["HS256"])

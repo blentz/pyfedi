@@ -13,7 +13,7 @@ from wtforms.validators import DataRequired, Length, Optional
 
 from app import db
 from app.admin import bp
-from app.email import mail_name, send_email
+from app.email import from_header, mail_name, send_email
 from app.form_choices import select_choices
 from app.local_names import local_clause
 from app.messaging.catalog import BY_KEY, CATALOGUE, MESSAGE_PLACEHOLDERS
@@ -314,7 +314,7 @@ def messaging_template(key):
             db.session.commit()
             if form.send_test.data:
                 mail = compose(row.subject, row.body, entry.placeholders, sample_values(entry.placeholders))
-                send_email(mail.subject, sender=f'{mail_name(current_user)} <{current_app.config["MAIL_FROM"]}>',
+                send_email(mail.subject, sender=from_header(mail_name(current_user), current_app.config["MAIL_FROM"]),
                            recipients=[current_user.email], text_body=mail.text_body, html_body=mail.html_body)
                 flash(_('Saved. A test with sample values was sent to %(email)s.', email=current_user.email))
             else:

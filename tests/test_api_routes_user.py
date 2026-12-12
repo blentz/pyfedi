@@ -125,6 +125,13 @@ class TestSigningIn:
                                    headers=auth(env.reader), json={})
         assert response.status_code == 200
 
+    def test_the_scheme_is_read_in_any_case(self, env):
+        """RFC 9110 §11.1: the auth-scheme is case-insensitive, for the JWT as for an OAuth token."""
+        headers = {'Authorization': f'BEARER {env.reader.encode_jwt_token()}'}
+        assert env.client.get('/api/alpha/user/unread_count', headers=headers).status_code == 200
+        assert env.client.post('/api/alpha/user/logout', headers=headers, json={}).status_code == 200
+        assert env.client.get('/api/alpha/user/unread_count', headers=headers).status_code != 200   # signed out
+
     def test_a_captcha(self, env):
         response = env.client.get('/api/alpha/user/get_captcha')
         assert response.status_code in (200, 400)

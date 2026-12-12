@@ -23,6 +23,7 @@ from app import db, limiter
 from app.api.alpha.routes import is_trusted_request
 from app.auth.forms import RegistrationForm
 from app.auth.util import register_user_from_api
+from app.bearer import bearer_credentials
 from app.mastodon import bp
 from app.mastodon.entities import account
 from app.models import OAuthApp, email_refused
@@ -61,7 +62,7 @@ def _invalid(field: str, message: str):
 
 
 def _signed_in() -> bool:
-    return request.headers.get('Authorization', '').startswith('Bearer ')
+    return bearer_credentials(request.headers.get('Authorization')) is not None
 
 
 def _code_fields(fields: dict):

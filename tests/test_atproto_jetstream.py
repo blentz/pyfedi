@@ -11,6 +11,7 @@ import websockets
 from app import db
 from app.atproto import actors, ingest, jetstream
 from app.models import AtprotoCursor, SocialConnection, User, UserFollower
+from tests.atproto_fake import plc
 from tests.factories import make_user
 from tests.test_community_add_post import instance
 
@@ -102,7 +103,7 @@ def test_the_cursor_is_each_jetstreams_own(app, db_session, monkeypatch):
 def test_what_a_frame_becomes(follows):
     assert jetstream.on_frame(frame(7)) == 7 and follows[-1]['rkey'] == 'r7'
     assert jetstream.on_frame(frame(8, collection='app.bsky.graph.list')) == 8 and len(follows) == 1   # not taken
-    identity = json.dumps({'$type': 'message', 'payload': {'$type': 'x#identity', 'did': 'did:plc:x', 'seq': 'n'}})
+    identity = json.dumps({'$type': 'message', 'payload': {'$type': 'x#identity', 'did': plc('x'), 'seq': 'n'}})
     assert jetstream.on_frame(identity) is None and len(follows) == 2
     for odd in ('not json', None, '[]', json.dumps({'$type': 'info'}), json.dumps({'$type': 'message', 'payload': 3})):
         assert jetstream.on_frame(odd) is None
@@ -138,7 +139,7 @@ def run_against(server_frames, app, monkeypatch, recheck=0.2, wanted=None, chang
 
 def test_a_run_follows_its_filter_until_it_changes(follows, app, monkeypatch):
     monkeypatch.setattr(jetstream, 'SAVE_EVERY', 0)
-    server = run_against([frame(6), frame(9), 'odd'], app, monkeypatch, wanted=['did:plc:new'], change_after=2,
+    server = run_against([frame(6), frame(9), 'odd'], app, monkeypatch, wanted=[plc('new')], change_after=2,
                          cursor=5)
     query = parse_qs(urlsplit(server.paths[0]).query)
     assert query['dids'] == ['did:plc:abcdefghijklmnopqrstuvwx', 'did:plc:cccccccccccccccccccccccc']
@@ -180,7 +181,7 @@ def test_actors_that_join_the_filter_are_caught_up(follows, app, monkeypatch):
     monkeypatch.setattr(jetstream.asyncio, 'sleep', sleep)
     monkeypatch.setattr(jetstream, 'wanted_dids', lambda: [])
     assert asyncio.run(jetstream.run_once(0, None)) == [] and caught == []   # the first run: nothing to catch up
-    monkeypatch.setattr(jetstream, 'wanted_dids', lambda: ['did:plc:abcdefghijklmnopqrstuvwx', 'did:plc:new'])
+    monkeypatch.setattr(jetstream, 'wanted_dids', lambda: ['did:plc:abcdefghijklmnopqrstuvwx', plc('new')])
 
     class Ran:
         def __init__(self, dids, cursor):
@@ -189,7 +190,7 @@ def test_actors_that_join_the_filter_are_caught_up(follows, app, monkeypatch):
         async def run(self, recheck):
             pass
     monkeypatch.setattr(jetstream, 'Consumer', Ran)
-    asyncio.run(jetstream.run_once(0, ['did:plc:new']))
+    asyncio.run(jetstream.run_once(0, [plc('new')]))
     followed = User.query.filter_by(ap_profile_id=actors.profile_url('did:plc:abcdefghijklmnopqrstuvwx')).one()
     assert caught == [(None, followed.id, jetstream.CATCH_UP)]
 

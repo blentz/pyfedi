@@ -22,7 +22,7 @@ from flask_wtf.csrf import generate_csrf
 from app import cache, cli, db
 from app.messaging.messages import deliver
 from app.constants import NOTIF_POST
-from app.email import (mail_name, send_password_reset_email, send_registration_approved_email,
+from app.email import (from_header, mail_name, send_password_reset_email, send_registration_approved_email,
                        send_topic_suggestion, send_verification_email)
 from app.models import AdminMessage, DomainConfig, Notification, Site, User
 from app.storefront import clear_domain_cache, domain_for_host
@@ -101,7 +101,7 @@ def test_email_sender_names_recipients_home_domain(app, shop_rows, send_mail):
         sent[user.id] = send.call_args.kwargs
     assert sent[shop_user.id]['sender'] == f'Shop Branded <{mail_from}>'
     assert '/static/media/shop_100.png' in sent[shop_user.id]['html_body']
-    assert sent[first_user.id]['sender'] == f'{FIRST} <{mail_from}>'
+    assert sent[first_user.id]['sender'] == from_header(FIRST, mail_from)   # a dot is an RFC 5322 special: quoted
     assert '/static/media/site_100.png' in sent[first_user.id]['html_body']
 
 
@@ -113,7 +113,7 @@ def test_a_sister_with_no_own_name_sends_as_site(app, shop_rows):
     celery_style()
     with patch('app.email.send_email') as send:
         send_verification_email(shop_user)
-    assert send.call_args.kwargs['sender'] == f'{FIRST} <{current_app.config["MAIL_FROM"]}>'
+    assert send.call_args.kwargs['sender'] == from_header(FIRST, current_app.config['MAIL_FROM'])
     assert '/static/media/site_100.png' in send.call_args.kwargs['html_body']
 
 
@@ -140,7 +140,7 @@ def test_mail_to_no_account_is_the_default_domains(app, shop_rows):
     with patch('app.email.send_email') as send:
         send_topic_suggestion([community], shop_user, 'admin@example.org', 'A subject', 'Gardening')
     kwargs = send.call_args.kwargs
-    assert kwargs['sender'] == f'{FIRST} <{current_app.config["MAIL_FROM"]}>'
+    assert kwargs['sender'] == from_header(FIRST, current_app.config['MAIL_FROM'])
     assert kwargs['text_body'].startswith(f'Hi {FIRST} Admin!')
     assert '/static/media/site_100.png' in kwargs['html_body'] and 'shop_100' not in kwargs['html_body']
 
@@ -187,7 +187,7 @@ def test_a_newsletter_is_from_each_readers_home_domain(app, shop_rows):
     mail_from = current_app.config['MAIL_FROM']
     assert by_recipient[shop_user.email]['sender'] == f'Shop Branded <{mail_from}>'
     assert '/static/media/shop_100.png' in by_recipient[shop_user.email]['html_body']
-    assert by_recipient[first_user.email]['sender'] == f'{FIRST} <{mail_from}>'
+    assert by_recipient[first_user.email]['sender'] == from_header(FIRST, mail_from)   # a dot is an RFC 5322 special: quoted
     assert '/static/media/site_100.png' in by_recipient[first_user.email]['html_body']
 
 
@@ -213,7 +213,7 @@ def test_the_missed_notifications_mail_is_from_each_accounts_home_domain(app, sh
     mail_from = current_app.config['MAIL_FROM']
     assert sent[shop_user.email]['sender'] == f'Shop Branded <{mail_from}>'
     assert '/static/media/shop_100.png' in sent[shop_user.email]['html_body']
-    assert sent[first_user.email]['sender'] == f'{FIRST} <{mail_from}>'
+    assert sent[first_user.email]['sender'] == from_header(FIRST, mail_from)   # a dot is an RFC 5322 special: quoted
 
 
 @pytest.mark.parametrize('logged_in', [True, False])
@@ -231,7 +231,7 @@ def test_the_test_email_is_from_the_callers_home_domain(app, shop_rows, monkeypa
     with patch('app.main.routes.send_email') as send:
         client.get('/test_email?email=x@example.org', base_url=SHOP_BASE)
     name = 'Shop Branded' if logged_in else FIRST
-    assert send.call_args.kwargs['sender'] == f'{name} <{current_app.config["MAIL_FROM"]}>'
+    assert send.call_args.kwargs['sender'] == from_header(name, current_app.config['MAIL_FROM'])
 
 
 # ---------------------------------------------------------------------------------------------------------------------

@@ -61,7 +61,8 @@ def test_the_fixture_is_the_library_the_spec_names():
 
 
 def _person(**changes):
-    person = {'id': 1, 'name': 'a', 'published_at': 'x', 'ap_id': 'x', 'local': True, 'last_refreshed_at': 'x',
+    person = {'id': 1, 'name': 'a', 'published_at': '2026-01-02T03:04:05.123456Z', 'ap_id': 'x', 'local': True,
+              'last_refreshed_at': '2026-01-02T03:04:05Z',
               'deleted': False, 'bot_account': False, 'instance_id': 1, 'post_count': 0, 'comment_count': 0}
     person.update(changes)
     return {key: value for key, value in person.items() if value != 'gone'}
@@ -74,6 +75,29 @@ def test_the_checker_is_strict_both_ways():
     assert contract.problems(_person(name='gone'), 'Person') == ['.name: missing']
     assert contract.problems(_person(published='x'), 'Person') == ['.published: not declared']
     assert contract.problems(_person(id='1', local=1), 'Person') == [".id: '1', not number", '.local: 1, not boolean']
+
+
+@pytest.mark.parametrize('moment', ['2026-01-02T03:04:05Z', '2026-01-02T03:04:05.123456Z', '2026-01-02T03:04:05.1Z',
+                                    '2026-01-02T03:04:05+00:00', '2026-01-02T03:04:05.000-05:30',
+                                    '2026-01-02t03:04:05z', '2016-12-31T23:59:60Z'])
+def test_a_time_is_an_rfc_3339_date_time(moment):
+    assert contract.problems(_person(published_at=moment), 'Person') == []
+
+
+@pytest.mark.parametrize('moment', ['x', '', '2026-01-02T03:04:05.123456+00:00Z', '2026-01-02T03:04:05',
+                                    '2026-01-02 03:04:05Z', '2026-01-02', '2026-02-30T03:04:05Z',
+                                    '2026-01-02T24:00:00Z', '26-01-02T03:04:05Z',
+                                    '2026-01-02T03:04:05+0000', '2026-01-02T03:61:05Z'],
+                         ids=['word', 'empty', 'offset-and-z', 'no-zone', 'space', 'date-only', 'feb-30', 'hour-24',
+                              'two-digit-year', 'offset-without-colon', 'minute-61'])
+def test_a_time_that_is_not_rfc_3339_is_a_problem(moment):
+    """Lemmy sends `*_at` as RFC 3339 in UTC; the library types them only as string, so any string passed."""
+    assert contract.problems(_person(last_refreshed_at=moment), 'Person') == \
+        [f'.last_refreshed_at: {moment!r}, not an RFC 3339 date-time']
+
+
+def test_a_time_of_the_wrong_type_is_named_once():
+    assert contract.problems(_person(published_at=3), 'Person') == ['.published_at: 3, not string']
 
 
 def test_the_checker_reads_generics_unions_enums_and_lists():

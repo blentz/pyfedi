@@ -163,7 +163,12 @@ def test_an_unchecked_account_has_its_check_sent_again_and_nothing_else(world):
     with patch('app.auth.util.send_email_verification', side_effect=Exception('smtp is down')):
         assert _call(world, 'post', '/api/v1/emails/confirmations', token=token).status_code == 503
     reader, _none = tokens.issue_token(world['app'], person, 'read', with_refresh=False)
-    assert _call(world, 'post', '/api/v1/emails/confirmations', token=reader).status_code == 403
+    refused = _call(world, 'post', '/api/v1/emails/confirmations', token=reader)
+    assert refused.status_code == 403   # RFC 6750 §3.1: with the challenge
+    assert refused.headers['WWW-Authenticate'] == 'Bearer error="insufficient_scope", scope="write:accounts"'
+    with patch('app.auth.util.send_email_verification') as sent:   # RFC 9110 §11.1: the scheme in any case
+        response = world['client'].post('/api/v1/emails/confirmations', headers={'Authorization': f'bearer {token}'})
+    assert _ok(response) == {} and sent.call_count == 1
 
 
 @pytest.mark.parametrize('who', ['nobody', 'unknown', 'app', 'checked', 'banned', 'pending'])

@@ -7,6 +7,7 @@ from functools import wraps
 from flask import g, jsonify, request
 
 from app import db
+from app.bearer import bearer_credentials
 from app.models import OAuthToken, User, utcnow
 from app.oauth_scopes import covers
 from app.oauth_server import tokens
@@ -18,18 +19,29 @@ LAST_USED_RESOLUTION = timedelta(hours=1)
 
 def bearer_token() -> OAuthToken | None:
     """The usable token this request's `Authorization: Bearer` header carries, or None."""
-    header = request.headers.get('Authorization', '')
-    if not header.startswith('Bearer '):
+    credentials = bearer_credentials(request.headers.get('Authorization'))
+    if credentials is None:
         return None
-    token = tokens.token_for(header[len('Bearer '):].strip())
+    token = tokens.token_for(credentials)
     return token if token is not None and tokens.usable_token(token) else None
 
 
 def _refuse(status: int, error: str):
     response = jsonify({'error': error})
     if status == 401:
-        response.headers['WWW-Authenticate'] = 'Bearer error="invalid_token"'
+        # RFC 6750 §3.1: a request that lacks any authentication information (none, or another scheme) gets the
+        # challenge without an error code
+        has_credentials = bearer_credentials(request.headers.get('Authorization')) is not None
+        response.headers['WWW-Authenticate'] = 'Bearer error="invalid_token"' if has_credentials else 'Bearer'
     return response, status
+
+
+def insufficient_scope(scope: str):
+    """Mastodon's refusal of a token whose scopes do not cover `scope`: 403 with RFC 6750 §3.1's challenge, which
+    names the error and the scope the request needs."""
+    response = jsonify({'error': 'This action is outside the authorized scopes'})
+    response.headers['WWW-Authenticate'] = f'Bearer error="insufficient_scope", scope="{scope}"'
+    return response, 403
 
 
 def record_use(token: OAuthToken) -> None:
@@ -56,7 +68,7 @@ def require_oauth(scope: str | None = None, user_required: bool = True, optional
             if token is None:
                 return _refuse(401, 'The access token is invalid')
             if scope is not None and not covers(token.scope, scope):
-                return _refuse(403, 'This action is outside the authorized scopes')
+                return insufficient_scope(scope)
             if token.user_id is None and login_required_here() and not public:
                 return _refuse(401, 'The access token is invalid')   # spec §5: on a private instance, a person's only
             if user_required and token.user_id is None:

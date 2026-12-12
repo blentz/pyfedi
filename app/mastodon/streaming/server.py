@@ -21,6 +21,7 @@ from starlette.responses import JSONResponse, PlainTextResponse, StreamingRespon
 from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from app.bearer import bearer_credentials
 from app.mastodon.streaming.channels import Refused, parse_message, sse_subscription, subscription
 from app.mastodon.streaming.render import CLOSE, Denied
 
@@ -255,9 +256,9 @@ def sse_text(item) -> str:
 def _token_of(headers, query, protocols: list[str] | None = None) -> str | None:
     """The access token, where Mastodon takes it from: the Authorization header, `access_token`, or (a WebSocket's)
     Sec-WebSocket-Protocol."""
-    header = headers.get('authorization', '')
-    if header.startswith('Bearer ') and header[7:].strip():
-        return header[7:].strip()
+    credentials = bearer_credentials(headers.get('authorization'))
+    if credentials is not None:
+        return credentials
     if query.get('access_token'):
         return query['access_token']
     return protocols[0] if protocols else None

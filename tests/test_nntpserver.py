@@ -10,9 +10,12 @@ The stub serves three groups: a.example (articles 1-3), b.example (empty) and c.
 the user logs in as alice, as PieFedNNTPServer hides a community the user is banned from).
 """
 
+import datetime
+
 import pytest
 
-from app.nntp.nntpserver import numbers_in_group, parse_datetime
+from app.nntp.nntpserver import ArticleInfo, NNTPServer, numbers_in_group, parse_datetime, parse_range
+from app.nntp.server import PieFedNNTPServer
 from tests.fuzz.targets.nntp import session_posts, session_replies
 
 READY = '201 NNTP Service Ready, posting prohibited'
@@ -162,7 +165,7 @@ def test_a_group_hidden_by_logging_in_is_no_longer_selected(command):
 
 
 @pytest.mark.parametrize('command', [b'OVER 1-1000000000000000', b'XHDR Subject 1-1000000000000000',
-                                     b'LISTGROUP a.example 1-1000000000000000', b'OVER -1000000000000000-2'])
+                                     b'LISTGROUP a.example 1-1000000000000000', b'OVER 0-2'])
 def test_a_range_past_the_group_looks_up_only_the_groups_articles(command):
     """The range commands looped over every number the client named, looking each one up: `OVER 1-1000000000000000`
     held a thread for good. The stub fails the session if one command looks up more than the group holds."""
@@ -177,7 +180,8 @@ def test_a_range_past_the_group_looks_up_only_the_groups_articles(command):
     (5, 9, 1, 3, []),
     (3, 1, 1, 3, []),
     (1, 5, 0, 0, []),
-    (0, 5, 0, 0, [0]),
+    (0, 5, 0, 0, []),        # RFC 3977 §6: article numbers start at 1, so 0 is never a candidate
+    (0, 5, 1, 3, [1, 2, 3]),
 ])
 def test_numbers_in_group_keeps_only_what_the_group_can_hold(first, last, low, high, numbers):
     assert list(numbers_in_group(first, last, low, high)) == numbers
@@ -235,4 +239,65 @@ def test_a_tab_in_a_title_stays_inside_its_overview_field():
     shifted every field after it, so the client read the author as the date and so on."""
     replies = session_replies(b'GROUP a.example\r\nOVER 1\r\nQUIT\r\n', subject='a\tb')
     fields = replies[3].split('\t')
-    assert fields[:3] == ['1', 'a b', 'alice@stub.example'] and len(fields) == 10
+    assert fields[:3] == ['1', 'a b', 'alice@stub.example'] and len(fields) == 1 + len(PieFedNNTPServer.overview_format)
+
+
+def test_list_overview_fmt_names_every_field_over_sends():
+    """RFC 3977 §8.3.2 and §8.4: OVER sends the fields in the order LIST OVERVIEW.FMT gives, and a field past the
+    seven standard ones only when that list names it, as `Name:full`; such a field is `Name: value`, or empty for an
+    article without that header. OVER sent each article's extra headers whether named or not."""
+    replies = session_replies(b'LIST OVERVIEW.FMT\r\nGROUP a.example\r\nOVER 1-2\r\nQUIT\r\n')
+    assert replies[1] == '215 Order of fields in overview database.'
+    end = replies.index('.')
+    listed = replies[2:end]
+    assert listed[:7] == ['Subject:', 'From:', 'Date:', 'Message-ID:', 'References:', 'Bytes:', 'Lines:']
+    assert listed[7:] == ['Newsgroups:full', 'Archived-At:full', 'X-Url:full']
+    assert replies[end + 1:end + 3] == ['211 3 1 3 a.example', '224 Overview information follows (multi-line)']
+    first, second = replies[end + 3].split('\t'), replies[end + 4].split('\t')
+    assert len(first) == len(second) == 1 + len(listed)
+    # the stub's articles carry Newsgroups and X-Url but no Archived-At
+    assert first[8:] == ['Newsgroups: a.example', '', 'X-Url: https://stub.example/post/1']
+    assert second[8:] == ['Newsgroups: a.example', '', 'X-Url: https://stub.example/post/2']
+
+
+def test_a_server_with_the_standard_overview_sends_only_the_standard_fields():
+    info = ArticleInfo(number=1, subject='s', from_='a@b.example', date=datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc),
+                       message_id='<m@b.example>', references='', bytes=1, lines=1, headers={'X-Url': 'u'})
+    assert len(str(info).split('\t')) == 8 == len(info.overview(NNTPServer.overview_format).split('\t'))
+    # a field after the seven that is not `Name:full` (metadata PieFed does not keep) is sent empty
+    assert info.overview(NNTPServer.overview_format + [':xref', 'x-url:FULL']).split('\t')[8:] == ['', 'x-url: u']
+
+
+@pytest.mark.parametrize('command', [b'OVER -1000000000000000-2', b'OVER -1', b'OVER 1--2', b'OVER +1', b'OVER 1-x',
+                                     b'OVER 12345678901234567', b'OVER 1-12345678901234567', b'OVER \xd9\xa1',
+                                     b'XHDR Subject -1', b'XHDR Subject 1--2', b'LISTGROUP a.example -5',
+                                     b'LISTGROUP a.example 1-2-3', b'ARTICLE -1', b'HEAD +1', b'BODY 1x',
+                                     b'STAT -1', b'ARTICLE 12345678901234567'])
+def test_a_malformed_range_or_article_number_is_a_syntax_error(command):
+    """RFC 3977 §4.1: an article number is 1*16DIGIT and a range is n, n- or n-m. A leading minus was read as a
+    range anyway (`OVER -1000000000000000-2` listed the group), and ARTICLE -1 looked article -1 up."""
+    replies = session_replies(b'GROUP a.example\r\n' + command + b'\r\nQUIT\r\n')
+    assert replies == [READY, '211 3 1 3 a.example', '501 Syntax Error', CLOSING]
+
+
+def test_a_range_ending_at_zero_is_empty_and_not_the_rest_of_the_group():
+    """`OVER 2-0` names no article (RFC 3977 §6: m less than n is an empty range); a last number of 0 was read as
+    no last number at all, which lists to the end of the group."""
+    assert session_replies(b'GROUP a.example\r\nOVER 2-0\r\nLISTGROUP a.example 2-0\r\nQUIT\r\n') == [
+        READY, '211 3 1 3 a.example', '224 Overview information follows (multi-line)', '.',
+        '211 3 1 3 a.example', '.', CLOSING]
+
+
+@pytest.mark.parametrize('text,parsed', [('1', (1, 1)), ('1-', (1, None)), ('1-5', (1, 5)), ('5-0', (5, 0)),
+                                         ('0', (0, 0)), ('9' * 16, (10 ** 16 - 1, 10 ** 16 - 1)), ('9' * 17, None),
+                                         ('-1', None), ('-1-2', None), ('1--2', None), ('+1', None), ('1-+2', None),
+                                         (' 1', None), ('1 ', None), ('\u0661', None), ('', None), ('-', None),
+                                         ('1-2-3', None)])
+def test_parse_range_takes_only_rfc_3977_ranges(text, parsed):
+    assert parse_range(text) == parsed
+
+
+@pytest.mark.parametrize('command', [b'ARTICLE 0', b'HEAD 0', b'STAT 0'])
+def test_article_number_zero_is_no_article(command):
+    assert session_replies(b'GROUP a.example\r\n' + command + b'\r\nQUIT\r\n') == [
+        READY, '211 3 1 3 a.example', '423 No article with that number', CLOSING]

@@ -37,7 +37,7 @@ from app.community.util import is_bad_name
 from app.constants import NOTIF_COMMUNITY, NOTIF_POST, NOTIF_REPLY, POST_STATUS_SCHEDULED, POST_STATUS_PUBLISHED, \
     POST_TYPE_LINK, POST_TYPE_POLL, POST_TYPE_IMAGE, NOTIF_REMINDER, POST_TYPE_VIDEO, POST_TYPE_ARTICLE, SRC_API, \
     ANNOUNCE_MAX_OBJECTS
-from app.email import mail_name, send_email
+from app.email import from_header, mail_name, send_email
 from app.messaging.messages import dispatch_due as dispatch_due_messages
 from app.messaging.render import overridden
 from app.messaging.values import digest_values
@@ -1879,7 +1879,7 @@ def register(app):
                                     flask.render_template('email/unread_notifications.html', user=user,
                                                           notifications=notifications, posts=posts, site=site)
                             send_email(custom.subject if custom else _('[PieFed] You have unread notifications'),
-                                       sender=f'{mail_name(user)} <{current_app.config["MAIL_FROM"]}>',
+                                       sender=from_header(mail_name(user), current_app.config["MAIL_FROM"]),
                                        recipients=[user.email],
                                        text_body=text_body,
                                        html_body=html_body, list_unsubscribe=unsubscribe)

@@ -232,6 +232,8 @@ def test_pixelfeds_deletion_asks_write_as_well_as_security_write(world):
     person, _totp = _person('reauthdelscope', False)
     response = _pixelfed_delete(world, person, PASSWORD, None, headers=_app_token(person, 'read security:write'))
     assert response.status_code == 403
+    assert response.get_json() == {'error': 'This action is outside the authorized scopes'}
+    assert response.headers['WWW-Authenticate'] == 'Bearer error="insufficient_scope", scope="write"'   # RFC 6750 §3.1
     assert _fresh(person).banned is False
 
 

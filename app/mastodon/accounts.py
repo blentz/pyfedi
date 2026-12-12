@@ -18,6 +18,7 @@ import app.api.alpha.views as alpha_views
 from app import cache, db, limiter
 from app.api.alpha.routes import is_trusted_request
 from app.auth.util import register_user_from_api, resend_verification
+from app.bearer import bearer_credentials
 from app.mastodon import bp
 from app.mastodon.entities import absolute
 from app.mastodon.errors import failure
@@ -26,7 +27,7 @@ from app.mastodon.routes import apply_profile, profile_fields
 from app.models import User
 from app.oauth_scopes import covers
 from app.oauth_server import tokens
-from app.oauth_server.protect import record_use, require_oauth
+from app.oauth_server.protect import insufficient_scope, record_use, require_oauth
 from app.profile_privacy import FOLLOWERS_LIST, followers_of
 from app.storefront import current_storefront, domain_base_url
 from app.shared import featured
@@ -87,15 +88,15 @@ def register():
 def _pending_token():
     """The token of this request when it names a person whose address is unchecked, or the refusal: Mastodon lets an
     unconfirmed account's token ask for its check again, and nothing else, which is what this allows."""
-    header = request.headers.get('Authorization', '')
-    token = tokens.token_for(header[len('Bearer '):].strip()) if header.startswith('Bearer ') else None
+    credentials = bearer_credentials(request.headers.get('Authorization'))
+    token = tokens.token_for(credentials) if credentials is not None else None
     user = db.session.get(User, token.user_id) if token is not None and token.user_id else None
     if user is None or user.ap_id is not None or user.banned or user.deleted:
         response = jsonify({'error': 'The access token is invalid'})
         response.headers['WWW-Authenticate'] = 'Bearer error="invalid_token"'
         return None, (response, 401)
     if not covers(token.scope, 'write:accounts'):
-        return None, (jsonify({'error': 'This action is outside the authorized scopes'}), 403)
+        return None, insufficient_scope('write:accounts')
     if user.verified or user.registration_pending_since is not None:
         return None, (jsonify({'error': 'This method is only available while the e-mail is awaiting confirmation'}),
                       403)

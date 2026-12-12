@@ -13,7 +13,7 @@ from app.connections import bluesky
 from app.connections import bluesky_hosted as hosted
 from app.connections.tokens import seal_tokens
 from app.models import PostReply, PostVote, SocialConnection, SocialCrosspost, UserFollower
-from tests.atproto_fake import PDS
+from tests.atproto_fake import GOT_CID, PDS, cid, plc
 from tests.shared_fixtures.atproto import a_hosted, a_microblog
 
 POST, LIKE, FOLLOW = 'app.bsky.feed.post', 'app.bsky.feed.like', 'app.bsky.graph.follow'
@@ -77,7 +77,7 @@ def test_a_notification_is_only_a_pointer(world):
     del world.pds.records[forged['uri']]   # carol never liked it
     assert notify.take(forged) is False
     claimed = item(world, FOLLOW, '3kg', {'subject': world.me}, '2026-11-24T10:00:01.000Z', did=carol)
-    world.pds.records[claimed['uri']] = {'subject': 'did:plc:someoneelse'}   # what carol's repo really says
+    world.pds.records[claimed['uri']] = {'subject': plc('someone else')}   # what carol's repo really says
     claimed['record'] = {'subject': world.me}
     assert notify.take(claimed) is True and UserFollower.query.filter_by(is_inward=True).count() == 0
     assert PostVote.query.filter_by(post_id=world.own.id).count() == 0
@@ -120,7 +120,7 @@ def test_which_connections_may_read_and_are_polled(world, monkeypatch):
                                                         'access_token': 'a', 'expires_at': 9e9,
                                                         'scope': bluesky.SCOPE.replace(bluesky.NOTIFY_SCOPE, '')}))
     waiting = a_hosted(world, world.author, state=hosted.WAITING)
-    reauth = SocialConnection(user_id=world.author.id, service='bluesky', variant='oauth', remote_id='did:plc:r',
+    reauth = SocialConnection(user_id=world.author.id, service='bluesky', variant='oauth', remote_id=plc('r'),
                               remote_name='r', sealed_tokens=seal_tokens({}), state='reauth')
     db.session.add_all([oauth, reauth])
     db.session.commit()
@@ -162,13 +162,13 @@ def test_a_post_linking_a_bluesky_post_quotes_it(world):
     quoted = world.pds.put(world.bob, POST, '3kq', note('quote me'))
     post = a_microblog(world, body='so true https://bsky.app/profile/bob.bsky.example/post/3kq')
     record = records.build_record(post, session(world))
-    assert record['embed'] == {'$type': 'app.bsky.embed.record', 'record': {'uri': quoted, 'cid': 'bafyg'}}
+    assert record['embed'] == {'$type': 'app.bsky.embed.record', 'record': {'uri': quoted, 'cid': GOT_CID}}
     by_did = a_microblog(world, body=f'see https://bsky.app/profile/{world.bob}/post/3kq')
-    assert records.quote_ref(by_did) == {'uri': quoted, 'cid': 'bafyg'}
+    assert records.quote_ref(by_did) == {'uri': quoted, 'cid': GOT_CID}
 
 
 def test_a_quote_with_pictures_or_a_card(world):
-    ref = {'uri': 'at://did:plc:b/app.bsky.feed.post/3kq', 'cid': 'c'}
+    ref = {'uri': f"at://{plc('b')}/app.bsky.feed.post/3kq", 'cid': cid('c')}
     images = {'$type': 'app.bsky.embed.images', 'images': []}
     assert records.quoting(images, ref) == {'$type': 'app.bsky.embed.recordWithMedia', 'media': images,
                                             'record': {'$type': 'app.bsky.embed.record', 'record': ref}}

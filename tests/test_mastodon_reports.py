@@ -2,6 +2,7 @@
 status is a report on its post or comment, as the web's and the alpha API's are (app.shared.post.report_post,
 app.shared.reply.report_reply); an account reported with no status is a report on the person
 (app.shared.user.report_user)."""
+import re
 from itertools import count
 
 import pytest
@@ -50,6 +51,9 @@ def test_a_reported_status_is_a_report_on_its_post(world):
     assert body['id'] == str(report.id) and body['category'] == 'spam' and body['comment'] == 'Selling things'
     assert body['status_ids'] == [ids.status_id(world['post'])] and body['action_taken'] is False
     assert body['target_account']['id'] == str(world['author'].id) and body['forwarded'] is False
+    # the fixed shape every other Mastodon entity has (app.mastodon.entities.timestamp), not isoformat's
+    assert body['created_at'] == report.created_at.strftime('%Y-%m-%dT%H:%M:%S.000Z')
+    assert re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.000Z', body['created_at'])
 
 
 def test_each_reported_status_is_reported_a_comment_on_its_comment(world):
@@ -94,7 +98,8 @@ def test_a_report_needs_a_token_that_may_write(world, app):
     registered, _secret = tokens.register_app('Reader', ['https://app.example/cb'], 'read', None)
     reader, _refresh = tokens.issue_token(registered, world['me'], 'read')
     response = _send(world, '/api/v1/reports', {'account_id': str(world['author'].id)}, token=reader)
-    assert response.status_code in (401, 403) and _reports(world) == []
+    assert response.status_code == 403 and _reports(world) == []   # RFC 6750 §3.1: insufficient_scope
+    assert response.headers['WWW-Authenticate'] == 'Bearer error="insufficient_scope", scope="write:reports"'
 
 
 

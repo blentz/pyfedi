@@ -1,5 +1,7 @@
 """POST /oauth/revoke ends a token (RFC 7009); GET /.well-known/oauth-authorization-server says where everything is
 (RFC 8414), which Mastodon 4.3+ apps read (plan W0.2 step 5; spec 2026-11-07-mastodon-client-api-design §3.1)."""
+from base64 import b64encode
+
 import pytest
 
 from app.oauth_scopes import SCOPES
@@ -45,7 +47,18 @@ def test_an_app_cannot_revoke_another_apps_token(world):
 
 
 def test_revoking_needs_the_apps_credentials(world):
-    assert _revoke(world, world['access'], client_secret='wrong').status_code == 401
+    response = _revoke(world, world['access'], client_secret='wrong')
+    assert response.status_code == 401 and response.headers['WWW-Authenticate'].startswith('Basic ')
+    assert tokens.token_for(world['access']) is not None
+
+
+def test_revoking_with_a_wrong_secret_over_basic_gets_401_and_a_basic_challenge(world):
+    """RFC 7009 §2.1 authenticates as RFC 6749 §2.3 does: a failed HTTP Basic gets 401 and a Basic challenge."""
+    basic = b64encode(f"{world['app'].client_id}:wrong".encode()).decode()
+    response = world['client'].post('/oauth/revoke', headers={'Authorization': f'Basic {basic}'},
+                                    data={'token': world['access']})
+    assert response.status_code == 401 and response.get_json()['error'] == 'invalid_client'
+    assert response.headers['WWW-Authenticate'].startswith('Basic ')
     assert tokens.token_for(world['access']) is not None
 
 

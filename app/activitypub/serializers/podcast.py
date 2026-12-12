@@ -14,8 +14,9 @@ def _positive_int(value) -> bool:
 
 def uses_podcast_episode(post) -> bool:
     """A ready audio upload in a local podcast community (A17.1). A remote-audio link has no media record, so it is
-    not one. A mime or uuid that is not XML text is no episode either: the feed writes both into XML, and lxml raises
-    on a control character, which would fail the whole feed."""
+    not one. A mime that is not XML text is no episode either: the feed writes it into XML, and lxml raises on a
+    control character, which would fail the whole feed. Nor is a record whose uuid, the upload's identity, is not
+    such text."""
     community = post.community
     media = media_of(post)
     return bool(community.kind == COMMUNITY_KIND_PODCAST and community.is_local()

@@ -9,6 +9,7 @@ from datetime import timedelta
 
 from flask import g, jsonify, request
 
+from app.rfc3339 import utc_z
 from app import db
 from app.constants import POST_TYPE_POLL, SRC_API
 from app.mastodon import bp
@@ -29,7 +30,7 @@ class PollRefused(Exception):
 
 
 def _timestamp(when):
-    return when.isoformat(timespec='milliseconds') + 'Z' if when else None
+    return utc_z(when, 'milliseconds') if when else None
 
 
 def _choices(post_id: int) -> list[PollChoice]:

@@ -4,6 +4,7 @@ here". Every function takes alpha's dict for the model and returns Lemmy's; test
 against the models Jerboa decodes."""
 from datetime import datetime
 
+from app.rfc3339 import utc_z
 from app.models import utcnow
 
 EPOCH = '1970-01-01T00:00:00.000000Z'
@@ -15,7 +16,7 @@ LISTINGS = {'subscribed': 'Subscribed', 'local': 'Local', 'popular': 'All', 'all
 
 
 def timestamp(moment: datetime | None) -> str:
-    return moment.isoformat(timespec='microseconds') + 'Z' if moment else EPOCH
+    return utc_z(moment, 'microseconds') if moment else EPOCH
 
 
 def person(alpha: dict) -> dict:

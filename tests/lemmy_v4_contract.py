@@ -4,13 +4,36 @@ types are read from the library's own `dist/types/*.d.ts` into tests/fixtures/le
 so the check is strict both ways:
 - a field without `?` must be there, and no field may be null (Lemmy never sends one);
 - a field the type does not declare is a mistake too (a v3 name left behind, `published` for `published_at`);
-- a tagged union's object carries its tag and is checked as the type that tag names.
+- a tagged union's object carries its tag and is checked as the type that tag names;
+- a string field named `*_at` is a time, which Lemmy sends as an RFC 3339 date-time in UTC (`...Z`): the library
+  types it only as `string`, so this is checked here (an aware time through isoformat() + 'Z' made '+00:00Z').
 `problems(value, 'PagedResponse<PostView>')` lists each way an answer breaks the type, by path."""
 import json
+import re
+from datetime import datetime
 from pathlib import Path
 
 MODELS = json.loads((Path(__file__).parent / 'fixtures' / 'lemmy_v4_models.json').read_text())
 TYPES = MODELS['types']
+
+# RFC 3339 §5.6 date-time: full-date "T" full-time, hours 00-23, a leap second allowed, optional fractions, then a Z
+# or a numeric offset (its note allows a lower-case t and z)
+RFC_3339 = re.compile(r'([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt]([01][0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9]|60)(\.[0-9]+)?'
+                      r'([Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])')
+
+
+def _date_problems(value, where: str) -> list[str]:
+    """Whether a `*_at` string is an RFC 3339 date-time naming a real day (no 30 February)."""
+    if not isinstance(value, str):
+        return []   # the type check names it
+    match = RFC_3339.fullmatch(value)
+    try:
+        if match:
+            datetime.fromisoformat(match.group(1))
+            return []
+    except ValueError:
+        pass
+    return [f'{where}: {value!r}, not an RFC 3339 date-time']
 
 
 def _split(kind: str) -> tuple[str, list[str]]:
@@ -40,6 +63,8 @@ def _fields(value: dict, fields: list[dict], bound: dict, path: str, tag: str | 
             found.append(f'{where}: null')
         else:
             found += problems(value[field['key']], bound.get(field['type'], field['type']), where, bound)
+            if field['type'] == 'string' and field['key'].endswith('_at'):
+                found += _date_problems(value[field['key']], where)
     return found + [f'{path}.{key}: not declared' for key in value if key not in declared]
 
 

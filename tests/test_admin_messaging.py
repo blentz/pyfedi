@@ -3,6 +3,8 @@ an admin's text for the built-in ones, and messages admins write, store, schedul
 import os
 import re
 from datetime import timedelta
+from email import message_from_bytes
+from email import policy as email_policy
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -380,6 +382,20 @@ class TestBuiltInsUseTheAdminsText:
         assert sent[0]['subject'] == 'siteadmin invites you'
         assert f'/c/{community.link()}/subscribe' in sent[0]['text_body']
         assert '/auth/register' in sent[0]['html_body']
+
+    def test_community_invite_is_from_one_mailbox_whatever_the_inviter_is_called(self, env):
+        """The inviter's display name is theirs to choose: one with a comma made the From header two mailboxes."""
+        community = make_community('gardening', host=DEFAULT_HOST)
+        env.admin.title = 'Zoë, Gardener "Prime"'
+        db.session.commit()
+        sent = Sent()
+        with env.app.test_request_context(), patch('app.shared.community.send_email', sent), \
+                patch('flask_login.utils._get_user', return_value=env.admin), \
+                patch('app.models.Community.can_invite', return_value=True):
+            invite_with_email(community.id, 'friend@example.org', 'web')
+        parsed = message_from_bytes(f"From: {sent[0]['sender']}\r\n\r\n".encode('ascii'), policy=email_policy.default)
+        (mailbox,) = parsed['From'].addresses
+        assert (mailbox.display_name, mailbox.addr_spec) == ('Zoë, Gardener "Prime"', current_app.config['MAIL_FROM'])
 
     def test_community_invite_by_default(self, env):
         community = make_community('gardening', host=DEFAULT_HOST)
