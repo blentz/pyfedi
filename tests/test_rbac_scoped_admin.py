@@ -415,6 +415,29 @@ def test_an_instance_wide_holder_creates_accounts_on_any_domain(modes, mode):
     assert User.query.filter_by(user_name='newbie').first() is not None
 
 
+def test_a_holder_on_a_domain_this_worker_does_not_list_yet_is_refused_the_form(modes, monkeypatch):
+    """Audit L3: the decorator reads the grants (they reach some domain), the route the cached domain_rows() (memoized
+    for 300 s, shared between workers). A holder scoped only to a domain the cache does not list yet holds it on no
+    creatable domain: refused, not offered a form with no domain to choose. The tests run on NullCache, so the stale
+    cache is the rows read before the domain was added."""
+    import app.admin.scope as admin_scope
+    from app.models import User
+    from app.storefront import domain_rows
+    with modes.app.app_context():
+        cached = domain_rows()
+    monkeypatch.setattr(admin_scope, 'domain_rows', lambda: cached)
+    newer = SiteDomain(domain='newer.modes.example', scheme='https', federates=True)
+    db.session.add(newer)
+    db.session.commit()   # added by another worker: this one's cache does not list it yet
+    grant_on(modes, 'scoped', newer)
+
+    response = modes.client.get('/admin/users/add')
+
+    assert response.status_code == 302 and 'permission_denied' in response.headers['Location']
+    add_user(modes, newer)
+    assert User.query.filter_by(user_name='newbie').first() is None
+
+
 def test_nobody_without_the_permission_opens_the_form(modes):
     holder(modes, 'other', 'ban users', domain=modes.rows['closed'])
     response = modes.client.get('/admin/users/add')
