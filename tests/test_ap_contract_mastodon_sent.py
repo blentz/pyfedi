@@ -1,8 +1,8 @@
 """Every activity we deliver to a Mastodon server is one it acts on, or one it has no use for, pinned (spec
-2026-12-11-federation-interop-contracts-design.md §5, for Mastodon 4.5.19): what a Mastodon account's server gets
+2026-12-11-federation-interop-contracts-design.md §5, for Mastodon 5.0.1): what a Mastodon account's server gets
 from us, driven through the code that sends it, each delivery checked by Mastodon's routing and rules
 (tests/mastodon_inbox.py) with what that server holds: bob, his statuses, our community he follows, and what it
-fetched of ours. A community's Announce makes Mastodon fetch the id announced (A:168-176), so that fetch is made here
+fetched of ours. A community's Announce makes Mastodon fetch the id announced (A:166-174), so that fetch is made here
 too, of what we serve.
 
 Mastodon hosts no communities, so the Lemmy scenarios set in a remote community are not driven here."""
@@ -11,7 +11,7 @@ import pytest
 from app import db
 from app.models import UserFollower
 from tests.ap_peer_world import author_of, fetcher, signed
-from tests.mastodon_inbox import Mastodon, mastodon_inbox, mastodon_reads
+from tests.mastodon_inbox import Mastodon, key_verifies, mastodon_inbox, mastodon_reads
 from tests.test_ap_contract_lemmy_sent import _alices_post, _boost, _follow_from_a_banned_lemmy_user, \
     _follow_from_lemmy, _moderation_in_our_community, _person_follow, _post_edit_delete_restore, _private_message, \
     _profile_update, _reply_edit_delete_restore, _reports, _votes, _votes_in_our_community, peer_world
@@ -71,10 +71,10 @@ FETCHED_ONLY = ('gets nothing Mastodon reads', 'Mastodon takes only a status, a 
 # (the delivery's type, its object's type) -> what Mastodon does not take of it, pinned rather than fixed (spec §5,
 # Mastodon): what it has no use for, by its routing
 NOT_TAKEN = {
-    # no dislikes (A:30-63)
+    # no dislikes (A:30-65)
     ('Dislike', None): ('no case for a Dislike',),
     # no Undo of a Delete (act/undo.rb:5-18); and a deleted status's uri is tombstoned, so it never comes back
-    # (act/create.rb:15, 444-446): a restored post, comment or message stays deleted on Mastodon
+    # (act/create.rb:18, 487-489): a restored post, comment or message stays deleted on Mastodon
     (U, 'Delete'): ('routes no Undo of Delete',),
     # a community's Announce of an activity makes Mastodon fetch the activity's id and take only a Create or an
     # Announce there (FRSS:28-38): what happens to a post through moderation, votes and edits of the community itself
@@ -97,12 +97,12 @@ def test_mastodon_can_act_on_what_we_send(app, world, sent, scenario):
             assert problems and all(any(reason in problem for reason in NOT_TAKEN[key]) for problem in problems), \
                 (key, problems, body)
         else:
-            assert problems == [], f'Mastodon 4.5.19 cannot act on our {body["type"]}: {problems}\n{body}'
+            assert problems == [], f'Mastodon 5.0.1 cannot act on our {body["type"]}: {problems}\n{body}'
 
 
 @pytest.mark.parametrize('scenario', SCENARIOS)
 def test_mastodon_can_read_each_signer(app, world, sent, scenario):
-    """inboxes_controller.rb:8; signature_verification.rb:92-107: Mastodon fetches the signing actor by its key id
+    """inboxes_controller.rb:9; signature_verification.rb:92-107: Mastodon fetches the signing actor by its key id
     to verify the signature, and stores it as an account."""
     SCENARIOS[scenario][0](world)
     fetch = fetcher(app)
@@ -110,8 +110,18 @@ def test_mastodon_can_read_each_signer(app, world, sent, scenario):
         assert mastodon_reads(fetch(signer), 'Actor', signer) == [], signer
 
 
+@pytest.mark.parametrize('scenario', SCENARIOS)
+def test_mastodon_verifies_each_signature(app, world, sent, scenario):
+    """Mastodon 5.0 finds the key a delivery is signed with by its exact id among the keys the signer publishes."""
+    SCENARIOS[scenario][0](world)
+    fetch = fetcher(app)
+    for (uri, _body), key_id in zip(sent, sent.signers):
+        if uri.startswith(f'https://{MASTODON}/'):
+            assert key_verifies(key_id, fetch(key_id.split('#')[0])) == [], key_id
+
+
 def test_a_report_names_the_account_and_says_why(app, world, sent):
-    """act/flag.rb:9-16, 42-44: Mastodon files a report against each account a Flag names, with the statuses of
+    """act/flag.rb:9-27, 44-46: Mastodon files a report against each account a Flag names, with the statuses of
     theirs it names, and takes `content` as the comment."""
     _reports(world)
     [(_, flag, _)] = signed(sent, MASTODON)
@@ -120,7 +130,7 @@ def test_a_report_names_the_account_and_says_why(app, world, sent):
 
 
 def test_a_post_deleted_in_our_community_reaches_mastodon_as_its_authors_delete(app, world, sent):
-    """act/delete.rb:46-56: Mastodon deletes a status only at its author's word, so the community's Announce of the
+    """act/delete.rb:45-56: Mastodon deletes a status only at its author's word, so the community's Announce of the
     Delete is of no use to it; the author's own Delete goes to it instead."""
     post = _alices_post(world, world.local)
     lemmy_sent.pages.make_post(False, post.id)
@@ -168,3 +178,4 @@ def test_a_communitys_deletion_still_goes_to_mastodon_announced(app, world, sent
     [(_, announce, signer)] = signed(sent, MASTODON)
     assert (announce['type'], announce['object']['object'], signer) == ('Announce', world.local.public_url(),
                                                                          world.local.public_url())
+

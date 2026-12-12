@@ -1,12 +1,12 @@
 {
  "server": "peertube",
  "sources": [
-  "peertube 8.3.1 (3324876), read by hand: interop/peertube_rules.py"
+  "peertube 9.0.0 (d9af5173d), read by hand: interop/peertube_rules.py"
  ],
  "objects": {},
  "types": {
   "Create": {
-   "source": "peertube 8.3.1 V/activity.ts:109-121; P/process-create.ts:44-77",
+   "source": "peertube 9.0.0 V/activity.ts:69-70, 123-135; P/process-create.ts:44-105",
    "kind": "struct",
    "fields": [
     {
@@ -16,7 +16,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -25,7 +25,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -34,7 +34,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -43,7 +43,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -52,7 +52,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "object",
@@ -61,13 +61,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:111-120"
+     "source": "V/activity.ts:69-70, 125-134"
     }
    ],
    "deny_unknown": false
   },
   "CreatedObject": {
-   "source": "peertube 8.3.1 V/activity.ts:112-119",
+   "source": "peertube 9.0.0 V/activity.ts:69-70, 126-133",
    "kind": "enum",
    "untagged": true,
    "variants": [
@@ -78,11 +78,15 @@
     {
      "name": "Video",
      "type": "Video"
+    },
+    {
+     "name": "Url",
+     "type": "Url"
     }
    ]
   },
   "Comment": {
-   "source": "peertube 8.3.1 V/video-comments.ts:7-28",
+   "source": "peertube 9.0.0 V/video-comments.ts:9-30",
    "kind": "struct",
    "fields": [
     {
@@ -92,7 +96,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/video-comments.ts:10, 51-56"
+     "source": "V/video-comments.ts:12, 57-62"
     },
     {
      "key": "id",
@@ -101,7 +105,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/video-comments.ts:21"
+     "source": "V/video-comments.ts:23"
     },
     {
      "key": "content",
@@ -110,7 +114,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/video-comments.ts:22, 38-40 (not empty)"
+     "source": "V/video-comments.ts:24, 40-42 (not empty), 47-49 (cut to 100000 characters)"
     },
     {
      "key": "inReplyTo",
@@ -119,7 +123,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/video-comments.ts:23 (one URL)"
+     "source": "V/video-comments.ts:25 (one URL)"
     },
     {
      "key": "published",
@@ -128,7 +132,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/video-comments.ts:24 (ISO 8601)"
+     "source": "V/video-comments.ts:26 (ISO 8601)"
     },
     {
      "key": "url",
@@ -137,7 +141,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "V/video-comments.ts:25, 42-49 (none: the id)"
+     "source": "V/video-comments.ts:27, 44-55 (none: the id)"
     },
     {
      "key": "replyApproval",
@@ -146,7 +150,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "V/video-comments.ts:26"
+     "source": "V/video-comments.ts:28"
     },
     {
      "key": "to",
@@ -155,7 +159,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/video-comments.ts:27; helpers/activity-pub-utils.ts:66-70"
+     "source": "V/video-comments.ts:29; helpers/activity-pub-utils.ts:66-70"
     },
     {
      "key": "cc",
@@ -164,13 +168,13 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/video-comments.ts:27"
+     "source": "V/video-comments.ts:29"
     }
    ],
    "deny_unknown": false
   },
   "FetchedComment": {
-   "source": "peertube 8.3.1 lib/activitypub/video-comments.ts:234-289",
+   "source": "peertube 9.0.0 lib/activitypub/video-comments.ts:244-304",
    "kind": "struct",
    "fields": [
     {
@@ -180,7 +184,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/video-comments.ts:51-56"
+     "source": "V/video-comments.ts:57-62"
     },
     {
      "key": "id",
@@ -189,7 +193,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/video-comments.ts:21; lib/activitypub/video-comments.ts:256-259"
+     "source": "V/video-comments.ts:23; lib/activitypub/video-comments.ts:271-274"
     },
     {
      "key": "content",
@@ -198,7 +202,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/video-comments.ts:22"
+     "source": "V/video-comments.ts:24"
     },
     {
      "key": "inReplyTo",
@@ -207,7 +211,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/video-comments.ts:23; lib/activitypub/video-comments.ts:284-288"
+     "source": "V/video-comments.ts:25; lib/activitypub/video-comments.ts:299-303"
     },
     {
      "key": "published",
@@ -216,7 +220,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/video-comments.ts:24"
+     "source": "V/video-comments.ts:26"
     },
     {
      "key": "attributedTo",
@@ -225,7 +229,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "lib/activitypub/video-comments.ts:248-254, 262"
+     "source": "lib/activitypub/video-comments.ts:263-269, 277"
     },
     {
      "key": "url",
@@ -234,7 +238,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "V/video-comments.ts:25, 42-49"
+     "source": "V/video-comments.ts:27, 44-55"
     },
     {
      "key": "to",
@@ -243,7 +247,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/video-comments.ts:27"
+     "source": "V/video-comments.ts:29"
     },
     {
      "key": "cc",
@@ -252,13 +256,13 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/video-comments.ts:27"
+     "source": "V/video-comments.ts:29"
     }
    ],
    "deny_unknown": false
   },
   "Video": {
-   "source": "peertube 8.3.1 V/videos.ts (sanitizeAndCheckVideoTorrentObject)",
+   "source": "peertube 9.0.0 V/videos.ts (sanitizeAndCheckVideoTorrentObject)",
    "kind": "struct",
    "fields": [
     {
@@ -283,7 +287,7 @@
    "deny_unknown": false
   },
   "Update": {
-   "source": "peertube 8.3.1 V/activity.ts:123-133; P/process-update.ts",
+   "source": "peertube 9.0.0 V/activity.ts:137-147; P/process-update.ts",
    "kind": "struct",
    "fields": [
     {
@@ -293,7 +297,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -302,7 +306,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -311,7 +315,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -320,7 +324,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -329,7 +333,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "object",
@@ -338,13 +342,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:125-132"
+     "source": "V/activity.ts:139-146"
     }
    ],
    "deny_unknown": false
   },
   "UpdatedObject": {
-   "source": "peertube 8.3.1 V/activity.ts:125-132",
+   "source": "peertube 9.0.0 V/activity.ts:139-146",
    "kind": "enum",
    "untagged": true,
    "variants": [
@@ -359,7 +363,7 @@
    ]
   },
   "Delete": {
-   "source": "peertube 8.3.1 V/activity.ts:135-139; P/process-delete.ts",
+   "source": "peertube 9.0.0 V/activity.ts:149-153; P/process-delete.ts",
    "kind": "struct",
    "fields": [
     {
@@ -369,7 +373,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -378,7 +382,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -387,7 +391,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -396,7 +400,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -405,7 +409,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "object",
@@ -414,13 +418,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:43-48 (isObjectValid)"
+     "source": "V/misc.ts:30-35 (isObjectValid)"
     }
    ],
    "deny_unknown": false
   },
   "Follow": {
-   "source": "peertube 8.3.1 V/activity.ts:141-144; P/process-follow.ts",
+   "source": "peertube 9.0.0 V/activity.ts:155-158; P/process-follow.ts",
    "kind": "struct",
    "fields": [
     {
@@ -430,7 +434,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -439,7 +443,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -448,7 +452,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -457,7 +461,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -466,7 +470,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "object",
@@ -475,13 +479,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:43-48 (isObjectValid)"
+     "source": "V/misc.ts:30-35 (isObjectValid)"
     }
    ],
    "deny_unknown": false
   },
   "Accept": {
-   "source": "peertube 8.3.1 V/activity.ts:146-148 (the object is not read; P/process-accept.ts:7-31)",
+   "source": "peertube 9.0.0 V/activity.ts:160-163; P/process-accept.ts:17-58",
    "kind": "struct",
    "fields": [
     {
@@ -491,7 +495,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -500,7 +504,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -509,7 +513,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -518,7 +522,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -527,13 +531,22 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "FollowAnswered",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:170-173"
     }
    ],
    "deny_unknown": false
   },
   "Reject": {
-   "source": "peertube 8.3.1 V/activity.ts:150-152; P/process-reject.ts:7-29",
+   "source": "peertube 9.0.0 V/activity.ts:165-168; P/process-reject.ts:14-42",
    "kind": "struct",
    "fields": [
     {
@@ -543,7 +556,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -552,7 +565,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -561,7 +574,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -570,7 +583,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -579,13 +592,43 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
+    },
+    {
+     "key": "object",
+     "aliases": [],
+     "type": "FollowAnswered",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "V/activity.ts:170-173"
     }
    ],
    "deny_unknown": false
   },
+  "FollowAnswered": {
+   "source": "peertube 9.0.0 V/activity.ts:170-173 (a URL, or one object)",
+   "kind": "enum",
+   "untagged": true,
+   "variants": [
+    {
+     "name": "Url",
+     "type": "Url"
+    },
+    {
+     "name": "IdentifiedOrEmbedded",
+     "type": "IdentifiedOrEmbedded"
+    }
+   ]
+  },
+  "IdentifiedOrEmbedded": {
+   "source": "peertube 9.0.0 lib/activitypub/follow.ts:66-79 (its id, or its actor and object, are read)",
+   "kind": "struct",
+   "fields": [],
+   "deny_unknown": false
+  },
   "Undo": {
-   "source": "peertube 8.3.1 V/activity.ts:154-163; P/process-undo.ts:28-61",
+   "source": "peertube 9.0.0 V/activity.ts:175-186; P/process-undo.ts:30-71",
    "kind": "struct",
    "fields": [
     {
@@ -595,7 +638,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -604,7 +647,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -613,7 +656,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -622,7 +665,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -631,7 +674,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "object",
@@ -640,16 +683,20 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:156-162"
+     "source": "V/activity.ts:177-185"
     }
    ],
    "deny_unknown": false
   },
   "Undone": {
-   "source": "peertube 8.3.1 V/activity.ts:157-161",
+   "source": "peertube 9.0.0 V/activity.ts:179-184",
    "kind": "enum",
    "untagged": true,
    "variants": [
+    {
+     "name": "Url",
+     "type": "Url"
+    },
     {
      "name": "UndoneFollow",
      "type": "UndoneFollow"
@@ -673,7 +720,7 @@
    ]
   },
   "UndoneFollow": {
-   "source": "peertube 8.3.1 V/activity.ts:141-144; P/process-undo.ts:174-190",
+   "source": "peertube 9.0.0 V/activity.ts:155-158; P/process-undo.ts:59-62, 260-280",
    "kind": "struct",
    "fields": [
     {
@@ -683,7 +730,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -692,7 +739,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -701,7 +748,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -710,7 +757,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -719,22 +766,22 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "object",
      "aliases": [],
-     "type": "Url",
+     "type": "ObjectRef",
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "P/process-undo.ts:179 (used as a URL string)"
+     "source": "P/process-undo.ts:59-60 (getAPId)"
     }
    ],
    "deny_unknown": false
   },
   "UndoneLike": {
-   "source": "peertube 8.3.1 V/activity.ts:75-78",
+   "source": "peertube 9.0.0 V/activity.ts:89-92",
    "kind": "struct",
    "fields": [
     {
@@ -744,7 +791,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -753,7 +800,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -762,7 +809,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -771,7 +818,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -780,7 +827,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "object",
@@ -789,13 +836,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:43-48 (isObjectValid)"
+     "source": "V/misc.ts:30-35 (isObjectValid)"
     }
    ],
    "deny_unknown": false
   },
   "UndoneDislike": {
-   "source": "peertube 8.3.1 V/activity.ts:80-83",
+   "source": "peertube 9.0.0 V/activity.ts:94-97",
    "kind": "struct",
    "fields": [
     {
@@ -805,7 +852,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -814,7 +861,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -823,7 +870,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -832,7 +879,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -841,7 +888,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "object",
@@ -850,13 +897,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:43-48 (isObjectValid)"
+     "source": "V/misc.ts:30-35 (isObjectValid)"
     }
    ],
    "deny_unknown": false
   },
   "UndoneAnnounce": {
-   "source": "peertube 8.3.1 V/activity.ts:85-88",
+   "source": "peertube 9.0.0 V/activity.ts:99-102",
    "kind": "struct",
    "fields": [
     {
@@ -866,7 +913,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -875,7 +922,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -884,7 +931,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -893,7 +940,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -902,7 +949,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "object",
@@ -911,13 +958,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:43-48 (isObjectValid)"
+     "source": "V/misc.ts:30-35 (isObjectValid)"
     }
    ],
    "deny_unknown": false
   },
   "UndoneCreate": {
-   "source": "peertube 8.3.1 V/activity.ts:109-121",
+   "source": "peertube 9.0.0 V/activity.ts:123-135",
    "kind": "struct",
    "fields": [
     {
@@ -927,7 +974,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -936,7 +983,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -945,7 +992,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -954,7 +1001,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -963,7 +1010,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "object",
@@ -978,7 +1025,7 @@
    "deny_unknown": false
   },
   "Like": {
-   "source": "peertube 8.3.1 V/activity.ts:75-78; P/process-like.ts:28-60",
+   "source": "peertube 9.0.0 V/activity.ts:89-92; P/process-like.ts:29-62",
    "kind": "struct",
    "fields": [
     {
@@ -988,7 +1035,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -997,7 +1044,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -1006,7 +1053,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -1015,7 +1062,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -1024,7 +1071,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "object",
@@ -1033,13 +1080,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:43-48 (isObjectValid)"
+     "source": "V/misc.ts:30-35 (isObjectValid)"
     }
    ],
    "deny_unknown": false
   },
   "Dislike": {
-   "source": "peertube 8.3.1 V/activity.ts:80-83; P/process-dislike.ts",
+   "source": "peertube 9.0.0 V/activity.ts:94-97; P/process-dislike.ts",
    "kind": "struct",
    "fields": [
     {
@@ -1049,7 +1096,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -1058,7 +1105,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -1067,7 +1114,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -1076,7 +1123,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -1085,7 +1132,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "object",
@@ -1094,13 +1141,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:43-48 (isObjectValid)"
+     "source": "V/misc.ts:30-35 (isObjectValid)"
     }
    ],
    "deny_unknown": false
   },
   "Announce": {
-   "source": "peertube 8.3.1 V/activity.ts:85-88; P/process-announce.ts:16-45",
+   "source": "peertube 9.0.0 V/activity.ts:99-102; P/process-announce.ts:16-45",
    "kind": "struct",
    "fields": [
     {
@@ -1110,7 +1157,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -1119,7 +1166,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -1128,7 +1175,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -1137,7 +1184,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -1146,7 +1193,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "object",
@@ -1155,13 +1202,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:43-48 (isObjectValid)"
+     "source": "V/misc.ts:30-35 (isObjectValid)"
     }
    ],
    "deny_unknown": false
   },
   "Flag": {
-   "source": "peertube 8.3.1 V/activity.ts:69-73; P/process-flag.ts:30-62",
+   "source": "peertube 9.0.0 V/activity.ts:76-87; P/process-flag.ts:34-133",
    "kind": "struct",
    "fields": [
     {
@@ -1171,7 +1218,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:43-67; V/misc.ts:30"
+     "source": "V/activity.ts:42-74; V/misc.ts:17"
     },
     {
      "key": "id",
@@ -1180,7 +1227,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:31"
+     "source": "V/misc.ts:18"
     },
     {
      "key": "actor",
@@ -1189,7 +1236,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/misc.ts:32, 43-48"
+     "source": "V/misc.ts:19, 30-35"
     },
     {
      "key": "to",
@@ -1198,7 +1245,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:33, 37-41"
+     "source": "V/misc.ts:20, 24-28"
     },
     {
      "key": "cc",
@@ -1207,31 +1254,40 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "V/misc.ts:34, 37-41"
+     "source": "V/misc.ts:21, 24-28"
     },
     {
      "key": "content",
      "aliases": [],
-     "type": "String",
-     "required": true,
+     "type": "Option<String>",
+     "required": false,
      "with": null,
      "flatten": false,
-     "source": "V/activity.ts:71; helpers/custom-validators/abuses.ts:10-12 (2 to 3000 characters)"
+     "source": "P/process-flag.ts:143-149"
+    },
+    {
+     "key": "summary",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "P/process-flag.ts:143-149"
     },
     {
      "key": "object",
      "aliases": [],
-     "type": "Vec<Url>",
+     "type": "Vec<ObjectRef>",
      "required": true,
-     "with": "one",
+     "with": "one_or_many",
      "flatten": false,
-     "source": "V/activity.ts:72 (one URL; a list of one reads as it)"
+     "source": "V/activity.ts:82-87 (one, or a non-empty list; the first 20 are reported, P/process-flag.ts:41-44, 59)"
     }
    ],
    "deny_unknown": false
   },
   "ObjectRef": {
-   "source": "peertube 8.3.1 V/misc.ts:43-48",
+   "source": "peertube 9.0.0 V/misc.ts:30-35",
    "kind": "enum",
    "untagged": true,
    "variants": [
@@ -1246,7 +1302,7 @@
    ]
   },
   "IdentifiedObject": {
-   "source": "peertube 8.3.1 V/misc.ts:46",
+   "source": "peertube 9.0.0 V/misc.ts:33",
    "kind": "struct",
    "fields": [
     {
@@ -1262,7 +1318,7 @@
    "deny_unknown": false
   },
   "Actor": {
-   "source": "peertube 8.3.1 V/actor.ts:68-86",
+   "source": "peertube 9.0.0 V/actor.ts:74-93",
    "kind": "struct",
    "fields": [
     {
@@ -1272,7 +1328,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/actor.ts:27-30, 69"
+     "source": "V/actor.ts:33-36, 75"
     },
     {
      "key": "id",
@@ -1281,7 +1337,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/actor.ts:74"
+     "source": "V/actor.ts:80"
     },
     {
      "key": "inbox",
@@ -1290,7 +1346,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/actor.ts:75"
+     "source": "V/actor.ts:81"
     },
     {
      "key": "preferredUsername",
@@ -1299,7 +1355,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/actor.ts:40-45, 76"
+     "source": "V/actor.ts:46-51, 82"
     },
     {
      "key": "publicKey",
@@ -1308,7 +1364,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/actor.ts:19-25, 77-78"
+     "source": "V/actor.ts:25-31, 83-84"
     },
     {
      "key": "endpoints",
@@ -1317,7 +1373,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "V/actor.ts:10-17, 79"
+     "source": "V/actor.ts:16-23, 85"
     },
     {
      "key": "outbox",
@@ -1326,7 +1382,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "V/actor.ts:80"
+     "source": "V/actor.ts:86"
     },
     {
      "key": "following",
@@ -1335,7 +1391,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "V/actor.ts:81"
+     "source": "V/actor.ts:87"
     },
     {
      "key": "followers",
@@ -1344,7 +1400,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "V/actor.ts:82"
+     "source": "V/actor.ts:88"
     },
     {
      "key": "attributedTo",
@@ -1353,7 +1409,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "V/actor.ts:83-85; V/misc.ts:56-63"
+     "source": "V/actor.ts:90-92; V/misc.ts:43-50"
     },
     {
      "key": "name",
@@ -1371,7 +1427,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "V/actor.ts:115-126"
+     "source": "V/actor.ts:149-160"
     },
     {
      "key": "icon",
@@ -1380,7 +1436,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "object-to-model-attributes.ts:32-64"
+     "source": "V/actor.ts:141, 167-195; object-to-model-attributes.ts:32-64"
     },
     {
      "key": "image",
@@ -1389,7 +1445,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "object-to-model-attributes.ts:32-64"
+     "source": "V/actor.ts:142, 167-195; object-to-model-attributes.ts:32-64"
     },
     {
      "key": "url",
@@ -1398,13 +1454,13 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "V/actor.ts:133-141"
+     "source": "V/actor.ts:197-205"
     }
    ],
    "deny_unknown": false
   },
   "Endpoints": {
-   "source": "peertube 8.3.1 V/actor.ts:10-17",
+   "source": "peertube 9.0.0 V/actor.ts:16-23",
    "kind": "struct",
    "fields": [
     {
@@ -1420,7 +1476,7 @@
    "deny_unknown": false
   },
   "PublicKey": {
-   "source": "peertube 8.3.1 V/actor.ts:19-25",
+   "source": "peertube 9.0.0 V/actor.ts:25-31",
    "kind": "struct",
    "fields": [
     {
@@ -1448,13 +1504,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "V/actor.ts:32-38"
+     "source": "V/actor.ts:38-44"
     }
    ],
    "deny_unknown": false
   },
   "Webfinger": {
-   "source": "peertube 8.3.1 lib/activitypub/actors/webfinger.ts:33-54",
+   "source": "peertube 9.0.0 lib/activitypub/actors/webfinger.ts:33-54",
    "kind": "struct",
    "fields": [
     {
@@ -1470,7 +1526,7 @@
    "deny_unknown": false
   },
   "WebfingerLink": {
-   "source": "peertube 8.3.1 lib/activitypub/actors/webfinger.ts:48-51",
+   "source": "peertube 9.0.0 lib/activitypub/actors/webfinger.ts:48-51",
    "kind": "struct",
    "fields": [
     {
@@ -1495,23 +1551,23 @@
    "deny_unknown": false
   },
   "Collection": {
-   "source": "peertube 8.3.1 lib/activitypub/actors/shared/url-to-object.ts:57-66",
+   "source": "peertube 9.0.0 lib/activitypub/actors/shared/url-to-object.ts:68-79; lib/activitypub/crawl.ts:70-88",
    "kind": "struct",
    "fields": [
     {
      "key": "totalItems",
      "aliases": [],
-     "type": "Option<u64>",
+     "type": "Option<u32>",
      "required": false,
-     "with": null,
+     "with": "skip_error",
      "flatten": false,
-     "source": "models/actor/actor.ts:202-210"
+     "source": "lib/activitypub/crawl.ts:75-85 (at most 2147483647: tests/peertube_inbox.py)"
     }
    ],
    "deny_unknown": false
   },
   "CreateType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1522,7 +1578,7 @@
    ]
   },
   "UpdateType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1533,7 +1589,7 @@
    ]
   },
   "DeleteType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1544,7 +1600,7 @@
    ]
   },
   "FollowType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1555,7 +1611,7 @@
    ]
   },
   "AcceptType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1566,7 +1622,7 @@
    ]
   },
   "RejectType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1577,7 +1633,7 @@
    ]
   },
   "UndoType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1588,7 +1644,7 @@
    ]
   },
   "LikeType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1599,7 +1655,7 @@
    ]
   },
   "DislikeType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1610,7 +1666,7 @@
    ]
   },
   "AnnounceType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1621,7 +1677,7 @@
    ]
   },
   "FlagType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1632,7 +1688,7 @@
    ]
   },
   "NoteType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1643,7 +1699,7 @@
    ]
   },
   "VideoType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1654,7 +1710,7 @@
    ]
   },
   "ActorType": {
-   "source": "peertube 8.3.1 V/activity.ts:43-59; V/actor.ts:27; V/video-comments.ts:51-56",
+   "source": "peertube 9.0.0 V/activity.ts:42-60; V/actor.ts:33; V/video-comments.ts:57-62",
    "kind": "enum",
    "untagged": false,
    "variants": [

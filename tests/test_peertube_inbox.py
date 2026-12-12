@@ -10,7 +10,7 @@ import pytest
 
 from interop import peertube_rules
 from tests.ap_peer_contract import check, contract
-from tests.peertube_inbox import PeerTube, peertube_inbox, peertube_reads, thread, url_valid
+from tests.peertube_inbox import activitypub_content_type, PeerTube, peertube_inbox, peertube_reads, thread, url_valid
 
 RECORDING = json.loads((Path(__file__).parent / 'fixtures' / 'ap_documents' / 'peertube-8.3.1.recorded.json')
                        .read_text())
@@ -48,8 +48,11 @@ STEPS = [(name, index) for name, deliveries in RECORDING['steps'].items() for in
 @pytest.mark.parametrize('name, index', STEPS)
 def test_peertube_takes_what_peertube_sends(name, index):
     document = RECORDING['steps'][name][index]['document']
-    # PeerTube answers a follow at the follower's own inbox (lib/activitypub/send/send-accept.ts)
-    server = PeerTube('piefed.test', harness_kind, harness_author, personal=document['type'] == 'Accept')
+    # PeerTube answers a follow at the follower's own inbox (lib/activitypub/send/send-accept.ts), the Follow it
+    # answers being the one the follower sent
+    answered = document['object'] if document['type'] == 'Accept' else {}
+    server = PeerTube('piefed.test', harness_kind, harness_author, personal=document['type'] == 'Accept',
+                      follow=answered.get('id'), follower=answered.get('actor'))
     assert peertube_inbox(document, server) == [], name
 
 
@@ -65,6 +68,8 @@ def test_peertube_creates_the_actors_it_sent():
 ALICE = 'https://piefed.example/u/alice'
 VIDEO = 'https://peertube.example/videos/watch/1'
 COMMENT = 'https://piefed.example/comment/1'
+BOB = 'https://peertube.example/accounts/bob'
+FOLLOW = 'https://peertube.example/accounts/bob/follows/1'   # the Follow bob's PeerTube sent alice
 PUBLIC = 'https://www.w3.org/ns/activitystreams#Public'
 
 
@@ -116,13 +121,13 @@ def test_a_create(document, problem):
 
 
 def test_a_comment_is_fetched_and_walked_to_a_video():
-    """VC:63-133, 234-289: PeerTube fetches the comment and walks its parents to a video it can fetch."""
+    """VC:61-101, 244-304: PeerTube fetches the comment and walks its parents to a video it can fetch."""
     reply = dict(NOTE, id='https://piefed.example/comment/2', inReplyTo=COMMENT)
     assert thread(reply['id'], server({reply['id']: reply, COMMENT: NOTE}), '$') == []
     on_a_post = dict(NOTE, inReplyTo='https://piefed.example/post/9')
     assert thread(COMMENT, server({COMMENT: on_a_post}), '$') == [
         '$.inReplyTo: https://piefed.example/post/9 is neither a video nor a comment PeerTube can fetch '
-        '(VC:63-86, 242)']
+        '(VC:81-101, 257-261)']
     assert 'not of the host' in thread(COMMENT, server({COMMENT: dict(NOTE, attributedTo='https://x.example/u/a')}),
                                        '$')[0]
     assert thread(COMMENT, server({COMMENT: dict(NOTE, attributedTo=[ALICE])}), '$')
@@ -143,22 +148,42 @@ def activity(kind: str, target, **extra) -> dict:
     (activity('Undo', activity('Like', VIDEO)), server(), None),
     (activity('Undo', activity('Dislike', VIDEO)), server(), None),
     (activity('Undo', activity('Like', VIDEO, to=None)), server(), '$.object.to'),
-    (activity('Undo', 'https://piefed.example/activities/like/1'), server(), 'takes no Undo of a reference'),
+    (activity('Undo', 'https://piefed.example/activities/like/1'), server(), 'holds no such rate, share or follow'),
+    (activity('Undo', 'https://piefed.example/activities/like/1'),
+     server(kinds={'https://piefed.example/activities/like/1': 'Like'}.get), None),
+    (activity('Undo', 'https://elsewhere.example/activities/like/1'), server(), 'not of the actor\'s host'),
+    (activity('Undo', activity('Like', VIDEO, id='https://elsewhere.example/like/1')), server(),
+     'the Like is not of the actor\'s host'),
+    (activity('Like', VIDEO, id='https://elsewhere.example/like/1'), server(), '$.id: not of the actor\'s host'),
+    (activity('Follow', 'https://peertube.example/video-channels/bobs', id='https://elsewhere.example/f/1'),
+     server(), '$.id: not of the actor\'s host'),
     (activity('Undo', activity('Delete', COMMENT)), server(), 'takes no Undo of Delete'),
     (activity('Undo', activity('Follow', 'https://peertube.example/accounts/bob')), server(), None),
-    (activity('Undo', activity('Follow', {'id': 'https://peertube.example/accounts/bob'})), server(),
-     'matches no variant of Undone'),
+    (activity('Undo', activity('Follow', {'id': 'https://peertube.example/accounts/bob'})), server(), None),
     (activity('Follow', 'https://peertube.example/video-channels/bobs'), server(), None),
     (activity('Follow', 'https://piefed.example/c/books'), server(), 'no account or channel here'),
-    (activity('Accept', {'type': 'Follow'}), server(personal=True), None),
-    (activity('Accept', {'type': 'Follow'}), server(), 'only at the follower\'s own inbox'),
-    (activity('Reject', None), server(personal=True), None),
+    (activity('Accept', {'type': 'Follow', 'actor': BOB, 'object': ALICE}), server(personal=True, follower=BOB), None),
+    (activity('Accept', {'type': 'Follow', 'actor': BOB, 'object': ALICE}), server(follower=BOB),
+     'only at the follower\'s own inbox'),
+    (activity('Accept', {'type': 'Follow', 'actor': 'https://peertube.example/accounts/carol', 'object': ALICE}), server(personal=True, follower=BOB),
+     'does not answer the Follow'),
+    (activity('Accept', {'type': 'Like', 'actor': BOB, 'object': ALICE}), server(personal=True, follower=BOB),
+     'does not answer the Follow'),
+    (activity('Accept', {'id': FOLLOW}), server(personal=True, follow=FOLLOW), None),
+    (activity('Reject', FOLLOW), server(personal=True, follow=FOLLOW), None),
+    (activity('Reject', 'https://peertube.example/follows/2'), server(personal=True, follow=FOLLOW),
+     'does not answer the Follow'),
+    (activity('Reject', None), server(personal=True, follow=FOLLOW), 'matches no variant of FollowAnswered'),
     (activity('Flag', VIDEO, content='spam'), server(), None),
-    (activity('Flag', VIDEO, summary='spam'), server(), '$.content: missing'),
-    (activity('Flag', VIDEO, content='x'), server(), 'not 2 to 3000'),
-    (activity('Flag', [ALICE, VIDEO], content='spam'), server(), 'not one value or an array of one'),
+    (activity('Flag', VIDEO, summary='spam'), server(), None),   # the reason: the first of content and summary
+    (activity('Flag', VIDEO, content='x'), server(), None),   # too short: the default reason
+    (activity('Flag', [ALICE, VIDEO], content='spam'), server(), None),
     (activity('Flag', [VIDEO], content='spam'), server(), None),
-    (activity('Flag', 'https://piefed.example/post/9', content='spam'), server(), 'no video, comment or account'),
+    (activity('Flag', 'https://peertube.example/video-channels/bobs'), server(), None),   # its account
+    (activity('Flag', [], content='spam'), server(), 'not one or more URLs'),
+    (activity('Flag', ['urn:x'], content='spam'), server(), 'not one or more URLs'),
+    (activity('Flag', 'https://piefed.example/post/9', content='spam'), server(),
+     'no video, comment, account or channel'),
     (activity('Delete', {'id': COMMENT, 'type': 'Tombstone'}), server(kinds=holding), None),
     (dict(activity('Delete', COMMENT), actor='https://piefed.example/u/carol'), server(kinds=holding), 'is not'),
     (activity('Delete', 'https://piefed.example/comment/7'), server(), 'holds no such'),
@@ -178,7 +203,7 @@ def test_an_activity(document, receiver, problem):
 
 def test_the_signer_must_be_the_actor():
     assert peertube_inbox(create(), server(), signer='https://piefed.example/c/books')[0] == (
-        f'$.actor: {ALICE} did not sign it (https://piefed.example/c/books did; P/process.ts:79-86)')
+        f'$.actor: {ALICE} did not sign it (https://piefed.example/c/books did; P/process.ts:83-90)')
 
 
 PEM = '-----BEGIN PUBLIC KEY-----\nMIIB\n-----END PUBLIC KEY-----\n'
@@ -189,6 +214,7 @@ GROUP = dict(PERSON, id='https://piefed.example/c/books', type='Group', preferre
              publicKey={'id': 'https://piefed.example/c/books#main-key', 'owner': 'https://piefed.example/c/books',
                         'publicKeyPem': PEM})
 
+WEBP = {'type': 'Image', 'url': 'https://piefed.example/a.webp'}
 
 @pytest.mark.parametrize('document, problem', [
     (PERSON, None),
@@ -205,11 +231,60 @@ GROUP = dict(PERSON, id='https://piefed.example/c/books', type='Group', preferre
     (dict(GROUP, attributedTo='https://piefed.example/c/books/moderators'), 'no Person of the Group\'s host'),
     (GROUP, 'names no account'),
     (dict(GROUP, attributedTo=[{'type': 'Person', 'id': ALICE}], name='x' * 121), 'a channel\'s is 1 to 120'),
+    # 9.0.0: collections of the actor's host, inboxes and the id not of PeerTube's own (V/actor.ts:95-113)
+    (dict(PERSON, outbox='https://other.example/u/alice/outbox'), 'outbox: not of the actor\'s host'),
+    (dict(PERSON, followers='https://other.example/u/alice/followers'), 'followers: not of the actor\'s host'),
+    (dict(PERSON, inbox='https://peertube.example/inbox'), 'inbox: of PeerTube\'s own host'),
+    (dict(PERSON, endpoints={'sharedInbox': 'https://peertube.example/inbox'}), 'sharedInbox: of PeerTube\'s own'),
+    (dict(PERSON, inbox='https://relay.example/inbox'), None),   # an inbox may be another host's
+    # 9.0.0: the first 10 images, dimensions 0 to 10000, one per width (V/actor.ts:167-195)
+    (dict(PERSON, icon=[dict(WEBP, width=w) for w in range(11)]), 'past the first 10: dropped'),
+    (dict(PERSON, icon=dict(WEBP, width=10001)), 'an image PeerTube cannot take'),
+    (dict(PERSON, icon=dict(WEBP, height='tall')), 'an image PeerTube cannot take'),
+    (dict(PERSON, icon=[dict(WEBP, width=50), dict(WEBP, width=50)]), 'a second image 50 width'),
+    (dict(PERSON, icon=[WEBP, WEBP]), 'a second image without a width'),
+    (dict(PERSON, icon=[dict(WEBP, width=50), dict(WEBP, width=100)]), None),
+    # 9.0.0: of the Group's host, only the first five candidates are fetched (actors/get.ts:231-246)
+    (dict(GROUP, attributedTo=[f'https://piefed.example/u/m{n}' for n in range(5)] + [ALICE]),
+     'no Person of the Group\'s host'),
+    (dict(GROUP, attributedTo=['https://other.example/u/m', ALICE]), None),
+    (dict(GROUP, attributedTo=[{'type': 'Person', 'id': 'https://other.example/u/alice'}]),
+     'no Person of the Group\'s host'),
 ])
 def test_an_actor(document, problem):
     served = {ALICE: PERSON, 'https://piefed.example/c/books/moderators': {'type': 'OrderedCollection'}}.get
     problems = peertube_reads(document, 'Actor', PeerTube('peertube.example', kinds, fetch=served), document['id'])
     assert (problems == []) if problem is None else any(problem in found for found in problems), problems
+
+
+@pytest.mark.parametrize('fetched, problem', [
+    ({COMMENT: NOTE}, None),
+    ({COMMENT: dict(NOTE, id='https://other.example/comment/1')}, 'answers an id of another host'),
+    ({}, 'gets nothing PeerTube reads'),
+    ({COMMENT: dict(NOTE, content='')}, 'empty'),
+])
+def test_a_create_naming_its_object_by_url_is_fetched(fetched, problem):
+    """P/process-create.ts:44-62 (9.0.0): the object fetched and checked as an embedded one."""
+    problems = peertube_inbox(dict(create(), object=COMMENT), server(fetched))
+    assert (problems == []) if problem is None else any(problem in found for found in problems), problems
+
+
+def test_a_create_naming_a_known_video_is_taken():
+    assert peertube_inbox(dict(create(), object=VIDEO), server({})) == []
+
+
+def test_a_comment_past_100000_characters_is_cut():
+    assert any('cut to 100000' in problem for problem in peertube_inbox(create(content='x' * 100_001), server()))
+
+
+@pytest.mark.parametrize('content_type, taken', [
+    ('application/activity+json', True), ('application/activity+json; charset=utf-8', True),
+    ('application/ld+json; profile="https://www.w3.org/ns/activitystreams"', True),
+    ('application/ld+json; profile="https://www.w3.org/ns/activitystreams https://example.com/x"', True),
+    ('application/ld+json', False), ('application/json', False), ('text/html', False), ('', False), (None, False),
+    ('application/ld+json; profile', False)])
+def test_peertube_takes_a_fetched_document_only_of_an_activitypub_type(content_type, taken):
+    assert activitypub_content_type(content_type) is taken
 
 
 def test_an_actor_must_be_of_the_host_it_was_fetched_from():
@@ -223,9 +298,12 @@ def test_a_webfinger_answer_needs_a_self_link():
     assert peertube_reads({'links': [{'rel': 'alternate', 'href': ALICE}]}, 'Webfinger')
 
 
-def test_a_collection_count_must_be_a_whole_number():
+def test_a_collection_count_that_is_no_count_is_counted_0():
+    """lib/activitypub/crawl.ts:70-88: a loss since 9.0.0, no longer the actor's creation failing."""
     assert check({'totalItems': 3}, 'Collection', contract('peertube')) == ([], [])
-    assert check({'totalItems': -1}, 'Collection', contract('peertube'))[0]
+    assert check({'totalItems': -1}, 'Collection', contract('peertube'))[1]
+    assert peertube_reads({'totalItems': 2 ** 31}, 'Collection') == [
+        '$.totalItems: past 2147483647: counted 0 (lib/activitypub/crawl.ts:81-85)']
 
 
 @pytest.mark.parametrize('url, valid', [
@@ -237,7 +315,7 @@ def test_what_a_url_is_to_peertube(url, valid):
 
 def test_every_type_the_contract_names_is_defined():
     model = contract('peertube')
-    primitives = {'Url', 'String', 'Value', 'Option', 'Vec', 'u64'}
+    primitives = {'Url', 'String', 'Value', 'Option', 'Vec', 'u32'}
     used = set()
     for declared in model['types'].values():
         kinds_used = [f['type'] for f in declared.get('fields', [])] + [

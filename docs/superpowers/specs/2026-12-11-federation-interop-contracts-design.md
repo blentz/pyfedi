@@ -113,7 +113,8 @@ No defect of ours was found.
 
 ### §3.6 Mastodon, read by hand (done)
 
-`interop/mastodon_rules.py` holds what Mastodon 4.5.19 requires of a delivery and of an actor it stores, read from
+`interop/mastodon_rules.py` holds what Mastodon 5.0.1 requires of a delivery (read at 4.5.19, brought to 5.0.1 by
+§7) and of an actor it stores, read from
 `app/lib/activitypub/activity/*.rb`, its parsers and services (each type and field names its line), and writes
 `tests/fixtures/ap_contracts/mastodon.json`. `tests/mastodon_inbox.py` routes a delivery as Mastodon does: the AS
 context and the signer as actor; dispatch by type (no Dislike, EmojiReact or Lock); a Create's object of the signer's
@@ -130,7 +131,7 @@ sent to; each rule refuses a sample.
 
 ### §3.7 PeerTube, read by hand (done)
 
-`interop/peertube_rules.py` holds PeerTube 8.3.1's validators (`server/core/helpers/custom-validators/activitypub/`)
+`interop/peertube_rules.py` holds PeerTube 9.0.0's validators (read at 8.3.1, brought to 9.0.0 by §7) (`server/core/helpers/custom-validators/activitypub/`)
 and writes `tests/fixtures/ap_contracts/peertube.json`. `tests/peertube_inbox.py` adds its URL rule (http or https, a
 host with a top-level domain: `as:Public` is no URL in `to` or `cc`), the signer as actor, a comment's public or
 unlisted audience and the walk of its thread to a video (each fetched step of its own host, by an account), no Update
@@ -379,7 +380,51 @@ Next: what we relay from other servers (§5).
 
 The contract records the versions it was read from. A peer release is picked up by rerunning the reader at the new
 tag and reviewing the contract diff: a newly required field is a defect in what we serve, found before peers on
-that release refuse us. A check against the peers' latest tags, on a schedule, is an open question.
+that release refuse us.
+
+`interop/contract_versions.py` says which contracts are behind: it compares the release each was read from with
+the newest stable release tagged in the peer's repository (`git ls-remote`, no clone) and exits 1 when one is behind.
+Whether it runs on a schedule, and how often, is the owner's to set.
+
+Its first run (2026-12-12): Lemmy 0.19.22 and Mbin 1.11.2 current; Mastodon behind (4.5.19, newest 5.0.1) and
+PeerTube behind (8.3.1, newest 9.0.0). Both were brought current. A hand-read contract is brought to a new release by
+reading the diff of the files its rules cite (and the signature and fetch code around them) and changing each rule
+that moved; every citation of an unchanged line is mapped to its new line from the diff's hunks, a line in changed
+code re-read by hand.
+
+What changed for what we send, Mastodon 5.0.1:
+- an HTTP signature verifies only by a key whose `id` is exactly the keyId and whose `owner` is the actor's id
+  (signature_verification.rb:102-107; fetch_remote_key_service.rb:47-56; PAS:380-411): `key_verifies`, checked for
+  every delivery we send (test_mastodon_verifies_each_signature). Every one passes. (A local community whose stored
+  public URL differs in case from its actor id would sign with a key id it does not publish; both creation paths
+  lowercase names, so only a row older than that rule could.)
+- a fetch of a known id follows no redirect (JLD:194-204, 236); our fetches already had to answer 200 at the URL;
+- `preferredUsername` may be replaced by a `webfinger` (FEP-2c59); the WebFinger loop-back runs only for an account
+  new to Mastodon or whose handle changed (PAS:134-178);
+- an attachment with an `href` is a link made a preview card, not passed over (act/create.rb:306-310): our link
+  posts' Link attachments now give a card;
+- FeatureRequest is dispatched; a FeaturedCollection tag and Update are read: none of them is anything we send.
+
+PeerTube 9.0.0:
+- a Like, Dislike, Follow, and an undone Like or Dislike, need an id of the actor's host; ours are;
+- an Accept or Reject must answer the Follow PeerTube sent, by its id or by an embedded Follow of that follower and
+  the signer (lib/activitypub/follow.ts:55-79); ours embed the Follow;
+- an Undo may name what it undoes by URL; an Undo of a Follow may embed its object;
+- a Create may name its object by URL, fetched and checked as if embedded;
+- a Flag's reason is the first usable of `content` and `summary`, else a default; its object may be a list (the first
+  20) and may name a channel (reported against its account); 50 reports a host an hour;
+- an actor's outbox, followers and following must be of its host, and neither its id nor an inbox of PeerTube's own;
+  of `icon` and `image` the first 10, dimensions 0 to 10000, one per width are kept;
+- a channel's owner is sought among the first five `attributedTo` of the channel's host, each fetched (an embedded
+  one is not trusted);
+- a collection count that is no count is counted 0, no longer failing the actor's creation;
+- every document PeerTube fetches must be served as application/activity+json, or application/ld+json with the
+  ActivityStreams profile; asked with PeerTube's Accept header, every actor, post and comment of ours is
+  (test_peertube_takes_what_we_serve_as_an_activitypub_type);
+- comments are cut to 100000 characters.
+
+Nothing we send or serve is refused by either release. The harness (§8) still runs Mastodon 4.5 and PeerTube 8.3.1:
+running it on the new releases is next.
 
 ## §8 Live runs
 

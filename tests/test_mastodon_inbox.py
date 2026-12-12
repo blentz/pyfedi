@@ -10,7 +10,8 @@ import pytest
 
 from interop import mastodon_rules
 from tests.ap_peer_contract import check, contract
-from tests.mastodon_inbox import Mastodon, fetched, mastodon_inbox, mastodon_reads, visibility, webfinger_loops_back
+from tests.mastodon_inbox import Mastodon, fetched, key_verifies, mastodon_inbox, mastodon_reads, visibility, \
+    webfinger_loops_back
 
 RECORDING = json.loads((Path(__file__).parent / 'fixtures' / 'ap_documents' / 'mastodon-4.5.19.recorded.json').read_text())
 BOB = 'https://mastodon.test/ap/users/117766414854701753'
@@ -99,13 +100,14 @@ def create(**changes) -> dict:
     (create(id='https://elsewhere.example/comment/1'), server(), 'not of the signer\'s host'),
     (create(content=''), server(), 'no text and no media'),
     (create(content='', attachment=[{'type': 'Document', 'url': 'https://piefed.example/a.png'}]), server(), None),
-    (create(attachment=[{'type': 'Link', 'href': 'https://example.com'}]), server(), 'no url: passed over'),
+    (create(attachment=[{'type': 'Link', 'href': 'https://example.com'}]), server(), None),   # a preview card
+    (create(attachment=[{'type': 'Document', 'name': 'a'}]), server(), 'no href and no url: passed over'),
     (create(inReplyTo=None), server(), None),   # alice is followed here
     (create(inReplyTo=None), server(followed=frozenset()), 'nobody here follows, answers or is addressed'),
     (create(inReplyTo=None, to=[f'{M}/users/bob']), server(followed=frozenset()), None),
     (create(inReplyTo=None, to=['https://piefed.example/c/books']), server(followed=frozenset()),
      'a direct status nobody here'),
-    (create(tag=[{'type': 'Mention', 'name': '@bob'}]), server(), None),   # passed over (act/create.rb:236-238)
+    (create(tag=[{'type': 'Mention', 'name': '@bob'}]), server(), None),   # passed over (act/create.rb:255-257)
 ])
 def test_a_create(document, receiver, problem):
     problems = mastodon_inbox(document, receiver)
@@ -117,7 +119,7 @@ def test_a_create(document, receiver, problem):
 
 def test_the_signer_must_be_the_actor():
     assert mastodon_inbox(create(), server(), signer='https://piefed.example/c/books') == [
-        f'$.actor: {ALICE} did not sign it (https://piefed.example/c/books did; PCS:51-53)']
+        f'$.actor: {ALICE} did not sign it (https://piefed.example/c/books did; PActS:42-77, 87-89)']
 
 
 def activity(kind: str, target, **extra) -> dict:
@@ -165,10 +167,10 @@ def test_an_activity(document, problem):
 
 def test_an_account_updates_only_itself():
     person = {'id': ALICE, 'type': 'Person', 'preferredUsername': 'alice', 'inbox': f'{ALICE}/inbox',
-              'publicKey': {'publicKeyPem': 'PEM'}}
+              'publicKey': {'id': f'{ALICE}#main-key', 'owner': ALICE, 'publicKeyPem': 'PEM'}}
     assert mastodon_inbox(activity('Update', person), server()) == []
     assert mastodon_inbox(activity('Update', dict(person, id='https://piefed.example/u/carol')), server()) == [
-        '$.object.id: an account updates only itself (act/update.rb:22)']
+        '$.object.id: an account updates only itself (act/update.rb:24)']
 
 
 def served(documents: dict):
@@ -176,7 +178,7 @@ def served(documents: dict):
 
 
 def test_an_announce_is_taken_from_an_actor_followed_here_and_its_object_fetched():
-    """act/announce.rb:5, A:100-117, FRSS: the community's Announce of a post's id fetches the post; of an
+    """act/announce.rb:5, A:106-123, FRSS: the community's Announce of a post's id fetches the post; of an
     activity, the activity, which must be a Create or an Announce."""
     page = {'@context': CONTEXT, 'id': 'https://piefed.example/post/2', 'type': 'Page', 'attributedTo': ALICE,
             'to': ['https://www.w3.org/ns/activitystreams#Public']}
@@ -187,13 +189,13 @@ def test_an_announce_is_taken_from_an_actor_followed_here_and_its_object_fetched
     assert mastodon_inbox(announce, server(fetch=receiver.fetch)) == [
         '$: nobody here follows https://piefed.example/c/books (act/announce.rb:5, 77-87)']
     assert mastodon_inbox(announce, server(followed=receiver.followed, fetch=served({}))) == [
-        '$.object: https://piefed.example/post/2 gets nothing Mastodon reads (JLD:265-279)']
+        '$.object: https://piefed.example/post/2 gets nothing Mastodon reads: no 200 of an ActivityPub type at that very URL, a redirect included (JLD:194-204, 236)']
     delete = activity('Delete', {'id': page['id'], 'type': 'Tombstone'})
     announce['object'] = delete
     receiver.fetch = served({delete['id']: delete})
     assert mastodon_inbox(announce, receiver) == [
         f'$.object: {delete["id"]} is a Delete: Mastodon takes only a status, a Create or an Announce there '
-        f'(FRSS:28-38, 77-83)']
+        f'(FRSS:28-38, 78-84)']
 
 
 @pytest.mark.parametrize('document, url, problem', [
@@ -234,6 +236,12 @@ PERSON = {'@context': CONTEXT, 'id': ALICE, 'type': 'Person', 'preferredUsername
     ({'inbox': None}, '$.inbox: missing'),
     ({'inbox': 'acct:alice'}, 'not an http(s) URL'),
     ({'publicKey': None}, '$.publicKey: missing'),
+    ({'preferredUsername': None}, 'neither a preferredUsername nor a webfinger'),
+    ({'preferredUsername': None, 'webfinger': 'alice@piefed.example'}, None),
+    ({'publicKey': {'id': f'{ALICE}#main-key', 'publicKeyPem': 'PEM'}}, '$.publicKey.owner: missing'),
+    ({'publicKey': {'id': f'{ALICE}#main-key', 'owner': f'{ALICE}/', 'publicKeyPem': 'PEM'}},
+     'no key owned by the actor'),
+    ({'publicKey': [{'id': f'{ALICE}#old', 'owner': 'x', 'publicKeyPem': 'P'}, PERSON['publicKey']]}, None),
     ({'icon': 'https://piefed.example/a.png'}, 'matches no variant of ImageRef'),
     ({'icon': {'type': 'Image', 'url': 'https://piefed.example/a.png'}}, None),
     ({'attachment': {'type': 'PropertyValue', 'name': 'a', 'value': 'b'}}, 'not an array'),
@@ -257,7 +265,7 @@ def test_a_webfinger_answer_needs_an_exact_self_link_that_loops_back():
     assert mastodon_reads(answer, 'Webfinger') == []
     answer['links'][0]['href'] = f'{ALICE}/'
     assert webfinger_loops_back(answer, PERSON) == [
-        f'$.links: the self link {ALICE}/ does not loop back to {ALICE} (fetch_remote_actor_service.rb:51)']
+        f'$.links: the self link {ALICE}/ does not loop back to {ALICE} (PAS:163)']
     assert 'Mastodon asks again' in webfinger_loops_back(dict(answer, subject='acct:al@piefed.example'), PERSON)[0]
 
 
@@ -276,3 +284,12 @@ def test_every_type_the_contract_names_is_defined():
         for kind in kinds_used:
             used |= set(part for part in kind.replace('<', ',').replace('>', ',').split(',') if part)
     assert used - primitives - set(model['types']) == set()
+
+
+def test_a_signature_verifies_only_by_the_exact_id_of_a_key_the_actor_owns():
+    assert key_verifies(f'{ALICE}#main-key', PERSON) == []
+    assert 'not the id of a key' in key_verifies(f'{ALICE}#other-key', PERSON)[0]
+    assert 'not the id of a key' in key_verifies(f'{ALICE}#main-key', dict(PERSON, publicKey=dict(
+        PERSON['publicKey'], owner=f'{ALICE}/')))[0]
+    assert 'not of the actor\'s host' in key_verifies('https://elsewhere.example/k#main-key', PERSON)[0]
+    assert 'no actor document' in key_verifies(f'{ALICE}#main-key', None)[0]

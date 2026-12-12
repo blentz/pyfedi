@@ -1,5 +1,5 @@
 """Every activity we deliver to a PeerTube server is one it acts on, or one it has no use for, pinned (spec
-2026-12-11-federation-interop-contracts-design.md §5, for PeerTube 8.3.1): what a PeerTube server gets from us, driven
+2026-12-11-federation-interop-contracts-design.md §5, for PeerTube 9.0.0): what a PeerTube server gets from us, driven
 through the code that sends it, each delivery checked by PeerTube's routing and rules (tests/peertube_inbox.py) with
 what that server holds: bob, his channel and its video, and what it fetched of ours."""
 import pytest
@@ -35,7 +35,9 @@ def receiver(app, world, inbox: str) -> PeerTube:
             return kinds[url]
         document = fetch(url)
         return document.get('type') if document else None
-    return PeerTube(PEERTUBE, kind, author_of, fetch, personal=inbox != world.peer.inbox)
+    # bob sent the Follow an Accept or Reject of ours answers (lib/activitypub/follow.ts:55-79)
+    return PeerTube(PEERTUBE, kind, author_of, fetch, personal=inbox != world.peer.inbox,
+                    follower=world.bob.ap_profile_id)
 
 
 U = 'Undo'
@@ -60,18 +62,18 @@ SCENARIOS = {
 # PeerTube): what it has no use for, by its routing
 NOT_TAKEN = {
     # no comment edits: PeerTube takes an Update of an actor, a video, a playlist or a cache file only
-    # (V/activity.ts:123-133)
+    # (V/activity.ts:137-147)
     ('Update', 'Note'): ('matches no variant of UpdatedObject',),
-    # no Undo of a Delete (V/activity.ts:154-163): a restored comment stays deleted on PeerTube
+    # no Undo of a Delete (V/activity.ts:175-186): a restored comment stays deleted on PeerTube
     (U, 'Delete'): ('takes no Undo of Delete',),
     # a person's boost is no channel's share: PeerTube takes an Announce from a channel or an instance only
     # (P/process-announce.ts:21-22)
     ('Announce', None): ('takes no Announce from a Person',),
 }
-# a vote on a comment: PeerTube rates videos only (P/process-like.ts:30-35)
+# a vote on a comment: PeerTube rates videos only (P/process-like.ts:31-37)
 COMMENT_VOTE = ('no video here',)
 # a private message: PeerTube has none; a Note in reply to nothing, or to no video, is no comment
-# (V/video-comments.ts:7-28, VC:63-86)
+# (V/video-comments.ts:9-30, VC:81-101)
 PRIVATE_MESSAGE = ('matches no variant of CreatedObject', 'inReplyTo', 'neither public nor unlisted', 'holds no such',
                    'takes no Undo of Delete')
 
@@ -99,12 +101,12 @@ def test_peertube_can_act_on_what_we_send(app, world, sent, scenario):
             assert problems and all(any(reason in problem for reason in expected) for problem in problems), \
                 (problems, body)
         else:
-            assert problems == [], f'PeerTube 8.3.1 cannot act on our {body["type"]}: {problems}\n{body}'
+            assert problems == [], f'PeerTube 9.0.0 cannot act on our {body["type"]}: {problems}\n{body}'
 
 
 @pytest.mark.parametrize('scenario', SCENARIOS)
 def test_peertube_can_read_each_signer(app, world, sent, scenario):
-    """P/process.ts:79-86, lib/activitypub/actors/get.ts: PeerTube fetches the signing actor to verify the signature,
+    """P/process.ts:83-90, lib/activitypub/actors/get.ts: PeerTube fetches the signing actor to verify the signature,
     and creates it."""
     SCENARIOS[scenario][0](world)
     fetch = fetcher(app)
@@ -122,7 +124,7 @@ def test_a_report_says_why(app, world, sent):
 
 
 def test_a_comment_on_our_post_is_no_comment_to_peertube(app, world, sent):
-    """VC:63-86: PeerTube walks a comment's thread to a video; a post of ours is a Page, so a comment under it is
+    """VC:81-101, 244-304: PeerTube walks a comment's thread to a video; a post of ours is a Page, so a comment under it is
     refused (a PeerTube account only follows channels, so it is sent only to whoever follows the author)."""
     post = _alices_post(world, world.local)
     reply = lemmy_sent._alices_reply(world, post)
@@ -135,12 +137,12 @@ def test_a_comment_on_our_post_is_no_comment_to_peertube(app, world, sent):
 
 
 def test_peertube_cannot_create_our_community(app, world):
-    """actors/get.ts:87-91, 117-131: PeerTube creates a Group only as a channel of a Person of its own host, and our
+    """actors/get.ts:136, 197-200, 214-297: PeerTube creates a Group only as a channel of a Person of its own host, and our
     community's attributedTo is its moderators collection: no PeerTube account can follow it, so it is sent nothing
     of it (pinned: spec §5, PeerTube). A video channel names its owner and is created (test_peertube_channel_owner)."""
     fetch = fetcher(app)
     community = world.local.public_url()
     assert peertube_reads(fetch(community), 'Actor', PeerTube(PEERTUBE, fetch=fetch), community) == [
         f"$.attributedTo: no Person of the Group's host among ['{community}/moderators']: "
-        '"Cannot find account attributed to video channel" (actors/get.ts:87-91, 117-131)']
+        '"Cannot find account attributed to video channel" (actors/get.ts:197-200, 231-246, 265-276)']
 

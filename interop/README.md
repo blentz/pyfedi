@@ -68,6 +68,9 @@ servers whose source declares no types, the rules are read by hand: `interop/mbi
 interop.mbin_rules > tests/fixtures/ap_contracts/mbin.json`), `interop/mastodon_rules.py` (Mastodon) and
 `interop/peertube_rules.py` (PeerTube), written the same way, each rule naming its source line (spec §3.5 to §3.7).
 
+`python3 -m interop.contract_versions` says which contracts were read from an older release than the peer's newest
+(it lists the peers' release tags with `git ls-remote`) and exits 1 when one is behind (spec §7).
+
 ## Conformance suites
 
 `interop/run.sh conformance` brings the stack up and runs `interop/conformance/run.sh` in the `conformance-runner`

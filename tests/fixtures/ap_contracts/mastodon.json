@@ -1,12 +1,12 @@
 {
  "server": "mastodon",
  "sources": [
-  "mastodon 4.5.19 (ad0c9ce), read by hand: interop/mastodon_rules.py"
+  "mastodon 5.0.1 (653bf4a2b), read by hand: interop/mastodon_rules.py"
  ],
  "objects": {},
  "types": {
   "Create": {
-   "source": "mastodon 4.5.19 act/create.rb:13-30",
+   "source": "mastodon 5.0.1 act/create.rb:16-33",
    "kind": "struct",
    "fields": [
     {
@@ -16,7 +16,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "A:30-63 (an exact string)"
+     "source": "A:30-65 (an exact string)"
     },
     {
      "key": "id",
@@ -25,7 +25,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "A:191 (logging; a handler stores it where it keeps one)"
+     "source": "A:189 (logging; a handler stores it where it keeps one)"
     },
     {
      "key": "actor",
@@ -34,7 +34,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PCS:25, 51-53 (when present, the signer)"
+     "source": "PActS:40, 77, 87-89 (when present, the signer)"
     },
     {
      "key": "object",
@@ -43,13 +43,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "act/create.rb:15 (an embedded Note or converted type; a string is dereferenced, A:133-139)"
+     "source": "act/create.rb:18 (an embedded Note or converted type; a string is dereferenced, A:125-131)"
     }
    ],
    "deny_unknown": false
   },
   "Update": {
-   "source": "mastodon 4.5.19 act/update.rb:7-42",
+   "source": "mastodon 5.0.1 act/update.rb:7-42",
    "kind": "struct",
    "fields": [
     {
@@ -59,7 +59,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "A:30-63 (an exact string)"
+     "source": "A:30-65 (an exact string)"
     },
     {
      "key": "id",
@@ -68,7 +68,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "A:191 (logging; a handler stores it where it keeps one)"
+     "source": "A:189 (logging; a handler stores it where it keeps one)"
     },
     {
      "key": "actor",
@@ -77,7 +77,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PCS:25, 51-53 (when present, the signer)"
+     "source": "PActS:40, 77, 87-89 (when present, the signer)"
     },
     {
      "key": "object",
@@ -86,13 +86,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "act/update.rb:12-16"
+     "source": "act/update.rb:12-19"
     }
    ],
    "deny_unknown": false
   },
   "UpdatedObject": {
-   "source": "mastodon 4.5.19 act/update.rb:12-16 (an account, or a status; any other type: nothing)",
+   "source": "mastodon 5.0.1 act/update.rb:12-19 (an account, or a status; a FeaturedCollection, which we never send; any other type: nothing)",
    "kind": "enum",
    "untagged": true,
    "variants": [
@@ -107,7 +107,7 @@
    ]
   },
   "Delete": {
-   "source": "mastodon 4.5.19 act/delete.rb:4-56",
+   "source": "mastodon 5.0.1 act/delete.rb:4-56",
    "kind": "struct",
    "fields": [
     {
@@ -117,7 +117,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "A:30-63 (an exact string)"
+     "source": "A:30-65 (an exact string)"
     },
     {
      "key": "id",
@@ -126,7 +126,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "A:191 (logging; a handler stores it where it keeps one)"
+     "source": "A:189 (logging; a handler stores it where it keeps one)"
     },
     {
      "key": "actor",
@@ -135,7 +135,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PCS:25, 51-53 (when present, the signer)"
+     "source": "PActS:40, 77, 87-89 (when present, the signer)"
     },
     {
      "key": "object",
@@ -144,13 +144,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "act/delete.rb:21, 47-48"
+     "source": "act/delete.rb:20, 46-47"
     }
    ],
    "deny_unknown": false
   },
   "Follow": {
-   "source": "mastodon 4.5.19 act/follow.rb:6-38",
+   "source": "mastodon 5.0.1 act/follow.rb:6-38",
    "kind": "struct",
    "fields": [
     {
@@ -160,7 +160,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "A:30-63 (an exact string)"
+     "source": "A:30-65 (an exact string)"
     },
     {
      "key": "id",
@@ -169,7 +169,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "A:191 (logging; a handler stores it where it keeps one)"
+     "source": "A:189 (logging; a handler stores it where it keeps one)"
     },
     {
      "key": "actor",
@@ -178,7 +178,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PCS:25, 51-53 (when present, the signer)"
+     "source": "PActS:40, 77, 87-89 (when present, the signer)"
     },
     {
      "key": "object",
@@ -193,7 +193,7 @@
    "deny_unknown": false
   },
   "Accept": {
-   "source": "mastodon 4.5.19 act/accept.rb:4-26",
+   "source": "mastodon 5.0.1 act/accept.rb:4-25",
    "kind": "struct",
    "fields": [
     {
@@ -203,7 +203,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "A:30-63 (an exact string)"
+     "source": "A:30-65 (an exact string)"
     },
     {
      "key": "id",
@@ -212,7 +212,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "A:191 (logging; a handler stores it where it keeps one)"
+     "source": "A:189 (logging; a handler stores it where it keeps one)"
     },
     {
      "key": "actor",
@@ -221,7 +221,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PCS:25, 51-53 (when present, the signer)"
+     "source": "PActS:40, 77, 87-89 (when present, the signer)"
     },
     {
      "key": "object",
@@ -230,13 +230,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "act/accept.rb:6, 9-11 (nil: NoMethodError)"
+     "source": "act/accept.rb:6, 10-12 (nil: NoMethodError)"
     }
    ],
    "deny_unknown": false
   },
   "Reject": {
-   "source": "mastodon 4.5.19 act/reject.rb:4-29",
+   "source": "mastodon 5.0.1 act/reject.rb:4-28",
    "kind": "struct",
    "fields": [
     {
@@ -246,7 +246,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "A:30-63 (an exact string)"
+     "source": "A:30-65 (an exact string)"
     },
     {
      "key": "id",
@@ -255,7 +255,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "A:191 (logging; a handler stores it where it keeps one)"
+     "source": "A:189 (logging; a handler stores it where it keeps one)"
     },
     {
      "key": "actor",
@@ -264,7 +264,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PCS:25, 51-53 (when present, the signer)"
+     "source": "PActS:40, 77, 87-89 (when present, the signer)"
     },
     {
      "key": "object",
@@ -273,13 +273,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "act/reject.rb:6-12"
+     "source": "act/reject.rb:6-13"
     }
    ],
    "deny_unknown": false
   },
   "AnsweredFollow": {
-   "source": "mastodon 4.5.19 act/accept.rb:6-11, 19-26",
+   "source": "mastodon 5.0.1 act/accept.rb:6-12, 18-25",
    "kind": "enum",
    "untagged": true,
    "variants": [
@@ -294,7 +294,7 @@
    ]
   },
   "EmbeddedFollow": {
-   "source": "mastodon 4.5.19 act/accept.rb:9-11, 72-74",
+   "source": "mastodon 5.0.1 act/accept.rb:10-12, 72-74",
    "kind": "struct",
    "fields": [
     {
@@ -313,13 +313,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "act/accept.rb:20-22, 72-74"
+     "source": "act/accept.rb:19-21, 72-74"
     }
    ],
    "deny_unknown": false
   },
   "Undo": {
-   "source": "mastodon 4.5.19 act/undo.rb:4-19",
+   "source": "mastodon 5.0.1 act/undo.rb:4-19",
    "kind": "struct",
    "fields": [
     {
@@ -329,7 +329,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "A:30-63 (an exact string)"
+     "source": "A:30-65 (an exact string)"
     },
     {
      "key": "id",
@@ -338,7 +338,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "A:191 (logging; a handler stores it where it keeps one)"
+     "source": "A:189 (logging; a handler stores it where it keeps one)"
     },
     {
      "key": "actor",
@@ -347,7 +347,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PCS:25, 51-53 (when present, the signer)"
+     "source": "PActS:40, 77, 87-89 (when present, the signer)"
     },
     {
      "key": "object",
@@ -362,7 +362,7 @@
    "deny_unknown": false
   },
   "Undone": {
-   "source": "mastodon 4.5.19 act/undo.rb:5-18",
+   "source": "mastodon 5.0.1 act/undo.rb:5-18",
    "kind": "enum",
    "untagged": true,
    "variants": [
@@ -393,7 +393,7 @@
    ]
   },
   "UndoneFollow": {
-   "source": "mastodon 4.5.19 act/undo.rb:89-101",
+   "source": "mastodon 5.0.1 act/undo.rb:89-101",
    "kind": "struct",
    "fields": [
     {
@@ -418,7 +418,7 @@
    "deny_unknown": false
   },
   "UndoneLike": {
-   "source": "mastodon 4.5.19 act/undo.rb:103-114",
+   "source": "mastodon 5.0.1 act/undo.rb:103-114",
    "kind": "struct",
    "fields": [
     {
@@ -443,7 +443,7 @@
    "deny_unknown": false
   },
   "UndoneAnnounce": {
-   "source": "mastodon 4.5.19 act/undo.rb:72-83",
+   "source": "mastodon 5.0.1 act/undo.rb:72-83",
    "kind": "struct",
    "fields": [
     {
@@ -468,7 +468,7 @@
    "deny_unknown": false
   },
   "UndoneBlock": {
-   "source": "mastodon 4.5.19 act/undo.rb:116-126",
+   "source": "mastodon 5.0.1 act/undo.rb:116-126",
    "kind": "struct",
    "fields": [
     {
@@ -493,7 +493,7 @@
    "deny_unknown": false
   },
   "UndoneAccept": {
-   "source": "mastodon 4.5.19 act/undo.rb:85-87",
+   "source": "mastodon 5.0.1 act/undo.rb:85-87",
    "kind": "struct",
    "fields": [
     {
@@ -518,7 +518,7 @@
    "deny_unknown": false
   },
   "Like": {
-   "source": "mastodon 4.5.19 act/like.rb:4-14",
+   "source": "mastodon 5.0.1 act/like.rb:4-14",
    "kind": "struct",
    "fields": [
     {
@@ -528,7 +528,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "A:30-63 (an exact string)"
+     "source": "A:30-65 (an exact string)"
     },
     {
      "key": "id",
@@ -537,7 +537,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "A:191 (logging; a handler stores it where it keeps one)"
+     "source": "A:189 (logging; a handler stores it where it keeps one)"
     },
     {
      "key": "actor",
@@ -546,7 +546,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PCS:25, 51-53 (when present, the signer)"
+     "source": "PActS:40, 77, 87-89 (when present, the signer)"
     },
     {
      "key": "object",
@@ -561,7 +561,7 @@
    "deny_unknown": false
   },
   "Announce": {
-   "source": "mastodon 4.5.19 act/announce.rb:4-30",
+   "source": "mastodon 5.0.1 act/announce.rb:4-30",
    "kind": "struct",
    "fields": [
     {
@@ -571,7 +571,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "A:30-63 (an exact string)"
+     "source": "A:30-65 (an exact string)"
     },
     {
      "key": "id",
@@ -580,7 +580,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "A:191 (logging; a handler stores it where it keeps one)"
+     "source": "A:189 (logging; a handler stores it where it keeps one)"
     },
     {
      "key": "actor",
@@ -589,7 +589,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PCS:25, 51-53 (when present, the signer)"
+     "source": "PActS:40, 77, 87-89 (when present, the signer)"
     },
     {
      "key": "object",
@@ -598,7 +598,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "act/announce.rb:6; A:100-117"
+     "source": "act/announce.rb:6; A:106-123"
     },
     {
      "key": "to",
@@ -631,7 +631,7 @@
    "deny_unknown": false
   },
   "Block": {
-   "source": "mastodon 4.5.19 act/block.rb:4-21",
+   "source": "mastodon 5.0.1 act/block.rb:4-21",
    "kind": "struct",
    "fields": [
     {
@@ -641,7 +641,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "A:30-63 (an exact string)"
+     "source": "A:30-65 (an exact string)"
     },
     {
      "key": "id",
@@ -650,7 +650,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "A:191 (logging; a handler stores it where it keeps one)"
+     "source": "A:189 (logging; a handler stores it where it keeps one)"
     },
     {
      "key": "actor",
@@ -659,7 +659,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PCS:25, 51-53 (when present, the signer)"
+     "source": "PActS:40, 77, 87-89 (when present, the signer)"
     },
     {
      "key": "object",
@@ -674,7 +674,7 @@
    "deny_unknown": false
   },
   "Flag": {
-   "source": "mastodon 4.5.19 act/flag.rb:6-26",
+   "source": "mastodon 5.0.1 act/flag.rb:6-29",
    "kind": "struct",
    "fields": [
     {
@@ -684,7 +684,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "A:30-63 (an exact string)"
+     "source": "A:30-65 (an exact string)"
     },
     {
      "key": "id",
@@ -693,7 +693,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "A:191 (logging; a handler stores it where it keeps one)"
+     "source": "A:189 (logging; a handler stores it where it keeps one)"
     },
     {
      "key": "actor",
@@ -702,7 +702,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PCS:25, 51-53 (when present, the signer)"
+     "source": "PActS:40, 77, 87-89 (when present, the signer)"
     },
     {
      "key": "object",
@@ -711,7 +711,7 @@
      "required": true,
      "with": "one_or_many",
      "flatten": false,
-     "source": "act/flag.rb:34-36"
+     "source": "act/flag.rb:36-38"
     },
     {
      "key": "content",
@@ -720,13 +720,13 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "act/flag.rb:42-44 (the report comment)"
+     "source": "act/flag.rb:44-46 (the report comment)"
     }
    ],
    "deny_unknown": false
   },
   "Add": {
-   "source": "mastodon 4.5.19 act/add.rb:4-31",
+   "source": "mastodon 5.0.1 act/add.rb:4-36",
    "kind": "struct",
    "fields": [
     {
@@ -736,7 +736,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "A:30-63 (an exact string)"
+     "source": "A:30-65 (an exact string)"
     },
     {
      "key": "id",
@@ -745,7 +745,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "A:191 (logging; a handler stores it where it keeps one)"
+     "source": "A:189 (logging; a handler stores it where it keeps one)"
     },
     {
      "key": "actor",
@@ -754,7 +754,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PCS:25, 51-53 (when present, the signer)"
+     "source": "PActS:40, 77, 87-89 (when present, the signer)"
     },
     {
      "key": "target",
@@ -772,13 +772,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "act/add.rb:20-25"
+     "source": "act/add.rb:25-30"
     }
    ],
    "deny_unknown": false
   },
   "Remove": {
-   "source": "mastodon 4.5.19 act/remove.rb:4-35",
+   "source": "mastodon 5.0.1 act/remove.rb:4-41",
    "kind": "struct",
    "fields": [
     {
@@ -788,7 +788,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "A:30-63 (an exact string)"
+     "source": "A:30-65 (an exact string)"
     },
     {
      "key": "id",
@@ -797,7 +797,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "A:191 (logging; a handler stores it where it keeps one)"
+     "source": "A:189 (logging; a handler stores it where it keeps one)"
     },
     {
      "key": "actor",
@@ -806,7 +806,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PCS:25, 51-53 (when present, the signer)"
+     "source": "PActS:40, 77, 87-89 (when present, the signer)"
     },
     {
      "key": "target",
@@ -824,13 +824,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "act/remove.rb:20-26"
+     "source": "act/remove.rb:26-32"
     }
    ],
    "deny_unknown": false
   },
   "Status": {
-   "source": "mastodon 4.5.19 act/create.rb:13-120; SP",
+   "source": "mastodon 5.0.1 act/create.rb:16-128; SP",
    "kind": "struct",
    "fields": [
     {
@@ -840,7 +840,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "act/create.rb:15; A:80-90"
+     "source": "act/create.rb:18; A:86-96"
     },
     {
      "key": "id",
@@ -849,7 +849,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "act/create.rb:15; JLD:83-90 (http(s), of the signer's host)"
+     "source": "act/create.rb:18; JLD:83-90 (http(s), of the signer's host)"
     },
     {
      "key": "content",
@@ -912,7 +912,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "SP:87-91; process_status_update_service.rb:25-31"
+     "source": "SP:87-91; process_status_update_service.rb:31-37"
     },
     {
      "key": "url",
@@ -948,7 +948,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "act/create.rb:391-405"
+     "source": "act/create.rb:434-448"
     },
     {
      "key": "tag",
@@ -957,7 +957,7 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "act/create.rb:203-215"
+     "source": "act/create.rb:218-234"
     },
     {
      "key": "attachment",
@@ -966,13 +966,13 @@
      "required": false,
      "with": "one_or_many",
      "flatten": false,
-     "source": "act/create.rb:269-308"
+     "source": "act/create.rb:300-345"
     }
    ],
    "deny_unknown": false
   },
   "Tag": {
-   "source": "mastodon 4.5.19 act/create.rb:203-247",
+   "source": "mastodon 5.0.1 act/create.rb:218-266",
    "kind": "enum",
    "untagged": true,
    "variants": [
@@ -995,7 +995,7 @@
    ]
   },
   "Hashtag": {
-   "source": "mastodon 4.5.19 act/create.rb:226-234",
+   "source": "mastodon 5.0.1 act/create.rb:245-253",
    "kind": "struct",
    "fields": [
     {
@@ -1020,7 +1020,7 @@
    "deny_unknown": false
   },
   "Mention": {
-   "source": "mastodon 4.5.19 act/create.rb:236-247",
+   "source": "mastodon 5.0.1 act/create.rb:255-266",
    "kind": "struct",
    "fields": [
     {
@@ -1045,7 +1045,7 @@
    "deny_unknown": false
   },
   "Emoji": {
-   "source": "mastodon 4.5.19 app/lib/activitypub/parser/custom_emoji_parser.rb:14-20",
+   "source": "mastodon 5.0.1 app/lib/activitypub/parser/custom_emoji_parser.rb:14-20",
    "kind": "struct",
    "fields": [
     {
@@ -1079,7 +1079,7 @@
    "deny_unknown": false
   },
   "OtherTag": {
-   "source": "mastodon 4.5.19 act/create.rb:203-215 (read, not used)",
+   "source": "mastodon 5.0.1 act/create.rb:218-234 (read, not used)",
    "kind": "struct",
    "fields": [
     {
@@ -1095,9 +1095,18 @@
    "deny_unknown": false
   },
   "Attachment": {
-   "source": "mastodon 4.5.19 act/create.rb:269-308; media_attachment_parser.rb",
+   "source": "mastodon 5.0.1 act/create.rb:300-330; media_attachment_parser.rb",
    "kind": "struct",
    "fields": [
+    {
+     "key": "href",
+     "aliases": [],
+     "type": "Option<Value>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "act/create.rb:306-310 (present: a link)"
+    },
     {
      "key": "url",
      "aliases": [],
@@ -1138,7 +1147,7 @@
    "deny_unknown": false
   },
   "AttachmentUrl": {
-   "source": "mastodon 4.5.19 media_attachment_parser.rb:17-22 (a string, a Link, or a list: the first)",
+   "source": "mastodon 5.0.1 media_attachment_parser.rb:17-22 (a string, a Link, or a list: the first)",
    "kind": "enum",
    "untagged": true,
    "variants": [
@@ -1157,7 +1166,7 @@
    ]
   },
   "Link": {
-   "source": "mastodon 4.5.19 JLD:30-46",
+   "source": "mastodon 5.0.1 JLD:30-46",
    "kind": "struct",
    "fields": [
     {
@@ -1173,7 +1182,7 @@
    "deny_unknown": false
   },
   "ObjectRef": {
-   "source": "mastodon 4.5.19 JLD:67-69 (value_or_id)",
+   "source": "mastodon 5.0.1 JLD:67-69 (value_or_id)",
    "kind": "enum",
    "untagged": true,
    "variants": [
@@ -1188,7 +1197,7 @@
    ]
   },
   "IdentifiedObject": {
-   "source": "mastodon 4.5.19 JLD:67-69",
+   "source": "mastodon 5.0.1 JLD:67-69",
    "kind": "struct",
    "fields": [
     {
@@ -1204,7 +1213,7 @@
    "deny_unknown": false
   },
   "Actor": {
-   "source": "mastodon 4.5.19 fetch_remote_actor_service.rb:26-38; PAS:15-180",
+   "source": "mastodon 5.0.1 fetch_remote_actor_service.rb:26-38; PAS:15-180",
    "kind": "struct",
    "fields": [
     {
@@ -1223,16 +1232,25 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "JLD:235-236 (the URL fetched); PAS:18"
+     "source": "JLD:194-204 (the URL fetched, no redirect); PAS:228"
     },
     {
      "key": "preferredUsername",
      "aliases": [],
-     "type": "String",
-     "required": true,
+     "type": "Option<String>",
+     "required": false,
      "with": null,
      "flatten": false,
-     "source": "fetch_remote_actor_service.rb:30; app/models/account.rb:78"
+     "source": "fetch_remote_actor_service.rb:34; PAS:134-144; app/models/account.rb:85"
+    },
+    {
+     "key": "webfinger",
+     "aliases": [],
+     "type": "Option<String>",
+     "required": false,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:136 (FEP-2c59: user@domain, before preferredUsername)"
     },
     {
      "key": "inbox",
@@ -1241,7 +1259,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "PAS:18, 109, 120-130 (blank: no account)"
+     "source": "PAS:222, 234-240 (blank: no account)"
     },
     {
      "key": "outbox",
@@ -1250,7 +1268,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PAS:110"
+     "source": "PAS:223"
     },
     {
      "key": "followers",
@@ -1259,7 +1277,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PAS:112"
+     "source": "PAS:225"
     },
     {
      "key": "following",
@@ -1268,7 +1286,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PAS:113"
+     "source": "PAS:226"
     },
     {
      "key": "endpoints",
@@ -1277,7 +1295,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PAS:111"
+     "source": "PAS:224"
     },
     {
      "key": "publicKey",
@@ -1286,7 +1304,7 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": "PAS:146, 238-246 (missing: no inbox signature of the actor verifies)"
+     "source": "PAS:380-411 (missing: no inbox signature of the actor verifies)"
     },
     {
      "key": "name",
@@ -1295,7 +1313,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PAS:134"
+     "source": "PAS:249"
     },
     {
      "key": "summary",
@@ -1304,7 +1322,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PAS:135"
+     "source": "PAS:250"
     },
     {
      "key": "url",
@@ -1313,7 +1331,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PAS:114, 248-258, 269-274"
+     "source": "PAS:453-462"
     },
     {
      "key": "icon",
@@ -1322,7 +1340,7 @@
      "required": false,
      "with": "skip_error",
      "flatten": false,
-     "source": "PAS:151-161, 223-236"
+     "source": "PAS:271-293, 353-375"
     },
     {
      "key": "image",
@@ -1331,7 +1349,7 @@
      "required": false,
      "with": "skip_error",
      "flatten": false,
-     "source": "PAS:151-161, 223-236"
+     "source": "PAS:271-293, 353-375"
     },
     {
      "key": "attachment",
@@ -1340,7 +1358,7 @@
      "required": false,
      "with": "skip_error",
      "flatten": false,
-     "source": "PAS:260-267 (an array, or nothing is read)"
+     "source": "PAS:465-469 (an array, or nothing is read)"
     },
     {
      "key": "manuallyApprovesFollowers",
@@ -1349,7 +1367,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PAS:136"
+     "source": "PAS:251"
     },
     {
      "key": "discoverable",
@@ -1358,7 +1376,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PAS:139"
+     "source": "PAS:254"
     },
     {
      "key": "indexable",
@@ -1367,7 +1385,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PAS:140"
+     "source": "PAS:255"
     },
     {
      "key": "published",
@@ -1376,7 +1394,7 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PAS:117"
+     "source": "PAS:230"
     },
     {
      "key": "featured",
@@ -1385,13 +1403,13 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PAS:68, 133, 197-199"
+     "source": "PAS:93, 247"
     }
    ],
    "deny_unknown": false
   },
   "Endpoint": {
-   "source": "mastodon 4.5.19 PAS:120-130 (a string, a list: the first, or an object's id)",
+   "source": "mastodon 5.0.1 PAS:234-240 (a string, a list: the first, or an object's id)",
    "kind": "enum",
    "untagged": true,
    "variants": [
@@ -1410,7 +1428,7 @@
    ]
   },
   "Endpoints": {
-   "source": "mastodon 4.5.19 PAS:111",
+   "source": "mastodon 5.0.1 PAS:224",
    "kind": "struct",
    "fields": [
     {
@@ -1426,7 +1444,7 @@
    "deny_unknown": false
   },
   "PublicKeyRef": {
-   "source": "mastodon 4.5.19 PAS:238-246 (an object, a list: the first, or a URL fetched)",
+   "source": "mastodon 5.0.1 PAS:380-411",
    "kind": "enum",
    "untagged": true,
    "variants": [
@@ -1445,9 +1463,27 @@
    ]
   },
   "PublicKey": {
-   "source": "mastodon 4.5.19 PAS:238-246",
+   "source": "mastodon 5.0.1 PAS:388-395",
    "kind": "struct",
    "fields": [
+    {
+     "key": "id",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:392-395 (read, split on #)"
+    },
+    {
+     "key": "owner",
+     "aliases": [],
+     "type": "String",
+     "required": true,
+     "with": null,
+     "flatten": false,
+     "source": "PAS:389"
+    },
     {
      "key": "publicKeyPem",
      "aliases": [],
@@ -1455,13 +1491,13 @@
      "required": true,
      "with": null,
      "flatten": false,
-     "source": ""
+     "source": "PAS:391"
     }
    ],
    "deny_unknown": false
   },
   "ImageRef": {
-   "source": "mastodon 4.5.19 PAS:223-236",
+   "source": "mastodon 5.0.1 PAS:353-375",
    "kind": "enum",
    "untagged": true,
    "variants": [
@@ -1476,7 +1512,7 @@
    ]
   },
   "Image": {
-   "source": "mastodon 4.5.19 PAS:223-236",
+   "source": "mastodon 5.0.1 PAS:353-375",
    "kind": "struct",
    "fields": [
     {
@@ -1501,7 +1537,7 @@
    "deny_unknown": false
   },
   "Webfinger": {
-   "source": "mastodon 4.5.19 app/lib/webfinger.rb:44-47",
+   "source": "mastodon 5.0.1 app/lib/webfinger.rb:44-47",
    "kind": "struct",
    "fields": [
     {
@@ -1526,7 +1562,7 @@
    "deny_unknown": false
   },
   "WebfingerLink": {
-   "source": "mastodon 4.5.19 app/lib/webfinger.rb:34-42",
+   "source": "mastodon 5.0.1 app/lib/webfinger.rb:34-42",
    "kind": "struct",
    "fields": [
     {
@@ -1560,7 +1596,7 @@
    "deny_unknown": false
   },
   "Collection": {
-   "source": "mastodon 4.5.19 PAS:288-308",
+   "source": "mastodon 5.0.1 PAS:499-510",
    "kind": "struct",
    "fields": [
     {
@@ -1570,7 +1606,7 @@
      "required": false,
      "with": "skip_error",
      "flatten": false,
-     "source": "PAS:303"
+     "source": "PAS:506"
     },
     {
      "key": "first",
@@ -1579,13 +1615,13 @@
      "required": false,
      "with": null,
      "flatten": false,
-     "source": "PAS:304"
+     "source": "PAS:507"
     }
    ],
    "deny_unknown": false
   },
   "CreateType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1596,7 +1632,7 @@
    ]
   },
   "UpdateType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1607,7 +1643,7 @@
    ]
   },
   "DeleteType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1618,7 +1654,7 @@
    ]
   },
   "FollowType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1629,7 +1665,7 @@
    ]
   },
   "AcceptType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1640,7 +1676,7 @@
    ]
   },
   "RejectType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1651,7 +1687,7 @@
    ]
   },
   "UndoType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1662,7 +1698,7 @@
    ]
   },
   "LikeType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1673,7 +1709,7 @@
    ]
   },
   "AnnounceType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1684,7 +1720,7 @@
    ]
   },
   "BlockType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1695,7 +1731,7 @@
    ]
   },
   "FlagType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1706,7 +1742,7 @@
    ]
   },
   "AddType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1717,7 +1753,7 @@
    ]
   },
   "RemoveType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1728,7 +1764,7 @@
    ]
   },
   "StatusType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1767,7 +1803,7 @@
    ]
   },
   "ActorType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1794,7 +1830,7 @@
    ]
   },
   "HashtagType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1805,7 +1841,7 @@
    ]
   },
   "MentionType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1816,7 +1852,7 @@
    ]
   },
   "EmojiType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1827,7 +1863,7 @@
    ]
   },
   "ImageType": {
-   "source": "mastodon 4.5.19 A:9-10, 30-63; fetch_remote_actor_service.rb:9",
+   "source": "mastodon 5.0.1 A:9-10, 30-65; fetch_remote_actor_service.rb:9",
    "kind": "enum",
    "untagged": false,
    "variants": [
@@ -1838,7 +1874,7 @@
    ]
   },
   "OtherTagType": {
-   "source": "mastodon 4.5.19 act/create.rb:203-215",
+   "source": "mastodon 5.0.1 act/create.rb:218-234",
    "kind": "newtype",
    "type": "String"
   }

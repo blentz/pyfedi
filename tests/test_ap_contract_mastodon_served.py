@@ -1,15 +1,15 @@
 """What a Mastodon or a PeerTube server fetches from us, it can read (spec 2026-12-11-federation-interop-contracts-
-design.md §4, for Mastodon 4.5.19 and PeerTube 8.3.1; rules in tests/mastodon_inbox.py, tests/peertube_inbox.py and
+design.md §4, for Mastodon 5.0.1 and PeerTube 9.0.0; rules in tests/mastodon_inbox.py, tests/peertube_inbox.py and
 their contracts).
 
 Both sign every fetch (Mastodon: lib/mastodon/... signed_request_actor; PeerTube: its application actor), so each
 document is fetched signed, with secure mode off and on. What they fetch:
 - the signer of a delivery, and for Mastodon the WebFinger answer for it at preferredUsername@the id's host, which
-  must loop back to the same id (fetch_remote_actor_service.rb:46-60); PeerTube reads only the self link
+  must loop back to the same id (PAS:146-178); PeerTube reads only the self link
   (lib/activitypub/actors/webfinger.ts:48-51);
 - a community: Mastodon stores a Group as an account; PeerTube only a video channel whose owner it can create;
 - a post or comment an Announce or a reply names: Mastodon by fetch_remote_status_service.rb; PeerTube a comment's
-  thread (VC:234-289)."""
+  thread (VC:244-304)."""
 from types import SimpleNamespace
 
 import pytest
@@ -20,7 +20,7 @@ from app.models import Site
 from tests.factories import make_community, make_community_member, make_instance, make_post, make_post_reply, \
     make_user
 from tests.mastodon_inbox import fetched, mastodon_reads, webfinger_loops_back
-from tests.peertube_inbox import PeerTube, peertube_reads
+from tests.peertube_inbox import ACCEPT, PeerTube, activitypub_content_type, peertube_reads
 from tests.test_actor_profiles import seed_actors
 from tests.test_ap_contract_lemmy_served import SERVER, _get
 
@@ -78,7 +78,7 @@ def test_mastodon_stores_our_actors_and_finds_them_by_webfinger(app, world, path
 @pytest.mark.parametrize('path', ['/u/alice', '/actor', '/c/alices_videos'])
 def test_peertube_creates_our_accounts_and_channels(app, world, path, form):
     """A video channel names its owner as a Person (app/activitypub/util.py), which PeerTube fetches and creates
-    first (actors/get.ts:117-131). Our ordinary community it cannot create: test_ap_contract_peertube_sent."""
+    first (actors/get.ts:214-297). Our ordinary community it cannot create: test_ap_contract_peertube_sent."""
     fetch = lambda url: _fetch(app, url.removeprefix(SERVER), form, world.signer)   # noqa: E731
     actor = fetch(SERVER + path)
     assert peertube_reads(actor, 'Actor', PeerTube('peertube.example', fetch=fetch), SERVER + path) == []
@@ -103,3 +103,14 @@ def test_mastodon_reads_a_post_or_comment_it_fetches(app, world, which, form):
     content = getattr(world, which)
     document = _fetch(app, content.ap_id.removeprefix(SERVER), form, world.signer)
     assert fetched(document, content.ap_id, '$') == []
+
+
+@pytest.mark.parametrize('path', ACTORS + ['post', 'reply'])
+def test_peertube_takes_what_we_serve_as_an_activitypub_type(app, world, path):
+    """lib/activitypub/activity.ts:57-61 (PeerTube 9.0.0): a fetch answered with another type throws, and a failed
+    actor fetch fails the signature of everything we send. PeerTube asks with its own Accept header."""
+    path = {'post': f'/post/{world.post.id}', 'reply': f'/comment/{world.reply.id}'}.get(path, path)
+    with app.test_client() as client:
+        response = client.get(path, headers={'Accept': ACCEPT})
+    assert response.status_code == 200 and activitypub_content_type(response.headers.get('Content-Type')), (
+        path, response.status_code, response.headers.get('Content-Type'))
