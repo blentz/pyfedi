@@ -71,11 +71,6 @@ UNUSABLE = [{}, {'msg': 'x'}, {'message': None}, {'message': 5},
 
 class TestABodyThatNamesNobody:
     @pytest.mark.parametrize('body', UNUSABLE)
-    def test_it_does_not_raise(self, app, env, body):
-        """Each of these raised out of the function and past `result.close()`."""
-        process_banned_message(body, PEER, db.session)
-
-    @pytest.mark.parametrize('body', UNUSABLE)
     def test_it_bans_nobody(self, app, env, body):
         process_banned_message(body, PEER, db.session)
 

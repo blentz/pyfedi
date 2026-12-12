@@ -7,6 +7,7 @@ import io
 
 import pytest
 from flask import current_app, g
+from sqlalchemy import text
 
 from app import db
 from app.constants import REPORT_STATE_RESOLVED
@@ -94,6 +95,7 @@ class TestWritingMessages:
                                    json={'private_message_id': env.message.id,
                                          'read': True})
         assert response.status_code == 200
+        assert db.session.get(ChatMessage, env.message.id).read is True
 
     def test_deleting_one(self, env):
         response = env.client.post('/api/alpha/private_message/delete',
@@ -101,6 +103,7 @@ class TestWritingMessages:
                                    json={'private_message_id': env.message.id,
                                          'deleted': True})
         assert response.status_code == 200
+        assert db.session.get(ChatMessage, env.message.id).deleted is True
 
     def test_leaving_a_conversation(self, env):
         response = env.client.post(
@@ -108,6 +111,10 @@ class TestWritingMessages:
             headers=auth(env.recipient),
             json={'conversation_id': env.conversation.id})
         assert response.status_code == 200
+        joined = dict(db.session.execute(text(
+            'SELECT user_id, joined FROM conversation_member WHERE conversation_id = :id'),
+            {'id': env.conversation.id}).all())
+        assert joined == {env.sender.id: True, env.recipient.id: False}
 
 
 class TestReportingMessages:
@@ -117,6 +124,10 @@ class TestReportingMessages:
                                    json={'private_message_id': env.message.id,
                                          'reason': 'spam'})
         assert response.status_code == 200
+        report = Report.query.one()
+        assert (report.reporter_id, report.reasons, report.suspect_conversation_id,
+                report.targets['suspect_message_id']) == (env.recipient.id, 'spam', env.conversation.id,
+                                                          env.message.id)
 
     def test_reporting_a_conversation(self, env):
         response = env.client.post(
@@ -124,6 +135,8 @@ class TestReportingMessages:
             headers=auth(env.recipient),
             json={'conversation_id': env.conversation.id, 'reason': 'spam'})
         assert response.status_code == 200
+        report = Report.query.filter_by(suspect_conversation_id=env.conversation.id).one()
+        assert (report.reporter_id, report.reasons) == (env.recipient.id, 'spam')
 
     def test_reading_the_message_reports(self, env):
         env.client.post('/api/alpha/private_message/report',

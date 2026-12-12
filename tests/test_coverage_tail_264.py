@@ -337,14 +337,11 @@ class TestNothingShellsOutToOpensslForAKey:
     def test_the_dead_public_key_helper_is_gone(self):
         """Named rather than only pattern-matched, so a reader of a future diff finds the reason
         here. `public_key` remains a COLUMN on Site, User, Community and Feed, and a method name in
-        `app/activitypub/signature.py`; what must not exist is a module-level function of that name
-        in `app/activitypub/util.py`."""
-        import ast
+        `app/activitypub/signature.py`; what must not exist is a function of that name in
+        `app/activitypub/util.py`."""
+        import app.activitypub.util as util
 
-        tree = ast.parse(open('app/activitypub/util.py').read())
-        module_level = [node.name for node in tree.body
-                        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
-        assert 'public_key' not in module_level
+        assert not hasattr(util, 'public_key')
 
 
 # --------------------------------------------------------------------------

@@ -325,14 +325,17 @@ class TestLiveFragment:
         seen = tagged.post()
         login(tagged.client, tagged.reader)
 
-        assert tagged.client.get(self.url(seen.id)).status_code == 204
+        response = tagged.client.get(self.url(seen.id))
+        assert response.status_code == 204 and response.get_data() == b''
 
     def test_the_viewers_blocks_still_apply(self, tagged):
-        tagged.post()
-        make_user_block(tagged.reader, tagged.author)
+        post = tagged.post()
         login(tagged.client, tagged.reader)
+        assert teaser_ids(tagged.client.get(self.url()).get_data(as_text=True)) == [post.id]   # the control
+        make_user_block(tagged.reader, tagged.author)
 
-        assert tagged.client.get(self.url()).status_code == 204
+        response = tagged.client.get(self.url())
+        assert response.status_code == 204 and response.get_data() == b''
 
     def test_an_unknown_tag_is_404(self, tagged):
         login(tagged.client, tagged.reader)

@@ -634,6 +634,7 @@ def test_the_comment_block_survives_a_missing_hx_current_url(app, env):
         data={'csrf_token': token}, headers={'HX-Request': 'true'})
 
     assert response.status_code == 200
+    assert UserBlock.query.filter_by(blocker_id=author.id, blocked_id=mod.id).count() == 1
 
 
 def test_blocking_a_comments_instance(app, env):
@@ -760,6 +761,7 @@ def test_the_comment_instance_block_survives_a_missing_header(app, env):
         data={'csrf_token': token}, headers={'HX-Request': 'true'})
 
     assert response.status_code == 200
+    assert InstanceBlock.query.filter_by(user_id=author.id, instance_id=remote.id).count() == 1
 
 
 # --------------------------------------------------------------------------
@@ -816,6 +818,7 @@ def test_the_post_block_survives_a_missing_hx_current_url(app, env):
                            headers={'HX-Request': 'true'})
 
     assert response.status_code == 200
+    assert UserBlock.query.filter_by(blocker_id=outsider.id, blocked_id=post.user_id).count() == 1
 
 
 def test_blocking_a_posts_domain(app, env):
@@ -865,6 +868,7 @@ def test_the_domain_block_survives_a_missing_hx_current_url(app, env):
                            headers={'HX-Request': 'true'})
 
     assert response.status_code == 200
+    assert DomainBlock.query.filter_by(user_id=outsider.id, domain_id=domain.id).count() == 1
 
 
 @pytest.mark.parametrize('current_url, expected', [
@@ -932,6 +936,7 @@ def test_the_community_block_survives_a_missing_hx_current_url(app, env):
                            headers={'HX-Request': 'true'})
 
     assert response.status_code == 200
+    assert CommunityBlock.query.filter_by(user_id=outsider.id, community_id=community.id).count() == 1
 
 
 def test_blocking_a_posts_instance(app, env):
@@ -1017,6 +1022,7 @@ def test_the_instance_block_survives_a_missing_hx_current_url(app, env):
                            headers={'HX-Request': 'true'})
 
     assert response.status_code == 200
+    assert InstanceBlock.query.filter_by(user_id=outsider.id, instance_id=remote.id).count() == 1
 
 
 # --------------------------------------------------------------------------

@@ -154,9 +154,6 @@ class TestWhatIsWrittenAndWhatIsRemoved:
         db.session.expire_all()
         assert db.session.get(Post, post.id).archived is not None
 
-    def test_a_post_that_does_not_exist(self, env):
-        archive_post(999999, None)
-
     def test_nothing_is_written_for_a_post_that_does_not_exist(self, env):
         before = set(glob.glob(f'{ARCHIVED_DIR}/*'))
         archive_post(999999, None)

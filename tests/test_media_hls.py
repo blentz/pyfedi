@@ -390,9 +390,14 @@ def test_a_post_purged_meanwhile_keeps_no_copies(hls_on, monkeypatch):
     assert not os.path.exists(hls_directory(source))
 
 
-def test_removing_a_directory_that_is_not_there_is_nothing(tmp_path):
+def test_removing_a_directory_that_is_not_there_is_nothing(tmp_path, monkeypatch):
     media_tasks._remove_directory(str(tmp_path / 'never-made_hls'))
+    assert list(tmp_path.iterdir()) == []   # not made by trying to empty it
+    removed = []
+    monkeypatch.setattr(media_tasks, 'delete_from_s3', removed.append)
+    monkeypatch.setattr(media_tasks, '_remove_directory', removed.append)
     media_tasks._discard_hls(1, None, None)   # neither a file nor a key: nothing to remove
+    assert removed == []
 
 
 def test_delete_all_passes_over_videos_without_copies(hls_on):

@@ -138,8 +138,10 @@ class TestDeletingAnAccount:
 
     def test_an_account_that_is_already_gone(self, env):
         """Two admins pressing Delete, or a retry: the task is queued with an
-        id and the row may not be there when it runs."""
+        id and the row may not be there when it runs. Nobody else is touched."""
+        before = [(user.id, user.deleted) for user in User.query.order_by(User.id)]
         unsubscribe_from_everything_then_delete_task(999999)
+        assert [(user.id, user.deleted) for user in User.query.order_by(User.id)] == before
 
     def test_a_failure_is_rolled_back_and_raised(self, env):
         with patch('app.admin.util.unsubscribe_from_community',
@@ -526,6 +528,29 @@ def image_post(env):
     return post
 
 
+PHOTO = 'https://remote.test/media/photo.png'
+OTHER_PHOTO = 'https://remote.test/media/other.png'
+
+
+def second_image_post(env):
+    """A second image post in the community, beside `image_post`'s."""
+    post = make_post(env.community, env.member,
+                     ap_id='https://remote.test/p/2')
+    post.type = POST_TYPE_IMAGE
+    post.image_id = make_file(source_url=OTHER_PHOTO).id
+    db.session.commit()
+    return post
+
+
+def download_failing_at(failing):
+    """`get_request` as the task sees it: `failing` cannot be reached, any other url is a png."""
+    def answer(url, *args, **kwargs):
+        if url == failing:
+            raise httpx.ConnectError('no route')
+        return httpx.Response(200, content=a_png(), headers={'content-type': 'image/png'})
+    return answer
+
+
 def written_files():
     import glob
     return set(glob.glob('app/static/media/posts/*/*/*'))
@@ -646,13 +671,27 @@ class TestMovingAPostOntoThisInstance:
         post = db.session.get(Post, image_post.id)
         assert post.image.source_url == 'https://remote.test/media/photo.png'
 
+    @pytest.mark.parametrize('failing', [PHOTO, OTHER_PHOTO])
     def test_a_download_that_fails_does_not_stop_the_task(self, env,
-                                                          image_post):
+                                                          image_post, failing):
+        """Either image may be the one whose download fails, so whichever the
+        task reaches first, the other is still re-hosted after it."""
+        other_post = second_image_post(env)
+        before = written_files()
         with patch('app.admin.util.get_request',
-                   side_effect=httpx.ConnectError('no route')):
+                   side_effect=download_failing_at(failing)) as download:
             move_community_images_to_here(env.community.id)
         db.session.expire_all()
-        assert db.session.get(Post, image_post.id).instance_id == 1
+        try:
+            assert sorted(c.args[0] for c in download.call_args_list) == [OTHER_PHOTO, PHOTO]
+            sources = {db.session.get(Post, post.id).image.source_url
+                       for post in (image_post, other_post)}
+            assert failing in sources
+            assert [source for source in sources if source != failing][0].startswith(
+                current_app.config['SERVER_URL'])
+        finally:
+            for path in written_files() - before:
+                os.unlink(path)
 
     def test_an_image_already_pointing_at_this_server(self, env, image_post):
         image_post.image.source_url = \
@@ -672,7 +711,10 @@ class TestMovingAPostOntoThisInstance:
         assert get.call_count == 0
 
     def test_a_community_with_nothing_in_it(self, env):
-        move_community_images_to_here(env.community.id)
+        with patch('app.admin.util.get_request') as download:
+            move_community_images_to_here(env.community.id)
+        assert download.call_args is None
+        assert Post.query.filter_by(community_id=env.community.id).count() == 0
 
 
 class TestMovingThemIntoS3:
@@ -764,13 +806,20 @@ class TestMovingThemIntoS3:
         post = db.session.get(Post, image_post.id)
         assert post.image.source_url == 'https://remote.test/media/photo.png'
 
+    @pytest.mark.parametrize('failing', [PHOTO, OTHER_PHOTO])
     def test_a_download_that_fails_does_not_stop_the_task(self, env, s3,
-                                                          image_post):
+                                                          image_post, failing):
+        other_post = second_image_post(env)
         with patch('app.admin.util.get_request',
-                   side_effect=httpx.ConnectError('no route')):
+                   side_effect=download_failing_at(failing)) as download:
             move_community_images_to_here(env.community.id)
         db.session.expire_all()
-        assert db.session.get(Post, image_post.id).instance_id == 1
+        assert sorted(c.args[0] for c in download.call_args_list) == [OTHER_PHOTO, PHOTO]
+        sources = {db.session.get(Post, post.id).image.source_url
+                   for post in (image_post, other_post)}
+        assert failing in sources
+        assert [source for source in sources if source != failing][0].startswith(
+            'https://cdn.probeland.test/')
 
     def test_something_that_is_not_an_image_is_left_alone(self, env, s3,
                                                           image_post):

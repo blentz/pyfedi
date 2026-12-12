@@ -14,13 +14,17 @@ post rather than the part it could not understand:
 * the AI check read `confidence` and `detection_result` off whatever the
   configured endpoint returned (D1331).
 """
+import json
+from unittest.mock import ANY
+
 import httpx
 import pytest
 from flask import current_app, g
 
+import app as app_pkg
 from app import db
 from app.constants import POST_TYPE_ARTICLE, POST_TYPE_POLL
-from app.models import (Notification, Poll, PollChoice, Post, Site, User,
+from app.models import (Notification, Poll, PollChoice, Post, PostReply, Site, User,
                         UserBlock, parse_ap_timestamp)
 from tests.factories import (make_community, make_community_member, make_user)
 from tests.two_domains import register_local_only_onion
@@ -438,17 +442,38 @@ class TestTheSameCheckOnAComment:
         [], 'a string',
     ])
     def test_an_answer_it_cannot_read_still_lands_the_comment(self, configured,
-                                                             http_mock, payload):
+                                                             http_mock, payload, ai_tally):
         self._answer(http_mock, payload)
-        assert self.a_reply(configured) is not None
+        reply = self.a_reply(configured)
+        assert db.session.get(PostReply, reply.id) is not None
+        assert self.detections(ai_tally) == []
 
-    def test_a_body_that_is_not_json(self, configured, http_mock):
+    def test_a_body_that_is_not_json(self, configured, http_mock, ai_tally):
         self._answer(http_mock, text='<html>gateway timeout</html>')
-        assert self.a_reply(configured) is not None
+        reply = self.a_reply(configured)
+        assert db.session.get(PostReply, reply.id) is not None
+        assert self.detections(ai_tally) == []
 
-    def test_a_usable_answer_is_recorded(self, configured, http_mock):
+    def test_a_usable_answer_is_recorded(self, configured, http_mock, ai_tally):
+        """Recorded in the author's 24-hour AI-detection tally (`recent_ai_detections`), which is what a
+        streak of them is judged on; a comment has no `ai_generated` column of its own."""
         self._answer(http_mock, {'confidence': 0.9, 'detection_result': 'ai'})
-        assert self.a_reply(configured) is not None
+        reply = self.a_reply(configured)
+        assert self.detections(ai_tally) == [
+            {'reply_id': reply.id, 'detection': 'ai', 'confidence': 0.9, 'timestamp': ANY}]
+
+    @pytest.fixture
+    def ai_tally(self, configured):
+        """The author's tally key in the main Redis, emptied first: ids restart at 1 in every test, so an earlier
+        test's author left entries under the same key."""
+        key = f'ai_detection:user:{configured.author.id}'
+        app_pkg.redis_client.delete(key)
+        yield key
+        app_pkg.redis_client.delete(key)
+
+    @staticmethod
+    def detections(key):
+        return [json.loads(entry) for entry in app_pkg.redis_client.zrange(key, 0, -1)]
 
 
 class TestAPostWithNoBodyAtAll:

@@ -643,10 +643,17 @@ class TestModerating:
         assert db.session.get(Post, api_post_actions_env.post.id).comments_enabled is True
 
     def test_hiding_and_unhiding(self, api_post_actions_env):
-        post_post_hide(token(api_post_actions_env.stranger),
-                       {'post_id': api_post_actions_env.post.id, 'hidden': True})
-        post_post_hide(token(api_post_actions_env.stranger),
-                       {'post_id': api_post_actions_env.post.id, 'hidden': False})
+        env = api_post_actions_env
+
+        def hidden():
+            return db.session.get(User, env.stranger.id).has_hidden_post(env.post)
+
+        post_post_hide(token(env.stranger), {'post_id': env.post.id, 'hidden': True})
+        assert hidden() is True
+        post_post_hide(token(env.stranger), {'post_id': env.post.id, 'hidden': True})   # twice is still one row
+        assert db.session.get(User, env.stranger.id).hidden_post.count() == 1
+        post_post_hide(token(env.stranger), {'post_id': env.post.id, 'hidden': False})
+        assert hidden() is False
 
     def test_removing_and_restoring(self, api_post_actions_env):
         from app.models import ModLog

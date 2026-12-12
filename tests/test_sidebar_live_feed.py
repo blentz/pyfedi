@@ -134,7 +134,10 @@ def test_nothing_new_is_204(home):
 def test_an_old_post_is_outside_the_window(home):
     home.post(posted_at=utcnow() - timedelta(hours=2))
     login(home.client, home.reader)
-    assert home.client.get(f'{URL}?after={home.baseline.post2.id}').status_code == 204
+    response = home.client.get(f'{URL}?after={home.baseline.post2.id}')
+    assert response.status_code == 204 and response.get_data() == b''
+    recent = home.post()   # the control: a post inside the window, after the same cursor, is answered
+    assert item_ids(home.client.get(f'{URL}?after={home.baseline.post2.id}').get_data(as_text=True)) == [recent.id]
 
 
 def test_at_most_the_newest_few(home):

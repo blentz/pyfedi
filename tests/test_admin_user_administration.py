@@ -1031,8 +1031,11 @@ def test_the_unsubscribe_task_does_nothing_for_a_user_that_is_already_gone(
 
     _instance()
     db.session.commit()
+    before = [(user.id, user.deleted) for user in User.query.order_by(User.id)]
 
     unsubscribe_from_everything_then_delete_task(999999)  # must not raise
+
+    assert [(user.id, user.deleted) for user in User.query.order_by(User.id)] == before
 
 
 # --------------------------------------------------------------------------

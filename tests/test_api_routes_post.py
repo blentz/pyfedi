@@ -10,10 +10,10 @@ from unittest.mock import patch
 import pytest
 from flask import current_app, g
 
-from app.constants import POST_TYPE_EVENT, POST_TYPE_POLL, REPORT_STATE_RESOLVED
+from app.constants import NOTIF_POST, POST_TYPE_EVENT, POST_TYPE_POLL, REPORT_STATE_RESOLVED
 from app import db
-from app.models import (Event, Language, Post, PostBookmark, PostVote, Report, Site,
-                        read_posts)
+from app.models import (Event, Language, NotificationSubscription, Post, PostBookmark, PostVote,
+                        Report, Site, User, read_posts)
 from tests.factories import (a_keypair, make_community, make_community_flair,
                              make_community_member, make_poll,
                              make_poll_choice, make_post, make_post_vote)
@@ -156,6 +156,9 @@ class TestVotingAndSaving:
                                       json={'post_id': api_routes_post_env.post.id,
                                             'subscribe': subscribe})
             assert response.status_code == 200
+            assert NotificationSubscription.query.filter_by(
+                user_id=api_routes_post_env.reader.id, entity_id=api_routes_post_env.post.id,
+                type=NOTIF_POST).count() == int(subscribe)
 
     def test_marking_as_read(self, api_routes_post_env):
         response = api_routes_post_env.client.post('/api/alpha/post/mark_as_read',
@@ -174,6 +177,8 @@ class TestVotingAndSaving:
                                    json={'post_ids': [api_routes_post_env.post.id, second.id],
                                          'read': True})
         assert response.status_code == 200
+        reader = db.session.get(User, api_routes_post_env.reader.id)
+        assert {post.id for post in reader.read_post} == {api_routes_post_env.post.id, second.id}
 
 
 class TestWritingPosts:
@@ -258,6 +263,8 @@ class TestModeratingPosts:
                                    json={'post_id': api_routes_post_env.post.id,
                                          'hidden': True})
         assert response.status_code == 200
+        assert db.session.get(User, api_routes_post_env.reader.id).has_hidden_post(
+            api_routes_post_env.post) is True
 
     def test_featuring_in_the_community(self, api_routes_post_env):
         response = api_routes_post_env.client.post('/api/alpha/post/feature',

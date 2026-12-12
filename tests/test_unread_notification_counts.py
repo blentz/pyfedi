@@ -123,7 +123,11 @@ class TestTheHelperItself:
         assert counts(user) == [4]
 
     def test_an_id_that_names_no_user(self, env):
+        someone = env.baseline.user2
+        someone.unread_notifications = 2
+        db.session.commit()
         decrement_unread_counts([999999])  # no row, no error
+        assert db.session.get(User, someone.id).unread_notifications == 2
 
 
 def a_registration(env, unread=1, already_read=0):

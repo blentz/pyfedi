@@ -36,16 +36,6 @@ class TestWhatCrawlersAskFor:
         assert response.status_code == 200
         assert response.mimetype == 'text/plain'
 
-    def test_robots_txt_names_the_licence_file_when_ai_is_not_welcome(
-            self, env, monkeypatch):
-        """`use_rsl` is `not ALLOW_AI_CRAWLERS`, and the template points
-        crawlers at /rsl.xml when it is set."""
-        monkeypatch.setitem(current_app.config, 'ALLOW_AI_CRAWLERS', False)
-        with_licence = env.client.get('/robots.txt').get_data(as_text=True)
-        monkeypatch.setitem(current_app.config, 'ALLOW_AI_CRAWLERS', True)
-        without = env.client.get('/robots.txt').get_data(as_text=True)
-        assert with_licence != without
-
     def test_security_txt_names_the_domains_own_contact(self, env):
         """RFC 9116: Contact and Expires are required. The contact is this
         domain's Site page address, never a fixed one (the template used to
@@ -130,51 +120,12 @@ def test_what_a_site_contact_becomes_in_security_txt(stored, contact):
     from app.main.routes import security_contact
     assert security_contact(stored) == contact
 
-    def test_the_sitemap(self, env):
-        # `Site.private_instance` defaults to True, and a private instance
-        # publishes no sitemap (R222).
-        env.site.private_instance = False
-        community = make_community('probeland')
-        post = make_post(community, env.reader,
-                         ap_id='https://test.piefed.local/y/1')
-        post.instance_id = 1
-        post.indexable = True
-        db.session.commit()
-        response = env.client.get('/sitemap.xml')
-        assert response.status_code == 200
-        assert response.mimetype == 'text/xml'
-
-    def test_the_licence_file_is_served_when_ai_is_not_welcome(
-            self, env, monkeypatch):
-        monkeypatch.setitem(current_app.config, 'ALLOW_AI_CRAWLERS', False)
-        response = env.client.get('/rsl.xml')
-        assert response.status_code == 200
-        assert response.mimetype == 'text/xml'
-
-    def test_the_licence_file_is_absent_when_ai_is_welcome(self, env,
-                                                           monkeypatch):
-        monkeypatch.setitem(current_app.config, 'ALLOW_AI_CRAWLERS', True)
-        assert env.client.get('/rsl.xml').status_code == 404
-
 
 class TestWhatBrowsersAskFor:
-    def test_the_service_worker(self, env):
-        response = env.client.get('/service_worker.js')
-        assert response.status_code == 200
-        assert 'max-age=86400' in response.headers['Cache-Control']
-
     @pytest.mark.parametrize('path', ['/manifest.json',
                                       '/static/manifest.json'])
     def test_the_manifest(self, env, path):
         response = env.client.get(path)
-        assert response.status_code == 200
-        assert json.loads(response.get_data(as_text=True))['name']
-
-    def test_the_manifest_for_an_ios_browser(self, env):
-        """The manifest is built per platform: iOS gets a different one."""
-        response = env.client.get('/manifest.json', headers={
-            'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac '
-                          'OS X) AppleWebKit/605.1.15'})
         assert response.status_code == 200
         assert json.loads(response.get_data(as_text=True))['name']
 

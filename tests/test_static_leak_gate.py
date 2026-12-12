@@ -189,4 +189,7 @@ def test_a_worker_takes_no_snapshot(tmp_path, monkeypatch):
 
 
 def test_remove_files_ignores_one_already_gone(tmp_path):
-    static_leak_gate.remove_files([str(tmp_path / 'never-there')])
+    there = tmp_path / 'there'
+    there.write_text('x')
+    static_leak_gate.remove_files([str(tmp_path / 'never-there'), str(there)])
+    assert not there.exists()   # the missing one did not stop the next

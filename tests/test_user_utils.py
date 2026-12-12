@@ -1029,8 +1029,9 @@ class TestPurgingAnAccount:
 
     def test_an_account_that_is_already_gone(self, env):
         """The task is queued with an id; by the time it runs the row may not
-        be there."""
-        self.run_task(999999)
+        be there. Nothing is done for it."""
+        selector, unsub, purge = self.run_task(999999)
+        assert (selector.call_args, unsub.call_args, purge.call_args) == (None, None, None)
 
     def test_a_failure_is_rolled_back_and_raised(self, env, doomed):
         from app.user.utils import purge_user_then_delete_task

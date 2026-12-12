@@ -261,18 +261,3 @@ class TestAnIconUploadThisSiteWillNotAccept:
                 save_icon_file(upload)
 
         assert saved == []
-
-    def test_the_extension_refusal_is_the_only_extension_abort(self, env):
-        """`save_icon_file` once ended with `if file_ext.lower() in allowed_extensions: ... else:
-        abort(400)`, which the check at the top had already made unreachable. It was deleted
-        as dead code (5038acd18). The refusal above (test_a_disallowed_extension_is_refused_
-        before_anything_is_written) is now the only place an extension is turned away, so
-        the source must hold exactly one extension guard and no `else: abort(400)` after it.
-        """
-        import inspect
-
-        from app.community import util
-
-        source = inspect.getsource(util.save_icon_file)
-        assert source.count('if file_ext.lower() not in allowed_extensions') == 1
-        assert 'else:\n        abort(400)' not in source

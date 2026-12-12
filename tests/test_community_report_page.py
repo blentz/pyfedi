@@ -4,6 +4,7 @@ validation was TemplateNotFound, a 500. It renders as its siblings, the post and
 import pytest
 
 from app import db
+from app.models import Report
 from tests.factories import make_community, make_instance, make_user
 from tests.test_admin_site_profile import csrf, login
 
@@ -32,6 +33,8 @@ def test_a_report_that_fails_validation_renders_the_page_again(app, db_session):
     response = client.post(f'/community/community/{community.id}/report',
                            data={'csrf_token': token, 'description': 'x' * 300})
     assert response.status_code == 200
+    assert 'reportedcomm' in response.get_data(as_text=True)   # the page, with the form, again
+    assert Report.query.count() == 0
 
 
 # The page names the community, so it shows only a community its reader may see, as the community's own page does

@@ -1081,6 +1081,5 @@
 "tests/test_webfinger.py": 3.09,
 "tests/test_webpush.py": 0.25,
 "tests/test_wiki_revision_id.py": 0.19,
-"tests/test_youtube_embed.py": 0.02,
-"tests/test_zz_probe_cursor.py": 1.53
+"tests/test_youtube_embed.py": 0.02
 }

@@ -301,8 +301,14 @@ class TestComposer:
     def test_a_failure_in_the_shared_path_is_a_message(self, app, world, monkeypatch):
         import app.timeline_routes as routes
         monkeypatch.setattr(routes.shared_post, 'make_post', lambda *a, **k: (_ for _ in ()).throw(ValueError('x')))
-        response = self.post(app, world, {'body': 'hi', 'visibility': 'public'})
-        assert response.status_code == 302
+        before = Post.query.filter_by(user_id=world['member'].id).count()
+        client, token = signed_in(app, world['member'])
+        response = client.post('/timeline/post', data={'body': 'hi', 'visibility': 'public', 'csrf_token': token})
+        assert response.status_code == 302 and response.headers['Location'].endswith('/timeline')
+        assert Post.query.filter_by(user_id=world['member'].id).count() == before
+        with client.session_transaction() as session:
+            assert session['_flashes'] == [
+                ('error', 'Your post was not accepted. Please check the server log for details.')]
 
 
 class TestBoosts:

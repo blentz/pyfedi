@@ -310,7 +310,16 @@ def test_the_modlist_for_no_user_is_empty(env):
 
 def test_the_modlist_for_a_real_user_is_computed_separately(env):
     """The control for the row above: a real user gets their own answer, so the None case
-    is not simply what everyone receives."""
+    is not simply what everyone receives. The author moderates one community and is a plain
+    member of another, which is left out."""
     from app.api.alpha.views import cached_modlist_for_user
 
-    assert isinstance(cached_modlist_for_user(env.author), list)
+    moderated = make_community('modland')
+    make_community_member(env.author, moderated, is_moderator=True)
+    stranger = make_user(None, 'nobodysmod', local=True)
+
+    modlist = cached_modlist_for_user(env.author)
+
+    assert [(entry['community']['id'], entry['moderator']['id']) for entry in modlist] == [
+        (moderated.id, env.author.id)]
+    assert cached_modlist_for_user(stranger) == []

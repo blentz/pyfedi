@@ -24,6 +24,7 @@ from werkzeug.exceptions import NotFound
 
 import pytest
 from flask import g
+from flask_login import login_user
 
 from app import db
 from app.models import Site
@@ -66,6 +67,13 @@ class TestWhoMayMakeThisServerFetchAnother:
     `victim@third.example` makes this server connect there.
     """
 
+    @staticmethod
+    def _caller(env):
+        """A real signed-in account, not a stand-in that answers yes to everything."""
+        caller = make_user(env.baseline.instance_local, 'apcaller', local=True)
+        db.session.commit()
+        return caller
+
     def _search(self, actor):
         from app.activitypub.routes import resolve_remote_handle
 
@@ -88,14 +96,10 @@ class TestWhoMayMakeThisServerFetchAnother:
         """`:490`. A peer's own request carries `Accept: application/activity+json`, and
         answering it by fetching a third host is how one server turns another into a
         proxy."""
-        make_user(env.baseline.instance_local, 'apcaller', local=True)
-        db.session.commit()
-
         with env.app.test_request_context('/u/someone@remote.example',
                                           headers=AP_HEADERS):
-            with patch('app.activitypub.routes.current_user') as user, \
-                    patch('app.activitypub.routes.search_for_user') as search:
-                user.is_authenticated = True
+            login_user(self._caller(env))
+            with patch('app.activitypub.routes.search_for_user') as search:
                 assert self._search('someone@remote.example') is None
 
         assert search.call_count == 0
@@ -108,9 +112,8 @@ class TestWhoMayMakeThisServerFetchAnother:
         would answer for it, and a mutant deleting THIS guard would survive.
         """
         with env.app.test_request_context('/u/someone', headers=BROWSER_HEADERS):
-            with patch('app.activitypub.routes.current_user') as user, \
-                    patch('app.activitypub.routes.search_for_user') as search:
-                user.is_authenticated = True
+            login_user(self._caller(env))
+            with patch('app.activitypub.routes.search_for_user') as search:
                 assert self._search('someone') is None
 
         assert search.call_count == 0
@@ -122,10 +125,9 @@ class TestWhoMayMakeThisServerFetchAnother:
 
         with env.app.test_request_context('/u/someone@remote.example',
                                           headers=BROWSER_HEADERS):
-            with patch('app.activitypub.routes.current_user') as user, \
-                    patch('app.activitypub.routes.search_for_user',
-                          return_value=found) as search:
-                user.is_authenticated = True
+            login_user(self._caller(env))
+            with patch('app.activitypub.routes.search_for_user',
+                       return_value=found) as search:
                 assert self._search('someone@remote.example') is found
 
         assert search.call_count == 1
@@ -136,10 +138,9 @@ class TestWhoMayMakeThisServerFetchAnother:
         traceback here would be a 500 on a URL anybody can request."""
         with env.app.test_request_context('/u/someone@banned.example',
                                           headers=BROWSER_HEADERS):
-            with patch('app.activitypub.routes.current_user') as user, \
-                    patch('app.activitypub.routes.search_for_user',
-                          side_effect=Exception('instance is banned')):
-                user.is_authenticated = True
+            login_user(self._caller(env))
+            with patch('app.activitypub.routes.search_for_user',
+                       side_effect=Exception('instance is banned')):
                 assert self._search('someone@banned.example') is None
 
 

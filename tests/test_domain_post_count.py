@@ -108,11 +108,13 @@ class TestTheHelper:
     def test_a_domain_row_that_has_gone(self, env):
         """`post.domain_id` has a foreign key, so a row that does not exist cannot
         be committed -- the object is built without being added to the session,
-        which is all the helper reads."""
+        which is all the helper reads. No other domain's count moves."""
         orphan = Post(user_id=env.baseline.user2.id, community_id=env.community.id,
                       title='x', domain_id=999999, type=1)
 
         adjust_domain_post_count(orphan, -1)  # no row, no error
+
+        assert count(env) == 0
 
     def test_a_null_count_is_treated_as_zero(self, env):
         post = a_link_post(env)
@@ -240,6 +242,11 @@ class TestWhatTheCountIsFor:
         import app.shared.post as shared_post
 
         post = a_link_post(env)
+        with env.client.session_transaction() as session:   # signed in: the page is behind the challenge
+            session['_user_id'] = str(env.baseline.user3.id)
+            session['_fresh'] = True
+        feed = f'/d/{env.domain.id}/feed'
+        assert feed in env.client.get(f'/d/{env.domain.id}').text
         monkeypatch.setattr(shared_post, 'current_user', env.baseline.user2,
                             raising=False)
 
@@ -247,6 +254,9 @@ class TestWhatTheCountIsFor:
                                 auth=None)
 
         assert count(env) == 0
+        page = env.client.get(f'/d/{env.domain.id}')
+        assert page.status_code == 200
+        assert feed not in page.text
 
     def test_the_feeds_etag_changes_when_a_post_is_deleted(self, env, monkeypatch):
         """The one with teeth. The ETag is `f"{domain.id}_{hash(post_count)}"`, so

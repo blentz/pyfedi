@@ -454,6 +454,7 @@ class TestMovingAFileIntoObjectStorage:
 
     def test_a_file_row_that_is_gone(self, env, s3):
         move_file_to_s3(999999, s3)
+        assert s3.list_objects_v2(Bucket=current_app.config['S3_BUCKET']).get('Contents', []) == []
 
     def test_an_instance_that_does_not_use_object_storage(self, env,
                                                           monkeypatch):

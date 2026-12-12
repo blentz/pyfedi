@@ -23,6 +23,7 @@ from unittest.mock import patch
 import httpx
 import pytest
 from flask import g
+from flask_login import login_user
 
 from app import db
 from app.models import Instance, Language, Post, Settings, Site, User, utcnow
@@ -68,10 +69,8 @@ class TestTheKeyARenderedPageIsCachedUnder:
         and the first one's page -- their subscriptions, their filters, their vote arrows -- is
         served to the rest."""
         with env.app.test_request_context('/'):
-            with patch('app.utils.current_user') as reader:
-                reader.is_anonymous = False
-                reader.id = env.author.id
-                key = make_cache_key()
+            login_user(env.author)
+            key = make_cache_key()
 
         assert f'_user_{env.author.id}' in key
         assert '_anon_' not in key
@@ -83,20 +82,16 @@ class TestTheKeyARenderedPageIsCachedUnder:
 
         for account in (env.author, other):
             with env.app.test_request_context('/'):
-                with patch('app.utils.current_user') as reader:
-                    reader.is_anonymous = False
-                    reader.id = account.id
-                    keys.append(make_cache_key())
+                login_user(account)
+                keys.append(make_cache_key())
 
         assert keys[0] != keys[1]
 
     def test_an_anonymous_visitor_does_not_share_a_signed_in_key(self, env):
         anonymous = self._key(env, '/')
         with env.app.test_request_context('/'):
-            with patch('app.utils.current_user') as reader:
-                reader.is_anonymous = False
-                reader.id = env.author.id
-                signed_in = make_cache_key()
+            login_user(env.author)
+            signed_in = make_cache_key()
 
         assert anonymous != signed_in
 
@@ -133,10 +128,8 @@ class TestTheKeyARenderedPageIsCachedUnder:
 
         for query in ('?page=1', '?page=2'):
             with env.app.test_request_context(f'/{query}'):
-                with patch('app.utils.current_user') as reader:
-                    reader.is_anonymous = False
-                    reader.id = env.author.id
-                    keys.append(make_cache_key())
+                login_user(env.author)
+                keys.append(make_cache_key())
 
         assert keys[0] != keys[1]
 

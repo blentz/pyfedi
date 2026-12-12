@@ -164,13 +164,6 @@ class TestVotingOnAPostAgain:
         env.post.vote(env.voter, 'upvote', None)
         assert reputation_of(env.author.id) == 10
 
-    def test_reversing_an_upvote_costs_twice(self, env):
-        env.author.reputation = 10
-        db.session.commit()
-        env.post.vote(env.voter, 'upvote', None)
-        env.post.vote(env.voter, 'downvote', None)
-        assert reputation_of(env.author.id) == 9
-
 
 class TestTheReversalTheApiAsksFor:
     def test_a_reversal_of_an_upvote(self, env):

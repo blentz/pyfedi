@@ -216,8 +216,6 @@ def show_topic(topic_path):
                                SUBSCRIPTION_OWNER=SUBSCRIPTION_OWNER, SUBSCRIPTION_MODERATOR=SUBSCRIPTION_MODERATOR,
                                communities_banned_from_list=communities_banned_from_list
                                )
-    else:
-        abort(404)
 
 
 @bp.route('/topic/<path:topic_path>.rss', methods=['GET'])

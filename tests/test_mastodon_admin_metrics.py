@@ -65,11 +65,13 @@ def _call(world, path, body=None, token=None, method='post'):
 
 
 def _today():
-    return date.today().isoformat()
+    """Today on the clock the rows are stamped with (app.utils.utcnow, naive UTC). `date.today()` is the machine's
+    local day, which on a host west of UTC ends the window a day before rows made this evening."""
+    return utcnow().date().isoformat()
 
 
 def _window(**extra):
-    return {'start_at': (date.today() - timedelta(days=2)).isoformat(), 'end_at': _today(), **extra}
+    return {'start_at': (utcnow().date() - timedelta(days=2)).isoformat(), 'end_at': _today(), **extra}
 
 
 def _measures(world, *keys, token=None, **extra):
@@ -83,7 +85,12 @@ def _measures(world, *keys, token=None, **extra):
 def test_new_and_active_users_count_the_local_accounts(world):
     measured = _measures(world, 'new_users', 'active_users')
     users = measured['new_users']
-    assert int(users['total']) >= 3 and len(users['data']) == 3 and users['data'][-1]['value'] == users['total']
+    assert int(users['total']) >= 3 and len(users['data']) == 3
+    # Each account falls in the bucket of the day it was made, read from the row: a test run across midnight puts
+    # them in yesterday's bucket, not today's, and the buckets still add up to the total
+    by_day = {day['date']: int(day['value']) for day in users['data']}
+    assert sum(by_day.values()) == int(users['total'])
+    assert by_day[world.fan.created.strftime('%Y-%m-%dT00:00:00.000Z')] >= 1
     assert users['previous_total'] == '0'
     assert int(measured['active_users']['total']) >= 3
 
@@ -242,7 +249,7 @@ def test_retention_by_day_and_by_month(world):
     assert first['data'][0]['value'] == '1' and first['data'][0]['rate'] == 1.0
     assert first['data'][1]['value'] == '0'
     assert days[1]['data'][0]['rate'] == 0.0   # nobody joined that day
-    months = _call(world, '/api/v1/admin/retention', {'start_at': (date.today() - timedelta(days=40)).isoformat(),
+    months = _call(world, '/api/v1/admin/retention', {'start_at': (utcnow().date() - timedelta(days=40)).isoformat(),
                                                       'end_at': _today(), 'frequency': 'month'}).get_json()
     assert all(cohort['frequency'] == 'month' for cohort in months) and len(months) in (2, 3)
     december = _call(world, '/api/v1/admin/retention', {'start_at': '2025-12-01', 'end_at': '2025-12-31',

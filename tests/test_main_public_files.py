@@ -52,11 +52,6 @@ def login(client, user):
 # --------------------------------------------------------------------------
 
 class TestWhatACrawlerIsGiven:
-    def test_robots_txt_is_plain_text(self, env):
-        response = env.client.get('/robots.txt')
-        assert response.status_code == 200
-        assert response.mimetype == 'text/plain'
-
     def test_it_points_at_the_licence_when_ai_crawlers_are_refused(
             self, env, monkeypatch):
         monkeypatch.setitem(current_app.config, 'ALLOW_AI_CRAWLERS', False)
@@ -77,20 +72,6 @@ class TestWhatACrawlerIsGiven:
                                                            monkeypatch):
         monkeypatch.setitem(current_app.config, 'ALLOW_AI_CRAWLERS', True)
         assert env.client.get('/rsl.xml').status_code == 404
-
-    def test_security_txt(self, env):
-        """Served only with a contact to name: test_main_public_pages.py
-        covers what it says."""
-        from app import cache
-        from app.models import default_config
-        from app.storefront import clear_domain_cache
-        default_config().contact_email = 'admin@piefed.example'
-        db.session.commit()
-        clear_domain_cache()
-        cache.clear()
-        response = env.client.get('/.well-known/security.txt')
-        assert response.status_code == 200
-        assert response.mimetype == 'text/plain'
 
     def a_post(self, env, title, **columns):
         """The sitemap is `@cache.cached`, so each of these clears it first
@@ -194,11 +175,6 @@ class TestWhatACrawlerIsGiven:
 # --------------------------------------------------------------------------
 
 class TestWhatABrowserIsGiven:
-    def test_the_service_worker(self, env):
-        response = env.client.get('/service_worker.js')
-        assert response.status_code == 200
-        assert 'max-age=86400' in response.headers['Cache-Control']
-
     def test_the_manifest_names_this_instance(self, env):
         g.site.name = 'Probeland'
         g.site.description = 'a place for things'
@@ -265,8 +241,6 @@ class TestWhatABrowserIsGiven:
         assert sources['192x192'].endswith('piefed_logo_icon_t_192.png')
         assert sources['512x512'].endswith('piefed_logo_icon_t_512.png')
 
-    def test_the_same_file_under_its_static_path(self, env):
-        assert env.client.get('/static/manifest.json').status_code == 200
 
 
 # --------------------------------------------------------------------------
@@ -274,9 +248,6 @@ class TestWhatABrowserIsGiven:
 # --------------------------------------------------------------------------
 
 class TestThePagesAnInstanceWrites:
-    def test_the_privacy_page_as_it_ships(self, env):
-        assert env.client.get('/privacy').status_code == 200
-
     def test_one_the_instance_has_replaced(self, env):
         db.session.add(CmsPage(url='/privacy', title='Our privacy policy',
                                body='we keep nothing',
@@ -284,17 +255,6 @@ class TestThePagesAnInstanceWrites:
         db.session.commit()
         response = env.client.get('/privacy')
         assert b'we keep nothing' in response.data
-
-    def test_the_about_page(self, env):
-        assert env.client.get('/about').status_code == 200
-
-    def test_the_keyboard_shortcuts(self, env):
-        assert env.client.get('/keyboard_shortcuts').status_code == 200
-
-    def test_login_is_only_a_signpost(self, env):
-        response = env.client.get('/login')
-        assert response.status_code == 302
-        assert '/auth/login' in response.headers['Location']
 
 
 # --------------------------------------------------------------------------

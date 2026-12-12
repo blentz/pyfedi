@@ -459,6 +459,8 @@ def test_the_flair_form_survives_a_missing_hx_current_url(app, env):
     """D1091. Measured: `TypeError: argument of type 'NoneType' is not
     iterable` -- a 500 for a request without the header."""
     anon, community, post, mod, author, outsider = env
+    post.nsfw = True
+    db.session.commit()
     client = as_user(app, author)
     token = csrf(app, client)
 
@@ -468,6 +470,10 @@ def test_the_flair_form_survives_a_missing_hx_current_url(app, env):
                                headers={'HX-Request': 'true'})
 
     assert response.status_code == 200
+    # no page to send the browser back to, so the post's teaser is answered, with the labels as sent
+    assert 'HX-Redirect' not in response.headers
+    assert post.title in response.get_data(as_text=True)
+    assert db.session.get(Post, post.id).nsfw is False
 
 
 def test_the_flair_list_survives_a_missing_hx_current_url(app, env):
@@ -708,6 +714,8 @@ def test_an_inline_reply_with_a_junk_language_falls_back(app, env):
                   'csrf_token': token})
 
     assert response.status_code == 200
+    reply = PostReply.query.filter_by(body='the answer').one()
+    assert (reply.parent_id, reply.language_id) == (parent.id, english().id)
 
 
 def test_an_empty_inline_reply_just_closes_the_form(app, env):

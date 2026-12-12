@@ -15,6 +15,7 @@ Each is one line in a different file, so this round is grouped by what the line 
                               on the instance's own about page and in its nodeinfo.
     two small readers         `Post.get_by_slug` and `Post.url_domain`.
 """
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
@@ -260,12 +261,25 @@ class TestTheActiveUserCounts:
 
     def test_the_counts_are_real_numbers_without_the_doubles(self, env):
         """The control: each counter runs its own SQL, so the row above would pass even if all four
-        were broken. This one says they answer."""
+        were broken. One account is last seen inside each window and one outside them all; the ages
+        are days clear of every window's edge (the windows start at a midnight), so the date the run
+        falls on does not matter."""
+        from app.models import utcnow
+
         site = db.session.get(Site, 1)
 
-        for value in (site.active_daily(), site.active_weekly(), site.active_monthly(),
-                      site.active_6monthly()):
-            assert isinstance(value, int)
+        def counts():
+            return (site.active_daily(), site.active_weekly(), site.active_monthly(),
+                    site.active_6monthly())
+
+        before = counts()
+        for name, days in (('seen_today', 0), ('seen_3_days_ago', 3), ('seen_20_days_ago', 20),
+                           ('seen_90_days_ago', 90), ('seen_300_days_ago', 300)):
+            make_user(env.baseline.instance_local, name, local=True).last_seen = \
+                utcnow() - timedelta(days=days)
+        db.session.commit()
+
+        assert tuple(after - earlier for after, earlier in zip(counts(), before)) == (1, 2, 3, 4)
 
 
 class TestTwoSmallPostReaders:

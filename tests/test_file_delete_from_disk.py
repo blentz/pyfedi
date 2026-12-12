@@ -184,9 +184,12 @@ class TestDeletingTheFileItself:
         assert not os.path.exists(first)
         assert not os.path.exists(second)
 
-    def test_a_file_that_is_already_gone(self, env):
+    def test_a_file_that_is_already_gone(self, env, monkeypatch):
+        unlinked = []
+        monkeypatch.setattr(os, 'unlink', unlinked.append)
         file = a_file(file_path='app/static/media/probe_longname_absent.png')
         file.delete_from_disk(purge_cdn=False)
+        assert unlinked == []
 
     def test_a_source_url_of_ours_is_unlinked(self, env):
         path = a_media_file('probe_longname_source.png')
@@ -236,8 +239,12 @@ class TestDeletingTheFileItself:
             if os.path.exists(path):
                 os.unlink(path)
 
-    def test_a_file_with_nothing_set_at_all(self, env):
-        a_file().delete_from_disk(purge_cdn=False)
+    def test_a_file_with_nothing_set_at_all(self, env, monkeypatch):
+        unlinked, purged = [], []
+        monkeypatch.setattr(os, 'unlink', unlinked.append)
+        monkeypatch.setattr('app.models.flush_cdn_cache', purged.append)
+        a_file().delete_from_disk()
+        assert (unlinked, purged) == ([], [])
 
 
 class TestWhatIsPurgedFromTheCdn:

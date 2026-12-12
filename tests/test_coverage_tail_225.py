@@ -28,9 +28,10 @@ implementation detail rather than a schema constraint, and the same caution roun
 applied to four arms applies here.
 """
 import io
+from unittest.mock import patch
 
 import pytest
-from werkzeug.datastructures import MultiDict
+from werkzeug.datastructures import FileStorage, MultiDict
 
 from flask import g
 from flask_login import login_user
@@ -283,51 +284,45 @@ class TestTheChanImageFilter:
         form, valid = _image_form(image_env)
         assert valid is True
 
-    def test_the_arm_answers_the_empty_string_the_others_answer(self):
-        """What the new arm does, read out of the source: the same `image_text = ''` the
-        other two give, so the filter degrades to OFF rather than to broken -- an empty
-        string carries no chan markers and the check below it passes the image."""
-        import pathlib
+    @pytest.mark.parametrize('failure', ['missing file', 'not an image', 'no tesseract'])
+    def test_each_ocr_failure_degrades_to_off(self, filtering, failure):
+        """What each arm does: OCR that cannot run reads as no text, which carries no chan
+        markers, so the image is let through rather than the upload breaking. The control
+        (an OCR answer with the markers) shows the OCR is reached at all."""
+        import pytesseract
+        from PIL import UnidentifiedImageError
 
-        source = (pathlib.Path(__file__).resolve().parent.parent
-                  / 'app' / 'community' / 'forms.py').read_text()
-        # the OCR arms of is_chan_screenshot, which the image form's validate calls for every picture (album R5)
-        block = source[source.index("if not domain_config.here('enable_chan_image_filter'):"):]
-        block = block[:block.index("return 'Anonymous' in image_text")]
+        from app.community.forms import is_chan_screenshot
 
-        assert block.count("image_text = ''") == 3
-        assert 'except pytesseract.TesseractNotFoundError:' in block
+        raised = {'missing file': FileNotFoundError('gone'),
+                  'not an image': UnidentifiedImageError('what is this'),
+                  'no tesseract': pytesseract.TesseractNotFoundError()}[failure]
+        with filtering.app.test_request_context('/'):
+            g.site = db.session.get(Site, 1)
+            upload = FileStorage(_png(), filename='photo.png')
+            with patch('app.community.forms.pytesseract.image_to_string', side_effect=raised):
+                assert is_chan_screenshot(upload) is False
+            with patch('app.community.forms.pytesseract.image_to_string',
+                       return_value='Anonymous 12/01/26 No.12345'):
+                assert is_chan_screenshot(upload) is True
 
 
 # --------------------------------------------------------------------------
-# The two that cannot be reached
+# The refusal itself
 # --------------------------------------------------------------------------
 
 
-def test_a_fields_errors_are_a_list_once_validate_has_run(app, db_session):
-    """Why `app/community/forms.py:419` and `:553` are dead.
+def test_a_chan_screenshot_is_refused_on_the_image_field(image_env):
+    """The image form's `validate` appends the chan filter's refusal to `image_file.errors`
+    after `super().validate(...)`, which relies on WTForms having made each field's `errors`
+    a list by then. Driven end to end: OCR that finds the markers refuses the upload with
+    the message on the field."""
+    site = make_site()
+    site.enable_chan_image_filter = True
+    db.session.commit()
 
-    Both are `if not isinstance(self.image_file.errors, list): self.image_file.errors =
-    [error_message]`, and both sit in a `validate` that opens with
-    `if not super().validate(...): return False`. WTForms replaces each field's `errors`
-    with a list during that call, so the isinstance test is False by the time either line
-    is reached and only the `else` can run.
+    with patch('app.community.forms.pytesseract.image_to_string', return_value='Anonymous 12/01/26 No.12345'):
+        form, valid = _image_form(image_env)
 
-    This row pins the WTForms behaviour rather than the line: if a future version leaves
-    `errors` a tuple after validation, it fails here and both arms become live again.
-    """
-    from app.community.forms import CreateImageForm
-
-    data = {'title': '', 'body': '', 'language_id': '1', 'timezone': 'UTC',
-            'communities': ''}
-    with app.test_request_context('/', method='POST', data=data,
-                                  content_type='multipart/form-data'):
-        g.site = db.session.get(Site, 1) or Site()
-        form = CreateImageForm()
-        form.language_id.choices = [(1, 'English')]
-        form.timezone.choices = [('UTC', 'UTC')]
-        form.communities.choices = []
-        form.validate()
-
-        assert isinstance(form.image_file.errors, list)
-        assert isinstance(form.title.errors, list)
+    assert valid is False
+    assert form.image_file.errors == ['This image is from 4chan.']

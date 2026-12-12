@@ -408,23 +408,6 @@ def test_an_account_may(app, env):
 # --------------------------------------------------------------------------
 
 
-def test_the_local_listing(app, env):
-    from app.api.alpha.utils.reply import get_reply_list
-
-    reader, author, community, post, reply, baseline = env
-    remote = make_post_reply(post, author, body='from elsewhere')
-    remote.body_html = '<p>from elsewhere</p>'
-    remote.ap_id = 'https://remote.example/comment/1'
-    db.session.commit()
-
-    answer = get_reply_list(token(reader), {'person_id': author.id,
-                                            'type_': 'Local'})
-
-    ids = [c['comment']['id'] for c in answer['comments']]
-    assert reply.id in ids
-    assert remote.id not in ids
-
-
 def test_the_moderating_listing(app, env):
     from app.api.alpha.utils.reply import get_reply_list
 

@@ -259,15 +259,6 @@ class TestProcessExpiredBans:
         return db.session.query(CommunityBan).filter_by(
             user_id=user.id, community_id=community.id).first()
 
-    def test_an_expired_ban_is_deleted(self, db_session):
-        instance, user, community, _ = _seed()
-        self._expired_ban(user, community)
-
-        process_expired_bans()
-
-        db.session.expire_all()
-        assert self._ban_row(user, community) is None
-
     def test_a_ban_still_running_survives(self, db_session):
         """The BOUNDARY -- `:80`'s `ban_until < utcnow()`."""
         instance, user, community, _ = _seed()
@@ -314,11 +305,14 @@ class TestProcessExpiredBans:
         """
         instance, user, community, _ = _seed()
         self._expired_ban(user, community)
+        assert self._ban_row(user, community) is not None
 
         process_expired_bans()
 
         db.session.expire_all()
         assert self._ban_row(user, community) is None
+        assert db.session.query(CommunityMember).filter_by(
+            user_id=user.id, community_id=community.id).count() == 0
 
     def test_a_local_user_is_notified(self, db_session):
         """`:94`'s true arm -- `:97-106` writes a NOTIF_UNBAN notification and
