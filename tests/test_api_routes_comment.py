@@ -8,8 +8,9 @@ import pytest
 from flask import current_app, g
 
 from app import db
-from app.constants import REPORT_STATE_RESOLVED
-from app.models import (Language, PostReply, PostReplyBookmark, Report, Site)
+from app.constants import NOTIF_REPLY, REPORT_STATE_RESOLVED
+from app.models import (Language, ModLog, Notification, NotificationSubscription, PostReply,
+                        PostReplyBookmark, Report, Site, User)
 from tests.factories import (a_keypair, make_community, make_community_member,
                              make_post, make_post_reply,
                              make_post_reply_vote)
@@ -114,16 +115,26 @@ class TestVotingAndSaving:
                                       json={'comment_id': env.reply.id,
                                             'subscribe': subscribe})
             assert response.status_code == 200
+            assert NotificationSubscription.query.filter_by(
+                user_id=env.reader.id, entity_id=env.reply.id, type=NOTIF_REPLY).count() == int(subscribe)
 
     def test_marking_as_read(self, env):
         # `comment_reply_id`, not `comment_id`: three of the seventeen
         # comment routes name it that way (MarkCommentAsReadRequest,
         # MarkCommentAsAnswerRequest, MarkCommentAsDistinguishedRequest).
+        # What is marked is the reader's notification about the comment.
+        notification = Notification(title='a reply', url=f'/post/{env.post.id}#comment_{env.reply.id}',
+                                    user_id=env.reader.id, author_id=env.author.id)
+        db.session.add(notification)
+        env.reader.unread_notifications = 1
+        db.session.commit()
         response = env.client.post('/api/alpha/comment/mark_as_read',
                                    headers=auth(env.reader),
                                    json={'comment_reply_id': env.reply.id,
                                          'read': True})
         assert response.status_code == 200
+        assert db.session.get(Notification, notification.id).read is True
+        assert db.session.get(User, env.reader.id).unread_notifications == 0
 
 
 class TestWritingComments:
@@ -173,6 +184,8 @@ class TestReporting:
                                    json={'comment_id': env.reply.id,
                                          'reason': 'spam'})
         assert response.status_code == 200
+        report = Report.query.filter_by(suspect_post_reply_id=env.reply.id).one()
+        assert (report.reporter_id, report.reasons) == (env.reader.id, 'spam')
 
     def test_reading_the_reports(self, env):
         env.client.post('/api/alpha/comment/report', headers=auth(env.reader),
@@ -215,6 +228,7 @@ class TestModeratingComments:
                                    json={'comment_reply_id': env.reply.id,
                                          'answer': True})
         assert response.status_code == 200
+        assert db.session.get(PostReply, env.reply.id).answer is True
 
     def test_the_replys_own_author_may_not_mark_it_as_the_answer(self, env):
         """Fixed (owner ruling): the post's author or a moderator chooses the
@@ -253,6 +267,7 @@ class TestModeratingComments:
                                          moderators_comment.id,
                                          'distinguished': True})
         assert response.status_code == 200
+        assert db.session.get(PostReply, moderators_comment.id).distinguished is True
 
     def test_locking_a_comment(self, env):
         response = env.client.post('/api/alpha/comment/lock',
@@ -260,4 +275,6 @@ class TestModeratingComments:
                                    json={'comment_id': env.reply.id,
                                          'locked': True})
         assert response.status_code == 200
+        assert db.session.get(PostReply, env.reply.id).replies_enabled is False
+        assert ModLog.query.filter_by(action='lock_post_reply', reply_id=env.reply.id).count() == 1
 

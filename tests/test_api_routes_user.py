@@ -9,8 +9,9 @@ from flask import current_app, g
 
 from app import db
 from app.constants import NOTIF_USER
-from app.models import (Language, Notification, Site, User, UserBlock,
-                        UserFollower, UserNote)
+from app.models import (DomainBlock, Language, Notification, NotificationSubscription,
+                        RevokedToken, Site, User, UserBlock, UserFlair, UserFollower,
+                        UserNote)
 from tests.factories import (a_keypair, make_community, make_community_member,
                              make_domain, make_notification, make_post,
                              make_post_reply, make_user)
@@ -119,11 +120,22 @@ class TestSigningIn:
                                    json={'username': env.reader.user_name,
                                          'password': 'a good password'})
         assert response.status_code == 200
+        # the control: the same call with the wrong password is refused
+        wrong = env.client.post('/api/alpha/user/verify_credentials',
+                                json={'username': env.reader.user_name,
+                                      'password': 'not it'})
+        assert wrong.status_code == 400
 
     def test_signing_out(self, env):
+        """The token is revoked: the same token is refused afterwards."""
+        headers = auth(env.reader)
+        assert env.client.get('/api/alpha/user/unread_count', headers=headers).status_code == 200
         response = env.client.post('/api/alpha/user/logout',
-                                   headers=auth(env.reader), json={})
+                                   headers=headers, json={})
         assert response.status_code == 200
+        assert response.get_json() == {'success': True}
+        assert RevokedToken.query.count() == 1
+        assert env.client.get('/api/alpha/user/unread_count', headers=headers).status_code != 200
 
     def test_a_captcha(self, env):
         response = env.client.get('/api/alpha/user/get_captcha')
@@ -150,16 +162,29 @@ class TestNotifications:
         assert response.status_code == 200
         assert 'items' in response.get_json()
 
+    def unread(self, env):
+        """One unread notification for the reader, counted on their badge."""
+        db.session.add(Notification(title='a notification', user_id=env.reader.id,
+                                    author_id=env.other.id))
+        env.reader.unread_notifications = 1
+        db.session.commit()
+
     def test_marking_everything_read(self, env):
+        self.unread(env)
         response = env.client.post('/api/alpha/user/mark_all_as_read',
                                    headers=auth(env.reader), json={})
         assert response.status_code == 200
+        assert Notification.query.filter_by(user_id=env.reader.id, read=False).count() == 0
+        assert db.session.get(User, env.reader.id).unread_notifications == 0
 
     def test_marking_every_notification_read(self, env):
+        self.unread(env)
         response = env.client.put(
             '/api/alpha/user/mark_all_notifications_read',
             headers=auth(env.reader), json={})
         assert response.status_code == 200
+        assert Notification.query.filter_by(user_id=env.reader.id, read=False).count() == 0
+        assert db.session.get(User, env.reader.id).unread_notifications == 0
 
     def test_changing_one_notification(self, env):
         # Built here rather than with make_notification: that factory writes
@@ -184,6 +209,7 @@ class TestNotifications:
                                   json={'notif_id': notification.id,
                                         'read_state': True})
         assert response.status_code == 200
+        assert db.session.get(Notification, notification.id).read is True
 
 
 class TestRelationships:
@@ -202,6 +228,8 @@ class TestRelationships:
                                   json={'person_id': env.other.id,
                                         'subscribe': True})
         assert response.status_code == 200
+        assert NotificationSubscription.query.filter_by(
+            user_id=env.reader.id, entity_id=env.other.id, type=NOTIF_USER).count() == 1
 
     def test_following_and_unfollowing(self, env):
         # `user_id`, not `person_id`: these two name it that way
@@ -262,6 +290,7 @@ class TestRelationships:
                                    json={'domain': domain.name,
                                          'block': True})
         assert response.status_code == 200
+        assert DomainBlock.query.filter_by(user_id=env.reader.id, domain_id=domain.id).count() == 1
 
 
 class TestSettingsAndFlair:
@@ -271,13 +300,18 @@ class TestSettingsAndFlair:
                                   json={'show_nsfw': False,
                                         'default_sort_type': 'New'})
         assert response.status_code == 200
+        reader = db.session.get(User, env.reader.id)
+        assert (reader.hide_nsfw, reader.default_sort) == (1, 'new')
 
     def test_setting_flair_in_a_community(self, env):
+        # `flair_text` (UserSetFlairRequest): this row sent `flair`, which the schema drops, and so set nothing
         response = env.client.post('/api/alpha/user/set_flair',
                                    headers=auth(env.reader),
                                    json={'community_id': env.community.id,
-                                         'flair': 'a regular'})
+                                         'flair_text': 'a regular'})
         assert response.status_code == 200
+        assert UserFlair.query.filter_by(user_id=env.reader.id,
+                                         community_id=env.community.id).one().flair == 'a regular'
 
 
 class TestAdministering:

@@ -11,8 +11,10 @@ import pytest
 from flask import current_app, g
 
 from app import db
-from app.models import (Community, CommunityFlair, CommunityMember, Feed,
-                        FeedMember, InstanceBan, Language, Site, utcnow)
+from app.constants import NOTIF_COMMUNITY
+from app.models import (Community, CommunityBlock, CommunityFlair, CommunityMember, Feed,
+                        FeedMember, InstanceBan, Language, NotificationSubscription, Site,
+                        utcnow)
 from tests.factories import (a_keypair, make_community, make_community_ban,
                              make_community_flair, make_community_member,
                              make_local_feed, make_post, make_user)
@@ -166,6 +168,8 @@ class TestJoiningAndLeaving:
                                        json={'community_id': env.community.id,
                                              'block': block})
             assert response.status_code == 200
+            assert CommunityBlock.query.filter_by(
+                user_id=env.stranger.id, community_id=env.community.id).count() == int(block)
 
     def test_subscribing_and_unsubscribing(self, env):
         for subscribe in (True, False):
@@ -174,6 +178,9 @@ class TestJoiningAndLeaving:
                                       json={'community_id': env.community.id,
                                             'subscribe': subscribe})
             assert response.status_code == 200
+            assert NotificationSubscription.query.filter_by(
+                user_id=env.target.id, entity_id=env.community.id,
+                type=NOTIF_COMMUNITY).count() == int(subscribe)
 
 
 class TestWritingCommunities:
@@ -395,4 +402,5 @@ class TestFeeds:
                                    headers=auth(env.moderator),
                                    json={'feed_id': feed.id, 'deleted': True})
         assert response.status_code == 200
+        assert db.session.get(Feed, feed.id) is None
 
