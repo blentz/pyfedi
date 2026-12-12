@@ -2182,12 +2182,12 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                     if not announced and store_ap_json:
                         core_activity['cc'] = []  # cut very long list of instances
 
-                    if not isinstance(core_activity['object'], str):
+                    blocked_ap_id = _id_of(core_activity['object']).lower()   # AS2: a URI or an embedded actor
+                    if not blocked_ap_id:
                         log_incoming_ap(id, APLOG_USERBAN, APLOG_FAILURE, saved_json, 'Block object is not an actor ID')
                         return
                     blocker = user
                     already_banned = False
-                    blocked_ap_id = core_activity['object'].lower()
                     blocked = session.query(User).filter_by(ap_profile_id=blocked_ap_id).first()
                     if not blocked:
                         log_incoming_ap(id, APLOG_USERBAN, APLOG_IGNORED, saved_json, 'Does not exist here')
@@ -2269,13 +2269,12 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                             log_incoming_ap(id, APLOG_USERBAN, APLOG_SUCCESS, saved_json)
                             relay_moderation(community, blocker, core_activity, announced)
                     else:  # Mastodon does not have a target when blocking, only object
-                        if 'object' in core_activity and isinstance(core_activity['object'], str):
-                            if not blocker.has_blocked_user(blocked.id):
-                                session.add(UserBlock(blocker_id=blocker.id, blocked_id=blocked.id))
-                                session.commit()
-                                log_incoming_ap(id, APLOG_USERBLOCK, APLOG_SUCCESS, saved_json)
-                            else:
-                                log_incoming_ap(id, APLOG_USERBLOCK, APLOG_IGNORED, saved_json, 'Already blocked')
+                        if not blocker.has_blocked_user(blocked.id):
+                            session.add(UserBlock(blocker_id=blocker.id, blocked_id=blocked.id))
+                            session.commit()
+                            log_incoming_ap(id, APLOG_USERBLOCK, APLOG_SUCCESS, saved_json)
+                        else:
+                            log_incoming_ap(id, APLOG_USERBLOCK, APLOG_IGNORED, saved_json, 'Already blocked')
 
                     return
 
@@ -2487,10 +2486,10 @@ def process_inbox_request(request_json, store_ap_json, relay_id=None, announce_v
                             core_activity['object']['cc'] = []
 
                         unblocker = user
-                        if not isinstance(core_activity['object'].get('object'), str):
+                        unblocked_ap_id = _id_of(core_activity['object'].get('object')).lower()   # as Block above
+                        if not unblocked_ap_id:
                             log_incoming_ap(id, APLOG_USERBAN, APLOG_FAILURE, saved_json, 'Block object is not an actor ID')
                             return
-                        unblocked_ap_id = core_activity['object']['object'].lower()
                         unblocked = session.query(User).filter_by(ap_profile_id=unblocked_ap_id).first()
                         if not unblocked:
                             log_incoming_ap(id, APLOG_USERBAN, APLOG_IGNORED, saved_json, 'Does not exist here')
