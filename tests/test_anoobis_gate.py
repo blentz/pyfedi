@@ -108,8 +108,12 @@ def test_a_pass_a_member_and_a_post_go_through(on):  # noqa: F811
         session['_user_id'] = str(user.id)
         session['_fresh'] = True
     assert member.get('/communities').status_code == 200
-    with patch('app.anoobis.decision', side_effect=AssertionError('asked')):
-        assert on.test_client().post('/communities', headers={'User-Agent': DESKTOP}).status_code != 302 or True
+    # A POST is never challenged: the gate does not ask for a decision, so the request reaches the router, which
+    # answers this GET-only page's 405 rather than the challenge's 302.
+    with patch('app.anoobis.decision', side_effect=AssertionError('asked')) as decided:
+        response = on.test_client().post('/communities', headers={'User-Agent': DESKTOP})
+    assert response.status_code == 405
+    assert decided.call_args is None
 
 
 def test_off_nothing_is_challenged(on, monkeypatch):  # noqa: F811
@@ -186,7 +190,9 @@ def test_a_relay_never_meets_the_challenge_or_the_tarpit(on, agent, accept):  # 
 
 
 def test_a_relays_inbox_post_is_never_decided(on):  # noqa: F811
-    with patch('app.anoobis.decision', side_effect=AssertionError('asked')):
+    with patch('app.anoobis.decision', side_effect=AssertionError('asked')) as decided:
         response = on.test_client().post('/inbox', data='{}', headers={
             'User-Agent': RELAY_AGENTS[0], 'Content-Type': 'application/activity+json'})
     assert response.status_code != 302
+    assert 'location' not in response.headers
+    assert decided.call_args is None
