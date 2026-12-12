@@ -1726,6 +1726,7 @@ def register(app):
                                        ExtraArgs=extra_args)
                     except Exception as e:
                         print(f"Error uploading {local_file}: {e}")
+                        continue   # keep the only copy and the record that names it; a later run tries again
                     os.unlink(local_file)
                     file.source_url = new_path
                     print(new_path)
