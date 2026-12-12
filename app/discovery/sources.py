@@ -39,7 +39,8 @@ def fetch_json(url: str, params: dict | None = None, headers: dict | None = None
     except httpx.HTTPError as error:
         current_app.logger.info(f'discovery: {url} failed: {type(error).__name__}')
         return None
-    except ValueError:   # httpx.URL refuses a malformed url
+    except (ValueError, httpx.InvalidURL):   # httpx.URL refuses a malformed url (InvalidURL is no ValueError)
+        current_app.logger.info(f'discovery: {url} is not a url httpx can fetch')
         return None
     if status != 200:
         current_app.logger.info(f'discovery: {url} answered {status}')

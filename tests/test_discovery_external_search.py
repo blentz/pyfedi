@@ -152,3 +152,15 @@ def test_a_payload_with_no_data_list_is_logged_without_the_query(db_session, ans
 def test_a_url_keeps_its_path_parameters():
     assert external_search.clean_video_url('https://tube.example/videos/watch/1;x?y=1') == (
         'https://tube.example/videos/watch/1;x?y=1', 'tube.example')
+
+
+@pytest.mark.parametrize('url', ['https://[::1/', 'https://x.example:notaport/'])
+def test_fetch_json_answers_none_for_a_url_httpx_cannot_parse(monkeypatch, app, url):
+    """Audit L7: httpx.URL refuses a malformed url with httpx.InvalidURL, which is neither a ValueError nor an
+    httpx.HTTPError, so it escaped fetch_json to its caller. That is no answer, as a transport error is, and nothing
+    is fetched."""
+    fetched = []
+    monkeypatch.setattr(sources, 'get_request_capped', lambda *args, **kwargs: fetched.append(args) or (200, b'{}'))
+    with app.app_context():
+        assert sources.fetch_json(url, params={'q': 'x'}) is None
+    assert fetched == []
