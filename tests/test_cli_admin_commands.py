@@ -122,8 +122,8 @@ def test_detect_vote_manipulation_reports_two_accounts_voting_alike(commands, mo
 
     output = commands.invoke('detect_vote_manipulation')
 
-    assert f'{alike[0].link()} votes the same as {alike[1].link()}' in output
-    assert output.count('votes the same as') == 1
+    pairs = [line.split(' votes the same as ') for line in output.splitlines() if 'votes the same as' in line]
+    assert [sorted(pair) for pair in pairs] == [sorted(user.link() for user in alike)]   # users come in no set order
 
 
 def test_find_alt_accounts_lists_same_name_accounts_elsewhere(commands, tmp_path):
