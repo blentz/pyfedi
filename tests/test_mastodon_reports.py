@@ -2,6 +2,7 @@
 status is a report on its post or comment, as the web's and the alpha API's are (app.shared.post.report_post,
 app.shared.reply.report_reply); an account reported with no status is a report on the person
 (app.shared.user.report_user)."""
+import re
 from itertools import count
 
 import pytest
@@ -50,6 +51,9 @@ def test_a_reported_status_is_a_report_on_its_post(world):
     assert body['id'] == str(report.id) and body['category'] == 'spam' and body['comment'] == 'Selling things'
     assert body['status_ids'] == [ids.status_id(world['post'])] and body['action_taken'] is False
     assert body['target_account']['id'] == str(world['author'].id) and body['forwarded'] is False
+    # the fixed shape every other Mastodon entity has (app.mastodon.entities.timestamp), not isoformat's
+    assert body['created_at'] == report.created_at.strftime('%Y-%m-%dT%H:%M:%S.000Z')
+    assert re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.000Z', body['created_at'])
 
 
 def test_each_reported_status_is_reported_a_comment_on_its_comment(world):

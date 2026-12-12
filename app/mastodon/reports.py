@@ -9,7 +9,7 @@ from flask import g, jsonify, request
 from app.constants import SRC_API
 from app.local_only import found_here
 from app.mastodon import bp, ids
-from app.mastodon.entities import account
+from app.mastodon.entities import account, timestamp
 from app.mastodon.errors import failure
 from app.mastodon.timelines import readable
 from app.models import Post, User
@@ -85,7 +85,7 @@ def create_report():
     except Exception as error:
         return failure(error)
     return jsonify({'id': str(report.id), 'action_taken': False, 'action_taken_at': None, 'category': category,
-                    'comment': comment, 'forwarded': forward, 'created_at': report.created_at.isoformat() + 'Z',
+                    'comment': comment, 'forwarded': forward, 'created_at': timestamp(report.created_at),
                     'status_ids': [ids.status_id(row) for row in rows], 'rule_ids': None,
                     'target_account': account(person, g.oauth_user.id)})
 
