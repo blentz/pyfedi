@@ -39,13 +39,14 @@ def reachable() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(not reachable(), reason='no BTCPay Server on regtest')
-
-
 @pytest.fixture(scope='module', autouse=True)
 def real_network_to_these_two():
+    """Lets these two hosts through, and skips the module when the regtest stack is not up. Asked here rather than at
+    import, so collecting the suite (or any other file) never makes a network call."""
     with respx.mock(assert_all_called=False) as router:
         router.route(host__in=['btcpayserver', 'bitcoind']).pass_through()
+        if not reachable():
+            pytest.skip('no BTCPay Server on regtest')
         yield
 
 
