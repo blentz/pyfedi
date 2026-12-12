@@ -251,12 +251,6 @@ def remove(asset) -> None:
     db.session.delete(asset)   # its file goes once this commits (_deleted, below)
 
 
-def remove_owner(kind: str, owner_id: int) -> None:
-    """Every asset of an owner that is being removed, files and all."""
-    for asset in assets_of(kind, owner_id):
-        db.session.delete(asset)
-
-
 _PENDING = 'token_asset_unlink'
 
 
