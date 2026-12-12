@@ -1210,15 +1210,25 @@ def register(app):
         publish_scheduled_posts()
 
     def publish_scheduled_posts():
+            """Publish each scheduled post that is due. One post that cannot be published is logged and skipped, as
+            requeue_stuck_media does: this runs inside send-queue's minute, whose other work must still run."""
             for post in Post.query.filter(Post.status == POST_STATUS_SCHEDULED, Post.deleted == False,
-                                          Post.scheduled_for != None):
-                if post.timezone is None:
+                                          Post.scheduled_for != None).order_by(Post.id).all():
+                post_id = post.id   # read now: the rollback expires the post
+                try:
+                    publish_scheduled_post(post)
+                except Exception as error:
+                    db.session.rollback()
+                    current_app.logger.error(f'publish_scheduled_posts: post {post_id}: {error!r}')
+
+    def publish_scheduled_post(post):
+                if not post.timezone:
                     # an author who never chose a timezone schedules in UTC: without one the post was never published
                     post.timezone = post.author.timezone or 'UTC'
-                if post.scheduled_for and post.timezone:
+                if post.scheduled_for and post.timezone:  # pragma: no branch -- the query and the line above set both
                     date_with_tz = post.scheduled_for.replace(tzinfo=ZoneInfo(post.timezone))
                     if date_with_tz.astimezone(ZoneInfo('UTC')) > utcnow(naive=False):
-                        continue
+                        return
                     if post.repeat and post.repeat != 'none' and media_of(post) is not None:
                         # A copy takes every column, the media record, url and image_id with them: every copy
                         # would share one file and thumbnail, and purging any one would remove them for all
@@ -1236,7 +1246,7 @@ def register(app):
                         if next_occurrence:
                             post.scheduled_for = next_occurrence
                             db.session.commit()
-                        continue
+                        return
                     # One shot scheduled post
                     if not next_occurrence:
                         post.status = POST_STATUS_PUBLISHED
@@ -1246,9 +1256,10 @@ def register(app):
                         post.title = render_from_tpl(post.title)
                         post.community.last_active = utcnow()   # the community feed's ETag is its last_active
                         if post.type == POST_TYPE_POLL:
+                            # its end was set when it was written: keep the duration its author chose from now
                             poll = db.session.get(Poll, post.id)
-                            time_difference = poll.end_poll - post.created_at
-                            poll.end_poll += time_difference
+                            if poll is not None and poll.end_poll is not None:
+                                poll.end_poll = post.posted_at + (poll.end_poll - post.created_at)
                         db.session.commit()
 
                         # Federate post
@@ -1987,7 +1998,8 @@ def register(app):
 
                             pop3.quit()
 
-                        # Keep track of how many times email to an account has bounced. After 2 bounces, disable email sending to them
+                        # Keep track of how many times email to an account has bounced. Each run counts a bounce until 3 are counted;
+                        # the 4th bounce turns off email to them (newsletter and unread-notification digests)
                         for bounced_email in emails:
                             bounced_accounts = session.query(User).filter_by(email=bounced_email.strip()).all()
                             for account in bounced_accounts:
