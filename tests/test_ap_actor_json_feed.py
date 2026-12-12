@@ -581,12 +581,20 @@ class TestOwnersUrl:
         assert actor_json_to_model(document, '~news', PEER) is None
         assert db.session.query(Feed).count() == 0
 
-    def test_a_moderators_object_is_refused(self, app, db_session):
-        """D233, fixed. With no isinstance test on the `moderators` arm, a
-        collection object became owners_url and was handed to get_request.
-        It now leaves owners_url None and is refused like a missing key."""
-        peer_instance(PEER)
+    def test_a_moderators_object_is_read_by_its_id(self, app, db_session, http_mock):
+        """D233, then audit F4. With no isinstance test, a collection object
+        became owners_url and was handed to get_request; D233 refused it. AS2
+        Core §4.1 lets any object-valued property be an embedded object or its
+        URI, and a consumer takes the embedded one's `id`: that is fetched."""
+        _peer_with_one_owner(http_mock)
         document = _feed(fields={'moderators': {'type': 'OrderedCollection', 'id': _owners_url()}})
+        feed = actor_json_to_model(document, '~news', PEER)
+        assert feed.ap_moderators_url == _owners_url()
+
+    @pytest.mark.parametrize('moderators', [{'type': 'OrderedCollection'}, {'id': 42}, '', 7])
+    def test_a_moderators_value_with_no_usable_id_is_refused(self, app, db_session, moderators):
+        peer_instance(PEER)
+        document = _feed(fields={'moderators': moderators})
         assert actor_json_to_model(document, '~news', PEER) is None
         assert db.session.query(Feed).count() == 0
 

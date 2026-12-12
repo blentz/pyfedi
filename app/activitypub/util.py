@@ -1819,8 +1819,8 @@ def refresh_community_profile_task(community_id, activity_json=None):
                     remote = not community.is_local()
                     if 'attributedTo' in activity_json and isinstance(activity_json['attributedTo'], str):  # lemmy and mbin
                         mods_url = activity_json['attributedTo']
-                    elif 'moderators' in activity_json and isinstance(activity_json['moderators'], str):  # kbin
-                        mods_url = activity_json['moderators']
+                    elif _id_of(activity_json.get('moderators')):  # kbin
+                        mods_url = _id_of(activity_json['moderators'])   # a URI or an embedded collection (AS2 §4.1)
                     else:
                         mods_url = None
 
@@ -2125,8 +2125,8 @@ def refresh_feed_profile_task(feed_id, activity_json=None):
                 if activity_json:
                     if 'attributedTo' in activity_json and isinstance(activity_json['attributedTo'], str):  # lemmy, mbin, and our feeds
                         owners_url = activity_json['attributedTo']
-                    elif 'moderators' in activity_json and isinstance(activity_json['moderators'], str):  # kbin, and our feeds
-                        owners_url = activity_json['moderators']
+                    elif _id_of(activity_json.get('moderators')):  # kbin, and our feeds
+                        owners_url = _id_of(activity_json['moderators'])   # a URI or an embedded collection (AS2 §4.1)
                     else:
                         owners_url = None
 
@@ -2602,8 +2602,8 @@ def actor_json_to_model(activity_json, address, server):
             return community
         if 'attributedTo' in activity_json and isinstance(activity_json['attributedTo'], str):  # lemmy and mbin
             mods_url = activity_json['attributedTo']
-        elif 'moderators' in activity_json and isinstance(activity_json['moderators'], str):  # kbin
-            mods_url = activity_json['moderators']
+        elif _id_of(activity_json.get('moderators')):  # kbin
+            mods_url = _id_of(activity_json['moderators'])   # a URI or an embedded collection (AS2 §4.1)
         else:
             mods_url = None
 
@@ -2815,8 +2815,8 @@ def actor_json_to_model(activity_json, address, server):
             return feed
         if 'attributedTo' in activity_json and isinstance(activity_json['attributedTo'], str):  # lemmy, mbin, and our feeds
             owners_url = activity_json['attributedTo']
-        elif 'moderators' in activity_json and isinstance(activity_json['moderators'], str):  # kbin, and our feeds
-            owners_url = activity_json['moderators']
+        elif _id_of(activity_json.get('moderators')):  # kbin, and our feeds
+            owners_url = _id_of(activity_json['moderators'])   # a URI or an embedded collection (AS2 §4.1)
         else:
             owners_url = None
 
@@ -2831,7 +2831,8 @@ def actor_json_to_model(activity_json, address, server):
         # these users will be added to feedmember db entries at the bottom of this function
         if owners_url is None:
             # The third arm of the owners_url choice above, taken also by a
-            # 'moderators' key that is not a string (D233), leaves owners_url
+            # 'moderators' key that is neither a string nor an embedded object
+            # with a string id (D233, audit F4), leaves owners_url
             # as None. Passing
             # that to get_request used to be the only way this branch reported
             # the problem, and it reported it inconsistently: with DEBUG off
@@ -2843,7 +2844,7 @@ def actor_json_to_model(activity_json, address, server):
             current_app.logger.error(
                 f"actor_json_to_model: {activity_json['id']} names no owners "
                 f"collection -- it has neither a string attributedTo nor a "
-                f"moderators url, so the feed has no owner to belong to")
+                f"moderators url or object, so the feed has no owner to belong to")
             return None
         owner_users = []
         owners_data = get_request(owners_url, headers={'Accept': AP_FETCH_ACCEPT})
@@ -3057,9 +3058,9 @@ def actor_json_to_model(activity_json, address, server):
         owner = None
         if isinstance(activity_json.get('attributedTo'), str):
             owner = find_actor_or_create(activity_json['attributedTo'])
-        elif activity_json.get('moderators'):
+        elif _id_of(activity_json.get('moderators')):
             try:
-                owners_data = get_request(activity_json['moderators'], headers={'Accept': 'application/activity+json'})
+                owners_data = get_request(_id_of(activity_json['moderators']), headers={'Accept': 'application/activity+json'})
                 if owners_data.status_code == 200:
                     owners_json = owners_data.json()
                     if owners_json.get('orderedItems'):
@@ -3085,7 +3086,7 @@ def actor_json_to_model(activity_json, address, server):
                               ap_following_url=activity_json.get('following'),
                               ap_inbox_url=activity_json['endpoints']['sharedInbox'] if 'endpoints' in activity_json else activity_json['inbox'],
                               ap_outbox_url=activity_json.get('outbox'),
-                              ap_moderators_url=activity_json.get('moderators'),
+                              ap_moderators_url=_id_of(activity_json.get('moderators')) or None,
                               ap_fetched_at=utcnow(),
                               ap_domain=server.lower(),
                               public_key=activity_json['publicKey']['publicKeyPem'],
