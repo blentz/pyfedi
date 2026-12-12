@@ -41,21 +41,50 @@ def _messages(activity):
     return [log.exception_message for log in ActivityPubLog.query.filter_by(activity_id=activity['id']).all()]
 
 
-def test_a_same_origin_inner_activity_is_trusted_on_the_groups_signature():
-    inner = _like('https://peer.example/activities/like/1', 'https://elsewhere.example/u/bob')
+def test_a_same_origin_inner_activity_by_the_groups_own_member_is_trusted_on_the_groups_signature():
+    """Lemmy and Mbin: a community announces its own users' activities, whose ids its own server gave them
+    (lemmy-0.19.22/activities/community/announce_create_page.json)."""
+    inner = _like('https://peer.example/activities/like/1', 'https://peer.example/u/bob')
 
     assert verify_announced_inner(_announce(inner)) == (inner, None)
 
 
-@pytest.mark.parametrize('group, inner_id', [
-    ('https://Peer.Example:443/c/microblogs', 'https://peer.example/activities/like/1'),
-    ('https://peer.example/c/microblogs', 'https://PEER.example:443/activities/like/1'),
+@pytest.mark.parametrize('actor', ['https://elsewhere.example/u/bob',
+                                   {'id': 'https://elsewhere.example/u/bob', 'type': 'Person'},
+                                   42, {'type': 'Person'}, 'not a url'])
+def test_an_inner_activity_on_the_groups_host_by_an_actor_elsewhere_is_dropped(actor):
+    """Audit F1: the Group's host may vouch only for activities of actors on that host. No peer gives an activity
+    an id on the Group's host and an actor on another (Lemmy and Mbin keep the id the author's server gave it), so
+    this shape is a Group attributing a vote, an Add or a Block to an account it does not host."""
+    inner = _like('https://peer.example/activities/like/1', actor)
+
+    assert verify_announced_inner(_announce(inner)) == (None, 'Announced activity host does not match its actor')
+
+
+def test_a_remote_users_activity_whose_id_is_on_that_users_host_is_still_trusted():
+    """Lemmy and Mbin: a community announces a remote member's activity with the id that member's server gave it."""
+    inner = _like('https://other.example/activities/like/1', 'https://other.example/u/bob')
+
+    assert verify_announced_inner(_announce(inner)) == (inner, None)
+
+
+@pytest.mark.parametrize('group, inner_id, actor', [
+    ('https://Peer.Example:443/c/microblogs', 'https://peer.example/activities/like/1', 'https://peer.example/u/bob'),
+    ('https://peer.example/c/microblogs', 'https://PEER.example:443/activities/like/1', 'https://peer.example/u/bob'),
+    ('https://peer.example/c/microblogs', 'https://peer.example/activities/like/1', 'https://Peer.EXAMPLE:443/u/bob'),
 ])
-def test_hosts_differing_only_by_case_or_port_are_the_same_origin(group, inner_id):
+def test_hosts_differing_only_by_case_or_port_are_the_same_origin(group, inner_id, actor):
     """Review Focus 3."""
-    inner = _like(inner_id, 'https://elsewhere.example/u/bob')
+    inner = _like(inner_id, actor)
 
     assert verify_announced_inner(_announce(inner, group=group)) == (inner, None)
+
+
+def test_an_inner_activity_on_the_groups_host_by_an_actor_elsewhere_is_dropped_even_ld_signed():
+    inner = _like('https://peer.example/activities/like/1', 'https://elsewhere.example/u/bob')
+
+    assert verify_announced_inner(_announce(inner), ld_signed=True) == \
+        (None, 'Announced activity host does not match its actor')
 
 
 def test_a_cross_origin_inner_activity_whose_actor_is_on_another_host_is_dropped():

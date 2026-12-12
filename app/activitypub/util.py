@@ -7501,8 +7501,8 @@ def verify_announced_inner(announce: dict, community=None,
     `(None, reason)` to drop.
 
     The Group's HTTP signature proves only that the Group sent the Announce. An inner activity published on the
-    Group's own host is the Group's to vouch for; one from any other host must at least name an actor on that
-    same host. Returns `(inner, None)` to process -- `inner` may be replaced by what its origin serves -- or
+    Group's own host by an actor on that host (or naming no actor) is the Group's to vouch for; any inner activity
+    that names an actor must name one on the inner id's own host. Returns `(inner, None)` to process -- `inner` may be replaced by what its origin serves -- or
     `(None, reason)` to drop, the reason going into the incoming-activity log.
 
     An inner activity without a usable id is refused here, before its actor is looked up (ruling R-INNERID): the
@@ -7524,8 +7524,13 @@ def verify_announced_inner(announce: dict, community=None,
     if not inner_host:
         return None, 'Announced activity id has no host'
     content_activity = inner.get('type') in ('Create', 'Update', 'Delete')
-    if inner_host == host_of(_id_of(announce['actor'])) and not (ld_signed and content_activity):
-        return inner, None
+    if inner_host == host_of(_id_of(announce['actor'])):
+        # the Group's host vouches only for its own actors' activities (audit F1): no peer gives an activity an id on
+        # the Group's host and an actor elsewhere, so that shape is a Group speaking for an account it does not host
+        if 'actor' in inner and host_of(_id_of(inner['actor'])) != inner_host:
+            return None, 'Announced activity host does not match its actor'
+        if not (ld_signed and content_activity):
+            return inner, None
     if 'actor' not in inner:
         return None, 'Announced activity from another host has no actor'
     # inner_host is non-empty here, so an actor whose host cannot be parsed ('') can only compare unequal

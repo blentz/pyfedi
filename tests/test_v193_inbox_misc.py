@@ -48,7 +48,8 @@ def two_communities(app, db_session, monkeypatch):
 
 
 def announced(world, inner):
-    inner = {'id': f'https://announcer.example/activities/{inner["type"].lower()}/1', 'actor': world.mod.ap_profile_id,
+    """The inner id is on its actor's host, as Lemmy and Mbin send it: the Group vouches for no other shape (audit F1)."""
+    inner = {'id': f'https://peer.example/activities/{inner["type"].lower()}/1', 'actor': world.mod.ap_profile_id,
              **inner}
     return inbox_activity(world.announcer, activity_type='Announce', object=inner)
 
