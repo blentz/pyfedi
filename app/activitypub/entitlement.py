@@ -150,7 +150,7 @@ def server_actor_key(document, owner: str, key_id: str) -> str | None:
 def server_actor_url(key_id: str) -> str | None:
     """The server actor `key_id` names, when it has a server actor's shape: https, no userinfo, explicit port, query
     or parameters, and a path of '/' (Lemmy), '/actor' (Mastodon, PieFed), '/i/actor' (Mbin) or '/users/<its host>'
-    (GoToSocial). Else None: a keyId cannot steer the fetch to another port or path of a server we federate with."""
+    (GoToSocial, whose keyId is that path followed by '/main-key'). Else None: a keyId cannot steer the fetch to another port or path of a server we federate with."""
     owner = key_id.split('#', 1)[0].strip()
     try:
         parsed = urlparse(owner)
@@ -161,9 +161,12 @@ def server_actor_url(key_id: str) -> str | None:
     if parsed.scheme != 'https' or not host or parsed.username is not None or parsed.password is not None \
             or port is not None or parsed.query or parsed.params or parsed.netloc.lower() != host:
         return None
-    if parsed.path not in ('/', '/actor', '/i/actor', f'/users/{host}'):
+    path = parsed.path
+    if path == f'/users/{host}/main-key':   # GoToSocial's keyId is '<actor>/main-key', a path rather than a fragment
+        path = f'/users/{host}'
+    if path not in ('/', '/actor', '/i/actor', f'/users/{host}'):
         return None
-    return f'https://{host}{parsed.path}'
+    return f'https://{host}{path}'
 
 
 def _within_fetch_budget() -> bool:

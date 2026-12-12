@@ -83,6 +83,21 @@ def test_mastodons_instance_actor_is_learned_too(app, peers):
     assert db.session.get(Instance, peers.masto.id).server_actor_id == MASTODON
 
 
+def test_a_gotosocial_instance_actor_signing_with_its_path_key_id_is_learned(app, peers):
+    """Audit F5. GoToSocial's instance actor is '/users/<its host>' and its keyId '<actor>/main-key'; the keyId was
+    refused as no server actor's shape, so its signed fetches were treated as unsigned under secure mode."""
+    gts_actor = 'https://gts.example/users/gts.example'
+    gts_key_id = f'{gts_actor}/main-key'
+    gts_private, gts_public = a_keypair()
+    gts = make_instance('gts.example', software='gotosocial')
+    peers.documents[gts_actor] = server_actor(gts_actor, gts_public, key_id=gts_key_id, type='Person')
+    signer = SimpleNamespace(private_key=gts_private, ap_profile_id=gts_actor)
+
+    assert get_post(app, peers, signer, key_id=gts_key_id).status_code == 200
+    assert peers.fetch.call_args.args[0] == gts_actor
+    assert db.session.get(Instance, gts.id).server_actor_id == gts_actor
+
+
 def test_a_learned_key_is_used_again_without_a_fetch(app, peers):
     get_post(app, peers, peers.lemmy_signer)
     peers.fetch.reset_mock()
@@ -302,8 +317,18 @@ def test_an_instance_signer_gets_the_host_rules_of_its_server(app, db_session):
     ('https://lemmy.example/#main-key', 'https://lemmy.example/'),
     ('https://Masto.Example/actor#main-key', 'https://masto.example/actor'),
     ('https://mbin.example/i/actor#main-key', 'https://mbin.example/i/actor'),
-    ('https://gts.example/users/gts.example/main-key', None),       # GoToSocial's keyId path is not the actor's
+    # GoToSocial publishes its key as '<actor>/main-key' (a path, not a fragment): the actor is the path before it
+    ('https://gts.example/users/gts.example/main-key', 'https://gts.example/users/gts.example'),
+    ('https://GTS.example/users/gts.example/main-key', 'https://gts.example/users/gts.example'),
     ('https://gts.example/users/gts.example#main-key', 'https://gts.example/users/gts.example'),
+    ('https://gts.example/users/other.example/main-key', None),      # another server's name
+    ('https://gts.example/users/gts.example/other-key', None),       # not GoToSocial's key path
+    ('https://gts.example/users/gts.example/main-key/x', None),      # a longer path
+    ('https://gts.example/users/gts.example/main-key/', None),       # a trailing slash
+    ('https://gts.example/actor/main-key', None),                    # '/main-key' only after GoToSocial's actor path
+    ('https://gts.example/main-key', None),
+    ('https://gts.example/users/gts.example/main-key?x=1', None),    # a query
+    ('https://gts.example/users/gts.example/../main-key', None),
     ('https://lemmy.example:8443/#main-key', None),                  # another port
     ('https://lemmy.example:443/#main-key', None),                   # an explicit port at all
     ('http://lemmy.example/#main-key', None),                        # not https
