@@ -173,9 +173,16 @@ class TestTheModlog:
 
 class TestTheSearchSuggestions:
     def test_it_answers(self, env):
+        # `suspect_user_name` is the field it reads; this row sent `search`, which it ignores
         response = env.client.post('/modlog/search_suggestions',
-                                   data={'search': 'user'})
+                                   data={'suspect_user_name': env.suspect.user_name.upper()})
         assert response.status_code == 200
+        assert f"<option value='{env.suspect.user_name}'>" in response.get_data(as_text=True)
+
+    def test_the_user_name_field_is_read_when_the_suspect_one_is_empty(self, env):
+        response = env.client.post('/modlog/search_suggestions',
+                                   data={'suspect_user_name': '', 'user_name': env.moderator.user_name})
+        assert f"<option value='{env.moderator.user_name}'>" in response.get_data(as_text=True)
 
 
 class TestTheCommunityDirectory:

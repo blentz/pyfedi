@@ -79,6 +79,7 @@ def test_the_session_cookie_signs_in_what_follows(world):
 
 
 def test_basic_signs_in_any_call_without_a_login_first(world):
+    assert world['client'].post('/api/2/auth/gpalice/logout.json').status_code == 401   # the control: no credentials
     response = world['client'].post('/api/2/auth/gpalice/logout.json', headers=_basic('gpalice', world['password']))
     assert response.status_code == 200
 

@@ -34,6 +34,13 @@ def _exchange(world, the_code, **fields):
     return world['client'].post('/oauth/token', data={name: value for name, value in data.items() if value is not None})
 
 
+def _issued_to(response, world):
+    """The access token answered is stored for the code's user and app, and the code is spent."""
+    stored = tokens.token_for(response.get_json()['access_token'])
+    assert (stored.user_id, stored.app_id) == (world['user'].id, world['app'].id)
+    assert OAuthCode.query.count() == 0
+
+
 def test_a_code_becomes_a_token_as_mastodon_answers(world):
     response = _exchange(world, _code(world))
     assert response.status_code == 200, response.get_data(as_text=True)
@@ -53,6 +60,7 @@ def test_the_app_may_authenticate_with_basic(world):
                                     data={'grant_type': 'authorization_code', 'code': _code(world),
                                           'redirect_uri': CALLBACK})
     assert response.status_code == 200, response.get_data(as_text=True)
+    _issued_to(response, world)
 
 
 def test_the_request_may_be_json(world):
@@ -60,6 +68,7 @@ def test_the_request_may_be_json(world):
         'grant_type': 'authorization_code', 'code': _code(world), 'redirect_uri': CALLBACK,
         'client_id': world['app'].client_id, 'client_secret': world['secret']})
     assert response.status_code == 200, response.get_data(as_text=True)
+    _issued_to(response, world)
 
 
 def test_a_json_body_that_is_not_an_object_is_refused(world):
@@ -202,6 +211,8 @@ def test_tokens_are_issued_on_a_private_instance(app, private):
     response = app.test_client().post('/oauth/token', data={
         'grant_type': 'client_credentials', 'client_id': registered.client_id, 'client_secret': secret})
     assert response.status_code == 200, response.get_data(as_text=True)
+    stored = tokens.token_for(response.get_json()['access_token'])
+    assert (stored.app_id, stored.user_id) == (registered.id, None)   # the app's own token: nobody's account
 
 
 def test_a_json_field_that_is_not_a_string_is_left_out(world):
@@ -209,6 +220,7 @@ def test_a_json_field_that_is_not_a_string_is_left_out(world):
         'grant_type': 'authorization_code', 'code': _code(world), 'redirect_uri': CALLBACK,
         'client_id': world['app'].client_id, 'client_secret': world['secret'], 'extra': 5})
     assert response.status_code == 200, response.get_data(as_text=True)
+    _issued_to(response, world)
 
 
 def test_a_refresh_needs_the_apps_secret(world):

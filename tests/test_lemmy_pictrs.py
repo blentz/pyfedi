@@ -68,6 +68,7 @@ def test_the_token_in_a_header_works_too(world):
     response = world['client'].post('/pictrs/image', data=_images(), content_type='multipart/form-data',
                                     headers={'Authorization': f"Bearer {world['jwt']}"})
     assert response.status_code == 200
+    assert response.get_json()['msg'] == 'ok' and world['stored'] == ['test.jpg']
 
 
 def test_an_upload_needs_a_login_and_a_few_images(world):
@@ -104,6 +105,7 @@ def test_an_upload_works_on_a_private_instance(private, app, stored):
     client = _with_cookie(app.test_client(), app, person.encode_jwt_token())
     response = client.post('/pictrs/image', data=_images(), content_type='multipart/form-data')
     assert response.status_code == 200, response.get_data(as_text=True)
+    assert response.get_json()['msg'] == 'ok' and stored == ['test.jpg']
 
 
 def test_uploads_share_alphas_limit(onion_guard_limits_limited_app, api_baseline, monkeypatch, stored):

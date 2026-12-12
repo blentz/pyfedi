@@ -294,19 +294,27 @@ class TestEditingAnAccountAsAnAdmin:
         an_admin(env, 'administer all users')
         token = csrf(env.app, env.client)
         response = env.client.post(f'/admin/user/{env.member.id}/edit',
-                                   data=self.payload(env, token))
+                                   data=self.payload(env, token, hide_nsfw='2'))
         assert response.status_code == 302
+        self.saved_without_images(env)
+
+    def saved_without_images(self, env):
+        """The rest of the form was saved, and no avatar or banner came out of the missing files."""
+        member = db.session.get(User, env.member.id)
+        assert member.hide_nsfw == 2
+        assert (member.avatar_id, member.cover_id) == (None, None)
 
     def test_one_with_the_fields_present_but_empty(self, env):
         an_admin(env, 'administer all users')
         token = csrf(env.app, env.client)
-        data = self.payload(env, token)
+        data = self.payload(env, token, hide_nsfw='2')
         data['profile_file'] = (io.BytesIO(b''), '')
         data['banner_file'] = (io.BytesIO(b''), '')
         response = env.client.post(f'/admin/user/{env.member.id}/edit',
                                    data=data,
                                    content_type='multipart/form-data')
         assert response.status_code == 302
+        self.saved_without_images(env)
 
     def test_an_account_nobody_holds(self, env):
         an_admin(env, 'administer all users')
@@ -337,6 +345,8 @@ class TestImportingABanList:
                   'import_file': (io.BytesIO(b''), '')},
             content_type='multipart/form-data')
         assert response.status_code == 302
+        assert 'ban_lists' in response.headers['Location']
+        assert BannedInstances.query.count() == 0
 
     def test_a_file_that_is_not_json(self, env):
         an_admin(env, 'change instance settings')
@@ -377,6 +387,7 @@ class TestImportingABanList:
                                    data={'export_submit': 'Export',
                                          'csrf_token': token})
         assert response.status_code == 200
+        assert json.loads(response.data)['banned_instances'] == ['nasty.test']
 
     def test_the_screen_itself(self, env):
         an_admin(env, 'change instance settings')

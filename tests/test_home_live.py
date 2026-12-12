@@ -133,7 +133,8 @@ class TestHomeLiveFragment:
         home.post()
         login(home.client, home.reader)
 
-        assert home.client.get(self.url('media')).status_code == 204
+        response = home.client.get(self.url('media'))
+        assert response.status_code == 204 and response.get_data() == b''
 
     def test_nothing_new_is_204(self, home):
         latest = home.post()

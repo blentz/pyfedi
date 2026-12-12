@@ -97,6 +97,8 @@ def test_a_bad_json_registration_is_refused(client, body):
 def test_a_custom_scheme_redirect_is_accepted(client):
     response = client.post('/api/v1/apps', json={'client_name': 'A', 'redirect_uris': 'org.joinmastodon.android://cb'})
     assert response.status_code == 200
+    assert response.get_json()['redirect_uris'] == ['org.joinmastodon.android://cb']
+    assert OAuthApp.query.one().redirect_uri_list() == ['org.joinmastodon.android://cb']
 
 
 @pytest.mark.parametrize('uri', ['https://a.example/cb\njavascript:alert(1)', 'https://a.example/c b',
@@ -123,6 +125,8 @@ def test_an_app_registers_on_a_private_instance_before_anybody_signs_in(app, pri
     """An app registers before it can send anyone to log in, as with Mastodon's own private servers."""
     response = app.test_client().post('/api/v1/apps', data={'client_name': 'Tusky', 'redirect_uris': TUSKY})
     assert response.status_code == 200, response.get_data(as_text=True)
+    registered = OAuthApp.query.one()
+    assert response.get_json()['client_id'] == registered.client_id and registered.name == 'Tusky'
 
 
 def test_authorizing_on_a_private_instance_still_starts_at_the_login_page(app, private):
