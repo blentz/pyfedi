@@ -656,8 +656,6 @@ def show_feed(feed):
             resp.headers.set('Cache-Control', 'private, max-age=15, must-revalidate')
 
         return resp
-    else:
-        abort(404)
 
 
 def get_all_child_feed_ids(feed: Feed) -> List[int]:

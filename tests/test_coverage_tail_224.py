@@ -52,14 +52,6 @@ from tests.factories import (make_community, make_instance, make_site, make_user
                              seed_community_owner)
 
 
-def _lines(relative_path):
-    """The file's lines, 0-indexed, for the rows that pin an unreachable arm by naming the
-    line that makes it unreachable."""
-    import pathlib
-
-    root = pathlib.Path(__file__).resolve().parent.parent
-    return (root / relative_path).read_text().splitlines()
-
 HOST = 'test.piefed.local'
 PEER = 'peer.example'
 
@@ -152,62 +144,14 @@ def public(app, db_session):
     return SimpleNamespace(site=site, user=user, community=community, instance=instance)
 
 
-def test_an_unknown_topic_aborts_before_the_line_that_looked_uncovered(app, public):
-    """`app/topic/routes.py:212` is NOT what an unknown topic reaches, and the first
-    version of this row proved it by passing while the line stayed red.
-
-    `show_topic` splits its path and looks each segment up; a segment naming no topic
-    aborts at **line 67**, inside the loop. Line 212 is the `else` of `if current_topic:`
-    at 70, and `current_topic` is assigned from that same loop variable -- so reaching 212
-    needs the loop to leave `topic` None WITHOUT aborting, which it cannot: `split('/')`
-    always yields at least one segment, and any segment that misses aborts.
-
-    So the round covers the refusal that exists and records the one that cannot.
-    """
+def test_an_unknown_topic_is_a_404(app, public):
+    """`show_topic` splits its path and looks each segment up; a segment naming no topic
+    aborts inside the loop. `split('/')` always yields at least one segment, so the loop
+    either finds a topic or aborts: the `else: abort(404)` that once followed
+    `if current_topic:` could not be reached and is gone."""
     response = app.test_client().get('/topic/no-such-topic')
 
     assert response.status_code == 404
-    source = _lines('app/topic/routes.py')
-
-    def find(needle, after):
-        return next(n for n in range(after, len(source)) if needle in source[n])
-
-    # found by content, not line number: an import added above them must not break this row
-    start = find('def show_topic(', 0)
-    loop = find('for url_part in topic_url_parts:', start)
-    early = find('abort(404)', loop)
-    branch = find('if current_topic:', early)
-    assert source[early - 1].strip() == 'else:' and early < branch, 'the early abort moved; the else may now be live'
-    assert source[branch - 1].strip() == '' and source[branch - 2].strip() == 'current_topic = topic'
-    assert source[find('abort(404)', branch) - 1].strip() == 'else:'
-
-
-def test_show_feed_dereferences_its_argument_long_before_the_uncovered_else(app, public):
-    """`show_feed`'s `else: abort(404)` in `app/feed/routes.py`, the same shape. `show_feed` has no route of its own -- the
-    activitypub blueprint resolves the feed and calls it (`app/activitypub/routes.py:2765`)
-    -- and it reads `feed_readable_by(feed, ...)` and `feed.title` before
-    reaching `if current_feed:`. A falsy feed raises long before the `else`.
-
-    Read out of the source rather than driven, because driving it would mean calling
-    `show_feed(None)` and asserting the AttributeError -- which pins the crash, not the
-    refusal.
-    """
-    source = _lines('app/feed/routes.py')
-
-    def find(needle, after):
-        return next(n for n in range(after, len(source)) if needle in source[n])
-
-    start = find('def show_feed(', 0)
-    readable = find('feed_readable_by(feed', start)
-    title = find('feed.title', readable)
-    branch = find('if current_feed:', title)
-    refusal = find('abort(404)', branch)
-
-    indent = len(source[branch]) - len(source[branch].lstrip())
-    assert source[refusal - 1].strip() == 'else:', 'the abort is no longer the `else` of `if current_feed:`'
-    assert len(source[refusal - 1]) - len(source[refusal - 1].lstrip()) == indent
-    assert not any(line.strip() and len(line) - len(line.lstrip()) <= indent and not line.lstrip().startswith(('#', 'else:'))
-                   for line in source[branch + 1:refusal]), 'something other than the `if` body sits before the `else`'
 
 
 # --------------------------------------------------------------------------
@@ -267,14 +211,6 @@ class TestFindingABannedCommunity:
 
         assert find_remote_actor(community.ap_profile_id) is community
 
-    def test_ap_profile_id_is_unique_which_is_what_makes_the_fallback_dead(self):
-        """The load-bearing row. `actor = unbanned_actor` was removed because this
-        constraint makes a second row with the same id impossible; if it is ever dropped,
-        the fallback becomes meaningful again and this row fails so that decision is taken
-        deliberately."""
-        from app.models import Community
-
-        assert Community.__table__.c.ap_profile_id.unique is True
 
     def test_two_communities_cannot_share_an_ap_profile_id(self, banned):
         """The constraint, measured rather than read: the insert the dead fallback existed
