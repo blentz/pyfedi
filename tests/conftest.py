@@ -464,7 +464,8 @@ def db_session(app, request):
         for pattern in ('votes_cast_*', 'honeypot:*', 'ban:*', 'gpodder_login_fail:*',   # gpodder's per address
                         'lemmy-totp-pending:*', 'signup-code:*', 'signup-sends:*',
                         'usage:*',    # the admin home's usage counts (app/usage_stats.py), recorded by every request
-                        'emoji-relay-fetch:*'):   # a relayed reaction's origin backing off, per relay and instance
+                        'emoji-relay-fetch:*',   # a relayed reaction's origin backing off, per relay and instance
+                        'gone-inbox:*'):   # an inbox that answered a delivery 410 Gone (app/activitypub/signature.py)
             stale.extend(redis_client.keys(pattern))
         if stale:
             redis_client.delete(*stale)

@@ -301,6 +301,11 @@ def _verify_signature(key, alg, signature: bytes, data: bytes) -> None:
     raise KeyMismatchError('Signature mismatch')
 
 
+# The verification rules above, shared with the draft-cavage verifier (HttpSignature.verify_signature): `alg` None takes
+# the scheme from the key
+verify_signature_bytes = _verify_signature
+
+
 class CoveredComponents(frozenset):
     """The components a verified signature covers, as a frozenset, with `created`: that signature's created time."""
     created: int | None = None

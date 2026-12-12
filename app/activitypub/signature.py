@@ -34,10 +34,11 @@ import binascii
 import copy
 import hashlib
 import json
+import time
 from datetime import datetime, timedelta, timezone
 from email.utils import formatdate, parsedate_to_datetime
 from typing import Literal, TypedDict, cast
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 import pendulum
 import httpx
@@ -112,6 +113,34 @@ def send_post_request(uri: str, body: dict | None, private_key: str, key_id: str
         return True
 
 
+def _retryable_status(status_code: int) -> bool:
+    """A peer's answer worth sending again later: 429 Too Many Requests or any 5xx."""
+    return status_code == 429 or status_code >= 500
+
+
+# An inbox that answered a delivery with 410 Gone is remembered under this prefix and its URI, for good: only that
+# inbox stops getting deliveries, not its instance (owner decision 2026-12-12). Kept in Redis, so losing it costs one
+# more delivery, whose 410 marks the inbox again.
+GONE_INBOX_PREFIX = 'gone-inbox:'
+
+
+def mark_inbox_gone(uri: str) -> None:
+    """Remember that the inbox at `uri` answered 410 Gone. Best effort: a Redis failure is logged, never raised."""
+    try:
+        app_pkg.redis_client.set(GONE_INBOX_PREFIX + uri, 1)
+    except Exception as e:
+        current_app.logger.warning(f'Could not record gone inbox {uri}: {e}')
+
+
+def inbox_gone(uri: str) -> bool:
+    """True when the inbox at `uri` has answered 410 Gone. A Redis failure reads as not gone, so it delivers."""
+    try:
+        return bool(app_pkg.redis_client.exists(GONE_INBOX_PREFIX + uri))
+    except Exception as e:
+        current_app.logger.warning(f'Could not read gone inbox {uri}: {e}')
+        return False
+
+
 def publish_async_posts(signed: list) -> None:
     """Hand `signed` deliveries, each HttpSignature.signed_request(..., send_via_async=True)'s (url, headers, body)
     for one activity, to the piefed_notifs service over Redis, which POSTs them without retry. A delivery to one of
@@ -121,6 +150,8 @@ def publish_async_posts(signed: list) -> None:
     for delivery in signed:
         if is_hosted_uri(delivery[0]):
             current_app.logger.info(f'hosted domain, not sent: {delivery[0]}')
+        elif inbox_gone(delivery[0]):
+            current_app.logger.info(f'inbox gone (410), not sent: {delivery[0]}')
         else:
             deliveries.append(delivery)
     if deliveries:
@@ -154,6 +185,12 @@ def post_request(uri: str, body: dict | None, private_key: str, key_id: str,
                                        exception_message=f'no activity id, not sent: {uri}'))
             session.commit()
             return
+        if uri and inbox_gone(uri):   # the inbox answered 410 Gone before: nothing more goes to it
+            session.add(ActivityPubLog(direction='out', result='failure', activity_type=body.get('type', ''),
+                                       activity_id=body['id'], activity_json=json.dumps(body),
+                                       exception_message=f'inbox gone (410), not sent: {uri}'))
+            session.commit()
+            return
         if '@context' not in body:  # add a default json-ld context if necessary
             body['@context'] = default_context()
         type = body['type'] if 'type' in body else ''
@@ -173,13 +210,17 @@ def post_request(uri: str, body: dict | None, private_key: str, key_id: str,
                     uri, body, private_key, key_id, content_type, method, timeout, signature_format=signature_format))
                 http_status_code = result.status_code
                 record_delivery(uri, str(result.status_code), result.text)   # the outbound delivery alert's count
-                if result.status_code != 200 and result.status_code != 202 and result.status_code != 204:
+                if not 200 <= result.status_code < 300:   # every 2xx is a success (RFC 9110 section 15.3)
                     log.result = 'failure'
                     log.exception_message = f'{result.status_code}: {result.text:.100}' + ' - '
                     if 'DOCTYPE html' in result.text:
-                        log.result = 'ignored'
-                        log.exception_message = f'{result.status_code}: HTML instead of JSON response'
-                        # log.activity_json += result.text[]
+                        # An HTML page instead of a JSON answer (2024: flaky instances): logged without its markup.
+                        # The status decides what happens next, not the body (RFC 9110 section 15.6): a 5xx or 429
+                        # page, which a proxy in front of a briefly down peer almost always serves, is retried like
+                        # any other; only a page answering with another code is ignored.
+                        log.exception_message = f'{result.status_code}: HTML instead of JSON response - '
+                        if not _retryable_status(result.status_code):
+                            log.result = 'ignored'
                     elif 'community_has_no_followers' in result.text:
                         fix_local_community_membership(uri, private_key, session)
                     elif result.status_code == 400 and 'person_is_banned_from_site' in result.text:
@@ -195,7 +236,14 @@ def post_request(uri: str, body: dict | None, private_key: str, key_id: str,
                             banned_json = None
                         if banned_json is not None:
                             activitypub_util.process_banned_message(banned_json, furl(uri).host, session)
-                    elif result.status_code == 410 or result.status_code == 418:    # When an instance returns 410, never send to it again.
+                    elif result.status_code == 410:
+                        # Gone is the inbox's answer about itself (RFC 9110 section 15.5.11), not the instance's:
+                        # only that inbox gets nothing more, and only what is queued for it is dropped (owner
+                        # decision 2026-12-12). A PieFed instance closed for good answers 410 at its shared inbox,
+                        # so every delivery to it stops this way too.
+                        mark_inbox_gone(uri)
+                        session.query(SendQueue).filter_by(destination=uri).delete()
+                    elif result.status_code == 418:    # an instance refusing us for good: never send to it again
                         existing_instance = session.query(Instance).filter_by(domain=furl(uri).host).first()
                         if existing_instance:
                             existing_instance.gone_forever = True
@@ -205,10 +253,8 @@ def post_request(uri: str, body: dict | None, private_key: str, key_id: str,
                             current_app.logger.error(f'Response code for post attempt to {uri} was ' +
                                                      str(result.status_code) + ' ' + result.text[:50])
                 log.exception_message += uri
-                if result.status_code == 202:
-                    log.exception_message += ' 202'
-                if result.status_code == 204:
-                    log.exception_message += ' 204'
+                if result.status_code != 200 and 200 <= result.status_code < 300:
+                    log.exception_message += f' {result.status_code}'
                 result.close()
             except Exception as e:
                 log.result = 'failure'
@@ -231,7 +277,7 @@ def post_request(uri: str, body: dict | None, private_key: str, key_id: str,
             if not transport_failure:   # transport failures report 404 internally; only a peer's answer counts
                 record_delivery_refusal(session, body, http_status_code)
                 record_relay_refusal(session, body, http_status_code)
-            if transport_failure or (http_status_code is not None and (http_status_code == 429 or http_status_code >= 500)):
+            if transport_failure or (http_status_code is not None and _retryable_status(http_status_code)):
                 if content_type == "application/activity+json":
                     # Calculate retry delay with exponential backoff. 1 min, 2 mins, 4 mins, 8 mins, up to 4h
                     backoff = 60 * (2 ** retries)
@@ -359,6 +405,22 @@ def _rfc9421_required(required: frozenset[str]) -> frozenset[str]:
     return frozenset().union(*(CAVAGE_TO_RFC9421[name] for name in required))
 
 
+def raw_request_target(request, with_query: bool = True) -> str:
+    """The request's path, and query when it has one and `with_query`, exactly as the client sent them: a signer
+    signs the target as it goes on the wire, percent-encoding and all (draft-cavage section 2.3, RFC 9421 @path),
+    and `request.path` is PATH_INFO, which WSGI has already percent-decoded. The WSGI server's RAW_URI (gunicorn,
+    Werkzeug) or REQUEST_URI carries the raw form; without either the decoded path is all there is."""
+    raw = request.environ.get('RAW_URI') or request.environ.get('REQUEST_URI')
+    if raw:
+        if not raw.startswith('/'):   # absolute-form (RFC 9112 section 3.2.2): only its path and query
+            parts = urlsplit(raw)
+            raw = (parts.path or '/') + (f'?{parts.query}' if parts.query else '')
+        path, _, query = raw.partition('?')
+    else:
+        path, query = request.path, request.query_string.decode('latin-1')
+    return f'{path}?{query}' if with_query and query else path
+
+
 def _target_uri(request) -> str:
     """The URI an RFC 9421 signer must have signed: SERVER_URL's scheme and authority (https in HTTP_PROTOCOL
     'mixed'), then the path and query. Never the Host header as sent (R-HOSTPIN): a signature made for another
@@ -368,7 +430,7 @@ def _target_uri(request) -> str:
     was signed for that domain, so its target is that domain's own scheme and authority. Only a federating domain
     can be named this way: any other Host, a local-only domain's (the onion) among them, is answered by SERVER_URL
     as before, so a signature made for it does not verify."""
-    path = request.full_path if request.query_string else request.path
+    path = raw_request_target(request)
     storefront = domain_for_host(request.host)
     if storefront is not None and storefront.federates and not storefront.is_primary:
         return f"{domain_base_url(storefront)}{path}"
@@ -554,6 +616,19 @@ def verify_with_key_refresh(request, actor, required: frozenset[str] = frozenset
                           fetch_key=lambda: _fetch_actor_key(actor.ap_profile_id), store_key=store)
 
 
+def _host_header(uri_parts) -> str:
+    """The Host header for a request to `uri_parts` (urlparse's): the target URI's authority (RFC 9110 section 7.2),
+    lowercased, an IPv6 literal in brackets, and a port kept unless it is the scheme's default, as httpx would send
+    it. A cavage signature signs this value, so it must be the one sent. ValueError for a port that is no number."""
+    host = uri_parts.hostname or ''
+    if ':' in host:
+        host = f'[{host}]'
+    port = uri_parts.port   # ValueError when out of range or not a number
+    if port is not None and (uri_parts.scheme, port) not in (('https', 443), ('http', 80)):
+        host = f'{host}:{port}'
+    return host
+
+
 class HttpSignature:
     """
     Allows for calculation and verification of HTTP signatures
@@ -634,33 +709,36 @@ class HttpSignature:
         """
         Creates the to-be-signed header payload from a Flask request. (request-target) is '<method> <path>?<query>'
         when the request has a query (draft-cavage section 2.3); `with_query=False` builds the legacy path-only form.
+        The target is the raw one the client sent (raw_request_target). A header the signature lists but the request
+        does not carry, or a listed (created)/(expires) with no such signature parameter, is a VerificationFormatError
+        (draft-cavage section 2.3, step 2): it never signs as an empty value.
         """
         headers = {}
         for header_name in header_names:
             if header_name == "(request-target)":
-                target = request.full_path if with_query and request.query_string else request.path
-                value = f"{request.method.lower()} {target}"
-            elif header_name == '(created)':
-                value = signature_part(request.headers.get('Signature'), 'created')
-            elif header_name == '(expires)':
-                value = signature_part(request.headers.get('Signature'), 'expires')
-            elif header_name == "content-type":
-                value = request.headers.get("Content-Type", "")
-            elif header_name == "content-length":
-                value = request.headers.get("Content-Length", "")
+                value = f"{request.method.lower()} {raw_request_target(request, with_query)}"
+            elif header_name in ('(created)', '(expires)'):
+                value = signature_part(request.headers.get('Signature'), header_name[1:-1])
+                if not value:
+                    raise VerificationFormatError(f'Signature lists {header_name} but has no {header_name[1:-1]}')
             else:
-                value = request.headers.get(header_name.replace("-", "_").upper(), "")
+                value = request.headers.get(header_name)
+                if value is None:
+                    raise VerificationFormatError(f'Signed header {header_name} is not in the request')
             headers[header_name] = value
         return "\n".join(f"{name.lower()}: {value}" for name, value in headers.items())
 
     @classmethod
     def parse_signature(cls, signature: str) -> "HttpSignatureDetails":
+        """The Signature header's details. `algorithm` is optional, '' when absent (draft-cavage-12 section 2.1.3:
+        the key's own metadata decides); `headers` is optional too, and absent means `(created)` alone (section
+        2.1.6). keyId and signature are required; a `headers` that lists nothing is a format error."""
         bits = parse_signature_header(signature)
         try:
             signature_details: HttpSignatureDetails = {
-                "headers": bits["headers"].split(),
+                "headers": bits.get("headers", "(created)").split(),
                 "signature": base64.b64decode(bits["signature"]),
-                "algorithm": bits["algorithm"],
+                "algorithm": bits.get("algorithm", ""),
                 "keyid": bits["keyid"],
             }
         except KeyError as e:
@@ -670,6 +748,8 @@ class HttpSignature:
             )
         except ValueError:   # binascii.Error for bad padding, a plain ValueError for non-ASCII
             raise VerificationFormatError("Signature is not valid base64")
+        if not signature_details["headers"]:
+            raise VerificationFormatError("Signature headers list nothing")
         return signature_details
 
     @classmethod
@@ -687,49 +767,70 @@ class HttpSignature:
             signature: bytes,
             cleartext: str,
             public_key: str,
+            algorithm: str = "rsa-sha256",
     ):
+        """Verify `signature` over `cleartext` with `public_key`. rsa-sha256 is RSASSA-PKCS1-v1_5 with SHA-256. hs2019,
+        or no algorithm at all, takes the scheme from the key (draft-cavage-12 section 2.1.3): an RSA key is tried
+        as PKCS#1 v1.5/SHA-256 first, which is what fediverse servers sign under hs2019, then as RSASSA-PSS/SHA-512,
+        the scheme the draft names for it; an Ed25519 key as Ed25519. These are the RFC 9421 verifier's own rules."""
         public_key_instance = cls._get_public_key_instance(public_key)
         try:
             data = cleartext.encode("ascii")
         except UnicodeEncodeError:
             # Werkzeug reads header values as latin-1, so a peer can send one no ASCII cleartext holds
             raise VerificationFormatError("Signed headers are not ASCII")
-        try:
-            public_key_instance.verify(
-                signature,
-                data,
-                padding.PKCS1v15(),
-                hashes.SHA256(),
-            )
-        except InvalidSignature:
-            raise KeyMismatchError("Signature mismatch")
+        rfc9421.verify_signature_bytes(public_key_instance, 'rsa-v1_5-sha256' if algorithm == 'rsa-sha256' else None,
+                                       signature, data)
 
     @classmethod
-    def precheck(cls, request: Request):
+    def precheck(cls, request: Request, *, now: float | None = None):
         """
         Checks digest and freshness before signature verification.
         Digest or Content-Digest is required, and each present must match the body. A cavage request's Date must
         be within 1 hour; an RFC 9421 request needs no Date, its created time must be in rfc9421's window instead.
+        `now` (epoch seconds) stands in for the clock.
         """
         has_digest = "digest" in request.headers
         has_content_digest = "content-digest" in request.headers
         if not has_digest and not has_content_digest:
             raise VerificationFormatError("No digest header present")
-        if has_digest and request.headers["digest"] != HttpSignature.calculate_digest(request.data):
-            raise VerificationFormatError("Digest is incorrect")
+        if has_digest:
+            cls.check_digest(request.headers["digest"], request.data)
         if has_content_digest:
             rfc9421.check_content_digest(request.headers, request.data)
 
         if is_rfc9421(request):
-            rfc9421.check_fresh(request.headers)
+            rfc9421.check_fresh(request.headers, now=None if now is None else int(now))
         else:
-            cls.check_date(request)
+            cls.check_date(request, now=now)
 
     @classmethod
-    def check_date(cls, request: Request):
+    def check_digest(cls, value: str, body: bytes) -> None:
+        """Raise unless every supported instance-digest in the Digest header `value` matches `body` (RFC 3230): a
+        comma-separated list of `algorithm=base64`, algorithm names in any case (section 4.1.1). SHA-256 and SHA-512
+        (RFC 5843) are checked, others ignored; a header with neither is a format error, like Content-Digest's."""
+        checked = False
+        for instance_digest in value.split(','):
+            algorithm, _, encoded = instance_digest.strip().partition('=')
+            hasher = rfc9421.DIGESTS.get(algorithm.strip().lower())
+            if hasher is None:
+                continue
+            try:
+                expected = base64.b64decode(encoded.strip(), validate=True)
+            except ValueError:   # binascii.Error
+                raise VerificationFormatError("Digest is incorrect")
+            if expected != hasher(body).digest():
+                raise VerificationFormatError("Digest is incorrect")
+            checked = True
+        if not checked:
+            raise VerificationFormatError("Digest has no supported algorithm")
+
+    @classmethod
+    def check_date(cls, request: Request, *, now: float | None = None):
         """
-        The Date header must be present, a valid HTTP date and within 1 hour of now. Without this a captured
-        signed request could be replayed forever.
+        The Date header must be present, a valid HTTP date and within 1 hour of now (`now`, epoch seconds, stands in
+        for the clock). Without this a captured signed request could be replayed forever. Any of RFC 9110 section
+        5.6.7's three forms is read: IMF-fixdate, and the obsolete rfc850 and asctime forms recipients must accept.
         """
         if "date" not in request.headers:
             raise VerificationFormatError("No date header present")
@@ -739,26 +840,54 @@ class HttpSignature:
             # a peer's malformed date is the caller's 400, not a traceback
             raise VerificationFormatError("Date is not a valid HTTP date")
         if header_date.tzinfo is None:
-            # RFC 7231 requires the timezone; a peer that omits it means UTC
+            # asctime, the one HTTP-date form with no zone, is GMT (RFC 9110 section 5.6.7); so is `-0000`. A zoneless
+            # date in another form is none of the three, and is read as GMT too, as harmless leniency.
             header_date = header_date.replace(tzinfo=timezone.utc)
-        if abs((datetime.now(timezone.utc) - header_date).total_seconds()) > 3600:
+        current = time.time() if now is None else now
+        if abs(current - header_date.timestamp()) > 3600:
             raise VerificationFormatError("Date is too far away")
 
     @classmethod
+    def check_signature_times(cls, parameters: dict[str, str], *, now: int | None = None) -> None:
+        """Refuse a cavage signature whose `created` is in the future or whose `expires` has passed (draft-cavage-12
+        sections 2.1.4, 2.1.5), checked whenever the parameter is present, signed or not. The windows are the ones
+        this module already applies to signature times: a `created` may run CREATED_MAX_SKEW_SECONDS ahead and be
+        at most CREATED_MAX_AGE_SECONDS old, as an RFC 9421 `created` (the age is the Date window too), and an
+        `expires` may have passed by LD_SIGNATURE_EXPIRY_SKEW, as an LD signature's (both skews are 5 minutes).
+        A value that is not an integer is a format error. `now` (epoch seconds) stands in for the clock."""
+        current = int(time.time()) if now is None else now
+        times = {}
+        for name in ('created', 'expires'):
+            if name in parameters:
+                try:
+                    times[name] = int(parameters[name])
+                except ValueError:
+                    raise VerificationFormatError(f'Signature {name} is not an integer')
+        if 'created' in times:
+            if times['created'] > current + rfc9421.CREATED_MAX_SKEW_SECONDS:
+                raise VerificationError('Signature is from the future')
+            if times['created'] < current - rfc9421.CREATED_MAX_AGE_SECONDS:
+                raise VerificationError('Signature is too old')
+        if 'expires' in times and times['expires'] + LD_SIGNATURE_EXPIRY_SKEW.total_seconds() < current:
+            raise VerificationError('Signature has expired')
+
+    @classmethod
     def verify_request(cls, request: Request, public_key, required: frozenset[str] = frozenset(), *,
-                       enforce: bool = False):
+                       enforce: bool = False, now: int | None = None):
         """
         Verifies that the request has a valid signature for its body, and that the signature covers every
         header in `required` (see _check_required; `enforce` refuses a gap whatever SIG_REQUIRED_HEADERS_ENFORCE
         says). An RFC 9421 request (see is_rfc9421) is verified as one, its created time checked, and only a
         label naming the keyId request_key_id reads (the one the caller resolved `public_key` from) can verify.
+        A cavage signature's `created` and `expires` are checked against the clock (check_signature_times).
+        `now` (epoch seconds) stands in for the clock.
         """
         if is_rfc9421(request):
             key_id = request_key_id(request)
             if key_id is None:
                 raise VerificationFormatError("Signature-Input names no keyid")
             covered = rfc9421.verify(request.method, _target_uri(request), request.headers, request.get_data(),
-                                     public_key, key_id=key_id)
+                                     public_key, key_id=key_id, now=now)
             _check_required(set(rfc9421.normalise_covered(covered)), _rfc9421_required(required), key_id, enforce)
             request.environ[SIGNED_AT_ENVIRON] = covered.created
             return True
@@ -771,16 +900,19 @@ class HttpSignature:
         # Reject unknown algorithms
         # hs2019 is used by some libraries to obfuscate the real algorithm per the spec
         # https://datatracker.ietf.org/doc/html/draft-cavage-http-signatures-12
-        if (
-                signature_details["algorithm"] != "rsa-sha256"
-                and signature_details["algorithm"] != "hs2019"
-        ):
+        # An absent algorithm ('') is the key's own, as hs2019 is (draft-cavage-12 section 2.1.3)
+        algorithm = signature_details["algorithm"]
+        if algorithm not in ("rsa-sha256", "hs2019", ""):
             raise VerificationFormatError("Unknown signature algorithm")
+        signed = {name.lower() for name in signature_details["headers"]}
+        if algorithm == "rsa-sha256" and signed & {"(created)", "(expires)"}:
+            # draft-cavage-12 section 2.3: (created) and (expires) with an rsa-* algorithm MUST be an error
+            raise VerificationFormatError("rsa-sha256 cannot sign (created) or (expires)")
+        cls.check_signature_times(parse_signature_header(request.headers["signature"]), now=now)
         # Create the signature payload
         headers_string = cls.headers_from_request(request, signature_details["headers"])
-        signed = {name.lower() for name in signature_details["headers"]}
         try:
-            cls.verify_signature(signature_details["signature"], headers_string, public_key)
+            cls.verify_signature(signature_details["signature"], headers_string, public_key, algorithm)
         except VerificationError:
             # Earlier PieFed and Mastodon signed (request-target) without the query; Mastodon still accepts that
             # form, and so does this, so such a signature covers no more than it ever did
@@ -788,7 +920,7 @@ class HttpSignature:
                 raise
             cls.verify_signature(signature_details["signature"],
                                  cls.headers_from_request(request, signature_details["headers"], with_query=False),
-                                 public_key)
+                                 public_key, algorithm)
         if "host" in signed:
             _check_signed_host(request)
         _check_required(signed, required, signature_details["keyid"], enforce)
@@ -824,8 +956,8 @@ class HttpSignature:
         date_string = http_date()
         target = f"{uri_parts.path}?{uri_parts.query}" if uri_parts.query else uri_parts.path   # draft-cavage 2.3
         headers = {
-            "(request-target)": f"{method} {target}",
-            "Host": uri_parts.hostname,
+            "(request-target)": f"{method.lower()} {target}",   # the method lowercased (draft-cavage 2.3)
+            "Host": _host_header(uri_parts),
             "Date": date_string,
         }
         # If we have a body, add a digest and content type
@@ -919,8 +1051,8 @@ class HttpSignature:
             # above is the caller, and it reads 4xx RESPONSES rather than
             # catching an exception: `community_has_no_followers` calls
             # `fix_local_community_membership`, `person_is_banned_from_site`
-            # calls `process_banned_message`, and 410/418 marks the instance
-            # gone forever and empties its SendQueue. A raise here lands in that
+            # calls `process_banned_message`, 410 marks the inbox gone and 418
+            # the instance, emptying their SendQueue. A raise here lands in that
             # function's `except Exception`, which records `http_status_code =
             # 404` and does none of them -- so waking this branch up would stop
             # this instance ever noticing that a peer is gone.

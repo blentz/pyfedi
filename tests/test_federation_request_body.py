@@ -198,8 +198,8 @@ class TestWhatTheCallerGetsBack:
         it lowercase, while the comparison was against "POST".
 
         It is GONE rather than corrected, because `post_request` reads these
-        responses: 410 and 418 mark the peer gone forever and empty its send
-        queue, `community_has_no_followers` repairs the membership, and
+        responses: 410 marks the inbox gone and 418 the peer, emptying their
+        send queue, `community_has_no_followers` repairs the membership, and
         `person_is_banned_from_site` processes the ban. A raise lands in that
         function's `except Exception` instead, which does none of them."""
         with respx.mock as mock:

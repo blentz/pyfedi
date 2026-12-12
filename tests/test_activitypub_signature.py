@@ -20,17 +20,33 @@ Two defects are pinned here and repaired together:
 Both pins assert the exception TYPE rather than the fact of a raise, because
 the unrepaired code raises too.
 """
+import base64
+
 import httpx
 import pytest
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
 
 from app import db
 from app.constants import AP_FETCH_ACCEPT
-from app.activitypub.signature import (HttpSignature, VerificationFormatError,
+from app.activitypub.signature import (HttpSignature, VerificationFormatError, parse_signature_header,
                                        signature_part)
 from app.models import SendQueue, utcnow
 from app.utils import RequestNotSendable
 
 pytestmark = pytest.mark.usefixtures('site')
+
+
+def _verifies_as(sent, public_key, request_target_line):
+    """True when the cavage signature on the request `sent` (an httpx.Request) verifies, by an independent rebuild
+    of its signing string, with `request_target_line` as the (request-target) line and every other listed header
+    read off the request as sent. Raises InvalidSignature otherwise."""
+    names = parse_signature_header(sent.headers['Signature'])['headers'].split()
+    lines = [request_target_line if name == '(request-target)' else f'{name}: {sent.headers[name]}' for name in names]
+    key = serialization.load_pem_public_key(public_key.encode('ascii'))
+    key.verify(base64.b64decode(parse_signature_header(sent.headers['Signature'])['signature']),
+               '\n'.join(lines).encode('ascii'), padding.PKCS1v15(), hashes.SHA256())
+    return True
 
 
 def _inbox_request(app, headers=None, body=b'{"type": "Create"}', with_digest=True):
@@ -77,8 +93,11 @@ def test_a_bad_date_header_is_a_format_error_not_a_crash(app, date_header, why):
 
 def test_a_naive_date_within_the_hour_is_accepted_as_utc(app):
     """The other half of P1's inversion. A repair that refused every naive date
-    outright would pass the test above; this asserts the reading RFC 7231
-    mandates -- no timezone means UTC -- and so keeps the repair honest.
+    outright would pass the test above. This IMF-fixdate with its zone cut off
+    is none of RFC 9110 section 5.6.7's three forms (only asctime is zoneless,
+    and it is GMT), so reading it as UTC is harmless leniency rather than
+    anything the RFC mandates; the obsolete forms recipients MUST accept have
+    rows of their own below.
     """
     from datetime import datetime, timezone
     from email.utils import format_datetime
@@ -137,6 +156,71 @@ def test_a_digest_that_does_not_match_the_body_is_a_format_error(app):
     with _inbox_request(app, {'Digest': other}):
         with pytest.raises(VerificationFormatError, match='Digest is incorrect'):
             HttpSignature.precheck(request)
+
+
+NOW = 1_800_000_000   # a fixed clock: 2027-01-15 08:00:00 UTC
+
+
+@pytest.mark.parametrize('form, date_header', [
+    ('IMF-fixdate', 'Fri, 15 Jan 2027 08:00:00 GMT'),
+    ('rfc850', 'Friday, 15-Jan-27 08:00:00 GMT'),
+    ('asctime', 'Fri Jan 15 08:00:00 2027'),
+])
+def test_each_http_date_form_recipients_must_accept_is_read(app, form, date_header):
+    """RFC 9110 section 5.6.7: a recipient MUST accept all three HTTP-date forms. The clock is injected, so a
+    date exactly at it is fresh and the same date read an hour and a minute later is not."""
+    from flask import request
+
+    with _inbox_request(app, {'Date': date_header}):
+        HttpSignature.precheck(request, now=NOW)
+        with pytest.raises(VerificationFormatError, match='Date is too far away'):
+            HttpSignature.precheck(request, now=NOW + 3660)
+
+
+def _digest(algorithm, body, name=None):
+    import hashlib
+    return f"{name or algorithm}={base64.b64encode(hashlib.new(algorithm, body).digest()).decode('ascii')}"
+
+
+BODY = b'{"type": "Create"}'
+
+
+@pytest.mark.parametrize('digest', [
+    _digest('sha256', BODY, 'SHA-256'),
+    _digest('sha256', BODY, 'sha-256'),
+    _digest('sha256', BODY, 'Sha-256'),
+    _digest('sha512', BODY, 'SHA-512'),
+    f"{_digest('sha256', BODY, 'SHA-256')},{_digest('sha512', BODY, 'SHA-512')}",
+    f"{_digest('sha256', BODY, 'SHA-256')}, {_digest('sha512', BODY, 'sha-512')}",
+    f"MD5=nope, {_digest('sha256', BODY, 'SHA-256')}",
+], ids=['upper', 'lower', 'mixed case', 'sha-512', 'list', 'list with space', 'unknown algorithm beside'])
+def test_a_digest_is_read_as_rfc_3230_writes_it(app, digest):
+    """RFC 3230: digest-algorithm tokens are case-insensitive (section 4.1.1) and the header may carry a
+    comma-separated list of instance-digests (section 4.3.2); an algorithm not known here is ignored. Each was refused
+    as 'Digest is incorrect' by an exact comparison with `SHA-256=...`."""
+    from flask import request
+
+    with _inbox_request(app, {'Digest': digest, 'Date': 'Fri, 15 Jan 2027 08:00:00 GMT'}, body=BODY,
+                        with_digest=False):
+        HttpSignature.precheck(request, now=NOW)
+
+
+@pytest.mark.parametrize('digest, error', [
+    (f"{_digest('sha256', BODY, 'SHA-256')},{_digest('sha512', b'other', 'SHA-512')}", 'Digest is incorrect'),
+    (_digest('sha512', b'other', 'sha-512'), 'Digest is incorrect'),
+    ('SHA-256=not base64!', 'Digest is incorrect'),
+    ('MD5=abc', 'Digest has no supported algorithm'),
+    ('nonsense', 'Digest has no supported algorithm'),
+])
+def test_a_digest_any_supported_part_of_which_is_wrong_is_refused(app, digest, error):
+    """Every supported instance-digest must match, so a correct SHA-256 beside a wrong SHA-512 is refused; a
+    header naming no algorithm known here checks nothing and is refused too, as Content-Digest's is."""
+    from flask import request
+
+    with _inbox_request(app, {'Digest': digest, 'Date': 'Fri, 15 Jan 2027 08:00:00 GMT'}, body=BODY,
+                        with_digest=False):
+        with pytest.raises(VerificationFormatError, match=error):
+            HttpSignature.precheck(request, now=NOW)
 
 
 # --------------------------------------------------------------------------
@@ -297,20 +381,57 @@ def test_an_empty_destination_is_a_failure_without_a_request(app, db_session, ur
     assert signed.call_count == 0
 
 
-@pytest.mark.parametrize('status', [202, 204])
-def test_the_accepted_codes_are_successes_that_say_so(app, db_session, status):
-    """signature.py:136-139 appends the code to the message on top of the uri,
-    and both are successes -- the message is the only thing distinguishing them
-    from a 200.
+@pytest.mark.parametrize('status', [201, 202, 204, 299])
+def test_every_2xx_is_a_success_that_says_so(app, db_session, status):
+    """Every 2xx means the peer took it (RFC 9110 section 15.3), not only 200, 202 and 204: a 201 was logged as a
+    failure and counted as the peer refusing a delivery. The code is appended to the message on top of the uri, the
+    only thing distinguishing it from a 200, and nothing is queued to be sent again.
     """
     from app import db
 
-    _deliver(_Response(status_code=status))
+    with patch_refusals() as (delivery_refusal, relay_refusal):
+        _deliver(_Response(status_code=status))
 
     db.session.expire_all()
     log = _log()
     assert log.result == 'success'
-    assert log.exception_message.endswith(f' {status}')
+    assert log.exception_message.endswith(f'https://remote.example/inbox {status}')
+    assert SendQueue.query.count() == 0
+    assert delivery_refusal.call_count == relay_refusal.call_count == 0
+
+
+def test_a_200_carries_no_code_in_its_message(app, db_session):
+    from app import db
+
+    _deliver(_Response(status_code=200))
+
+    db.session.expire_all()
+    assert _log().exception_message == 'https://remote.example/inbox'
+
+
+@pytest.mark.parametrize('status', [199, 300, 304])
+def test_a_code_outside_2xx_is_not_a_success(app, db_session, status):
+    from app import db
+
+    _deliver(_Response(status_code=status, text='no'))
+
+    db.session.expire_all()
+    log = _log()
+    assert log.result == 'failure'
+    assert log.exception_message.startswith(f'{status}: no - ')
+
+
+def patch_refusals():
+    """record_delivery_refusal and record_relay_refusal doubled, both at once."""
+    from contextlib import contextmanager
+    from unittest.mock import patch
+
+    @contextmanager
+    def both():
+        with patch('app.activitypub.signature.record_delivery_refusal') as delivery_refusal, \
+                patch('app.activitypub.signature.record_relay_refusal') as relay_refusal:
+            yield delivery_refusal, relay_refusal
+    return both()
 
 
 def test_a_plain_error_code_is_a_failure_carrying_the_body(app, db_session):
@@ -325,18 +446,42 @@ def test_a_plain_error_code_is_a_failure_carrying_the_body(app, db_session):
     assert log.exception_message.endswith('https://remote.example/inbox')
 
 
-def test_an_html_error_page_is_ignored_rather_than_failed(app, db_session):
-    """A peer answering an inbox POST with a login page is not a federation
-    failure worth keeping, so the task downgrades it to 'ignored'.
+@pytest.mark.parametrize('status', [400, 403, 404])
+def test_an_html_page_answering_a_client_error_is_ignored_rather_than_failed(app, db_session, status):
+    """A peer answering an inbox POST with a login or error page is not a federation failure worth keeping
+    (upstream, 2024: flaky instances answering HTML instead of JSON), so the task downgrades it to 'ignored', logs
+    it without its markup, and queues nothing.
     """
     from app import db
 
-    _deliver(_Response(status_code=500, text='<!DOCTYPE html><html>oops</html>'))
+    _deliver(_Response(status_code=status, text='<!DOCTYPE html><html>log in</html>'), retries=2)
 
     db.session.expire_all()
     log = _log()
     assert log.result == 'ignored'
-    assert log.exception_message.startswith('500: HTML instead of JSON response')
+    assert log.exception_message == f'{status}: HTML instead of JSON response - https://remote.example/inbox'
+    assert SendQueue.query.count() == 0
+
+
+@pytest.mark.parametrize('status', [429, 500, 502, 503, 504])
+def test_an_html_page_answering_a_server_error_is_retried_like_any_other(app, db_session, status):
+    """The status code decides, not the body's media type (RFC 9110 section 15.6; 503 is temporary, 15.6.4). A
+    reverse proxy or CDN in front of a briefly down peer almost always answers with an HTML page, and the activity
+    was dropped for good as 'ignored'. It is now a failure queued with the same backoff as a JSON 5xx, still
+    logged without its markup.
+    """
+    from app import db
+
+    _deliver(_Response(status_code=status, text='<!DOCTYPE html><html>Bad gateway</html>'), retries=2)
+
+    db.session.expire_all()
+    log = _log()
+    assert log.result == 'failure'
+    assert log.exception_message == f'{status}: HTML instead of JSON response - https://remote.example/inbox'
+    queued = SendQueue.query.one()
+    assert queued.destination == 'https://remote.example/inbox'
+    assert queued.retries == 2
+    assert queued.retry_reason == log.exception_message
 
 
 def test_a_community_with_no_followers_there_has_its_membership_repaired(app, db_session):
@@ -383,31 +528,116 @@ def test_a_banned_sender_is_handed_to_the_ban_processor(app, db_session):
     assert processor.call_args.args[1] == 'remote.example'
 
 
-@pytest.mark.parametrize('status', [410, 418])
-def test_a_gone_instance_is_marked_and_its_queue_emptied(app, db_session, status):
-    """410 and 418 both mean never send here again (signature.py:126-131), so
-    the instance is flagged AND whatever is queued for it is dropped. The queue
-    row for a DIFFERENT domain must survive, or the delete's filter proves
-    nothing.
+GONE_INBOX = 'https://remote.example/u/gone/inbox'
+
+
+def _queue(destination, domain):
+    db.session.add(SendQueue(destination=destination, destination_domain=domain, actor='a', private_key='k',
+                             payload='{}', retries=0, send_after=utcnow()))
+
+
+def test_a_410_marks_only_that_inbox_gone_and_empties_only_its_queue(app, db_session):
+    """Owner decision 2026-12-12 (audit H5): Gone is the inbox's answer about itself (RFC 9110 section 15.5.11),
+    and this app itself answers 410 for a deleted actor's documents, so one deleted account's personal inbox used to
+    end all federation with its host. Now only that inbox is remembered as gone and only its queue is dropped: the
+    instance stays live, and another inbox on it keeps its queue.
     """
-    from datetime import datetime
-    from app import db
-    from app.models import Instance, SendQueue
+    from app.activitypub.signature import inbox_gone
+    from app.models import Instance
     from tests.factories import make_instance, make_user
 
     local = make_instance('test.piefed.local', software='piefed')
-    burn = make_user(local, 'burnseat', local=True)
-    assert burn.id == 1
-    gone = make_instance('remote.example', software='lemmy')
-    db.session.add(SendQueue(destination='https://remote.example/inbox',
-                             destination_domain='remote.example', actor='a', private_key='k',
-                             payload='{}', retries=0, send_after=utcnow()))
-    db.session.add(SendQueue(destination='https://elsewhere.example/inbox',
-                             destination_domain='elsewhere.example', actor='a', private_key='k',
-                             payload='{}', retries=0, send_after=utcnow()))
+    assert make_user(local, 'burnseat', local=True).id == 1
+    peer = make_instance('remote.example', software='lemmy')
+    _queue(GONE_INBOX, 'remote.example')
+    _queue('https://remote.example/inbox', 'remote.example')
+    _queue('https://elsewhere.example/inbox', 'elsewhere.example')
     db.session.commit()
 
-    _deliver(_Response(status_code=status, text='gone'))
+    _deliver(_Response(status_code=410, text='gone'), uri=GONE_INBOX)
+
+    db.session.expire_all()
+    assert db.session.get(Instance, peer.id).gone_forever is False
+    assert sorted(q.destination for q in SendQueue.query.all()) == ['https://elsewhere.example/inbox',
+                                                                     'https://remote.example/inbox']
+    assert inbox_gone(GONE_INBOX) is True
+    assert inbox_gone('https://remote.example/inbox') is False
+    assert _log().result == 'failure'
+
+
+def test_a_gone_inbox_gets_no_more_deliveries_but_its_instance_does(app, db_session):
+    """What remembering the inbox is for: the next activity for it is logged as not sent, with no request and
+    nothing queued, while an activity for another inbox on the same instance is still sent."""
+    from app.activitypub.signature import mark_inbox_gone
+    from app.models import ActivityPubLog
+
+    mark_inbox_gone(GONE_INBOX)
+
+    signed = _deliver(_Response(status_code=200), uri=GONE_INBOX)
+    assert signed.call_count == 0
+    log = ActivityPubLog.query.one()
+    assert (log.result, log.exception_message) == ('failure', f'inbox gone (410), not sent: {GONE_INBOX}')
+    assert log.activity_id == 'https://local.example/activities/1'
+    assert SendQueue.query.count() == 0
+
+    sent = _deliver(_Response(status_code=200), uri='https://remote.example/inbox')
+    assert sent.call_count == 1
+
+
+def test_an_async_delivery_to_a_gone_inbox_is_left_out(app, db_session):
+    """publish_async_posts hands deliveries to the notifs service, which does not go through post_request, so it
+    leaves a gone inbox out itself."""
+    import json
+    from unittest.mock import patch
+    from app.activitypub.signature import mark_inbox_gone, publish_async_posts
+
+    mark_inbox_gone(GONE_INBOX)
+    with patch('app.redis_client.publish') as publish:
+        publish_async_posts([(GONE_INBOX, {'h': '1'}, b'{}'), ('https://remote.example/inbox', {'h': '2'}, b'{}')])
+
+    assert json.loads(publish.call_args.args[1])['urls'] == ['https://remote.example/inbox']
+
+
+def test_a_redis_failure_never_stops_a_delivery(app, db_session):
+    """Remembering a gone inbox is best effort: a Redis that cannot be read reads as not gone, so the activity
+    is delivered, and one that cannot be written is logged rather than raised out of the task."""
+    from unittest.mock import patch
+    import redis
+    from app.activitypub.signature import inbox_gone, mark_inbox_gone
+
+    with patch('app.redis_client.exists', side_effect=redis.ConnectionError('down')):
+        assert inbox_gone(GONE_INBOX) is False
+    with patch('app.redis_client.set', side_effect=redis.ConnectionError('down')):
+        mark_inbox_gone(GONE_INBOX)
+    assert inbox_gone(GONE_INBOX) is False
+
+
+def test_a_418_from_an_instance_with_no_row_still_empties_its_queue(app, db_session):
+    _queue('https://remote.example/inbox', 'remote.example')
+    db.session.commit()
+
+    _deliver(_Response(status_code=418, text='teapot'))
+
+    db.session.expire_all()
+    assert SendQueue.query.count() == 0
+
+
+def test_a_418_marks_the_whole_instance_gone_and_empties_its_queue(app, db_session):
+    """418 is not a resource status (RFC 9110 section 15.5.19, unassigned): a server answers it to refuse this
+    instance as a whole, so it still means never send there again. The instance is flagged AND whatever is queued for
+    it is dropped; the queue row for a DIFFERENT domain must survive, or the delete's filter proves nothing.
+    """
+    from app.models import Instance
+    from tests.factories import make_instance, make_user
+
+    local = make_instance('test.piefed.local', software='piefed')
+    assert make_user(local, 'burnseat', local=True).id == 1
+    gone = make_instance('remote.example', software='lemmy')
+    _queue('https://remote.example/inbox', 'remote.example')
+    _queue('https://elsewhere.example/inbox', 'elsewhere.example')
+    db.session.commit()
+
+    _deliver(_Response(status_code=418, text='teapot'))
 
     db.session.expire_all()
     assert db.session.get(Instance, gone.id).gone_forever is True
@@ -637,18 +867,34 @@ def test_the_signing_payload_names_every_header_the_peer_asked_for(app):
     ]
 
 
-def test_a_header_the_request_does_not_carry_signs_as_empty(app):
-    """The generic branch's default. A peer listing a header it did not send
-    still has to produce a payload, and the empty string is what the signature
-    was computed over on its side too.
+@pytest.mark.parametrize('names, missing', [
+    (['digest'], 'Signed header digest is not in the request'),
+    (['(request-target)', 'date'], 'Signed header date is not in the request'),
+    (['(created)'], r'Signature lists \(created\) but has no created'),
+    (['(expires)'], r'Signature lists \(expires\) but has no expires'),
+])
+def test_a_header_the_request_does_not_carry_is_a_format_error(app, names, missing):
+    """draft-cavage-12 section 2.3, step 2: a header the signature lists that the request does not carry MUST be an
+    error. It used to sign as an empty value (`digest: `), and a listed (created) or (expires) with no such
+    signature parameter signed as '' the same way.
     """
+    from flask import request
+    from app.activitypub.signature import HttpSignature, VerificationFormatError
+
+    with app.test_request_context('/inbox', method='POST', data=b'{}',
+                                  headers={'Signature': 'keyId="https://remote.example/u/bob#main-key"'}):
+        with pytest.raises(VerificationFormatError, match=missing):
+            HttpSignature.headers_from_request(request, names)
+
+
+def test_a_header_sent_empty_signs_as_empty(app):
+    """The other side of the refusal above: a header the request does carry, with an empty value, is signed as
+    that empty value, which is what the signer computed over too."""
     from flask import request
     from app.activitypub.signature import HttpSignature
 
-    with app.test_request_context('/inbox', method='POST', data=b'{}'):
-        payload = HttpSignature.headers_from_request(request, ['digest'])
-
-    assert payload == 'digest: '
+    with app.test_request_context('/inbox', method='POST', data=b'{}', headers={'X-Empty': ''}):
+        assert HttpSignature.headers_from_request(request, ['x-empty']) == 'x-empty: '
 
 
 def test_a_signature_header_missing_an_item_is_a_verification_error(app):
@@ -913,8 +1159,8 @@ def test_a_status_is_always_returned_rather_than_raised(app, http_mock, status, 
     production and the branch had never run.
 
     It is gone rather than corrected to `.lower()`, because `post_request` reads
-    those 4xx responses: 410 and 418 mark the peer gone forever and empty its
-    SendQueue, `community_has_no_followers` repairs the membership, and
+    those 4xx responses: 410 marks the inbox gone and 418 the peer, emptying
+    their SendQueue, `community_has_no_followers` repairs the membership, and
     `person_is_banned_from_site` processes the ban. A raise here lands in that
     function's `except Exception`, which records `http_status_code = 404` and
     does none of them.
@@ -924,7 +1170,7 @@ def test_a_status_is_always_returned_rather_than_raised(app, http_mock, status, 
     """
     from app.activitypub.signature import HttpSignature, RsaKeys
 
-    private_key, _ = RsaKeys.generate_keypair()
+    private_key, public_key = RsaKeys.generate_keypair()
     http_mock.post('https://remote.example/inbox').respond(status, content=b'body')
 
     result = HttpSignature.signed_request('https://remote.example/inbox',
@@ -932,6 +1178,10 @@ def test_a_status_is_always_returned_rather_than_raised(app, http_mock, status, 
                                           method=method)
 
     assert (result.status_code, result.content) == (status, b'body')
+    # whatever case the caller gives, the signed method is lowercase (draft-cavage section 2.3; audit L9)
+    sent = http_mock.calls.last.request
+    assert parse_signature_header(sent.headers['Signature'])['headers'].startswith('(request-target) host')
+    assert _verifies_as(sent, public_key, '(request-target): post /inbox')
 
 
 def test_a_signed_get_is_the_same_request_without_a_body(app):

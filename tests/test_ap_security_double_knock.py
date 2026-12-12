@@ -12,7 +12,7 @@ from app import db
 from app.constants import AP_FETCH_ACCEPT
 from app.activitypub import signature_rfc9421 as rfc9421
 from app.activitypub.signature import HttpSignature, double_knock, post_request, signed_get_capped, \
-    signed_get_request
+    inbox_gone, signed_get_request
 from app.models import ActivityPubLog, Instance, SendQueue
 from app.utils import FETCH_MAX_BYTES, ResponseTooLarge, _DECODE_STEP, _capped_request
 from tests.factories import a_keypair, make_instance
@@ -201,9 +201,9 @@ class TestPostRequest:
         assert log.result == 'failure' and 'the deadline for this fetch has passed' in log.exception_message
         assert SendQueue.query.count() == 1
 
-    def test_a_410_with_an_endless_body_still_marks_the_peer_gone(self, app, db_session, http_mock):
-        """Guards that only the status is read once the body is dropped: 410 marks the instance gone forever and
-        empties its SendQueue, whatever the body."""
+    def test_a_410_with_an_endless_body_still_marks_the_inbox_gone(self, app, db_session, http_mock):
+        """Guards that only the status is read once the body is dropped: 410 marks the inbox gone and empties its
+        SendQueue, whatever the body (the instance stays live: owner decision 2026-12-12)."""
         instance = make_instance('peer.example')
         db.session.add(SendQueue(destination=INBOX, destination_domain='peer.example', actor=KEY_ID,
                                  private_key='k', payload='{}'))
@@ -213,7 +213,8 @@ class TestPostRequest:
         post_request(uri=INBOX, body=_body(), private_key=a_keypair()[0], key_id=KEY_ID)
 
         db.session.refresh(instance)
-        assert instance.gone_forever is True
+        assert inbox_gone(INBOX) is True
+        assert instance.gone_forever is False
         assert SendQueue.query.count() == 0
 
     def test_a_503_with_an_endless_body_is_requeued(self, app, db_session, http_mock):
