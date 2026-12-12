@@ -141,10 +141,12 @@ jobs:
           echo "shards: ${{ needs.shard.result }}"
           test "${{ needs.shard.result }}" = success
 
+      # Full history, so the changed-line gate below can diff against the commit this push replaced.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: podman-compose
         run: pipx install podman-compose
@@ -184,6 +186,32 @@ jobs:
           && coverage combine --keep coverage-data
           && coverage json -q -o coverage.json
           && python tests/check_coverage_floors.py coverage.json coverage_floors.ini'
+
+      # The floors hold each module to a percentage, so a new untested line can hide in a module above its floor, or in
+      # one with no floor at all. This fails for every line and branch under app/ the push added that no test ran.
+      # The base is the commit the push replaced (github.event.before). With none to diff against -- a branch's first
+      # push (all zeros), a run started by hand, or a force push whose old tip is not in the fetched history -- a
+      # branch other than the default one is compared with where it left the default branch; the default branch
+      # itself has nothing to compare with, and the gate says so and passes.
+      - name: Changed-line coverage
+        env:
+          BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          base=""
+          if [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] \
+              && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            base="$BEFORE"
+          elif [ -n "$DEFAULT_BRANCH" ] && [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ] \
+              && git rev-parse -q --verify "origin/$DEFAULT_BRANCH" >/dev/null; then
+            base="$(git merge-base HEAD "origin/$DEFAULT_BRANCH")"
+          fi
+          if [ -z "$base" ]; then
+            echo "::notice::No earlier commit to compare with (before: ${BEFORE:-none}); changed-line coverage not checked."
+            exit 0
+          fi
+          echo "Comparing with $base"
+          python3 tests/check_changed_line_coverage.py coverage.json "$base" --branches
 
       # Not a gate: the four shards' module times as one tests/shard_times.json, to commit when the shards drift apart
       # (tests/README.md). A missing shard's file only leaves its modules out.
