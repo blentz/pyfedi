@@ -1,6 +1,8 @@
 # Federation interop contracts
 
-Status: for Lemmy, the documents we serve (§4 to §4.4), the activities we send (§5) and what we receive (§6) implemented 2026-12-11; what we receive from Mbin, Mastodon and PeerTube (§6.1, §6.2) and what Mbin, Mastodon and PeerTube read of ours (§3.5 to §3.7) the same day; later phases proposed.
+Status: implemented 2026-12-11 for Lemmy, Mbin, Mastodon and PeerTube: what each reads of ours (§3, §4), what we
+send (§5) and relay (§5.1), what we receive (§6), and keeping the contracts current (§7: a monthly version check;
+contracts and harness on Mastodon 5.0.1 and PeerTube 9.0.0). Further peers (§3.4) as their traffic warrants.
 
 ## Problem
 
@@ -277,8 +279,6 @@ added or removed a moderator, or banned or unbanned someone in one of our commun
 to nobody, while a local moderator's is announced (shared/tasks: locks, adds, bans), so followers never saw it. Each
 is now relayed when it succeeds (`relay_moderation`), an Undo as the Undo.
 
-Next: keeping the contracts current (§7).
-
 ## §6 What peers send us (done for Lemmy's samples)
 
 `tests/test_ap_contract_lemmy_received.py` delivers each of Lemmy 0.19.22's own sample activities (the 29 under
@@ -374,8 +374,6 @@ removal follow, and our reports file a Mastodon report against the author and a 
 reason. The same full run found `interop/test_loops.py`'s upload never reaching alice's Loops follower: since the
 microblog feed setting (2026-11-22) a member's community posts go to the member's followers only when the setting
 carries them, and the test predated it; it now sets alice's for its module, and waits for her own follower.
-
-Next: what we relay from other servers (§5).
 
 ## §7 Keeping contracts current
 
