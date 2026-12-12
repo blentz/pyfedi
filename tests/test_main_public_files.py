@@ -174,6 +174,16 @@ class TestWhatACrawlerIsGiven:
         db.session.commit()
         assert 'probeland' not in self.sitemap()
 
+    @pytest.mark.parametrize('ai_crawlers', [False, True])
+    @pytest.mark.parametrize('tarpit', ['', '/maze/'])
+    def test_no_robots_txt_line_is_indented(self, env, monkeypatch, ai_crawlers, tarpit):
+        # Validators (Bing's robots.txt tester) warn on every line with leading spaces.
+        monkeypatch.setitem(current_app.config, 'ALLOW_AI_CRAWLERS', ai_crawlers)
+        monkeypatch.setitem(current_app.config, 'ANOOBIS_TARPIT_URL', tarpit)
+        body = env.client.get('/robots.txt').data.decode()
+        assert 'Disallow: /anoobis' in body
+        assert [line for line in body.splitlines() if line[:1].isspace()] == []
+
     def test_robots_txt_names_the_sitemap(self, env):
         body = env.client.get('/robots.txt').data.decode()
         assert '\nSitemap: ' in body and body.rstrip().endswith('/sitemap.xml')

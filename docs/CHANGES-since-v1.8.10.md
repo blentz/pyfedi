@@ -567,7 +567,9 @@ admins. It is now included (`1b5f4d1a`).
 longer serves an empty one, and robots.txt names it. The About page has a
 title, description and canonical link; every page's `og:image` is absolute,
 with `og:site_name`, `og:title`, `og:description` and `og:url` from the
-page's own values (`4a9049ac`).
+page's own values (`4a9049ac`). No robots.txt line is indented any more, since
+robots.txt validators warn on every line with leading spaces; the rules are
+unchanged.
 
 **Private instances.** A private instance serves no sitemap, and a public
 instance's sitemap omits posts from private and local-only communities

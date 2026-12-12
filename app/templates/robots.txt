@@ -1,26 +1,26 @@
 User-Agent: *
-  Disallow: /community/add_local
-  Disallow: /community/add_remote
-  Disallow: /auth/register
-  Disallow: /auth/reset_password_request
-  Disallow: /auth/login
-  Disallow: /admin
-  Disallow: /inbox
-  Disallow: /search/
-  Disallow: /modlog
-  Disallow: /u/
-  Disallow: /d/
-  Disallow: /static/media/users/
-  Disallow: /post/*/options
-  Disallow: /comment/
-  Disallow: /post/*/comment/*
-  Disallow: /honey
-  Disallow: /honey/
-  Disallow: /anoobis
+Disallow: /community/add_local
+Disallow: /community/add_remote
+Disallow: /auth/register
+Disallow: /auth/reset_password_request
+Disallow: /auth/login
+Disallow: /admin
+Disallow: /inbox
+Disallow: /search/
+Disallow: /modlog
+Disallow: /u/
+Disallow: /d/
+Disallow: /static/media/users/
+Disallow: /post/*/options
+Disallow: /comment/
+Disallow: /post/*/comment/*
+Disallow: /honey
+Disallow: /honey/
+Disallow: /anoobis
 {%- if tarpit %}
-  Disallow: {{ tarpit }}
+Disallow: {{ tarpit }}
 {%- endif %}
-  Content-Signal: ai-train=no, search=yes, ai-input=no
+Content-Signal: ai-train=no, search=yes, ai-input=no
 
 User-agent: Applebot
 Disallow: /

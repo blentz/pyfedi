@@ -312,10 +312,10 @@ def test_the_hidden_link_is_a_404_unless_both_are_set(on, monkeypatch, url, tarp
 def test_robots_disallows_the_challenge_and_the_tarpit(on, monkeypatch):  # noqa: F811
     monkeypatch.setitem(on.config, 'ANOOBIS_TARPIT_URL', '/maze/')
     text = on.test_client().get('/robots.txt').get_data(as_text=True)
-    assert '\n  Disallow: /anoobis\n  Disallow: /maze/\n' in text
+    assert '\nDisallow: /anoobis\nDisallow: /maze/\n' in text
     monkeypatch.setitem(on.config, 'ANOOBIS_TARPIT_URL', '')
     text = on.test_client().get('/robots.txt').get_data(as_text=True)
-    assert '\n  Disallow: /anoobis\n' in text and '/maze/' not in text
+    assert '\nDisallow: /anoobis\n' in text and '/maze/' not in text
 
 
 # --- the counts ---------------------------------------------------------------------------------------------------------
