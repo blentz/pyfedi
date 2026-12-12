@@ -6,6 +6,7 @@ Sub-project 86, slice A -- `app/main/routes.py`'s public surface. These are
 the endpoints a crawler, a fediverse peer or a browser reaches without an
 account, and none of them had a test.
 """
+import html
 import json
 from datetime import datetime
 
@@ -179,6 +180,43 @@ class TestWhatBrowsersAskFor:
 
     def test_the_keyboard_shortcuts_page(self, env):
         assert env.client.get('/keyboard_shortcuts').status_code == 200
+
+
+def canonical_of(body):
+    import re
+    link = re.search(r'<link rel="canonical" href="([^"]+)"', body)
+    og = re.search(r'<meta property="og:url" content="([^"]+)"', body)
+    assert link and og and link.group(1) == og.group(1)
+    return html.unescape(link.group(1))
+
+
+class TestTheHomePageCanonical:
+    """The home page names itself on the domain it is served on, so its sort, filter and stray query strings do not
+    look like many pages to a search engine, and a sister domain is never folded into another."""
+
+    @pytest.mark.parametrize('path, expected', [
+        ('/', '/'),
+        ('/home', '/'),
+        ('/?foo=1&result_id=abc', '/'),
+        ('/?page=0', '/'),
+        ('/home/new', '/home/new'),
+        ('/home/new/all', '/home/new/all'),
+        ('/home/top/all?page=2', '/home/top/all?page=2'),
+        ('/home/new/all?tag=cats&page=3&utm_source=x', '/home/new/all?page=3&tag=cats'),
+    ])
+    def test_it_names_itself_on_this_domain(self, env, path, expected):
+        body = env.client.get(path).get_data(as_text=True)
+        assert canonical_of(body) == f"https://{current_app.config['SERVER_NAME']}{expected}"
+
+    def test_a_sister_domain_names_itself(self, app, env):
+        from app.models import SiteDomain
+        from app.storefront import clear_domain_cache
+        db.session.add(SiteDomain(domain='sister.example', scheme='https', federates=True))
+        db.session.commit()
+        clear_domain_cache()
+        cache.clear()
+        body = app.test_client().get('/', base_url='https://sister.example').get_data(as_text=True)
+        assert canonical_of(body) == 'https://sister.example/'
 
 
 class TestTheStaticPages:

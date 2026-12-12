@@ -4,6 +4,7 @@ import json
 import time
 from datetime import timedelta, timezone
 from random import randint
+from urllib.parse import urlencode
 
 import flask
 from markupsafe import Markup, escape
@@ -249,6 +250,15 @@ def home_feed_source(view_filter: str):
     return community_ids, community_sql
 
 
+def home_canonical(page: int, tag: str) -> str:
+    """The home page's own URL on this domain, for its canonical link: `/home` is `/`, and of the query string only
+    what changes the listing (`page`, `tag`) is kept, so stray parameters are not seen as more pages. Each domain
+    names itself: a sister domain is its own instance, never a copy of another."""
+    path = '/' if request.path in ('/', '/home') else request.path
+    query = urlencode([(name, value) for name, value in (('page', page), ('tag', tag)) if value])
+    return storefront_url() + path + (f'?{query}' if query else '')
+
+
 def home_page(sort, view_filter, page, result_id, low_bandwidth, tag, live=False):
 
     current_etag = f"{sort}_{view_filter}_{storefront_host()}_{site_last_active()}"
@@ -357,6 +367,7 @@ def home_page(sort, view_filter, page, result_id, low_bandwidth, tag, live=False
                                prev_url=prev_url, instance_stickies=instance_stickies,
                                title=f"{branding.name} - {branding.description}",
                                description=shorten_string(html_to_text(branding.sidebar), 150),
+                               canonical=home_canonical(page, tag),
                                content_filters=content_filters, sort=sort, view_filter=view_filter,
                                announcement=get_setting('announcement_html', get_setting('announcement')),
                                reported_posts=reported_posts(user_id),

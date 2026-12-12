@@ -569,7 +569,10 @@ title, description and canonical link; every page's `og:image` is absolute,
 with `og:site_name`, `og:title`, `og:description` and `og:url` from the
 page's own values (`4a9049ac`). No robots.txt line is indented any more, since
 robots.txt validators warn on every line with leading spaces; the rules are
-unchanged.
+unchanged. The home page has a canonical link (and `og:url`) naming itself on the
+domain it is served on: `/home` is `/`, and only `page` and `tag` are kept
+from the query string, so sort links and stray parameters are not seen as
+more pages. Each domain names itself, never another.
 
 **Private instances.** A private instance serves no sitemap, and a public
 instance's sitemap omits posts from private and local-only communities
