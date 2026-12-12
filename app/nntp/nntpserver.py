@@ -139,33 +139,36 @@ def format_datetime(
     return date_str, time_str
 
 
+# RFC 3977 §4.1: article-number = 1*16DIGIT; range = article-number ["-" [article-number]]
+_ARTICLE_NUMBER = re.compile(r"[0-9]{1,16}")
+_RANGE = re.compile(r"([0-9]{1,16})(?:(-)([0-9]{1,16})?)?")
+
+
 def parse_range(s) -> typing.Optional[typing.Tuple[int, typing.Optional[int]]]:
-    s = s.strip()
-    try:
-        num = int(s)
-        return (num, num)
-    except:
-        pass
-    try:
-        a, *bs = map(int, filter(bool, s.split("-")))
-        if len(bs) == 0:
-            b = None
-        elif len(bs) == 1:
-            b = bs[0]
-        else:
-            return None
-        return (a, b)
-    except:
+    """An RFC 3977 range -- n, n- or n-m, in ASCII digits -- as (n, n), (n, None) or (n, m); None for anything else,
+    which the commands taking one answer 501. A minus sign or a 17th digit is no article number."""
+    match = _RANGE.fullmatch(s)
+    if match is None:
         return None
+    first = int(match.group(1))
+    if not match.group(2):
+        return (first, first)
+    return (first, int(match.group(3)) if match.group(3) is not None else None)
+
+
+def article_number(token: str) -> typing.Optional[int]:
+    """The article number `token` is (RFC 3977 §4.1: 1*16DIGIT), or None."""
+    return int(token) if _ARTICLE_NUMBER.fullmatch(token) else None
 
 
 def numbers_in_group(first: int, last: int, low: int, high: int) -> range:
     """The article numbers first..last that a group with water marks low..high can hold.
 
     The range commands loop over this rather than over first..last, so their work is bounded by the group and
-    not by the numbers a client names: `OVER 1-1000000000000000` looked up a quadrillion articles.
+    not by the numbers a client names: `OVER 1-1000000000000000` looked up a quadrillion articles. Article numbers
+    start at 1 (RFC 3977 §6), so 0 is never one, even in an empty group whose low water mark is 0.
     """
-    return range(max(first, low), min(last, high) + 1)
+    return range(max(first, low, 1), min(last, high) + 1)
 
 
 class ArticleInfo(typing.NamedTuple):
@@ -179,7 +182,16 @@ class ArticleInfo(typing.NamedTuple):
     lines: int
     headers: typing.Dict[str, str]
 
-    def __str__(self) -> str:
+    def overview(self, overview_format: typing.Sequence[str] = _DEFAULT_OVERVIEW_FMT) -> str:
+        """The article's OVER line (RFC 3977 §8.3.2): its number, the seven standard fields, then one field for each
+        entry of LIST OVERVIEW.FMT after them, in its order. An entry `Name:full` gives `Name: value`, or an empty
+        field for an article without that header (§8.4); any other entry (metadata PieFed does not keep) is empty."""
+        headers = {name.casefold(): value for name, value in self.headers.items()}
+        extra = []
+        for entry in overview_format[len(_DEFAULT_OVERVIEW_FMT):]:
+            name = entry[:-len(":full")] if entry.casefold().endswith(":full") else ""
+            value = headers.get(name.casefold()) if name else None
+            extra.append(f"{name}: {value}" if value is not None else "")
         # The overview line separates fields with TAB: one inside a field (a title, say) would shift the rest.
         return "\t".join(
             field.replace("\t", " ")
@@ -193,8 +205,11 @@ class ArticleInfo(typing.NamedTuple):
                 str(self.bytes),
                 str(self.lines),
             ]
-            + [f"{k}: {v}" for k, v in self.headers.items()]
+            + extra
         )
+
+    def __str__(self) -> str:
+        return self.overview()
 
 
 class Article(typing.NamedTuple):
@@ -612,6 +627,10 @@ class NNTPConnectionHandler(socketserver.BaseRequestHandler):
             self.send_lines(["412 No newsgroups selected"])
             return
         group_name = tokens[0] if tokens else self.current_selected_newsgroup
+        range_ = parse_range(tokens[1]) if len(tokens) > 1 else None
+        if len(tokens) > 1 and range_ is None:   # before the group is selected: the reply is the 501 alone
+            self.send_lines(["501 Syntax Error"])
+            return
         # Selecting the group sends the 211 status line (or 411) the way GROUP does: the reply must not have two.
         selecting = group_name != self.current_selected_newsgroup
         if selecting and not self.select_group(group_name):
@@ -620,13 +639,9 @@ class NNTPConnectionHandler(socketserver.BaseRequestHandler):
         if group is None:
             self.send_lines(["412 No newsgroup selected"])
             return
-        if len(tokens) > 1:
-            range_ = parse_range(tokens[1])
-        else:
-            range_ = None
-        if not range_:
+        if range_ is None:
             range_ = (group.low, group.high)
-        if not range_[1]:
+        if range_[1] is None:
             range_ = (range_[0], group.high)
         ret = [] if selecting else [f"211 {group.number} {group.low} {group.high} {group.name}"]
         for i in numbers_in_group(range_[0], typing.cast(int, range_[1]), group.low, group.high):
@@ -801,7 +816,10 @@ class NNTPConnectionHandler(socketserver.BaseRequestHandler):
 
         if len(tokens) == 2:
             range_ = parse_range(tokens[1])
-            if not range_:
+            if range_ is None and not tokens[1].startswith("<"):
+                self.send_lines(["501 Syntax Error"])
+                return
+            if range_ is None:
                 # First form (message-id specified)
                 try:
                     articleinfo = self.server.articles[tokens[1]]
@@ -825,7 +843,7 @@ class NNTPConnectionHandler(socketserver.BaseRequestHandler):
                 if group is None:
                     self.send_lines(["412 No newsgroup selected"])
                     return
-                if not range_[1]:
+                if range_[1] is None:
                     range_ = (range_[0], group.high)
                 ret = []
                 for i in numbers_in_group(range_[0], typing.cast(int, range_[1]), group.low, group.high):
@@ -872,27 +890,29 @@ class NNTPConnectionHandler(socketserver.BaseRequestHandler):
         command, *tokens = self.data.split()
         if len(tokens) == 1:
             range_ = parse_range(tokens[0])
-            if range_:
+            if range_ is not None:
                 group = self._selected_group()
                 if group is None:
                     self.send_lines(["412 No newsgroup selected"])
                     return
-                if not range_[1]:
+                if range_[1] is None:
                     range_ = (range_[0], group.high)
                 self.send_lines(["224 Overview information follows (multi-line)"])
                 for i in numbers_in_group(range_[0], typing.cast(int, range_[1]), group.low, group.high):
                     try:
-                        self.send_lines([str(self.server.articles[i])])
+                        self.send_lines([self.server.articles[i].overview(self.server.overview_format)])
                     except NNTPArticleNotFound:
                         pass
                 self.send_lines(["."])
                 return
+            if not tokens[0].startswith("<"):   # neither a range nor a message-id
+                self.send_lines(["501 Syntax Error"])
+                return
             try:
                 article = self.server.articles[tokens[0]]
                 self.send_lines(
-                    ["224 Overview information follows (multi-line)"]
-                    + list(map(str, [article]))
-                    + ["."]
+                    ["224 Overview information follows (multi-line)",
+                     article.overview(self.server.overview_format), "."]
                 )
             except NNTPArticleNotFound:
                 self.send_lines(["430 No article with that message-id"])
@@ -907,9 +927,8 @@ class NNTPConnectionHandler(socketserver.BaseRequestHandler):
         try:
             article = self.server.articles[self.current_article_number]
             self.send_lines(
-                ["224 Overview information follows (multi-line)"]
-                + list(map(str, [article]))
-                + ["."]
+                ["224 Overview information follows (multi-line)",
+                 article.overview(self.server.overview_format), "."]
             )
         except NNTPArticleNotFound:
             self.send_lines(["420 Current article number is invalid"])
@@ -931,9 +950,8 @@ class NNTPConnectionHandler(socketserver.BaseRequestHandler):
                 self.send_lines(["420 Current article number is invalid"])
                 return
         else:
-            try:
-                number = int(tokens[0])
-            except:
+            number = article_number(tokens[0])
+            if number is None:
                 self.send_lines(["501 Syntax Error"])
                 return
             if number == 0:
@@ -964,15 +982,15 @@ class NNTPConnectionHandler(socketserver.BaseRequestHandler):
                 self.send_lines(["420 Current article number is invalid"])
                 return
         else:
+            number = article_number(tokens[0])
+            if number is None and not tokens[0].startswith("<"):   # neither an article number nor a message-id
+                self.send_lines(["501 Syntax Error"])
+                return
+            if number == 0:
+                self.send_lines(["423 No article with that number"])
+                return
             try:
-                try:
-                    number = int(tokens[0])
-                    if number == 0:
-                        self.send_lines(["423 No article with that number"])
-                        return
-                    article = self.server.article(number)
-                except ValueError:
-                    article = self.server.article(tokens[0])
+                article = self.server.article(number if number is not None else tokens[0])
             except NNTPArticleNotFound:
                 self.send_lines(["423 No article with that number"])
                 return
@@ -1017,15 +1035,15 @@ class NNTPConnectionHandler(socketserver.BaseRequestHandler):
                 self.send_lines(["420 Current article number is invalid"])
                 return
         else:
+            number = article_number(tokens[0])
+            if number is None and not tokens[0].startswith("<"):   # neither an article number nor a message-id
+                self.send_lines(["501 Syntax Error"])
+                return
+            if number == 0:
+                self.send_lines(["423 No article with that number"])
+                return
             try:
-                try:
-                    number = int(tokens[0])
-                    if number == 0:
-                        self.send_lines(["423 No article with that number"])
-                        return
-                    article = self.server.article(number)
-                except ValueError:
-                    article = self.server.article(tokens[0])
+                article = self.server.article(number if number is not None else tokens[0])
             except NNTPArticleNotFound:
                 self.send_lines(["423 No article with that number"])
                 return

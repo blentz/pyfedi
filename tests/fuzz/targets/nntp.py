@@ -40,8 +40,8 @@ import app.nntp.server as nntp_server
 from app.nntp.nntpserver import (_DEFAULT_OVERVIEW_FMT, _MAXLINE, Article, ArticleInfo, NNTPArticleNotFound,
                                  NNTPAuthenticationError, NNTPAuthSetting, NNTPPostError, NNTPPostSetting,
                                  format_datetime, numbers_in_group, parse_datetime, parse_range)
-from app.nntp.server import (PieFedNNTPConnectionHandler, _make_message_id, _parse_message_id,
-                             _sanitize_group_name)
+from app.nntp.server import (OVERVIEW_FMT, PieFedNNTPConnectionHandler, _article_headers, _make_message_id,
+                             _parse_message_id, _sanitize_group_name)
 from tests.fuzz.targets._target import Target
 from tests.fuzz.targets.signatures import _fields, _text
 
@@ -97,7 +97,7 @@ def check_datetime(data: bytes) -> None:
 # parse_range: OVER, HDR and LISTGROUP
 # ---------------------------------------------------------------------------
 
-_STRICT_RANGE = re.compile(r'([0-9]+)(?:(-)([0-9]*))?')
+_STRICT_RANGE = re.compile(r'([0-9]{1,16})(?:(-)([0-9]{1,16})?)?')   # RFC 3977 §4.1: article-number = 1*16DIGIT
 
 
 # Water marks numbers_in_group is held to: an empty group, a small one, a large community.
@@ -106,8 +106,9 @@ _WATER_MARKS = ((0, 0), (1, 3), (1, 10 ** 6))
 
 def check_range(data: bytes) -> None:
     """parse_range never raises and gives None or (int, int-or-None). An RFC 3977 range -- n, n- or n-m in ASCII
-    digits -- is read as (n, n), (n, None) and (n, m). numbers_in_group, which the range commands loop over, gives
-    exactly the numbers of that range the group's water marks hold, so never more than the group holds."""
+    digits, at most 16 of them -- is read as (n, n), (n, None) and (n, m), and anything else as None.
+    numbers_in_group, which the range commands loop over, gives exactly the numbers of that range the group's water
+    marks hold, never 0 (RFC 3977 §6: article numbers start at 1), so never more than the group holds."""
     text = _text(data[:MAX_ARGUMENT])
     parsed = parse_range(text)
     assert parsed is None or (
@@ -119,13 +120,14 @@ def check_range(data: bytes) -> None:
             numbers = numbers_in_group(first, last, low, high)
             assert len(numbers) <= high - low + 1, f'{text!r} in {low}..{high} gave {len(numbers)} numbers'
             if numbers:
-                assert low <= numbers[0] and numbers[-1] <= high and first <= numbers[0] and numbers[-1] <= last, (
+                assert max(low, 1) <= numbers[0] and numbers[-1] <= high and first <= numbers[0] and numbers[-1] <= last, (
                     f'{text!r} in {low}..{high} gave {numbers!r}')
             if -10 ** 4 < first and last < 10 ** 4:
-                assert list(numbers) == [n for n in range(first, last + 1) if low <= n <= high], (
+                assert list(numbers) == [n for n in range(first, last + 1) if max(low, 1) <= n <= high], (
                     f'{text!r} in {low}..{high} gave {numbers!r}')
     strict = _STRICT_RANGE.fullmatch(text)
-    if strict is None or len(text) > 4000:   # int() refuses more than 4300 digits
+    if strict is None:   # a sign, a 17th digit, a non-ASCII digit, a space: no range, which the commands answer 501
+        assert parsed is None, f'parse_range({text!r}) gave {parsed!r} for no RFC 3977 range'
         return
     low = int(strict.group(1))
     if not strict.group(2):
@@ -177,6 +179,9 @@ _EPOCH = datetime.datetime(2026, 1, 1, tzinfo=_UTC)
 _USER, _PASSWORD = 'alice', 'secret word'
 # recv sizes the fake socket hands over, by the config byte: one byte at a time up to more than one line limit.
 _CHUNKS = (1, 2, 7, 64, 512, _MAXLINE + 1, 4 * _MAXLINE)
+# RFC 5536 §3.1: the headers every article carries.
+_MANDATORY_HEADERS = frozenset({'Date', 'From', 'Message-ID', 'Newsgroups', 'Path', 'Subject'})
+
 # The handler buffers at most one read past a line limit before refusing the line.
 MAX_BUFFERED = 2 * (_MAXLINE + 1)
 
@@ -195,7 +200,15 @@ def _info(number, kind, ident, subject, from_, references=''):
     return ArticleInfo(number=number, subject=subject, from_=from_, date=_EPOCH,
                        message_id=_make_message_id(kind, ident, _DOMAIN), references=references,
                        bytes=len(body_text), lines=1,
-                       headers={'Newsgroups': 'a.example', 'X-Url': f'https://{_DOMAIN}/post/{ident}'})
+                       headers=_stub_headers(ident))
+
+
+def _stub_headers(ident):
+    """An article's headers as app.nntp.server._article_headers writes them, less Archived-At: OVER must then send
+    an empty field for a header LIST OVERVIEW.FMT names and the article lacks."""
+    headers = _article_headers('a.example', f'https://{_DOMAIN}/post/{ident}', _DOMAIN)
+    del headers['Archived-At']
+    return headers
 
 
 class _Group:
@@ -245,7 +258,7 @@ class _Articles:
 class _StubServer:
     """The NNTPServer interface the handler reads, served from memory."""
 
-    overview_format = _DEFAULT_OVERVIEW_FMT
+    overview_format = OVERVIEW_FMT   # PieFedNNTPServer's
     ssl_context = None
     debugging = False
     help = None
@@ -448,6 +461,8 @@ class _Replies:
         assert len(lines) == expected, f'{command!r} sent {len(lines)} header lines, not {expected}: {lines!r}'
         for line in lines:
             assert re.match(r'[A-Za-z-]+: ', line + ' '), f'{command!r} sent {line!r} among the headers'
+        names = {line.split(':', 1)[0] for line in lines}
+        assert _MANDATORY_HEADERS <= names, f'{command!r} sent no {sorted(_MANDATORY_HEADERS - names)} header'
 
     def _check_body(self, command, lines, info):
         expected = self.bodies[info.message_id].split('\n')
@@ -475,8 +490,15 @@ class _Replies:
                 fields = line.split('\t')
                 info = self.infos.get(fields[4]) if len(fields) > 4 else None
                 assert info is not None and fields[0] == str(info.number), f'{command!r} sent overview {line!r}'
-                expected = 8 + len(info.headers)
+                # RFC 3977 §8.3.2: exactly the fields LIST OVERVIEW.FMT names, each past the seventh `Name: value`
+                # for its `Name:full`, or empty when the article has no such header
+                expected = 1 + len(_StubServer.overview_format)
                 assert len(fields) == expected, f'{command!r} sent {len(fields)} overview fields, not {expected}'
+                for entry, field in zip(_StubServer.overview_format[len(_DEFAULT_OVERVIEW_FMT):], fields[8:]):
+                    name = entry.removesuffix(':full')
+                    value = info.headers.get(name)
+                    assert field == (f'{name}: {value}' if value is not None else ''), (
+                        f'{command!r} sent {field!r} for {entry}')
         elif code == '225':
             for line in lines:
                 assert re.fullmatch(r'[0-9]+(?: .*)?', line, re.S), f'{command!r} sent header line {line!r}'

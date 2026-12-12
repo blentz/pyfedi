@@ -44,6 +44,7 @@ from .nntpserver import (
     ArticleInfo,
     Article,
     NNTPArticleNotFound,
+    _DEFAULT_OVERVIEW_FMT,
 )
 import logging
 from app.auth.util import split_handle
@@ -142,6 +143,23 @@ def _community_group_name(community) -> str:
     return _sanitize_group_name(f'{community.name}.{community.ap_domain or "local"}')
 
 
+def _article_headers(group_name: str, web_url: str, domain: str) -> Dict[str, str]:
+    """The headers an article carries beyond the From, Subject, Date, Message-ID and References the handler writes.
+    Newsgroups and Path complete the six RFC 5536 §3.1 makes mandatory; Path (§3.1.5) is this server's
+    path-identity, where the article entered the network, and the tail-entry not-for-mail."""
+    return {
+        'Path': f'{domain}!not-for-mail',
+        'Newsgroups': group_name,
+        'Archived-At': f'<{web_url}>',
+        'X-Url': web_url,
+    }
+
+
+# LIST OVERVIEW.FMT: the seven standard fields, then the headers OVER also sends, as RFC 3977 §8.4 has a field past
+# the seventh named: `Name:full`, its field then `Name: value`.
+OVERVIEW_FMT = list(_DEFAULT_OVERVIEW_FMT) + ['Newsgroups:full', 'Archived-At:full', 'X-Url:full']
+
+
 def _post_to_info(post, domain: str, seq_num: int) -> ArticleInfo:
     body = _post_body_text(post)
     community_name = _community_group_name(post.community)
@@ -156,11 +174,7 @@ def _post_to_info(post, domain: str, seq_num: int) -> ArticleInfo:
         references='',
         bytes=len(body.encode('utf-8')),
         lines=body.count('\n') + 1,
-        headers={
-            'Newsgroups': community_name,
-            'Archived-At': f'<{web_url}>',
-            'X-Url': web_url,
-        },
+        headers=_article_headers(community_name, web_url, domain),
     )
 
 
@@ -188,11 +202,7 @@ def _reply_to_info(reply, domain: str, seq_num: int) -> ArticleInfo:
         references=references,
         bytes=len(body.encode('utf-8')),
         lines=body.count('\n') + 1,
-        headers={
-            'Newsgroups': community_name,
-            'Archived-At': f'<{web_url}>',
-            'X-Url': web_url,
-        },
+        headers=_article_headers(community_name, web_url, domain),
     )
 
 
@@ -488,6 +498,7 @@ def _credential_check_failed() -> NoReturn:
 class PieFedNNTPServer(NNTPServer):
     """NNTP server that maps PieFed communities/posts/replies to newsgroups/articles."""
 
+    overview_format = OVERVIEW_FMT
     allow_reuse_address = True
     daemon_threads = True   # connection threads die with the process
     block_on_close = False  # don't wait for threads in server_close()
