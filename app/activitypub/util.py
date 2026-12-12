@@ -1523,6 +1523,20 @@ def refresh_person_pins(user, featured_url: str, session) -> None:
         session.add(ProfilePin(user_id=user.id, post_id=post.id, position=position))
 
 
+def _signed_after_401(url: str, response):
+    """`response` to a plain fetch of `url`, or, when it is a 401 (the peer serves actors only to a signed fetch:
+    authorized-fetch mode, and Mastodon 5's default), the same fetch signed by our instance actor. None when the
+    signed fetch fails: the refresh is best-effort and runs again on its next schedule."""
+    if response.status_code != 401:
+        return response
+    response.close()
+    try:
+        private_key, key_id = instance_actor_signing(acting_domain())
+        return signed_get_request(url, private_key, key_id)
+    except Exception:  # not bare: a worker shutdown must propagate (D220)
+        return None
+
+
 def refresh_user_profile(user_id, activity_json=None):
     if current_app.debug:
         refresh_user_profile_task(user_id, activity_json)
@@ -1551,6 +1565,9 @@ def refresh_user_profile_task(user_id, activity_json=None):
                             actor_data = signed_get_request(user.ap_public_url, private_key, key_id)
                         except Exception:
                             return
+                    actor_data = _signed_after_401(user.ap_public_url, actor_data)
+                    if actor_data is None:
+                        return
                     if actor_data.status_code == 200:
                         try:
                             activity_json = actor_data.json()
@@ -1735,6 +1752,9 @@ def refresh_community_profile_task(community_id, activity_json=None):
                             actor_data = signed_get_request(community.ap_public_url, private_key, key_id)
                         except Exception:
                             return
+                    actor_data = _signed_after_401(community.ap_public_url, actor_data)
+                    if actor_data is None:
+                        return
                     if actor_data.status_code == 200:
                         try:
                             activity_json = actor_data.json()
@@ -2043,6 +2063,9 @@ def refresh_feed_profile_task(feed_id, activity_json=None):
                             actor_data = signed_get_request(feed.ap_public_url, private_key, key_id)
                         except Exception:
                             return
+                    actor_data = _signed_after_401(feed.ap_public_url, actor_data)
+                    if actor_data is None:
+                        return
                     if actor_data.status_code == 200:
                         try:
                             activity_json = actor_data.json()
