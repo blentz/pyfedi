@@ -14,14 +14,16 @@ JSON another instance sent. Two defects, both measured:
 Both killed the task, so the community existed with nothing in it and the
 failure was a traceback in a worker log.
 """
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 from flask import g
 
 from app import db
-from app.community.util import retrieve_mods_and_backfill
-from app.models import Community, CommunityMember, Site
+from app.community.util import (BACKFILL_NO_OUTBOX, BACKFILL_UNREADABLE,
+                                retrieve_mods_and_backfill)
+from app.models import Community, CommunityMember, Post, Site
 from tests.factories import make_community, make_instance, make_user
 
 MODS_URL = 'https://remote.test/c/faraway/moderators'
@@ -30,8 +32,6 @@ OUTBOX_URL = 'https://remote.test/c/faraway/outbox'
 
 @pytest.fixture
 def env(app, api_baseline):
-    from types import SimpleNamespace
-
     g.admin_ids = []
     g.site = db.session.get(Site, 1)
     community = make_community('faraway', host='remote.test')
@@ -43,77 +43,112 @@ def env(app, api_baseline):
 
 
 def backfill(community, answers):
-    """Run the task with `remote_object_to_json` answering from `answers`."""
+    """Run the task with `remote_object_to_json` answering from `answers`; answer its outcome and the urls it
+    fetched, in order."""
     def fake(url, *args, **kwargs):
         return answers.get(url)
 
-    with patch('app.community.util.remote_object_to_json', side_effect=fake):
-        retrieve_mods_and_backfill(community.id, 'remote.test', 'faraway')
+    with patch('app.community.util.remote_object_to_json', side_effect=fake) as fetch:
+        outcome = retrieve_mods_and_backfill(community.id, 'remote.test', 'faraway')
+    return SimpleNamespace(outcome=outcome, fetched=[c.args[0] for c in fetch.call_args_list])
+
+
+def moderators(community):
+    return CommunityMember.query.filter_by(community_id=community.id, is_moderator=True).count()
+
+
+def posts(community):
+    return Post.query.filter_by(community_id=community.id).count()
 
 
 EMPTY_MODS = {'type': 'OrderedCollection', 'orderedItems': []}
 
 
 class TestWhatTheRemoteSaysAboutItsModerators:
+    """Each of these reaches the outbox afterwards: the moderators step is not what ends the task."""
+
     def test_a_collection_with_no_type_at_all(self, env):
         """D1259. This was `KeyError: 'type'`, and it killed the task."""
-        backfill(env.community, {MODS_URL: {'orderedItems': []},
-                                 OUTBOX_URL: None})
+        run = backfill(env.community, {MODS_URL: {'orderedItems': []},
+                                       OUTBOX_URL: None})
+        assert run.fetched == [MODS_URL, OUTBOX_URL]
+        assert run.outcome == BACKFILL_UNREADABLE
+        assert moderators(env.community) == 0
 
     def test_a_collection_that_is_not_one(self, env):
-        backfill(env.community, {MODS_URL: {'type': 'Person'},
-                                 OUTBOX_URL: None})
+        run = backfill(env.community, {MODS_URL: {'type': 'Person'},
+                                       OUTBOX_URL: None})
+        assert run.fetched == [MODS_URL, OUTBOX_URL]
+        assert moderators(env.community) == 0
 
     def test_a_moderators_url_that_answers_nothing(self, env):
-        backfill(env.community, {MODS_URL: None, OUTBOX_URL: None})
+        run = backfill(env.community, {MODS_URL: None, OUTBOX_URL: None})
+        assert run.fetched == [MODS_URL, OUTBOX_URL]
+        assert moderators(env.community) == 0
 
     def test_an_empty_collection(self, env):
-        backfill(env.community, {MODS_URL: EMPTY_MODS, OUTBOX_URL: None})
-        assert CommunityMember.query.filter_by(
-            community_id=env.community.id, is_moderator=True).count() == 0
+        run = backfill(env.community, {MODS_URL: EMPTY_MODS, OUTBOX_URL: None})
+        assert run.fetched == [MODS_URL, OUTBOX_URL]
+        assert moderators(env.community) == 0
 
     def test_a_community_that_names_no_moderators_url(self, env):
         env.community.ap_moderators_url = None
         db.session.commit()
-        backfill(env.community, {OUTBOX_URL: None})
+        run = backfill(env.community, {OUTBOX_URL: None})
+        assert run.fetched == [OUTBOX_URL]
+        assert run.outcome == BACKFILL_UNREADABLE
 
     def test_a_community_nobody_holds(self, env):
         """The task is queued with an id; by the time it runs the row may be
-        gone."""
-        backfill(type('_', (), {'id': 999999})(), {})
+        gone. Nothing is fetched for it."""
+        run = backfill(type('_', (), {'id': 999999})(), {})
+        assert run.fetched == []
+        assert run.outcome is None
 
 
 class TestWhatTheRemoteSaysAboutItsPosts:
     def test_an_outbox_with_no_type(self, env):
-        backfill(env.community, {MODS_URL: EMPTY_MODS,
-                                 OUTBOX_URL: {'orderedItems': []}})
+        run = backfill(env.community, {MODS_URL: EMPTY_MODS,
+                                       OUTBOX_URL: {'orderedItems': []}})
+        assert run.outcome is None
+        assert posts(env.community) == 0
 
     def test_an_outbox_that_says_it_is_empty(self, env):
-        backfill(env.community, {MODS_URL: EMPTY_MODS,
-                                 OUTBOX_URL: {'type': 'OrderedCollection',
-                                              'totalItems': 0,
-                                              'orderedItems': []}})
+        run = backfill(env.community, {MODS_URL: EMPTY_MODS,
+                                       OUTBOX_URL: {'type': 'OrderedCollection',
+                                                    'totalItems': 0,
+                                                    'orderedItems': []}})
+        assert run.outcome is None
+        assert posts(env.community) == 0
 
     def test_an_outbox_that_answers_nothing(self, env):
-        backfill(env.community, {MODS_URL: EMPTY_MODS, OUTBOX_URL: None})
+        run = backfill(env.community, {MODS_URL: EMPTY_MODS, OUTBOX_URL: None})
+        assert run.outcome == BACKFILL_UNREADABLE
 
     def test_an_outbox_whose_entries_carry_no_object(self, env):
-        backfill(env.community,
-                 {MODS_URL: EMPTY_MODS,
-                  OUTBOX_URL: {'type': 'OrderedCollection',
-                               'orderedItems': [{'type': 'Announce'}]}})
+        run = backfill(env.community,
+                       {MODS_URL: EMPTY_MODS,
+                        OUTBOX_URL: {'type': 'OrderedCollection',
+                                     'orderedItems': [{'type': 'Announce'}]}})
+        assert run.outcome is None
+        assert run.fetched == [MODS_URL, OUTBOX_URL]
+        assert posts(env.community) == 0
 
     def test_a_paginated_outbox_whose_first_page_answers_nothing(self, env):
         page = 'https://remote.test/c/faraway/outbox?page=1'
-        backfill(env.community,
-                 {MODS_URL: EMPTY_MODS,
-                  OUTBOX_URL: {'type': 'OrderedCollection', 'first': page},
-                  page: None})
+        run = backfill(env.community,
+                       {MODS_URL: EMPTY_MODS,
+                        OUTBOX_URL: {'type': 'OrderedCollection', 'first': page},
+                        page: None})
+        assert run.fetched == [MODS_URL, OUTBOX_URL, page]
+        assert run.outcome == BACKFILL_UNREADABLE
 
     def test_a_community_that_names_no_outbox(self, env):
         env.community.ap_outbox_url = None
         db.session.commit()
-        backfill(env.community, {MODS_URL: EMPTY_MODS})
+        run = backfill(env.community, {MODS_URL: EMPTY_MODS})
+        assert run.fetched == [MODS_URL]
+        assert run.outcome == BACKFILL_NO_OUTBOX
 
 
 class TestAPeertubeChannel:
@@ -130,21 +165,27 @@ class TestAPeertubeChannel:
     def test_an_entry_with_no_object(self, env, channel):
         """D1260. One malformed entry was `KeyError: 'object'` and stopped the
         whole backfill."""
-        backfill(channel,
-                 {MODS_URL: EMPTY_MODS,
-                  OUTBOX_URL: {'type': 'OrderedCollection',
-                               'orderedItems': [{'type': 'Announce'}]}})
+        run = backfill(channel,
+                       {MODS_URL: EMPTY_MODS,
+                        OUTBOX_URL: {'type': 'OrderedCollection',
+                                     'orderedItems': [{'type': 'Announce'}]}})
+        assert run.fetched == [MODS_URL, OUTBOX_URL]
+        assert run.outcome is None
+        db.session.refresh(channel)    # the task wrote through a session of its own
+        assert channel.restricted_to_mods is True
 
     def test_a_good_entry_beside_a_malformed_one(self, env, channel):
-        """The malformed entry is skipped, not fatal."""
-        backfill(channel,
-                 {MODS_URL: EMPTY_MODS,
-                  OUTBOX_URL: {'type': 'OrderedCollection',
-                               'orderedItems': [{'type': 'Announce'},
-                                                {'type': 'Announce',
-                                                 'object':
-                                                 'https://remote.test/v/1'}]},
-                  'https://remote.test/v/1': None})
+        """The malformed entry is skipped, not fatal: the good entry after it is still fetched."""
+        run = backfill(channel,
+                       {MODS_URL: EMPTY_MODS,
+                        OUTBOX_URL: {'type': 'OrderedCollection',
+                                     'orderedItems': [{'type': 'Announce'},
+                                                      {'type': 'Announce',
+                                                       'object':
+                                                       'https://remote.test/v/1'}]},
+                        'https://remote.test/v/1': None})
+        assert run.fetched == [MODS_URL, OUTBOX_URL, 'https://remote.test/v/1']
+        assert run.outcome is None
 
 
 class TestOneEntryThatBreaksTheSession:
