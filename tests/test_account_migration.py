@@ -150,6 +150,103 @@ class TestTheAliasesPage:
         assert "is not on this server&#39;s allowlist" in response.get_data(as_text=True)
         lookup.assert_not_called()
 
+    def signed_in(self, app, new, aliases=None):
+        if aliases is not None:
+            new.also_known_as = aliases
+            db.session.commit()
+        client = app.test_client()
+        login(client, new)
+        return client
+
+    def test_the_alias_limit_refuses_one_more(self, app, accounts):
+        """Audit M7: ACCOUNT_ALIASES_MAX caps `alsoKnownAs`; at the cap a new alias is refused and the list unchanged."""
+        from app.user.routes import ACCOUNT_ALIASES_MAX
+        old, new, fan = accounts
+        full = [f'https://elsewhere.example/u/old{n}' for n in range(ACCOUNT_ALIASES_MAX)]
+        client = self.signed_in(app, new, full)
+
+        response, lookup = self.add(app, client, 'wakko@peer.example', old)
+
+        assert response.status_code == 200
+        assert f'An account can have at most {ACCOUNT_ALIASES_MAX} aliases.' in response.get_data(as_text=True)
+        assert db.session.get(User, new.id).also_known_as == full
+
+    def test_one_below_the_limit_is_still_accepted(self, app, accounts):
+        """The control for the limit: the last free place is taken."""
+        from app.user.routes import ACCOUNT_ALIASES_MAX
+        old, new, fan = accounts
+        some = [f'https://elsewhere.example/u/old{n}' for n in range(ACCOUNT_ALIASES_MAX - 1)]
+        client = self.signed_in(app, new, some)
+
+        response, lookup = self.add(app, client, 'wakko@peer.example', old)
+
+        assert response.status_code == 302
+        assert db.session.get(User, new.id).also_known_as == some + [old.ap_profile_id]
+
+    def test_an_alias_already_listed_is_refused(self, app, accounts):
+        old, new, fan = accounts
+        client = self.signed_in(app, new, [old.ap_profile_id])
+
+        response, lookup = self.add(app, client, 'wakko@peer.example', old)
+
+        assert response.status_code == 200
+        assert 'That account is already an alias.' in response.get_data(as_text=True)
+        assert db.session.get(User, new.id).also_known_as == [old.ap_profile_id]
+
+    def test_a_handle_on_a_hosted_server_skips_the_server_rules_and_is_looked_up(self, app, accounts):
+        """alias_refusal leaves a hosted server's handle alone (an allowlist without this server on it refuses no own
+        account): it is looked up, and refused as an account on this server."""
+        from app.utils import set_setting
+        old, new, fan = accounts
+        set_setting('use_allowlist', True)
+        client = self.signed_in(app, new)
+
+        response, lookup = self.add(app, client, f'fan@{app.config["SERVER_NAME"]}', fan)
+
+        lookup.assert_called_once_with(f'fan@{app.config["SERVER_NAME"]}')
+        html = response.get_data(as_text=True)
+        assert 'That is an account on this server' in html and 'allowlist' not in html
+        assert not db.session.get(User, new.id).also_known_as
+
+    @pytest.mark.parametrize('handle', ['wakko@peer.example', 'https://peer.example/u/wakko'])
+    def test_a_handle_with_a_blocked_word_says_so(self, app, accounts, handle):
+        from app.utils import set_setting
+        old, new, fan = accounts
+        set_setting('actor_blocked_words', 'wakk')
+        client = self.signed_in(app, new)
+
+        response, lookup = self.add(app, client, handle, old)
+
+        assert 'That address contains a word blocked on this server.' in response.get_data(as_text=True)
+        lookup.assert_not_called()
+        assert not db.session.get(User, new.id).also_known_as
+
+    def test_a_lookup_that_fails_is_answered_as_an_unknown_account(self, app, accounts):
+        old, new, fan = accounts
+        client = self.signed_in(app, new)
+
+        with patch('app.user.routes.find_actor_or_create', side_effect=RuntimeError('unreachable')) as lookup:
+            response = client.post('/user/settings/aliases',
+                                   data={'handle': 'wakko@peer.example', 'csrf_token': csrf(app, client)})
+
+        lookup.assert_called_once_with('wakko@peer.example')
+        assert response.status_code == 200
+        assert 'No account was found' in response.get_data(as_text=True)
+        assert not db.session.get(User, new.id).also_known_as
+
+    def test_removing_an_alias_not_in_the_list_changes_nothing(self, app, accounts):
+        old, new, fan = accounts
+        client = self.signed_in(app, new, [old.ap_profile_id])
+        token = csrf(app, client)
+
+        response = client.post('/user/settings/aliases/remove',
+                               data={'alias': 'https://elsewhere.example/u/someone', 'csrf_token': token})
+
+        assert response.status_code == 302
+        assert db.session.get(User, new.id).also_known_as == [old.ap_profile_id]
+        with client.session_transaction() as session:
+            assert ('message', 'Alias removed.') not in session.get('_flashes', [])
+
     def test_the_page_lists_and_removes_an_alias(self, app, accounts):
         old, new, fan = accounts
         new.also_known_as = [old.ap_profile_id]
