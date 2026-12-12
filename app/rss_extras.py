@@ -1,3 +1,4 @@
+import uuid
 from dataclasses import dataclass
 from datetime import timezone
 from urllib.parse import urlsplit
@@ -47,12 +48,23 @@ class SlashEntryExtension(BaseExtension):
         self._comments = str(value)
 
 PODCAST_NS = 'https://podcastindex.org/namespace/1.0'
+# Podcast Namespace 1.0, <podcast:guid>: the namespace its UUIDv5 values are made in
+PODCAST_GUID_NAMESPACE = uuid.UUID('ead4c236-bf58-58c6-a2c6-a6b28d128cb6')
+
+
+def podcast_guid(feed_url: str) -> str:
+    """A show's <podcast:guid>, as the Podcast Namespace makes it: a UUIDv5 of its feed URL with the protocol scheme
+    and trailing slashes stripped off."""
+    return str(uuid.uuid5(PODCAST_GUID_NAMESPACE, feed_url.split('://', 1)[-1].rstrip('/')))
 
 
 class PodcastIndexExtension(BaseExtension):
-    """The Podcasting 2.0 tags feedgen has no extension for (spec §4.5): channel <podcast:locked>, item <podcast:guid>."""
+    """The Podcasting 2.0 tags feedgen has no extension for (spec §4.5): the channel's <podcast:locked> and
+    <podcast:guid>. The namespace allows <podcast:guid> only on the channel (parent <channel>, count single): an
+    episode is told apart by its RSS <guid>."""
     def __init__(self):
         self._locked = None
+        self._guid = None
 
     def extend_ns(self):
         return {'podcast': PODCAST_NS}
@@ -60,20 +72,12 @@ class PodcastIndexExtension(BaseExtension):
     def extend_rss(self, rss_feed):
         if self._locked is not None:
             xml_elem('{%s}locked' % PODCAST_NS, rss_feed[0]).text = self._locked
+        if self._guid:
+            xml_elem('{%s}guid' % PODCAST_NS, rss_feed[0]).text = self._guid
         return rss_feed
 
     def locked(self, value: bool):
         self._locked = 'yes' if value else 'no'
-
-
-class PodcastIndexEntryExtension(BaseExtension):
-    def __init__(self):
-        self._guid = None
-
-    def extend_rss(self, entry):
-        if self._guid:
-            xml_elem('{%s}guid' % PODCAST_NS, entry).text = self._guid
-        return entry
 
     def guid(self, value: str):
         self._guid = value
@@ -102,8 +106,7 @@ def episode_item_fields(post) -> dict:
     media = media_of(post)
     episode = episode_of(post)
     fields = {'enclosure': (post.url, str(media['bytes']), media['mime']), 'duration': media['duration_s'],
-              'explicit': 'yes' if episode.get('explicit') or post.nsfw or post.nsfl else 'no',
-              'guid': media['uuid']}
+              'explicit': 'yes' if episode.get('explicit') or post.nsfw or post.nsfl else 'no'}
     for key in ('episode_number', 'season'):
         if type(episode.get(key)) is int and episode[key] >= 1:   # a stored value is trusted only in this shape
             fields[key] = episode[key]
@@ -139,13 +142,15 @@ class RSSFeed:
             fg.language(language)
         if podcast:
             fg.load_extension('podcast', rss=True)
-            fg.register_extension('podcastindex', PodcastIndexExtension, PodcastIndexEntryExtension)
+            fg.register_extension('podcastindex', PodcastIndexExtension)
             if podcast.category and _is_valid_xml_utf8(podcast.category):
                 fg.podcast.itunes_category({'cat': podcast.category})
             fg.podcast.itunes_image(podcast.image)
             fg.podcast.itunes_author(podcast.author)
             fg.podcast.itunes_explicit('yes' if podcast.explicit else 'no')
             fg.podcastindex.locked(False)
+            if self_link:
+                fg.podcastindex.guid(podcast_guid(self_link))
 
         self._fg = fg
         self._podcast = podcast
@@ -228,7 +233,6 @@ class RSSFeed:
             entry.podcast.itunes_season(fields['season'])
         if 'image' in fields:
             entry.podcast.itunes_image(fields['image'])
-        entry.podcastindex.guid(fields['guid'])
 
     @staticmethod
     def _email_from_public_url(url):

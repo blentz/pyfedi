@@ -245,7 +245,9 @@ This mirrors what Castopod sends us. The Castopod spike (§9 step 5) confirms th
 Communities of kind `podcast` serve a Podcasting 2.0 feed at their existing community RSS URL. Each episode
 gets `<enclosure url length type>`, `<itunes:duration>`, `<itunes:episode>`, `<itunes:season>`,
 `<itunes:explicit>` and `<podcast:guid>` (the media `uuid`). The channel gets `<itunes:category>`,
-`<itunes:image>` and `<podcast:locked>no</podcast:locked>`. RSS for other kinds does not change.
+`<itunes:image>` and `<podcast:locked>no</podcast:locked>`. (Amended 2026-12-12: the Podcast Namespace allows
+`<podcast:guid>` only on `<channel>`, once, so the channel carries it, a UUIDv5 of the feed URL as the namespace
+specifies, and no item does; an episode is told apart by its RSS `<guid>`.) RSS for other kinds does not change.
 
 ### 4.6 Edits and deletes
 

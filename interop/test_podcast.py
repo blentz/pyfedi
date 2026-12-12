@@ -2,6 +2,7 @@
 and the community's feed is a podcast feed."""
 import re
 import ssl
+import uuid
 import xml.etree.ElementTree as ET
 
 import httpx
@@ -9,6 +10,8 @@ import pytest
 
 from interop.clients import CA, PieFedWeb, wait_for
 from interop.test_media_pipeline import _upload
+
+PODCAST_GUID_NAMESPACE = uuid.UUID('ead4c236-bf58-58c6-a2c6-a6b28d128cb6')   # the Podcast Namespace's, for <podcast:guid>
 
 pytestmark = pytest.mark.interop
 NS = {'itunes': 'http://www.itunes.com/dtds/podcast-1.0.dtd', 'podcast': 'https://podcastindex.org/namespace/1.0'}
@@ -53,5 +56,6 @@ def test_the_feed_is_a_podcast_feed(alice_web):
     assert item.find('enclosure').get('length') == str(media['bytes'])
     assert item.find('enclosure').get('type') == 'audio/mpeg'
     assert item.find('itunes:duration', NS).text == str(media['duration_s'])
-    assert item.find('podcast:guid', NS).text == media['uuid']
+    assert item.find('podcast:guid', NS) is None   # Podcast Namespace 1.0: the show's alone, on <channel>
+    assert feed.find('channel/podcast:guid', NS).text == str(uuid.uuid5(PODCAST_GUID_NAMESPACE, 'piefed.test/community/pod_media/feed'))
     assert feed.find('channel/podcast:locked', NS).text == 'no'

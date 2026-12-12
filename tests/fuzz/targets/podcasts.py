@@ -19,7 +19,7 @@ from flask import current_app
 from app.activitypub.serializers.podcast import NAME_MAX, episode_attachment, uses_podcast_episode
 from app.constants import COMMUNITY_KIND_PODCAST, POST_TYPE_LINK
 from app.models import Community, File, Post, User, utcnow
-from app.rss_extras import PodcastIndexEntryExtension, PodcastIndexExtension, RSSFeed, episode_item_fields
+from app.rss_extras import PodcastIndexExtension, RSSFeed, episode_item_fields
 from tests.fuzz.targets._target import Target
 from tests.fuzz.targets.signatures import _fields, _json_or_text, _text
 
@@ -75,7 +75,7 @@ def check_podcast_feed_item(data: bytes) -> None:
         assert key not in fields or (type(fields[key]) is int and fields[key] >= 1), f'{key} {fields.get(key)!r}'
     feed = FeedGenerator()
     feed.load_extension('podcast', rss=True)
-    feed.register_extension('podcastindex', PodcastIndexExtension, PodcastIndexEntryExtension)
+    feed.register_extension('podcastindex', PodcastIndexExtension)
     feed.title('show')
     feed.link(href='https://fuzz.example/', rel='alternate')
     feed.description('show')
