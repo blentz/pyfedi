@@ -4251,6 +4251,10 @@ def back(default_url):
 
 # format a datetime in a way that is used in ActivityPub
 def ap_datetime(date_time: datetime) -> str:
+    """An RFC 3339 UTC time for ActivityPub. A naive datetime is UTC here (utcnow); an aware one is converted to UTC
+    first, rather than given a second offset ('...+00:00+00:00', which RFC 3339 parsers refuse)."""
+    if date_time.utcoffset() is not None:   # None for a naive datetime
+        date_time = date_time.astimezone(timezone.utc).replace(tzinfo=None)
     return date_time.isoformat() + '+00:00'
 
 

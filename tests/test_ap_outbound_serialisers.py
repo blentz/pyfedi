@@ -12,7 +12,7 @@ The existing tests of this function double it out
 (`tests/test_ap_content_objects.py` replaces it to test the ROUTE that serves it),
 which is right for them and left the branch itself unasserted.
 """
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from flask import g
@@ -22,6 +22,8 @@ from app.activitypub.util import (comment_model_to_json, is_vote, post_to_page)
 from app.constants import (POST_TYPE_ARTICLE, POST_TYPE_EVENT, POST_TYPE_IMAGE,
                           POST_TYPE_LINK, POST_TYPE_POLL)
 from app.models import File, Poll, PollChoice, Site, utcnow
+from app.utils import ap_datetime
+from tests.ap_peer_contract import DATETIME
 from tests.factories import (make_community, make_community_member, make_post,
                              make_post_reply, make_user)
 
@@ -79,7 +81,8 @@ class TestAPollGoingOut:
     def test_the_end_time_is_sent(self, env):
         poll = a_poll(env.post)
         page = post_to_page(env.post)
-        assert page['endTime'].startswith(poll.end_poll.strftime('%Y-%m-%d'))
+        assert page['endTime'] == poll.end_poll.isoformat() + '+00:00'
+        assert DATETIME.match(page['endTime'])
 
     def test_each_choice_carries_its_vote_count(self, env):
         a_poll(env.post, choices=('yes',))
@@ -343,3 +346,18 @@ class TestAnEventGoingOut:
                       'externalParticipationUrl', 'anonymousParticipation', 'isOnline', 'buyTicketsLink',
                       'feeCurrency', 'feeAmount', 'location')
         assert [key for key in event_keys if key in page and page[key] is None] == []
+
+
+class TestTheDateFormat:
+    """Audit F11: `ap_datetime` appended '+00:00' to whatever isoformat() gave, so an aware datetime came out as
+    '...+00:00+00:00', which RFC 3339 parsers (Lemmy's chrono, Mbin) refuse. Naive datetimes are UTC here (utcnow)."""
+
+    @pytest.mark.parametrize('moment, expected', [
+        (datetime(2026, 12, 12, 9, 30, 5), '2026-12-12T09:30:05+00:00'),
+        (datetime(2026, 12, 12, 9, 30, 5, 120000), '2026-12-12T09:30:05.120000+00:00'),
+        (datetime(2026, 12, 12, 9, 30, 5, tzinfo=timezone.utc), '2026-12-12T09:30:05+00:00'),
+        (datetime(2026, 12, 12, 11, 30, 5, tzinfo=timezone(timedelta(hours=2))), '2026-12-12T09:30:05+00:00'),
+    ], ids=['naive', 'naive-fraction', 'aware-utc', 'aware-offset'])
+    def test_ap_datetime_is_one_rfc_3339_utc_time(self, moment, expected):
+        assert ap_datetime(moment) == expected
+        assert DATETIME.match(ap_datetime(moment))
