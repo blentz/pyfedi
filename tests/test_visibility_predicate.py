@@ -134,6 +134,30 @@ def test_mark_restricted_keeps_children(db_session):
     assert not marked[0]['replies'][0].get('restricted')
 
 
+def test_mark_restricted_takes_a_replys_own_path(db_session):
+    """Audit L4: every reply PostReply.new makes has a path, and that is the branch the placeholder's path comes from
+    in production. The world's replies carry one now, so this is the branch the tests take."""
+    w = make_visibility_world()
+    marked = mark_restricted([{'comment': w.reply, 'replies': []}], w.stranger.id)
+    assert marked[0]['comment'].path == (0, w.reply.id) == tuple(w.reply.path)
+
+
+def test_mark_restricted_builds_a_path_for_a_reply_without_one(db_session):
+    """Archived and legacy rows can lack a path: under a parent whose path is known it extends that one, else it is
+    built from the parent id, else from the reply's own id."""
+    w = make_visibility_world()
+    w.public_child.visibility = 'followers'   # restricted too (its author is the stranger; the pending follower asks)
+    w.public_child.path = None
+    w.reply.path = None
+    db.session.commit()
+    under_known = mark_restricted([{'comment': w.public_child, 'replies': []}], w.pending.id, parent_path=(0, 41))
+    assert under_known[0]['comment'].path == (0, 41, w.public_child.id)
+    with_parent = mark_restricted([{'comment': w.public_child, 'replies': []}], w.pending.id)
+    assert with_parent[0]['comment'].path == (0, w.reply.id, w.public_child.id)
+    top_level = mark_restricted([{'comment': w.reply, 'replies': []}], w.pending.id)
+    assert top_level[0]['comment'].path == (0, w.reply.id)
+
+
 def test_is_open_is_true_for_public_unlisted_null_and_things_with_no_visibility(db_session):
     w = make_visibility_world()
     for value, expected in (('public', True), ('unlisted', True), (None, True), ('followers', False),

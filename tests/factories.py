@@ -1496,10 +1496,12 @@ def make_visibility_world():
     public_post = make_post(community, author, 'https://m.example/s/2')
     reply = make_post_reply(public_post, author, 'secret reply')
     reply.visibility = 'followers'
-    db.session.commit()
+    reply.path, reply.root_id = [0, reply.id], reply.id   # as PostReply.new sets them (app/models.py), so
+    db.session.commit()                                      # mark_restricted takes the branch production takes
     public_child = make_post_reply(public_post, stranger, 'public child')
     public_child.parent_id = reply.id
     public_child.depth = 1
+    public_child.path, public_child.root_id = [0, reply.id, public_child.id], reply.id
     db.session.commit()
     return SimpleNamespace(author=author, follower=follower, pending=pending, stranger=stranger, followed=followed,
                            community=community, post=post, reply=reply,
