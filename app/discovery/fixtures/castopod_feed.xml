@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Not a captured feed: the channel and items Castopod's RSS writes, trimmed to what the credits parser reads, with the
+     channel <description> RSS 2.0 requires and Castopod always writes (the podcast's description, in CDATA). -->
 <rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
   <channel>
     <title>My Podcast</title>
+    <description><![CDATA[<p>A podcast about podcasts.</p>]]></description>
     <link>https://pod.example/@mypodcast</link>
     <generator>Castopod - https://castopod.org/</generator>
     <podcast:person role="host" img="https://pod.example/media/ann.jpg" href="https://social.example/@ann">Ann Host</podcast:person>

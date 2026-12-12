@@ -2,7 +2,7 @@
 G3): kept per person, the newest of each action on each episode, answered since a time; a play of an episode that is a
 post here marks it read for the person, if they may read it."""
 import base64
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -107,11 +107,14 @@ class TestKept:
         times = {action['action']: action['timestamp'] for action in _pull(world)['actions']}
         assert times == {'play': '2026-11-12T08:00:00', 'download': '2026-11-12T07:00:00'}
 
-    def test_an_action_with_no_time_is_stamped_on_arrival(self, world):
+    def test_an_action_with_no_time_is_stamped_on_arrival(self, world, monkeypatch):
+        """The clock is pinned: a year read from the wall clock after the upload fails a run that crosses a new year."""
+        arrival = datetime(2026, 12, 31, 23, 59, 59, 900000)
+        monkeypatch.setattr(episodes_module, 'utcnow', lambda: arrival)
         action = _action()
         del action['timestamp']
         _upload(world, [action])
-        assert _pull(world)['actions'][0]['timestamp'].startswith(str(utcnow().year))
+        assert _pull(world, 'since=0')['actions'][0]['timestamp'] == '2026-12-31T23:59:59'
 
     @pytest.mark.parametrize('actions', [
         {'not': 'a list'}, ['not an object'], [_action(action='skip')], [_action(podcast='ftp://x.example/f')],
